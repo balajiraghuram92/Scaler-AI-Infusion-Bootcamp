@@ -2,3 +2,4 @@ dotenv
 pydantic
 langchain
 langchain_openai
+langchain_ollama
