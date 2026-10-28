@@ -13,11 +13,11 @@ def describe_secret(name: str) -> str:
 
 def main():
     print("Hello from AI Boot camp day 1")
-    print(describe_secret("DEEPINFRA_API_KEY"))
-    print(describe_secret("LANGSMITH_API_KEY"))
-    tracing = os.environ.get("LANGSMITH_TRACING", "(not set)")
-    hint = "runs will appear in LangSmith" if tracing == "true" else "tracing is optional"
-    print(f"LANGSMITH_TRACING: {tracing} -> {hint}")
+    print(describe_secret("AWS_BEARER_TOKEN_BEDROCK_API"))
+    #print(describe_secret("LANGSMITH_API_KEY"))
+    #tracing = os.environ.get("LANGSMITH_TRACING", "(not set)")
+    #hint = "runs will appear in LangSmith" if tracing == "true" else "tracing is optional"
+    #print(f"LANGSMITH_TRACING: {tracing} -> {hint}")
 
 if __name__ == "__main__":
     main()
@@ -25,11 +25,11 @@ if __name__ == "__main__":
 
 
 
-def Science_controller(BaseModel):
-    science_helper = Agent(
-    name="science_helper",
-    description="Explains scientific concepts and principles in simple terms",
-    model=model,
-    system_prompt="You are a science tutor. Explain scientific concepts clearly using simple language and real-world examples.",
-    callback_handler=BaseModel,
-)
+# def Science_controller(BaseModel):
+#     science_helper = Agent(
+#     name="science_helper",
+#     description="Explains scientific concepts and principles in simple terms",
+#     model=model,
+#     system_prompt="You are a science tutor. Explain scientific concepts clearly using simple language and real-world examples.",
+#     callback_handler=BaseModel,
+# )
