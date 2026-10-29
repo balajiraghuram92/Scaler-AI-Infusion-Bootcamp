@@ -1,0 +1,7 @@
+dotenv
+pydantic
+langchain
+langchain_openai
+langchain_ollama
+tavily-python
+langchain_tavily
