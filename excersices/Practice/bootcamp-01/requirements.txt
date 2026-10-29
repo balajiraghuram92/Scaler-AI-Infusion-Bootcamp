@@ -1,6 +1,9 @@
 dotenv
-pydantic
-langchain
+pydantic 
 langchain_openai
 langchain_ollama
-strands-agents
+strands-agents 
+strands-agents-tools  
+langchain-aws 
+langgraph 
+boto3

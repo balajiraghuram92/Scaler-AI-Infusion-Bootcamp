@@ -9,13 +9,13 @@ def pull_envdata(args:str) -> str:
         raise ValueError(f"Provided parameter {args} does not exit on env, please add them and try invoking again")
     return value
 
-REGION     = pull_envdata("BEDROCK_REGION_US_EAST")
+REGION     = pull_envdata("BEDROCK_REGION_SYDNEY")
 NOVA_LITE  = pull_envdata("BEDROCK_MODEL_NOVA_LITE_2") 
 HAIKU_4_5  = pull_envdata("BEDROCK_MODEL_CLAUDE_HAIKU_4_5")
 
 
 def main():
-    MODELS = [NOVA_LITE, HAIKU_4_5]
+    MODELS = [NOVA_LITE]
     print(f"Python version : {sys.version.split()[0]}")
 
     try:
