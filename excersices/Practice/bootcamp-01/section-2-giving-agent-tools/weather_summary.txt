@@ -1,0 +1,11 @@
+7-day Bangalore Forecast Summary:
+Average Daily Maximum Temperature: 28.4°C
+
+Daily Maximums:
+2026-10-30: 30.4°C
+2026-10-31: 31.3°C
+2026-11-01: 29.1°C
+2026-11-02: 28.4°C
+2026-11-03: 26.2°C
+2026-11-04: 27.1°C
+2026-11-05: 26.2°C

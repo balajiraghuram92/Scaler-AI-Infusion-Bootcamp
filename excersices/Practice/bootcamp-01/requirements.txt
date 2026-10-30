@@ -7,3 +7,4 @@ strands-agents-tools
 langchain-aws 
 langgraph 
 boto3
+requests
