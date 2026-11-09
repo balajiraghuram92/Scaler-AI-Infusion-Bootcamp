@@ -1,0 +1,8 @@
+strands-agents>=1.60.0,<2.0.0
+strands-agents-tools>=0.8.9,<0.9.0
+boto3>=1.40.0
+dotenv
+yfinance
+alpha_vantage
+IPython
+rich
