@@ -32,3 +32,4 @@ Work through the reference scripts **one script at a time**, in order:
 - Session 1 (chains: `01`-`04`, `sample_data.py`): done and reviewed.
 - Session 2 (agents): in progress. Order: `agent_trace_printer.py` -> `01` placeholder tool -> `02` Tavily SDK tool -> `03` built-in TavilySearch -> `04` structured output.
   Update this list as scripts are finished.
+- Trip Buddy (Lab project, own design, not the course's approach): in progress. **Start by reading `excersices/Lab-project/Practice/TRIP_BUDDY_DESIGN_SUMMARY.md`** (design, progress, next step) and `excersices/Lab-project/Practice/api/README.md` (API contract). UI in `Practice/app/` was built by Claude on request; the learner writes `Practice/api/` (FastAPI + LangGraph). Current: API Milestone 1, review the learner's files.

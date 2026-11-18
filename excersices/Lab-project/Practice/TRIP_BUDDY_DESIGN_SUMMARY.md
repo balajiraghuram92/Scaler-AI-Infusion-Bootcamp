@@ -122,6 +122,48 @@ Source: https://balajiraghuram92.github.io/AWS-Capstone/ (23 projects). Practise
 
 No project covers **A2A**; add it to P7 or drop it.
 
-## 11. Next step
+## 11. Progress (as of 19 Nov 2026)
 
-Start the Trip Buddy implementation **per this design**, using the course scripts only as reference. Open choice: start with Postgres + pgvector locally (Docker on WSL) from day one (recommended), or follow the course's SQLite/Chroma first.
+### Done
+- **UI built** (by Claude, on request): `Practice/app/`, React + TypeScript + Vite. Pushed in commit `9da8a3b`.
+  - Bot dropdown → `/bots/<id>`; bots listed in `src/config/bots.ts` (Trip Buddy ready; AI Tutor, Vendor Risk "coming soon").
+  - Demo user picker → `X-User-Id` header on every request.
+  - Streaming chat (SSE), tool lines, Stop, New chat, approval card (Approve / Request changes), input card (Save / Skip).
+  - Mock mode: `VITE_USE_MOCK=true` in `app/.env.development` (default). Set `false` to call FastAPI on `localhost:8000` via the Vite proxy; restart `npm run dev`.
+  - Docker: nginx serves the build and proxies `/api/*` to `API_UPSTREAM` (buffering off for SSE).
+- **API contract** in `Practice/api/README.md` (endpoints, events, interrupt shapes, rules).
+- **API skeleton** (empty `__init__.py` only): `Practice/api/core/`, `bots/`, `bots/trip_buddy/`. The Python package is `trip_buddy`; the URL stays `/api/bots/trip-buddy` via the router prefix.
+- Commit `585c22c` is local only (not pushed). This summary and `requirements.txt` were later moved into `Practice/` (not committed yet).
+
+### Container architecture agreed
+- `web` container (nginx + React build, public) and `api` container (one FastAPI app, one router per bot, internal only) on Azure Container Apps. Same two images for every bot = uniform live testing.
+- Tradeoff: bots share the api container's dependencies; a heavy bot can move to its own container later without UI changes.
+
+### API layer plan (learner writes the code; Claude tutors)
+1. **Milestone 1 (current):** FastAPI only, no LangGraph. `/api/health`, `/api/users`, Trip Buddy `POST /chat` streaming a **fake** reply. Goal: UI with mock off shows your backend's words.
+2. **Milestone 2:** fake `interrupt` event from `/chat` + `/resume` endpoint answering it.
+3. **Milestone 3:** replace the fakes with a LangGraph graph (in-memory checkpointer first, then Postgres).
+
+### Milestone 1 concepts covered (learner's answers reviewed)
+- One SSE event = `data: <json on one line>\n\n`. Bare JSON lines are ignored by the UI.
+- Streaming matters: without it the user sees nothing until the whole answer (including tool calls) is done.
+- Users are **global** (one `users` table); per-bot data is keyed by `user_id` + bot. The `X-User-Id` check is a shared **FastAPI dependency** in `core/`. Missing or unknown → 401.
+- **Async pitfall:** one event loop per worker; `time.sleep` or a sync HTTP call inside `async def` freezes **all** requests. Use `await asyncio.sleep`, async clients, or `asyncio.to_thread`.
+- Mid-stream errors: status 200 is already sent, so wrap the generator in `try/except` and **yield an `error` event**.
+- `__init__.py` marks a package; `bots/__init__.py` can hold a **registry** of `(bot_id, router)` that `main.py` loops over. Keep heavy setup out of `__init__.py` (use FastAPI `lifespan`).
+
+### Milestone 1 pseudocode (given; learner is writing these files)
+- `requirements.txt`: `fastapi`, `uvicorn[standard]`
+- `core/users.py`: `DEMO_USERS` list; `get_current_user(x_user_id = Header)` → 401 if missing or unknown. Look up `Header`, `HTTPException`.
+- `core/sse.py`: `sse(event)` returns `"data: " + json.dumps(event, ensure_ascii=False) + "\n\n"`.
+- `bots/trip_buddy/router.py`: `APIRouter`; pydantic `ChatRequest(thread_id, message)`; `POST /chat` with `Depends(get_current_user)`; async generator yields tool start/end, word tokens (keep the spaces), `done`; `except` → `error`; `StreamingResponse(media_type="text/event-stream")` with headers `Cache-Control: no-cache` and `X-Accel-Buffering: no`.
+- `bots/__init__.py`: registry `[("trip-buddy", router)]`.
+- `main.py`: `FastAPI()`, `/api/health`, `/api/users` (only `user_id`, `display_name`), loop `include_router(router, prefix="/api/bots/" + bot_id)`.
+- Run from `api/`: `uvicorn main:app --reload --port 8000`. Test: `curl -N -X POST localhost:8000/api/bots/trip-buddy/chat -H "Content-Type: application/json" -H "X-User-Id: <id>" -d '{"thread_id":"t1","message":"hello"}'`.
+- Checks: no header → 401; wrong ID → 401; a temporary `raise` → red error line in the UI; `/docs` lists the routes.
+
+## 12. Next step (for a new chat)
+
+Read this file and `Practice/api/README.md`. The learner is writing the Milestone 1 files in `Practice/api/`. **Review them** (correctness, leftovers, typos; say what was run vs only read), ask 3–4 recall questions, then move to Milestone 2. Tutor mode: no full solution files unless asked.
+
+Still open from the design: deployable components list, embedding provider + vector dimension, weather API choice, and whether to start Postgres + pgvector in Docker on WSL now or at Milestone 3.
