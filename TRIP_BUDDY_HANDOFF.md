@@ -6,7 +6,8 @@ This note captures the decisions and open work from the planning conversation so
 
 Build the Trip Buddy chatbot from the AWS AI Capstone as a stronger implementation. The target is a chatbot that supports travel Q&A with retrieval-augmented generation (RAG), personalization, and agent/tool workflows. The project materials identified so far are:
 
-- Practice code and dependencies: [`excersices/Lab-project/Practice/Trip-Buddy/`](./excersices/Lab-project/Practice/Trip-Buddy/) and [`requirements.txt`](./excersices/Lab-project/Practice/Trip-Buddy/requirements.txt).
+- Practice code: [`excersices/Lab-project/Practice/app/`](./excersices/Lab-project/Practice/app/) (React UI) and [`excersices/Lab-project/Practice/api/`](./excersices/Lab-project/Practice/api/) (FastAPI); dependencies in [`requirements.txt`](./excersices/Lab-project/requirements.txt).
+- Design summary: [`TRIP_BUDDY_DESIGN_SUMMARY.md`](./excersices/Lab-project/TRIP_BUDDY_DESIGN_SUMMARY.md).
 - Course notes: [`excersices/Lab-project/Notes/Trip-Buddy/`](./excersices/Lab-project/Notes/Trip-Buddy/).
 - Azure mapping guidance: [`AZURE_REPLACEMENTS.md`](./AZURE_REPLACEMENTS.md).
 
@@ -61,4 +62,4 @@ These are **not all required for Trip Buddy**. Start with the smallest architect
 
 ## Handoff instruction for the next chat
 
-Start by reading this file, [`AZURE_REPLACEMENTS.md`](./AZURE_REPLACEMENTS.md), the Trip Buddy [`requirements.txt`](./excersices/Lab-project/Practice/Trip-Buddy/requirements.txt), the notes folder, and the actual source code. Then implement the managed Azure path—Container Apps Consumption + PostgreSQL Flexible Server with pgvector—based on what the repository really contains. Verify free-tier eligibility before relying on it. Do not read or print secret values from `.env`.
+Start by reading this file, [`AZURE_REPLACEMENTS.md`](./AZURE_REPLACEMENTS.md), the Trip Buddy [`requirements.txt`](./excersices/Lab-project/requirements.txt), the notes folder, and the actual source code. Then implement the managed Azure path—Container Apps Consumption + PostgreSQL Flexible Server with pgvector—based on what the repository really contains. Verify free-tier eligibility before relying on it. Do not read or print secret values from `.env`.
