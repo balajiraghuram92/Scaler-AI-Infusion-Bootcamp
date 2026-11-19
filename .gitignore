@@ -2,3 +2,9 @@
 .env
 /excersices/Practice/session-1/__pycache__
 /notes/weekend-sessions-Day-1/section-01-your-first-agent/__pycache__
+.env
+/excersices/Lab-project/Practice/api/__pycache__
+/excersices/Lab-project/Practice/api/bots/trip_buddy/__pycache__
+/excersices/Lab-project/Practice/api/bots/__pycache__
+/excersices/Lab-project/Practice/api/core/__pycache__
+.env
