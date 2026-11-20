@@ -1,0 +1,117 @@
+import asyncio
+import re
+import uuid
+from collections.abc import AsyncGenerator
+from typing import Any
+
+
+from fastapi import APIRouter,Depends
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+from langgraph.types import Command
+
+from bots.trip_buddy.graph import trip_graph
+from core.sse import sse
+from core.users import User, get_current_user
+
+
+router = APIRouter()
+
+SSE_HEADERS = {
+    "Cache-Control": "no-cache",
+    "X-Accel-Buffering" : "no",
+}
+
+
+class ChatRequest(BaseModel):
+    thread_id:str
+    message: str
+
+class ResumeRequest(BaseModel):
+    thread_id:str
+    interrupt_id:str
+    resume: dict[str, Any]
+
+async def _stream_text(text:str) -> AsyncGenerator[str,None]:
+    for chunk in re.split(r"(\s+)", text):
+        if chunk:
+            await asyncio.sleep(0.03)
+            yield sse({
+                "type" : "token",
+                "text" : chunk})
+
+async def _steam_graph(
+        graph_input:Any,
+        thread_id: str,
+        user: User,
+) -> AsyncGenerator[str, None]:
+    config = {
+        "configurable":{
+            "thread_id": thread_id,
+            "user_id" : str(user.user_id),
+        }
+    }
+    try:
+        async for chunk in trip_graph.astream(
+            graph_input,
+            config,
+            stream_mode="updates",
+        ):
+            for node_name, node_output in chunk.items():
+                if node_name == "__interrupt__":
+                    for intr in node_output:
+                        yield sse({
+                            "type" : "interrupt",
+                            "interrupt" : intr.value})
+                    continue
+
+                yield sse(
+                    {
+                        "type" : "tool",
+                        "name" : f"node:{node_name}",
+                        "status" : "start",
+                        "detail" : f"user={user.display_name}",
+                    }
+                )
+                await asyncio.sleep(0.25)
+                yield sse(
+                    {
+                        "type" : "tool",
+                        "name" : f"node:{node_name}",
+                        "status" : "end",
+                    }
+                )
+
+                if isinstance(node_output,dict) and node_output.get("reply"):
+                    async for ev in _stream_text(node_output["reply"]):
+                        yield ev
+        yield sse({"type" : "done"})
+    except Exception as e:
+        yield sse({
+            "type": "error",
+            "message" : str(e)})
+
+@router.post("/chat")
+async def chat(
+    req: ChatRequest,
+    user: User = Depends(get_current_user),
+)-> StreamingResponse:             
+    return StreamingResponse(
+       _steam_graph({
+           "message" : req.message},
+           req.thread_id, user),
+        media_type = "text/event-stream",
+        headers=SSE_HEADERS, 
+    )
+
+
+@router.post("/resume")
+async def resume(
+    req: ResumeRequest,
+    user: User = Depends(get_current_user),
+) -> StreamingResponse: 
+    return StreamingResponse(
+        _steam_graph(Command(resume=req.resume), req.thread_id, user),
+        media_type="text/event-stream",
+        headers=SSE_HEADERS,
+    )

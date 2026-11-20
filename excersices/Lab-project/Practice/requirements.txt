@@ -1,1 +1,10 @@
-dotenv
+python-dotenv
+fastapi
+langgraph
+uvicorn
+sqlalchemy
+psycopg
+pgvector
+httpx
+langchain-anthropic
+langchain-openai

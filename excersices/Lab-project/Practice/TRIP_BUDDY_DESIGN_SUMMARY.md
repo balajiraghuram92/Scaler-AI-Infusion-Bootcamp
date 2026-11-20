@@ -139,31 +139,22 @@ No project covers **A2A**; add it to P7 or drop it.
 - `web` container (nginx + React build, public) and `api` container (one FastAPI app, one router per bot, internal only) on Azure Container Apps. Same two images for every bot = uniform live testing.
 - Tradeoff: bots share the api container's dependencies; a heavy bot can move to its own container later without UI changes.
 
-### API layer plan (learner writes the code; Claude tutors)
-1. **Milestone 1 (current):** FastAPI only, no LangGraph. `/api/health`, `/api/users`, Trip Buddy `POST /chat` streaming a **fake** reply. Goal: UI with mock off shows your backend's words.
-2. **Milestone 2:** fake `interrupt` event from `/chat` + `/resume` endpoint answering it.
-3. **Milestone 3:** replace the fakes with a LangGraph graph (in-memory checkpointer first, then Postgres).
+### API layer plan (learner writes the code; tutor reviews; pseudocode + collapsible reference cards requested)
+1. **Milestone 1 (Done):** FastAPI skeleton (`/api/health`, `/api/users` backed by portable PostgreSQL 18.7 `trip_buddy` DB on port `5433` via SQLAlchemy 2.0 + `psycopg` v3, `core/users.py`, `core/sse.py`, `bots/__init__.py`, `main.py`).
+2. **Milestone 2 (Done):** DB-backed `places`, `stays`, `costs` tables seeded in PostgreSQL (`bots/trip_buddy/store.py`), user preferences persisted in `users.prefs` (`JSONB`), and `/chat` + `/resume` streaming onboarding (`input`) and booking (`approval`) interrupts to the live React UI (`VITE_USE_MOCK=false`).
+3. **Milestone 3a (Done):** Real LangGraph `StateGraph` (`bots/trip_buddy/graph.py`) with 5 nodes (`load_memory → onboarding → planner → approval → book_trip`), conditional edge on approval (`approve` → `book_trip`, `reject` → `planner`), `interrupt()` + `Command(resume=...)`, `InMemorySaver` checkpointer, and confirmed bookings persisted to the PostgreSQL `bookings` table. `bots/trip_buddy/router.py` streams directly from `trip_graph.astream(..., stream_mode="updates")`.
+4. **Milestone 3b & 3c initial code (Written, compiles; Phase 0 fixes + live E2E test next):**
+   - `bots/trip_buddy/rag.py` + PostgreSQL `travel_tips` (19 unembedded rows, HNSW `vector(768)` + `tsvector` GIN) and `user_memories` (`user_id` filtered + HNSW `vector(768)`) using Azure AI Foundry `AzureOpenAIEmbeddings` (`text-embedding-3-small`, `dimensions=768`) + RRF hybrid search.
+   - `core/llminfo.py` + `bots/trip_buddy/graph.py` wired with LangChain `ChatAnthropic` (`enquire_llm`) so `planner` synthesizes recommendations citing `[doc_id]` and `book_trip` saves episodic memories.
+5. **Remaining Phases (Phases 0–6):** See [`TRIP_BUDDY_PLANNER_HANDOFF.md`](./TRIP_BUDDY_PLANNER_HANDOFF.md) (Phase 0 fixes & live E2E -> Phase 1 50–80 docs + Recall@k eval -> Phase 2 `AsyncPostgresSaver` + `payload_hash` -> Phase 3 Open-Meteo weather + `bind_tools` + real token streaming -> Phase 4 MCP -> Phase 5 A2A -> Phase 6 Docker/Azure).
 
-### Milestone 1 concepts covered (learner's answers reviewed)
-- One SSE event = `data: <json on one line>\n\n`. Bare JSON lines are ignored by the UI.
-- Streaming matters: without it the user sees nothing until the whole answer (including tool calls) is done.
-- Users are **global** (one `users` table); per-bot data is keyed by `user_id` + bot. The `X-User-Id` check is a shared **FastAPI dependency** in `core/`. Missing or unknown → 401.
-- **Async pitfall:** one event loop per worker; `time.sleep` or a sync HTTP call inside `async def` freezes **all** requests. Use `await asyncio.sleep`, async clients, or `asyncio.to_thread`.
-- Mid-stream errors: status 200 is already sent, so wrap the generator in `try/except` and **yield an `error` event**.
-- `__init__.py` marks a package; `bots/__init__.py` can hold a **registry** of `(bot_id, router)` that `main.py` loops over. Keep heavy setup out of `__init__.py` (use FastAPI `lifespan`).
+### Environment notes (Office Windows 11 machine)
+- Native Windows 11 (no WSL or Docker on this machine); portable PostgreSQL 18.7 with **`pgvector 0.8.6` enabled** running on `127.0.0.1:5433`, database `trip_buddy`.
+- DeepInfra is blocked on the office network; using **Azure AI Foundry** (`text-embedding-3-small` for embeddings + Claude Haiku for chat LLM).
+- **Rule:** Always use **LangChain / LangGraph classes** (`AzureOpenAIEmbeddings`, `ChatAnthropic` / `AzureChatOpenAI`) for all embedding and LLM calls (centralized in `core/llminfo.py` with model-agnostic names like `enquire_llm` and `get_embeddings`, failing fast with `ValueError` on missing config)—never raw `httpx` calls or silent fallback replies.
+- Python virtual environment for Trip Buddy is at `excersices/Lab-project/Practice/.venv` (Python 3.14, FastAPI, Uvicorn, SQLAlchemy 2.1, psycopg 3.3, pgvector 0.5, LangGraph 1.2, langchain-openai 1.8, langchain-anthropic 1.7).
+- Learner preference: show **Why + pseudocode + terminologies first**, followed by a **collapsible `<details>` dropdown card** with the Python reference code so they can study the idioms and type the implementation themselves.
 
-### Milestone 1 pseudocode (given; learner is writing these files)
-- `requirements.txt`: `fastapi`, `uvicorn[standard]`
-- `core/users.py`: `DEMO_USERS` list; `get_current_user(x_user_id = Header)` → 401 if missing or unknown. Look up `Header`, `HTTPException`.
-- `core/sse.py`: `sse(event)` returns `"data: " + json.dumps(event, ensure_ascii=False) + "\n\n"`.
-- `bots/trip_buddy/router.py`: `APIRouter`; pydantic `ChatRequest(thread_id, message)`; `POST /chat` with `Depends(get_current_user)`; async generator yields tool start/end, word tokens (keep the spaces), `done`; `except` → `error`; `StreamingResponse(media_type="text/event-stream")` with headers `Cache-Control: no-cache` and `X-Accel-Buffering: no`.
-- `bots/__init__.py`: registry `[("trip-buddy", router)]`.
-- `main.py`: `FastAPI()`, `/api/health`, `/api/users` (only `user_id`, `display_name`), loop `include_router(router, prefix="/api/bots/" + bot_id)`.
-- Run from `api/`: `uvicorn main:app --reload --port 8000`. Test: `curl -N -X POST localhost:8000/api/bots/trip-buddy/chat -H "Content-Type: application/json" -H "X-User-Id: <id>" -d '{"thread_id":"t1","message":"hello"}'`.
-- Checks: no header → 401; wrong ID → 401; a temporary `raise` → red error line in the UI; `/docs` lists the routes.
+## 12. Next step (when resuming)
 
-## 12. Next step (for a new chat)
-
-Read this file and `Practice/api/README.md`. The learner is writing the Milestone 1 files in `Practice/api/`. **Review them** (correctness, leftovers, typos; say what was run vs only read), ask 3–4 recall questions, then move to Milestone 2. Tutor mode: no full solution files unless asked.
-
-Still open from the design: deployable components list, embedding provider + vector dimension, weather API choice, and whether to start Postgres + pgvector in Docker on WSL now or at Milestone 3.
+**Read [`TRIP_BUDDY_PLANNER_HANDOFF.md`](./TRIP_BUDDY_PLANNER_HANDOFF.md) first**—it contains the complete, verified codebase audit (including exact Phase 0 bug lines in `core/llminfo.py`, `bots/trip_buddy/store.py`, and `bots/trip_buddy/graph.py`), live PostgreSQL schema/row counts, the full Phase 0–6 execution blueprint, and ready-to-paste prompts engineered for high-reasoning models (GPT Luna 6 xHigh / Gemini Hydrogen).
