@@ -98,6 +98,34 @@ For system-design issues, use the same layout with a small diagram or a componen
 ## Azure replacements
 When the user asks **"what are the replacements on Azure?"**, asks for an AWS-to-Azure mapping, or asks which Azure services this repo should use, read [AZURE_REPLACEMENTS.md](./AZURE_REPLACEMENTS.md) first and use it as the project reference. Treat its priority list as guidance, not a mandatory checklist: inspect the current code and requirements, include a service only when it is needed and suitable, and implement it properly when selected.
 
+## Start here (every new session)
+1. Read the latest **§10 Session Log** entry in `excersices/Lab-project/Practice/TRIP_BUDDY_PLANNER_HANDOFF.md`. It says where the previous model stopped. Also read §4 (open defects) and §6.0 (quality track).
+2. Before touching anything, tell the learner which machine you think they are on, which defects are still open, and what the log says is next.
+3. Re-read the live files before quoting line numbers. Never trust remembered line numbers or contents.
+
+## Senior quality bar (what "done" means)
+The learner is preparing for senior Azure agentic-AI interviews; Trip Buddy rehearses for the capstones at https://balajiraghuram92.github.io/AWS-Capstone/. A feature is done only when it is:
+- **tested:** offline pytest with a fake LLM and fake embeddings;
+- **measured:** it has a number to quote (Recall@3, faithfulness, time to first token, p95 latency, ₹ per plan);
+- **failure-moded:** what breaks (restart, double click, cross-user access, bad LLM output, timeout) and how it is handled;
+- **explained:** a short ADR in `Practice/docs/adr/` when there was a tradeoff.
+
+Every review ends with an **Evidence Ledger** (*Ran & Passed* / *Read statically* / *Untested*). End each phase with 4 senior interview questions grounded in the code just written, and critique the answers bluntly.
+
+## Architecture invariants
+- `user_id` comes only from the authenticated request (`X-User-Id`, then `Depends(get_current_user)`, then `RunnableConfig`). It is never an LLM-chosen argument. Every per-user query filters by `user_id`.
+- No side-effecting writes **above** an `interrupt()` in a LangGraph node (nodes re-run from the top on resume).
+- Money and cost maths are plain Python, never LLM output.
+- Plain REST calls to non-LLM services (e.g. Open-Meteo, A2A to our own service) may use `httpx.AsyncClient`. The LangChain-only rule applies to LLM and embedding calls.
+
+## Session-end handoff (mandatory, any model)
+Before the session ends or the model changes:
+- append a dated entry to **§10 Session Log** in the handoff;
+- update the §4 defect statuses, §8 git snapshot and the Progress section below;
+- confirm no `.env` values appear in any markdown file.
+
+The next model knows only what is written down. (Model rotation: Claude Opus 21–23 Nov 2026, then Gemini.)
+
 ## Progress
 - Session 1 (chains: `01`-`04`, `sample_data.py`): done and reviewed.
 - Session 2 (agents): in progress. Order: `agent_trace_printer.py` -> `01` placeholder tool -> `02` Tavily SDK tool -> `03` built-in TavilySearch -> `04` structured output.

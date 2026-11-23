@@ -167,4 +167,4 @@ No project covers **A2A**; add it to P7 or drop it.
 
 ## 12. Next step (when resuming)
 
-**Read [`AGENTS.md`](../../../AGENTS.md) and [`TRIP_BUDDY_PLANNER_HANDOFF.md`](./TRIP_BUDDY_PLANNER_HANDOFF.md) first**—Phase 0, Phase 1, and Phase 2 code are committed (`e69d5d4`). Resume immediately at **Phase 3, Sub-Stage 3A (`core/llminfo.py` + `bots/trip_buddy/tools.py`)**.
+**Read [`AGENTS.md`](../../../AGENTS.md) and [`TRIP_BUDDY_PLANNER_HANDOFF.md`](./TRIP_BUDDY_PLANNER_HANDOFF.md) first**—Phase 0, Phase 1, and Phase 2 code are committed (`e69d5d4`). Resume immediately at **Phase 3, Sub-Stage 3A (`core/llminfo.py` + `bots/trip_buddy/tools.py`)**. Also see the handoff's §6.0 quality track, §6.7 interview kit and §10 Session Log.

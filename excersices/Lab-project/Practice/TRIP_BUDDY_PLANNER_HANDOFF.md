@@ -1,6 +1,8 @@
 # Trip Buddy — Deep Technical Planner & Model Handoff
 
-> **Purpose:** Self-contained technical specification, codebase audit, database state, phased roadmap (Phases 0–6), and high-leverage prompt playbook so a high-reasoning model (**GPT Luna 6 xHigh**, or **Gemini Hydrogen**) can immediately take over tutoring and reviewing Trip Buddy at maximum quality—zero repeated onboarding, zero lost invariants, zero broken assumptions.
+> **Purpose:** Self-contained technical specification, codebase audit, database state, phased roadmap (Phases 0–6), senior interview quality bar, and prompt playbook so **any** model (Claude Opus, Gemini, GPT, …) can take over tutoring and reviewing Trip Buddy at senior quality, with no re-onboarding, no lost invariants, and no broken assumptions.
+>
+> **Model rotation:** Claude Opus worked on this project 21–23 Nov 2026; Gemini takes over from Monday 23 Nov 2026. Whoever is working **must** update §10 (Session Log) and §8 (Git snapshot) before handing over (see §1, guardrail 7).
 >
 > **Last verified:** 23 Nov 2026 (Phase 0 fixes + Phase 1 RAG ingestion/eval code committed in `c6757fb`; **Phase 2 code (`payload_hash`, `AsyncPostgresStore`, `AsyncPostgresSaver` lifespan) completed, verified via `py_compile` & runtime node/hash checks, and committed in `e69d5d4`**; Phase 3 warm-up complete and ready for **Sub-Stage 3A (`core/llminfo.py` + `bots/trip_buddy/tools.py`)**).
 
@@ -39,10 +41,22 @@ Trip Buddy is **not a turnkey product**—it is the learner's hands-on rehearsal
    - **End every review with an Evidence Ledger** separating: **Ran & Passed**, **Read Statically**, and **Untested / Needs Live Check**.
 4. **Strict Anti-Hallucination & Fresh-Read Rule:** Never rely on stale line numbers or assumed file contents; re-read target files before quoting line numbers or flagging defects. Never read, print, or commit secret values from `.env` (inspect key names or URL path suffixes only).
 5. **Azure Pragmatism (`AZURE_REPLACEMENTS.md`):** Use `AZURE_REPLACEMENTS.md` as guidance, not a mandatory checklist. Reject unnecessary complexity (no AKS, no APIM, no Azure AI Search when `pgvector` + FTS fits, no 24/7 Managed Compute HuggingFace VMs).
+6. **Senior Quality Bar (6+ yrs Python GenAI/ML, India, product companies and GCCs, Azure agentic roles):** A feature is **not done** when it merely works on the happy path. It is done only when **all** of these hold:
+   - **Tested:** at least one pytest test that runs offline with a fake or stubbed LLM and embeddings. No network is needed in tests.
+   - **Measured:** has a number the learner can quote in an interview (Recall@3, faithfulness %, p95 latency, ₹ per plan, time to first token).
+   - **Failure-moded:** the learner can name what breaks (restart, double click, cross-user access, bad LLM output, provider timeout) and how the code handles it.
+   - **Explained:** a 3–6 line design-decision note (ADR) exists in `Practice/docs/adr/` whenever a real tradeoff was made.
+   - Every review **must** cover features **and** tests, evals, security, cost, latency, and observability. Push the learner on "how do you know it works?" and "what does it cost?". Those questions decide senior interviews.
+7. **Session-End Handoff Protocol (mandatory for every model, every session):** Before the session ends or the model changes:
+   1. Append a dated entry to **§10 Session Log**: what changed, what was verified (ran vs read), what is next, and open questions.
+   2. Mark finished items in §4 with `✅ Fixed (date)` and keep the line references current. Re-read the files; never guess.
+   3. Update §8 (git snapshot) and the Progress line in `CLAUDE.md`.
+   4. Confirm that no secret values from `.env` appear in any markdown file.
+8. **Instruction files:** `AGENTS.md` (repo root) is the **model-agnostic** source of truth for rules. `CLAUDE.md` (Claude) and `GEMINI.md` (Gemini) point to it and to this file. If these files ever disagree, this handoff plus `AGENTS.md` win. Fix the drift in the same session.
 
 ---
 
-## 2. Verified Local Environment & Tooling (Windows 11 Office System)
+## 2. Verified Local Environment & Tooling (Windows 11: Office Machine + Second Checkout)
 
 | Dimension | Verified Reality (Do NOT suggest incompatible alternatives) |
 |---|---|
@@ -55,6 +69,8 @@ Trip Buddy is **not a turnkey product**—it is the learner's hands-on rehearsal
 | **Start Backend** | From `excersices\Lab-project\Practice\api`: `..\.venv\Scripts\uvicorn main:app --reload --port 8000` |
 | **Start Frontend** | From `excersices\Lab-project\Practice\app`: `npm run dev` -> `http://localhost:5173`. `app/.env.development` already sets `VITE_USE_MOCK=false` and `VITE_API_PROXY_TARGET=http://localhost:8000`. |
 | **Agent Sandbox Rule** | Standard sandbox blocks TCP to `127.0.0.1:5433` and Azure. Run `py_compile` / offline imports sandboxed; use `BypassSandbox: true` only for isolated DB/Azure verification scripts. |
+| **Second checkout (seen 21 Nov 2026)** | `C:\Users\balaj\Documents\Scaler-AI-Infusion-Bootcamp`, native Windows, system Python **3.13**. It has **no** `Practice\.venv`, and Postgres was not checked. On this machine, create the venv first: `python -m venv excersices\Lab-project\Practice\.venv`, then `pip install -r excersices\Lab-project\Practice\requirements.txt`. Then confirm Postgres on port 5433 and `.env` before any live test. **Always ask the learner which machine they are on.** |
+| **Stale note in `CLAUDE.md`** | The `CLAUDE.md` Layout section's mention of WSL and DeepInfra describes the **old bootcamp sessions** (Session 1/2). Trip Buddy uses native Windows and Azure AI Foundry, per this table. |
 
 ### Verification Commands (Run from Repo Root Unless Noted)
 ```powershell
@@ -126,6 +142,28 @@ Verified against live server (`PostgreSQL 18.7`, `vector 0.8.6`) on 20 Nov 2026:
 6. **[RESOLVED]** `api/core/users.py`: Changed to `load_dotenv(override=True)` and added `require_admin` (`X-Admin-Key`).
 7. **[RESOLVED]** `Practice/requirements.txt`: Switched to `uvicorn[standard]` + `psycopg[binary]` and added `langgraph-checkpoint-postgres` + `psycopg-pool` (kept `httpx` intentionally for Phase 3 Open-Meteo / Phase 5 A2A REST calls).
 
+#### C. Senior-Review Findings (added 21 Nov 2026; these go beyond Phase 0)
+Status key:
+- **✔ verified:** Claude Opus re-read the line and confirmed it.
+- **◐ static:** found by a reviewer reading the code; plausible but not yet confirmed.
+
+Each item names the phase where it should be fixed. Teach these as *interview stories*: the bug, its failure scenario, the fix, and the tradeoff.
+
+| # | Severity | Where | Defect and failure scenario | Fix in |
+|---|---|---|---|---|
+| C1 ✔ | **Critical** | `router.py:29-33, 108-117` | **`thread_id` is not bound to the user.** User B sends `/resume` with A's `thread_id`, approves **A's** pending booking, and the booking is written under **B's** `user_id`. `ResumeRequest.interrupt_id` is accepted but never checked against the pending interrupt. | P0 (small fix: store an owner per thread and check it; check that `interrupt_id` equals the pending interrupt's `value["id"]` from `trip_graph.get_state(config).tasks[*].interrupts`). Hardened in P2. |
+| C2 ✔ | High (by design for the demo) | `users.py:54-70`, `main.py:13-15` | The `X-User-Id` header lets anyone act as any user, and `/api/users` publishes every UUID. This is fine for the demo dropdown. The learner must be able to explain the production path (Entra ID / JWT, then a `sub` claim mapped to `user_id`). | Explain now. Implement in P6c (Easy Auth / Entra). |
+| C3 ✔ | High | `graph.py:150-160`, `store.py:119-134`, `rag.py:130-134` | **Booking is not idempotent or atomic.** The booking commits, then the memory embedding runs as a separate step. If Azure embedding fails, the user sees an error but the booking row exists, and a retried Approve creates a **second** booking. A double-click on Approve sends two `/resume` calls. Once P2 persists checkpoints, a crash re-runs `book_trip`. | P2: `UNIQUE(payload_hash)` + `INSERT … ON CONFLICT DO NOTHING`. Make the memory write best-effort (try/except + log) **after** the booking. Approval state machine: `pending → approved → booked`. |
+| C4 ✔ | High | `store.py:50-66`, `graph.py:106` | **Wrong defaults are booked silently.** `nights=2` and `people=2` are never taken from the message, so "3-day trip for 4" books 2 people for 2 nights. An unknown place falls back to `"GOA"`. Substring matching means `"GOA" in "GOAL"`, and the `select` is unordered, so matches are nondeterministic. A `None` `stay` or `cost` raises an `AttributeError`. | P3a: structured extraction (Pydantic `TripRequest(place_id, nights, people, budget)` via `with_structured_output`). Ask a follow-up question when the place is unknown instead of defaulting to Goa. Use word-boundary matching. |
+| C5 ✔ | Medium | `rag.py:101-103` | **The RRF place boost swamps the fusion.** `+0.02` is larger than a rank-1 RRF term (1/61 ≈ 0.0164). A same-place tip ranked 1st in one list (0.0364) beats a tip ranked 1st in **both** lists (0.0328). | P1: filter by `place_id` in SQL (or add a small boost of about 0.005), then measure the effect with the eval set. A good "explain your scoring" interview point. |
+| C6 ◐ | Medium | `rag.py:121-126` | **Filtered HNSW recall.** `WHERE user_id = …` with `ORDER BY embedding <=> q` lets HNSW scan only about `ef_search=40` candidates **before** the filter, so a user with memories can get 0 rows back. | P1: `SET hnsw.iterative_scan = relaxed_order` (pgvector 0.8+), or use an exact scan for this small per-user table. Explain the tradeoff. |
+| C7 ✔ | Medium | `router.py:34-40, 76, 85-92` | **Fake streaming and error leakage.** The full reply is waited for, then split into words with `sleep(0.03)`, plus `sleep(0.25)` per node, so there is no real gain in time to first token. `str(e)` is sent to the client and can expose config or upstream details. Nothing is logged. | P3b: real token streaming. Now: log `exc_info` server-side and send a generic message with a request ID. |
+| C8 ✔ | Medium | `llminfo.py:36-43` | There is no `timeout` or `max_retries` on `ChatAnthropic` (the SDK default is long). A new client is built per call. `max_tokens=250` with no `stop_reason` check truncates silently. `str(.content)` breaks once content blocks appear (tools or thinking). | P3a: `get_llm()` cached factory with `timeout=30` and `max_retries=2`. Use `.text` or a content-block join. Log usage (tokens). |
+| C9 ✔ | Medium | `graph.py:147, 122`; `graph.py:89-95` | **Stale state.** `feedback` is set on reject, never cleared, and re-injected into later turns in the same thread. On `skip`, client `values` are still saved with `source="default"`. Free-text `avoid` reaches prompts unvalidated, which is a stored prompt-injection surface. | P0/P3: reset `feedback` and `cheaper` in `load_memory`. On skip, ignore `values`. Length-limit and validate prefs. |
+| C10 ✔ | Medium | `graph.py:170-173`, `rag.py:74`, `router.py:27-29` | **Unbounded cost.** There is no cap on reject→re-plan loops (each costs an embedding and an LLM call). `index_unembedded_trips()` scans on **every** search, inside a session held open across the embedding HTTP call (`rag.py:53-66`). There is no max length on `ChatRequest.message`. | P1: run indexing at startup or in a script, not per query. P3a: `recursion_limit`, max 3 re-plans, `Field(max_length=2000)`. |
+| C11 ✔ | Medium | `graph.py:117-124` | The raw user message is interpolated into the prompt. Required `[doc_id]` citations are **never validated** against the retrieved IDs, so hallucinated citations pass. | P3c: system/user message split, citation validator (cited ⊆ retrieved), poisoned-tip test. |
+| C12 ✔ | Gap | whole `Practice/` | **Zero tests, no CI, no migrations** (hand-run SQL plus ad-hoc `ALTER TABLE`), no structured logging, and LangSmith is in `.env` but not verified in code. | §6.0 quality track, starting in P0. |
+
 ---
 
 ## 5. Immutable Frontend <-> Backend Contract (`Practice/app/`)
@@ -153,8 +191,28 @@ Do **not** change these wire shapes when modifying backend code (`Practice/api/R
 
 ## 6. Deep Technical Implementation Roadmap (Phases 0 through 6)
 
+### 6.0 Cross-Cutting Quality Track (runs through EVERY phase, added 21 Nov 2026)
+The phases below build features. This track makes them **interview-grade**: it adds the "how do you know it works, what breaks, what does it cost" layer that senior GenAI interviews probe. The capstones the learner does next require this layer too (P7 Vendor Risk, P21 AI Tutor, P22 ClaimSense on the capstone site: gold sets, scorecards, guardrails, structured outputs, offline pytest suites, design notes, IaC). Build the habits here, cheaply, once.
+
+| Track | Start in | Concrete deliverable |
+|---|---|---|
+| **Tests** | P0 | `Practice/api/tests/` with `pytest`. Use a fake LLM (`langchain_core.language_models.fake_chat_models.GenericFakeChatModel` or a monkeypatched `enquire_llm`) and fake embeddings (`langchain_core.embeddings.DeterministicFakeEmbedding(size=768)`). First tests: `route_after_approval`, the cost maths in `build_plan_from_db` (people split), the C1 thread-ownership check, and `X-User-Id` missing/invalid/unknown → 401 (FastAPI `TestClient`). Grows every phase. |
+| **Evals** | P1 | Retrieval: Recall@3 and MRR (vector vs keyword vs RRF). Generation: a golden set of 15–20 queries plus LLM-as-judge for **faithfulness** and **citation validity**. Results go in `docs/metrics.md`. Re-run the evals after every prompt or retrieval change (a regression gate in CI from P6b). |
+| **Structured output** | P3a | Pydantic models for `TripRequest` (extraction), `PlanCard` (approval payload), and the LLM recommendation. Use `with_structured_output`. Money is always computed in plain Python, never by the LLM. |
+| **Guardrails and security** | P0 (C1, C9) → P3c | Thread ownership, input length limits, prompts split into system and user messages, retrieved and tool text treated as **data**, a citation validator, a poisoned-tip test, and Azure AI Content Safety / Prompt Shields (evaluate whether it is worth the cost). |
+| **Reliability** | P2 → P5 | Idempotent booking (C3), timeouts and retries (C8), a cap on re-plans (C10), graceful provider failure, and restart-mid-approval resume. |
+| **Observability** | P0 → P6c | LangSmith spans confirmed in P0. Structured logging with a request ID (P3). Log tokens and latency per node. OpenTelemetry → App Insights in P6c. |
+| **Cost and latency** | P3 → P6 | Log tokens and ₹ per plan. Measure time to first token and p95 latency. Consider model routing (a cheap model for extraction, a stronger one for synthesis), caching query embeddings, and budget alerts. |
+| **Interview kit** | ongoing | See §6.7: ADRs, an architecture diagram, a metrics table, a failure-mode table, and a demo script. |
+
 ### Phase 0 (START HERE): Fix the 3 Bugs + First Live End-to-End Smoke Test
 - **Status (23 Nov 2026):** **ALL CODE FIXES COMPLETE** (committed in `c6757fb`). Live API/UI/Azure smoke testing is deferred to the final test stage by learner preference.
+- **Quality-track items still open (checked in code 23 Nov 2026, after `b2038ff`):** these were not part of the Phase 0 bug list, so they are not done yet. Fold them into the next sub-stage that touches the same file:
+  - **C1** (`router.py`): `thread_id` is still not tied to the user, and `interrupt_id` is accepted but never checked.
+  - **C9** (`graph.py`): `feedback`/`cheaper` are not reset per turn, so stale feedback leaks into later turns.
+  - **C7, second half** (`router.py`): `str(e)` is still sent to the client. Log server-side and send a generic message.
+  - **Tests:** `api/tests/` does not exist yet. Add the first 4 offline tests from §6.0 (and `pytest` in `requirements.txt`).
+  - **ADR-001** ("Postgres + pgvector + FTS hybrid instead of a dedicated vector DB") is not written yet.
 - **Goal:** Prove the full stack (React -> FastAPI -> Postgres/pgvector -> Azure OpenAI Embeddings -> Hybrid RRF -> Azure Claude Haiku -> LangGraph `interrupt()` -> Postgres `bookings` & `user_memories` -> LangSmith trace) works end-to-end.
 - **Steps (when running live verification):**
   1. ~~Tutor the learner through applying Must-Fix #1 (`llminfo.py`), #2 (`store.py`), #3 (`graph.py`), and Cleanup #4–7 (`rag.py`, `router.py`, `users.py`, `requirements.txt`).~~ **Done & verified (`py_compile` + offline FastAPI/eval import passed).**
@@ -187,6 +245,14 @@ Do **not** change these wire shapes when modifying backend code (`Practice/api/R
   2. Seed 2–3 realistic past-trip memories each for `Asha` and `Ravi` directly via `AsyncPostgresStore` (once Phase 2 Store is wired, using a one-off CLI command—not committed seed data in app code—e.g., Asha prefers quiet South Goa / vegetarian cafés / dislikes long winding drives; Ravi prefers budget hostels / trekking / adventure rafting).
   3. Create `api/bots/trip_buddy/eval_rag.py` (**Done**) with **15–20 labeled test queries** (`query`, `place_id`, `expected_doc_ids`) that benchmarks **Vector-only (`pgvector`) vs Keyword-only (`ts_rank`) vs Hybrid RRF** using **`Recall@3`** and **`MRR`**, plus an automated **cross-user isolation assertion** verifying Asha's query never leaks Ravi's memories (and vice versa).
 - **Acceptance:** `Recall@3` and `MRR` printed cleanly; RRF >= single-mode baselines; isolation assertion passes 100%.
+- **Quality-track additions (21 Nov):**
+  - Fix **C5**: re-measure after changing the place boost.
+  - Fix **C6**: `hnsw.iterative_scan`, or an exact scan, plus a test where a user with memories must get ≥ 1 back.
+  - Move `index_unembedded_tips()` out of the query path (C10).
+  - Add **generation evals**: LLM-as-judge faithfulness on about 10 answers, plus a check that cited `[doc_id]`s ⊆ retrieved IDs.
+  - Sweep `ef_search` (40/100/200), recording recall vs latency.
+  - Record everything in `docs/metrics.md`.
+  - Write **ADR-002** ("Hybrid RRF, k=60, and why not raw score blending").
 
 ### Phase 2: Stateless Persistence (`AsyncPostgresSaver` + `AsyncPostgresStore`) + Payload Hash Binding (`payload_hash`)
 - **Status (23 Nov 2026):** **ALL CODE COMPLETE, VERIFIED & COMMITTED in `e69d5d4`.** (Deferred DB step for live testing stage: run `ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payload_hash TEXT;` in `psql -d trip_buddy` and ensure `pip install langgraph-checkpoint-postgres psycopg-pool` is installed in `.venv`.)
@@ -204,6 +270,12 @@ Do **not** change these wire shapes when modifying backend code (`Practice/api/R
      - `ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payload_hash TEXT;` (run in `psql -d trip_buddy` before live DB test).
      - In `store.py`, computed canonical SHA-256 `payload_hash` (`computer_payload_hash`), embedded it in `interrupt["payload"]["payload_hash"]`, and verified it in `save_booking` via `hmac.compare_digest` before saving `bookings.payload_hash`.
 - **Adversarial Verification (during final live E2E test stage):** Start chat -> pause at Approval card -> **`Ctrl+C` and restart `uvicorn`** -> click **Approve** in React -> booking succeeds from Postgres checkpoint tables and `bookings.payload_hash` matches the approved payload!
+- **Quality-track items still open (checked 23 Nov 2026):** `payload_hash` is now computed and checked with `hmac.compare_digest` (done). Still open from **C3**:
+  - No `UNIQUE(payload_hash)` + `ON CONFLICT DO NOTHING`, so a double-click on Approve or a retry after a failed memory write can still create 2 bookings.
+  - Make the memory write best-effort, after the booking. Add an approval state machine (`pending → approved → booked`).
+  - Adversarial tests: double-click Approve gives exactly 1 booking; a memory/embedding failure still gives exactly 1 booking; user B resuming A's thread is rejected (C1).
+  - Consider **Alembic** for the `payload_hash` migration instead of an ad-hoc `ALTER TABLE` (a common interview question).
+  - Write **ADR-003** ("`interrupt()` HITL + Postgres checkpointer; why side effects go after interrupts").
 
 ### Phase 3 (RESUME HERE NEXT): Live Weather Tool (Open-Meteo) + True Tool-Calling Agent Loop (`bind_tools`) + Real Token Streaming
 - **Status (23 Nov 2026):** **Phase 3 Warm-Up Concept Questions COMPLETE. Ready to implement Sub-Stage 3A (`core/llminfo.py` + `bots/trip_buddy/tools.py`), then Sub-Stage 3B (`bots/trip_buddy/graph.py` + `bots/trip_buddy/router.py`).**
@@ -220,6 +292,19 @@ Do **not** change these wire shapes when modifying backend code (`Practice/api/R
   - **Sub-Stage 3B (`bots/trip_buddy/graph.py` + `bots/trip_buddy/router.py`):**
     3. Upgrade `graph.py` `planner` to a ReAct tool loop (`get_llm().bind_tools(TOOLS)` + `ToolNode(TOOLS)` / conditional tool edge, producing structured plan details + `interrupt()` approval card with `payload_hash`). On `reject`, `MessagesState` / message list retains prior `weather` and `tips` tool outputs so the LLM only re-calls `search_stays` / `compute_trip_cost` when user asks for cheaper stays.
     4. Upgrade `router.py` to `astream(..., stream_mode=["messages", "updates"])`: emit `token` SSE events directly from `AIMessageChunk` text deltas (no fake sleep) and emit matching `tool` `start`/`end` events for tool calls (`ToolMessage` / `tool_calls`).
+- **Quality-track additions (from the 21 Nov senior review, mapped onto the two sub-stages):**
+  - **3A:**
+    - A Pydantic `TripRequest(place_id, nights, people, budget)` extraction via `with_structured_output`, fixing **C4** (no silent `nights=2`/`people=2`/`"GOA"` defaults; ask a follow-up question when the place is unknown).
+    - `get_llm()` with `timeout` and `max_retries` (**C8**).
+    - Open-Meteo calls with a timeout and graceful fallback.
+    - The cost tool stays pure Python.
+    - Tests: a fake LLM with scripted `tool_calls` picks the right tool, and the cost maths is checked.
+  - **3B:**
+    - Real token streaming (**C7**). Measure **time to first token** before and after, and record it in `docs/metrics.md`.
+    - Handle client disconnects.
+    - `recursion_limit`, max 3 re-plans, and a message length limit (**C10**).
+    - Guardrails (**C11**): system/user prompt split, a citation validator (cited ⊆ retrieved), RAG and tool text treated as data, and a **poisoned travel tip** test.
+    - Write **ADR-004** ("Tool-calling loop vs a fixed pipeline; where the LLM is and isn't trusted").
 
 ### Phase 4: MCP Server (`mcp-tools`)
 - **Reference:** `excersices/Lab-project/Notes/Trip-Buddy/trip_mcp_server.py`.
@@ -227,12 +312,22 @@ Do **not** change these wire shapes when modifying backend code (`Practice/api/R
 - **Implementation:**
   - Create `api/mcp_tools/server.py` using `FastMCP` backed by PostgreSQL (NOT in-memory SQLite!) exposing `lookup_destination`, `search_stays`, `compute_trip_cost`, `get_weather`, `search_travel_tips`, plus resources (`trips://destinations`, `trips://place/{place_id}`).
   - Install `langchain-mcp-adapters` and connect `graph.py` via `MultiServerMCPClient` (stdio locally; streamable-HTTP/SSE when containerized).
+- **Quality-track additions (21 Nov):**
+  - A tool allow-list and auth on the HTTP transport.
+  - `user_id` is never an MCP tool argument chosen by the LLM.
+  - Contract tests for each MCP tool.
+  - Interview talking point: "MCP vs plain `@tool` functions: when is the extra process worth it?"
 
 ### Phase 5: Separate Booking Agent Over A2A
 - **Reference:** `excersices/Lab-project/Notes/Trip-Buddy/trip_14_a2a_client_demo.py` & `trip_15_a2a_agent.py`.
 - **Implementation:**
   - Build standalone FastAPI service `api/booking_agent/main.py` (port `8001` locally, separate Container App on Azure) serving `GET /.well-known/agent.json` (Agent Card) and task endpoint (`POST /tasks/send` or JSON-RPC) that validates `payload_hash`, verifies `stay_id` & price against Postgres/MCP, inserts into `bookings`, and returns the confirmation code.
   - Update `book_trip` node in `graph.py` to invoke `BOOKING_AGENT_URL` over A2A (via `httpx.AsyncClient` — external HTTP service call, NOT an LLM call).
+- **Scope note (21 Nov):** Keep this phase **small**. The capstones (Project B Supervisor Agent, P11 Teams of Agents) go deeper on multi-agent work.
+- **Must-haves:**
+  - Timeout, retry, and an idempotency key carried across the service boundary (the same `payload_hash`).
+  - The service authenticates the caller (a shared secret now, Managed Identity in P6c).
+  - Write **ADR-005** ("A2A separate agent vs a supervisor/sub-agent graph vs a plain internal API: the tradeoffs").
 
 ### Phase 6: Containerization & Azure Deployment
 - **References:** `AZURE_REPLACEMENTS.md`, `TRIP_BUDDY_HANDOFF.md`, `Practice/app/Dockerfile`, `Practice/app/nginx/default.conf.template`.
@@ -243,17 +338,50 @@ Do **not** change these wire shapes when modifying backend code (`Practice/api/R
      - **Azure Database for PostgreSQL Flexible Server:** allow-list `vector` in `azure.extensions`, connect with `?sslmode=require`.
      - **Azure Container Apps (Consumption, scale-to-zero):** `web` (external ingress, `API_UPSTREAM` pointing to internal `api`), `api` (internal ingress), plus `mcp-tools` and `booking-agent` (internal). Note: images can be built remotely with `az acr build` even without local Docker.
      - Store secrets in Azure Key Vault / Container Apps Secrets; prefer Managed Identity where supported.
+- **Split (21 Nov): teach this phase as three sub-phases.** Do the full Azure deployment **once, here**. ClaimSense (P22) and the other capstones reuse the same IaC pattern.
+  - **6a, Containers:**
+    - A slim **non-root** image with a `HEALTHCHECK`, and `docker compose up` working on the personal PC.
+    - Pin the Python version (3.12+; the f-string quote fix from Defect #3 matters here).
+  - **6b, IaC + CI/CD:**
+    - **Bicep** (or `azd`) for Container Apps, PostgreSQL Flexible Server, Key Vault, and Log Analytics.
+    - GitHub Actions: `pytest` → eval regression gate (§6.0) → `az acr build` → deploy. Use OIDC federated credentials, not stored secrets.
+    - One-command teardown.
+  - **6c, Identity + observability + cost:**
+    - **Managed Identity** with Entra auth to PostgreSQL and Azure OpenAI (no API keys in the container).
+    - Easy Auth / Entra sign-in replacing the `X-User-Id` header (**C2**).
+    - OpenTelemetry → App Insights dashboards (per-node latency, tokens, errors).
+    - A budget alert, and a small `locust` run recording p95 latency under N concurrent SSE users.
+    - Write **ADR-006** ("Container Apps + Postgres Flexible Server instead of AKS / AI Search").
+
+### 6.7 Interview Kit (build it as you go; this is what you actually present)
+Location: `Practice/docs/`.
+- `docs/adr/ADR-00N-*.md`: one per decision named in the phases above. Format, 3–6 lines each: Context → Decision → Alternatives rejected → Consequences.
+- `docs/architecture.md`: one diagram (Mermaid is fine) showing the React → nginx → FastAPI → LangGraph → Postgres/pgvector → Azure OpenAI / Haiku flow, **with trust boundaries marked** (where `user_id` enters, where LLM output is trusted or not).
+- `docs/metrics.md`: a table that is **filled in with real numbers**: Recall@3, MRR, faithfulness %, citation validity %, time to first token, p95 latency, tokens and ₹ per plan, booking idempotency pass rate, and the cross-user isolation pass rate.
+- `docs/failure-modes.md`: one row per failure (restart mid-approval, double approve, cross-user resume, provider timeout, poisoned document, embedding outage), each with its behaviour and the test that proves it.
+- `docs/demo-script.md`: a 90-second demo plus the "tell me about a hard bug" story (good candidates: C1 thread hijack, C3 duplicate booking, C5 RRF boost maths).
+- **Interview drill:** at the end of each phase, the tutor asks 4 senior questions grounded in the code just written (Prompt 4) and critiques the answers bluntly.
+
+**Capstone map** (from https://balajiraghuram92.github.io/AWS-Capstone/, read 21 Nov 2026). These are the skills each Trip Buddy phase rehearses:
+| Trip Buddy phase | Rehearses for |
+|---|---|
+| P1 hybrid RAG + evals | P4 Production RAG, P7 Vendor Risk (policy RAG, gold set), P21 AI Tutor (Chroma+BM25+RRF, hit@k) |
+| P2 checkpointer + HITL + idempotency | P22 ClaimSense (`interrupt()`, human gate, audit trail), P7 human approval gate |
+| P3 tools, structured output, guardrails | P23 Mini Cursor (tool loop, approvals, injection guards), P22 structured extraction, P6 prompt-injection resistance |
+| P4 MCP | P20 Nova + Brown (agents as MCP servers), P7 optional MCP |
+| P5 multi-agent | P11 Teams of Agents, Project B Supervisor |
+| P6 IaC + CI/CD + observability | P22 M6 (IaC deploy + teardown), P18 GitHub Actions OIDC, P7/P13 tracing and release gates |
 
 ---
 
-## 7. Ready-to-Use Prompt Playbook (Engineered for GPT Luna 6 xHigh)
+## 7. Ready-to-Use Prompt Playbook (Model-Agnostic: Claude Opus, Gemini, GPT)
 
-Copy and paste the exact prompt matching what you are doing in your new **GPT Luna 6 xHigh** (or **Gemini Hydrogen**) session:
+Copy and paste the prompt that matches what you are doing into the new session (any model):
 
 ### Prompt 1 — Fresh Session Kickoff (Use to Start Phase 0)
-> Read `AGENTS.md`, `CLAUDE.md`, `excersices/Lab-project/Practice/TRIP_BUDDY_PLANNER_HANDOFF.md`, and `excersices/Lab-project/Practice/api/README.md`.
+> Read `AGENTS.md`, `excersices/Lab-project/Practice/TRIP_BUDDY_PLANNER_HANDOFF.md` (all of it, especially §1, §4, §6.0, and the latest **§10 Session Log** entry), and `excersices/Lab-project/Practice/api/README.md`. Before doing anything else, tell me: which machine you think I'm on, which defects in §4 are still open, and what the §10 log says is next.
 >
-> Strictly follow Section 1 of `TRIP_BUDDY_PLANNER_HANDOFF.md`:
+> Strictly follow Section 1 of `TRIP_BUDDY_PLANNER_HANDOFF.md`, including the Senior Quality Bar (guardrail 6) and the Session-End Handoff Protocol (guardrail 7):
 > - You are my senior tutor and adversarial code reviewer. **Do NOT edit any `.py` files directly** unless I explicitly ask.
 > - For every fix or new file, give: (A) concise engineering rationale, (B) pseudocode + terminologies, (C) a `<details>` collapsible reference code card, and (D) exact verification checks.
 > - First, re-read the live files mentioned in **Phase 0** (`api/core/llminfo.py`, `api/bots/trip_buddy/store.py`, `api/bots/trip_buddy/graph.py`, `api/bots/trip_buddy/rag.py`, `api/bots/trip_buddy/router.py`, `api/core/users.py`) to confirm exact current line numbers, summarize any diffs from the handoff doc, and guide me through fixing the Phase 0 bugs and running our first live end-to-end smoke test.
@@ -268,8 +396,9 @@ Copy and paste the exact prompt matching what you are doing in your new **GPT Lu
 > 4. LangGraph `State`, `interrupt()` re-execution idempotency, checkpointer serialization, conditional edges
 > 5. Security & multi-user isolation (`user_id` only from header -> `RunnableConfig`, `WHERE user_id = :uid` before vector ranking, approved payload binding)
 > 6. `AGENTS.md` compliance (only LangChain/LangGraph for LLM & embeddings, fail-fast `ValueError`, no silent fallbacks)
+> 7. Senior quality bar (§1 guardrail 6): is there an offline test, a measured number, a named failure mode, and an ADR where a tradeoff was made? Are timeouts, retries, token and cost limits, and logging in place?
 >
-> Output **Must-Fix**, **Should-Fix**, and an explicit **Evidence Ledger** (Ran & Passed / Read Statically / Untested). Do NOT edit my `.py` files.
+> Output **Must-Fix**, **Should-Fix**, and an explicit **Evidence Ledger** (Ran & Passed / Read Statically / Untested). Update the §4 status of any defect you confirm fixed. Do NOT edit my `.py` files.
 
 ### Prompt 3 — Deep Design + One-Script-at-a-Time Teaching (Use When Starting Phases 1–6)
 > Let's begin **Phase [N]** from `TRIP_BUDDY_PLANNER_HANDOFF.md` (Section 6).
@@ -288,6 +417,7 @@ Copy and paste the exact prompt matching what you are doing in your new **GPT Lu
 > Update `excersices/Lab-project/Practice/TRIP_BUDDY_PLANNER_HANDOFF.md`, `CLAUDE.md`, and `excersices/Lab-project/Practice/TRIP_BUDDY_DESIGN_SUMMARY.md` to reflect our verified state right now:
 > - Re-read modified `.py` files, run `py_compile`, and check `git status -s` + PostgreSQL table/embedding counts (using `BypassSandbox: true` only for the DB check script).
 > - Update completed phases, exact line numbers of any remaining defects, installed packages, and next immediate step.
+> - Append a dated entry to **§10 Session Log** (model name, what changed, ran vs read, next step, open questions).
 > - **Verify zero `.env` secret values appear in any markdown file.**
 
 ---
@@ -316,9 +446,43 @@ Repo verification (23 Nov 2026):
 ## 9. Related Repository Docs Map
 
 - [`AGENTS.md`](../../../AGENTS.md) — Mandatory coding/architecture rules (LangChain-only for LLM & embeddings, fail-fast `ValueError`, Azure guidance pointer).
-- [`CLAUDE.md`](../../../CLAUDE.md) — Repo-wide tutor rules & progress tracker (Session 1, Session 2, Trip Buddy).
+- [`CLAUDE.md`](../../../CLAUDE.md) / [`GEMINI.md`](../../../GEMINI.md): model-specific entry points. Both defer to `AGENTS.md` and this file. `CLAUDE.md` also holds the progress tracker (Session 1, Session 2, Trip Buddy).
+- Capstone project briefs: https://balajiraghuram92.github.io/AWS-Capstone/ (P1–P23; see the §6.7 capstone map).
 - [`AZURE_REPLACEMENTS.md`](../../../AZURE_REPLACEMENTS.md) — AWS-to-Azure mapping & learning priorities (guidance only, not a checklist).
 - [`TRIP_BUDDY_HANDOFF.md`](../../../TRIP_BUDDY_HANDOFF.md) — Original Azure cloud hosting & cost planning decisions ($200 trial credit notes, managed Azure Container Apps + Postgres Flexible Server).
 - [`TRIP_BUDDY_DESIGN_SUMMARY.md`](./TRIP_BUDDY_DESIGN_SUMMARY.md) — High-level product requirements, data/memory split, request flow, and capstone project map.
 - [`api/README.md`](./api/README.md) & [`app/README.md`](./app/README.md) — Frontend <-> backend wire contract and local/Docker run guide.
 - [`excersices/Lab-project/Notes/Trip-Buddy/`](../Notes/Trip-Buddy/) — Course reference scripts (reference only, NOT the architecture blueprint).
+
+---
+
+## 10. Session Log (append-only; newest at the bottom; every model MUST add an entry before handing over)
+
+Entry format:
+```
+### YYYY-MM-DD: <model> on <machine>
+- Changed:
+- Verified (ran):      | Read only:
+- Defects closed (§4 IDs):
+- Next step:
+- Open questions for learner:
+```
+
+### 2026-11-20: previous model session on office machine
+- Changed: wrote this handoff. Learner committed Milestones 1–3c code plus docs as `f733245`.
+- Verified (ran): `py_compile` on all 9 files, graph import, live DB schema and row counts. | Read only: Defects #1–#7.
+- Next step: Phase 0.
+
+### 2026-11-21: Claude Opus 5.5 on second checkout (`C:\Users\balaj\Documents\...`, no venv)
+- Changed (docs only, no `.py` edits): added the §4C senior-review findings C1–C12, the §6.0 quality track, quality additions for each phase, the P3 and P6 splits, the §6.7 interview kit and capstone map, guardrails 6–8, made the prompts model-agnostic, and added this log. `AGENTS.md` is now the model-agnostic rulebook. Added `GEMINI.md`. Fixed `.gitignore` for `Practice/.venv` and `__pycache__`.
+- Verified (ran): `ast.parse` of all 9 API files under Python 3.13. | Read only: re-confirmed Defects #1–#7 still open, and C1, C3–C5, C7–C12 confirmed by reading the lines. C6 is static only.
+- Defects closed: none.
+- Next step: **Phase 0.** Ask which machine the learner is on (create the venv if needed), then tutor fixes #1–#3, then C1 and C9, then hygiene #4–#7. Then the first 4 offline tests, the live E2E Tests 1–5, and ADR-001.
+- Open questions for learner: which machine the next sessions run on. Whether the learner wants C1 done in Phase 0 (recommended) or deferred.
+- Handover: Claude Opus continues until **Mon 23 Nov 2026 morning**, then Gemini takes over. Opus must write the final log entry before then.
+
+### 2026-11-23: Claude Opus 5.5, merge of the 21 Nov docs into `b2038ff`
+- Changed (docs only, no `.py` edits): resolved the stash-pop conflicts between the 21 Nov handoff updates and the newer upstream docs (Phase 0–2 done). Kept upstream status, §8 and the 3A/3B sub-stage split. Re-attached the still-open quality items (C1, C3, C7, C9, tests, ADRs) to Phase 0/2/3. `CLAUDE.md`/`GEMINI.md` stay as `@AGENTS.md` imports. Added the start-here, quality bar, invariants and session-end sections to `AGENTS.md`.
+- Verified (ran): grep of `router.py`, `graph.py`, `store.py` for C1/C3/C9 status; no `api/tests/` folder. | Read only: the rest.
+- Next step: **Phase 3, Sub-Stage 3A** (per upstream), plus the open quality items listed under Phase 0/2/3.
+- Handover: Gemini takes over from today.

@@ -8,3 +8,9 @@
 /excersices/Lab-project/Practice/api/bots/__pycache__
 /excersices/Lab-project/Practice/api/core/__pycache__
 .env
+
+# Python virtual envs and bytecode (any folder)
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
