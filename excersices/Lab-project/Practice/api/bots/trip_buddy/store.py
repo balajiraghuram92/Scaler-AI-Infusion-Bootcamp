@@ -86,12 +86,15 @@ def build_plan_from_db(
                 f"{nights + 1} days / {nights} nights in {place.name} ({place.trip_type}, "
                 f"{place.state}). Best months: {place.best_months}."
             ),
-            "details":[
-                {"label": "Destination", "value" : f"{place.name} ({place.state})"},
+            "details": [
+                {"label": "Destination", "value": f"{place.name} ({place.state})"},
                 {
-                    "label" : "Stay",
-                    "value" : f"{stay.stay_name}, ₹{stay.room_price_per_night}/night x {nights} nights",
-
+                    "label": f"Travel ({cost.travel_mode})",
+                    "value": f"₹{cost.travel_cost_per_person} per person",
+                },
+                {
+                    "label": "Stay",
+                    "value": f"{stay.stay_name}, ₹{stay.room_price_per_night}/night x {nights} nights",
                 },
                 {
                     "label": "Food & local spend",

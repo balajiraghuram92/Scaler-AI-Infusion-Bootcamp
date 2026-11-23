@@ -75,6 +75,7 @@ Show only the relevant excerpt (roughly 5-20 lines), never the whole file. For s
 ## Rules
 - No full solution files unless the learner explicitly asks. The "Reference fix" dropdown holds only the lines that change.
 - Don't edit the learner's practice files (`excersices/**` Python, `api/**/*.py`) unless they say "edit it for me" or "fix this file directly". Review them and point at lines.
+- **Keep seed data out of repo code:** Feed seed rows (`users`, `places`, `stays`, `costs`, `travel_tips`) directly into PostgreSQL via `psql`, not via committed `.sql` or hardcoded Python data files.
 - Keep explanations short and concrete.
 
 ## Coding & architecture rules
@@ -89,7 +90,7 @@ When the user asks **"what are the replacements on Azure?"**, asks for an AWS-to
 - Session 2 (agents): in progress. Order: `agent_trace_printer.py` -> `01` placeholder tool -> `02` Tavily SDK tool -> `03` built-in TavilySearch -> `04` structured output.
   Update this list as scripts are finished.
 - Trip Buddy (Lab project, own design, not the course's approach): in progress. **Start by reading `excersices/Lab-project/Practice/TRIP_BUDDY_PLANNER_HANDOFF.md`** (codebase audit, DB state, Phase 0–6 roadmap, prompt playbook), plus `excersices/Lab-project/Practice/TRIP_BUDDY_DESIGN_SUMMARY.md` and `excersices/Lab-project/Practice/api/README.md` (API contract). Stack: FastAPI + SQLAlchemy 2.0 + PostgreSQL 18.7 / `pgvector 0.8.6` on port 5433 + LangGraph `StateGraph` + Azure AI Foundry `AzureOpenAIEmbeddings` & `ChatAnthropic`. UI in `Practice/app/` (MS chat-playground style; `VITE_USE_MOCK=false` for the live API).
-  - **Phase 0 status (23 Nov 2026):** done: Fix 1 (llminfo), Fix 2 cost maths (`store.py:77`), Fix 3 prefs in prompt, `rag.py` cleanup, `router.py` cleanup (`_stream_graph`). Remaining: the Travel row in `store.py` details, `core/users.py:11` `override=True`, `requirements.txt` extras / drop `httpx`, Mac setup, the live end-to-end test, commit.
+  - **Phase 0 & Phase 1 code status (23 Nov 2026):** All Phase 0 and Phase 1 code files (`llminfo.py`, `store.py`, `graph.py`, `rag.py`, `router.py`, `core/users.py`, `eval_rag.py`, `Practice/requirements.txt`) are fixed and conflict-free (`store.py` Travel row + `// people`, `graph.py` prefs + quote fix, `users.py` `override=True` + `require_admin`, `rag.py` batched ingest, `router.py` `/admin/ingest`, `requirements.txt` extras). Remaining for Phase 0/1: DB check/ingest of tips, live end-to-end test, Mac setup (if needed), commit.
 - **This week (23–29 Nov 2026): three bots on one shared app + API.** Start with `excersices/Lab-project/Practice/docs/README.md` (docs index + week plan + platform tracker S1–S6).
   - Shared layer: `Practice/docs/PLATFORM.md`. Routes are `/api/<bot-id>` with bot id = folder name with `_`→`-` (`trip-buddy`, `finance-agent`, `nps-agent`); each bot's `router.py` is `build_bot_router(<graph>)`.
   - NPS Agent (course P3, own design): `Practice/docs/nps-agent/` (DESIGN, PHASES N0–N9, IMPLEMENTATION, TRACKER).

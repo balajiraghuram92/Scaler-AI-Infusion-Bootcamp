@@ -1,6 +1,7 @@
+from itertools import batched
 import re
 import uuid
-from typing import Any 
+from typing import Any
 from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy import Computed,ForeignKey, func, select, text
@@ -44,33 +45,60 @@ def _or_query(query: str) -> str:
     words = re.findall(r"[a-z0-9]+", query.lower())
     return " | ".join(words) if words else "trip"
 
-def index_unembedded_trips() ->int:
-     """Extract any travel_tips rows from Postgres where embedding IS NULL,
-    vectorize them via Azure OpenAI, and write the vectors back to Postgres.
+def ingest_pending_tips(batch_size:int = 50) -> dict[str, int]:
     """
-     with SessionLocal() as db:
-        pending = db.scalars(
-             select(TravelTip).where(TravelTip.embedding.is_(None))).all()
-        if not pending:
-             return 0
+    Extract enembedded travel_tips in locked batches, vectorize via Azure OpenAI,
+    and persist vectors to pgvector. Safe for CLI jobs and admin API endpoints. 
+    """
 
-        inputs = [
-             f"{t.topic} ({t.place_id or 'general'}): {t.content}" for t in pending
-         ]
+    with SessionLocal() as db:
+        pending_ids = db.scalars(
+            select(TravelTip.doc_id)
+            .where(TravelTip.embedding.is_(None))).all() 
+        
+    if not pending_ids:
+            return {
+                "indexed" : 0,
+                "batches" : 0
+            }
 
-        vectors = embed_texts(inputs)
-        for tip, vec in zip(pending, vectors):
-            tip.embedding = vec
-        db.commit()
-        return len(pending)
+    total_indexed = 0
+    batches = 0
+
+    for batch_ids in batched(pending_ids, batch_size):
+            with SessionLocal() as db:
+                rows = db.scalars(
+                    select(TravelTip)
+                    .where(TravelTip.doc_id.in_(batch_ids),
+                           TravelTip.embedding.is_(None),)
+                    .with_for_update(skip_locked=True)
+                ).all()
+
+                if not rows:
+                    continue
+
+                inputs = [
+                    f"{t.topic} ({t.place_id or 'general'}): {t.content}" for t in rows
+                ]
+
+                vectors = embed_texts(inputs)
+                for tip, vec in zip(rows,vectors):
+                    tip.embedding = vec
+                db.commit()
+
+                total_indexed +=len(rows)
+                batches +=1
+
+    return {"indexed" : total_indexed, "batches" : batches}
+
+
 
 def search_travel_tips(
         query:str,
         place_id: str | None = None,
         k: int = 3,
-)-> list[dict[str, Any]]:
-    index_unembedded_trips()
-    q_vec = embed_texts([query])[0]
+)-> list[dict[str, Any]]: 
+    q_vec = get_embeddings(dimensions=EMBED_DIM).embed_query(query)
 
     with SessionLocal() as db:
         by_vector = db.scalars(
@@ -114,7 +142,7 @@ def search_user_memories(
 ) -> list[str]:
     if not query.strip():
         return[]
-    q_vec = embed_texts([query])[0]
+    q_vec = get_embeddings(dimensions=EMBED_DIM).embed_query(query)
     with SessionLocal() as db:
         rows = db.scalars(
             select(UserMemory)
@@ -130,3 +158,8 @@ def save_user_memory(user_id: uuid.UUID, content:str) -> None:
     with SessionLocal() as db:
         db.add(UserMemory(user_id=user_id, content=content, embedding=vec))
         db.commit()
+
+if __name__ =="__main__":
+    result = ingest_pending_tips()
+    print(f"Ingestion complete: {result}")
+ 

@@ -1,9 +1,11 @@
 python-dotenv
 fastapi
 langgraph
-uvicorn
+langgraph-checkpoint-postgres
+uvicorn[standard]
 sqlalchemy
-psycopg
+psycopg[binary]
+psycopg-pool
 pgvector
 httpx
 langchain-anthropic

@@ -1,5 +1,5 @@
 import asyncio
-import re 
+import re
 from collections.abc import AsyncGenerator
 from typing import Any
 
@@ -10,8 +10,9 @@ from pydantic import BaseModel
 from langgraph.types import Command
 
 from bots.trip_buddy.graph import trip_graph
+from bots.trip_buddy.rag import ingest_pending_tips
 from core.sse import sse
-from core.users import User, get_current_user
+from core.users import User, get_current_user, require_admin
 
 
 router = APIRouter()
@@ -114,3 +115,13 @@ async def resume(
         media_type="text/event-stream",
         headers=SSE_HEADERS,
     )
+
+
+@router.post("/admin/ingest", dependencies=[Depends(require_admin)])
+def admin_ingest() -> dict[str, Any]:
+    """
+    Trigger batch embdedding of unindexed travel_tips (runs in worker threadpool).
+    """
+
+    stats = ingest_pending_tips()
+    return {"status" : "ok", **stats}

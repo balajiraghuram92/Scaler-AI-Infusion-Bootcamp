@@ -1,4 +1,5 @@
 import os
+import secrets
 import uuid
 from collections.abc import Generator
 from typing import Any
@@ -8,7 +9,7 @@ from fastapi import Depends, Header, HTTPException
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import DeclarativeBase,Mapped,Session,mapped_column,sessionmaker
 from sqlalchemy.dialects.postgresql import JSONB
-load_dotenv()
+load_dotenv(override=True)
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 
@@ -68,6 +69,14 @@ def get_current_user(
         raise HTTPException(status_code=401, detail="Unknown user")
 
     return user
+
+def require_admin(x_admin_key:str | None = Header(default=None))-> None:
+    """
+    Dev admin gueard via X_Admin-Key. Replace with Entro ID RBAC role check in prod.
+    """
+    expected = (os.getenv("ADMIN_API_KEY") or "").strip()
+    if not expected or not x_admin_key or not secrets.compare_digest(x_admin_key, expected):
+        raise HTTPException(status_code=403, detail="Admin access required")
 
 def save_user_prefs(user_id:uuid.UUID, prefs: dict[str,Any]) -> None:
     with SessionLocal() as db:
