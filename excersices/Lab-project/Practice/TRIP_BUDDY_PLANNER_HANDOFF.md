@@ -2,7 +2,7 @@
 
 > **Purpose:** Self-contained technical specification, codebase audit, database state, phased roadmap (Phases 0–6), and high-leverage prompt playbook so a high-reasoning model (**GPT Luna 6 xHigh**, or **Gemini Hydrogen**) can immediately take over tutoring and reviewing Trip Buddy at maximum quality—zero repeated onboarding, zero lost invariants, zero broken assumptions.
 >
-> **Last verified:** 23 Nov 2026 (all Phase 0 fixes and Phase 1 code files verified via `py_compile`, SQLAlchemy query check, and offline FastAPI/graph/eval imports; merge conflicts from `1e20a06` resolved and committed in `c6757fb`).
+> **Last verified:** 23 Nov 2026 (Phase 0 fixes + Phase 1 RAG ingestion/eval code committed in `c6757fb`; **Phase 2 code (`payload_hash`, `AsyncPostgresStore`, `AsyncPostgresSaver` lifespan) completed, verified via `py_compile` & runtime node/hash checks, and committed in `e69d5d4`**; Phase 3 warm-up complete and ready for **Sub-Stage 3A (`core/llminfo.py` + `bots/trip_buddy/tools.py`)**).
 
 ---
 
@@ -102,17 +102,18 @@ Verified against live server (`PostgreSQL 18.7`, `vector 0.8.6`) on 20 Nov 2026:
 
 | File | Lines | Responsibility | Status |
 |---|---|---|---|
-| `Practice/api/main.py` | 19 | FastAPI app, `/api/health`, `/api/users`, mounts `BOTS` under `/api/bots/{bot_id}` | Working (will add `lifespan` + Windows loop policy in Phase 2) |
+| `Practice/api/main.py` | 57 | FastAPI app, Windows `WindowsSelectorEventLoopPolicy`, `lifespan` with shared `AsyncConnectionPool` + `AsyncPostgresSaver` + `AsyncPostgresStore`, `/api/health`, `/api/users`, mounts `BOTS` | **Phase 2 Done (`e69d5d4`)** |
 | `Practice/api/bots/__init__.py` | 7 | Bot registry `[('trip-buddy', trip_buddy_router)]` | Working |
 | `Practice/api/core/sse.py` | 5 | `sse(event)` -> `"data: {json}\n\n"` (`ensure_ascii=False`) | Working |
 | `Practice/api/core/users.py` | 87 | SQLAlchemy `engine`/`SessionLocal`/`Base`/`User`, `get_db`, `list_users`, `get_current_user`, `require_admin`, `save_user_prefs` | Phase 0 & 1 Done (`override=True` + `require_admin`) |
-| `Practice/api/core/llminfo.py` | 46 | Centralized Azure AI Foundry factories: `get_embeddings()` (`AzureOpenAIEmbeddings`) & `enquire_llm()` (`ChatAnthropic`) | Phase 0 Done (`_env()` + `.removesuffix` + `embed_endpoint` fix) |
-| `Practice/api/bots/trip_buddy/store.py` | 137 | `Booking`/`Place`/`Stay`/`Cost` ORM models, `find_place_in_message`, `build_plan_from_db`, `save_booking` | Phase 0 Done (`// people` + `Travel` row); `payload_hash` next in Phase 2 |
+| `Practice/api/core/llminfo.py` | 46 | Centralized Azure AI Foundry factories: `get_embeddings()` (`AzureOpenAIEmbeddings`) & `enquire_llm()` (`ChatAnthropic`) | Phase 0 Done; **`get_llm(max_tokens=500)` next in Phase 3 (Sub-Stage 3A)** |
+| `Practice/api/bots/trip_buddy/store.py` | 151 | `Booking`/`Place`/`Stay`/`Cost` ORM models, `computer_payload_hash`, `find_place_in_message`, `build_plan_from_db`, `save_booking` (`hmac.compare_digest`) | **Phase 0 & 2 Done (`e69d5d4`)** |
 | `Practice/api/bots/trip_buddy/rag.py` | 165 | `TravelTip`/`UserMemory` ORM (`Vector(768)`, `TSVECTOR`), `embed_texts`, `ingest_pending_tips` (locked batches), `search_travel_tips` (RRF), `search_user_memories`, `save_user_memory` | Phase 0 & 1 Done (clean imports + batched ingest + CLI `__main__`) |
-| `Practice/api/bots/trip_buddy/graph.py` | 192 | 5-node LangGraph `StateGraph` (`load_memory → onboarding → planner → approval → book_trip`), conditional edge on approval, `InMemorySaver` | Phase 0 Done (`prefs` in prompt + quote fix); `AsyncPostgresStore` in Phase 2 |
-| `Practice/api/bots/trip_buddy/router.py` | 127 | `POST /chat`, `POST /resume`, and `POST /admin/ingest` (`require_admin`) | Phase 0 & 1 Done (`_stream_graph` fix + `/admin/ingest`) |
+| `Practice/api/bots/trip_buddy/graph.py` | 232 | `build_trip_graph(checkpointer, store)` factory, 5 `async def` nodes (`load_memory → onboarding → planner → approval → book_trip`), `BaseStore` injection for `("prefs", uid)` & `("memories", uid)`, `asyncio.to_thread` | **Phase 0 & 2 Done (`e69d5d4`)**; **ReAct `ToolNode` loop next in Phase 3 (Sub-Stage 3B)** |
+| `Practice/api/bots/trip_buddy/router.py` | 133 | `POST /chat`, `POST /resume` (reading `request.app.state.trip_graph`), and `POST /admin/ingest` (`require_admin`) | **Phase 0, 1 & 2 Done (`e69d5d4`)**; **`stream_mode=["messages", "updates"]` next in Phase 3 (Sub-Stage 3B)** |
 | `Practice/api/bots/trip_buddy/eval_rag.py` | 98 | 18-case Vector-only vs Keyword-only vs Hybrid RRF `Recall@3` & `MRR@3` benchmark | Phase 1 Done (verified via `py_compile` & mock run) |
-| `Practice/requirements.txt` | 12 | Python dependency list (`uvicorn[standard]`, `psycopg[binary]`, `langgraph-checkpoint-postgres`, `psycopg-pool`, `httpx`) | Phase 0 & Phase 2 deps ready |
+| `Practice/api/bots/trip_buddy/tools.py` | — | 5 LangChain `@tool` functions (`get_weather` via Open-Meteo, `lookup_destination`, `search_stays`, `compute_trip_cost`, `search_travel_tips_tool`) + `TOOLS` | **NEXT TO CREATE in Phase 3 (Sub-Stage 3A)** |
+| `Practice/requirements.txt` | 12 | Python dependency list (`uvicorn[standard]`, `psycopg[binary]`, `langgraph-checkpoint-postgres`, `psycopg-pool`, `httpx`) | Phase 0 & Phase 2 deps listed *(run `pip install langgraph-checkpoint-postgres psycopg-pool` into `.venv` on target machine if missing)* |
 | `Practice/app/` (React + TS + Vite) | — | UI (`types.ts`, `httpClient.ts`, `mockClient.ts`, `UserContext.tsx`, `useChat.ts`, `InterruptCard.tsx`, `SetupPanel.tsx`, `TracePanel.tsx`) | Updated in `1e20a06`; `VITE_USE_MOCK=false` |
 
 ### Phase 0 Defect List — ALL RESOLVED (Verified 23 Nov 2026)
@@ -188,33 +189,37 @@ Do **not** change these wire shapes when modifying backend code (`Practice/api/R
 - **Acceptance:** `Recall@3` and `MRR` printed cleanly; RRF >= single-mode baselines; isolation assertion passes 100%.
 
 ### Phase 2: Stateless Persistence (`AsyncPostgresSaver` + `AsyncPostgresStore`) + Payload Hash Binding (`payload_hash`)
+- **Status (23 Nov 2026):** **ALL CODE COMPLETE, VERIFIED & COMMITTED in `e69d5d4`.** (Deferred DB step for live testing stage: run `ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payload_hash TEXT;` in `psql -d trip_buddy` and ensure `pip install langgraph-checkpoint-postgres psycopg-pool` is installed in `.venv`.)
 - **Architectural Why:** `InMemorySaver()` stores graph checkpoints in process RAM. On Azure Container Apps (scale-to-zero or multiple instances), clicking **Approve** hits a fresh container and loses the paused thread. State and user memory must live in PostgreSQL.
 - **Packages (`Practice\.venv` & `Practice/requirements.txt`):** `langgraph-checkpoint-postgres`, `psycopg-pool` (listed in `requirements.txt`; install into `Practice\.venv` if not yet installed).
-- **Key Implementation Details & Traps:**
-  1. Refactor `api/bots/trip_buddy/graph.py` to export `build_trip_graph(checkpointer, store)` instead of hardcoding `InMemorySaver()`. Convert nodes to `async def`, inject `*, store: BaseStore`, offload sync SQLAlchemy/LLM calls with `await asyncio.to_thread(...)`, and migrate preferences to `("prefs", user_id)` (`"profile"`) and episodic memories to `("memories", user_id)` (`{"text": ...}`) inside LangGraph's native **`AsyncPostgresStore`**.
-  2. Add FastAPI `lifespan` in `api/main.py`:
+- **Key Implementation Details & Traps (Completed in `e69d5d4`):**
+  1. Refactored `api/bots/trip_buddy/graph.py` to export `build_trip_graph(checkpointer, store)` (with `InMemorySaver()` / `InMemoryStore()` fallbacks). Converted all 5 nodes to `async def`, injected `*, store: BaseStore`, offloaded sync SQLAlchemy/LLM calls with `await asyncio.to_thread(...)`, and migrated preferences to `("prefs", user_id)` (`"profile"`, `index=False`) and episodic memories to `("memories", user_id)` (`{"text": ...}`) inside LangGraph's native **`AsyncPostgresStore`**.
+  2. Added FastAPI `lifespan` in `api/main.py`:
      - **CRITICAL WINDOWS TRAP:** `psycopg` v3 async fails on Windows' default `ProactorEventLoop`. At the top of `api/main.py`, set `if sys.platform == "win32": asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())` and run `uvicorn main:app --loop asyncio --reload --port 8000`.
-     - Convert `DATABASE_URL` from `postgresql+psycopg://` to `postgresql://` for `psycopg_pool.AsyncConnectionPool`.
-     - **CRITICAL TRAP:** `AsyncConnectionPool` MUST pass `kwargs={"autocommit": True, "prepare_threshold": 0}` (without `autocommit=True`, `await checkpointer.setup()` fails on `CREATE INDEX CONCURRENTLY`; without `prepare_threshold=0`, pooled connections fail on prepared statement collisions).
-     - Share one `AsyncConnectionPool` between **`AsyncPostgresSaver(pool)`** and **`AsyncPostgresStore(pool, index={"dims": 768, "embed": get_embeddings(768), "fields": ["text"], "distance_type": "cosine"})`**, call `await checkpointer.setup()` and `await store.setup()` once at startup, compile `app.state.trip_graph = build_trip_graph(checkpointer, store)`, and expose it cleanly in `router.py` via `request.app.state.trip_graph`.
-  3. **CRITICAL LANGGRAPH `interrupt()` TRAP:** When LangGraph resumes a paused node, **it re-executes that node from its top line**. Verify NO side-effecting DB write (`store.aput`, `save_booking`) ever executes *before* `interrupt(...)` inside any node.
+     - Converted `DATABASE_URL` from `postgresql+psycopg://` to `postgresql://` for `psycopg_pool.AsyncConnectionPool`.
+     - **CRITICAL TRAP:** `AsyncConnectionPool` passes `kwargs={"autocommit": True, "prepare_threshold": 0}` (without `autocommit=True`, `await checkpointer.setup()` fails on `CREATE INDEX CONCURRENTLY`; without `prepare_threshold=0`, pooled connections fail on prepared statement collisions).
+     - Shared one `AsyncConnectionPool` between **`AsyncPostgresSaver(pool)`** and **`AsyncPostgresStore(pool, index={"dims": 768, "embed": get_embeddings(768), "fields": ["text"]})`**, called `await checkpointer.setup()` and `await store.setup()` once at startup, compiled `app.state.trip_graph = build_trip_graph(checkpointer, store)`, and exposed it cleanly in `router.py` via `getattr(request.app.state, "trip_graph", trip_graph)`.
+  3. **CRITICAL LANGGRAPH `interrupt()` TRAP:** Verified NO side-effecting DB write (`store.aput`, `save_booking`) ever executes *before* `interrupt(...)` inside any node.
   4. **Cryptographic Payload Binding:**
-     - `ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payload_hash TEXT;`
-     - In `store.py`, compute `payload_hash = hashlib.sha256(json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()` (`compute_payload_hash`), embed it in `interrupt["payload"]["payload_hash"]`, and verify it in `save_booking` via `hmac.compare_digest` before saving `bookings.payload_hash`.
-- **Adversarial Verification:** Start chat -> pause at Approval card -> **`Ctrl+C` and restart `uvicorn`** -> click **Approve** in React -> booking succeeds from Postgres checkpoint tables and `bookings.payload_hash` matches the approved payload!
+     - `ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payload_hash TEXT;` (run in `psql -d trip_buddy` before live DB test).
+     - In `store.py`, computed canonical SHA-256 `payload_hash` (`computer_payload_hash`), embedded it in `interrupt["payload"]["payload_hash"]`, and verified it in `save_booking` via `hmac.compare_digest` before saving `bookings.payload_hash`.
+- **Adversarial Verification (during final live E2E test stage):** Start chat -> pause at Approval card -> **`Ctrl+C` and restart `uvicorn`** -> click **Approve** in React -> booking succeeds from Postgres checkpoint tables and `bookings.payload_hash` matches the approved payload!
 
-### Phase 3: Live Weather Tool (Open-Meteo) + True Tool-Calling Agent Loop (`bind_tools`) + Real Token Streaming
+### Phase 3 (RESUME HERE NEXT): Live Weather Tool (Open-Meteo) + True Tool-Calling Agent Loop (`bind_tools`) + Real Token Streaming
+- **Status (23 Nov 2026):** **Phase 3 Warm-Up Concept Questions COMPLETE. Ready to implement Sub-Stage 3A (`core/llminfo.py` + `bots/trip_buddy/tools.py`), then Sub-Stage 3B (`bots/trip_buddy/graph.py` + `bots/trip_buddy/router.py`).**
 - **Architectural Why:** Currently `planner` unconditionally queries one stay and passes a static prompt to `enquire_llm`. Real agentic planning lets the LLM choose tools (`get_weather`, `search_stays`, `compute_trip_cost`, `search_travel_tips_tool`), preserves earlier tool results across reject/re-plan cycles, and streams real LLM tokens instead of artificial `asyncio.sleep(0.03)` word-splitting.
-- **Implementation:**
-  1. Create `api/bots/trip_buddy/tools.py` with LangChain `@tool` functions:
-     - `get_weather(place_id: str, days: int = 3)` calling Open-Meteo (`https://api.open-meteo.com/v1/forecast`, free, no API key, lat/lon dictionary for all 10 places; note in docstring/system prompt that forecasts cover ~14–16 days, so trips beyond 2 weeks fall back to seasonal RAG tips). *(External weather REST API is fine with `httpx`; only LLM/embedding calls are strictly LangChain-only.)*
-     - `lookup_destination(place: str)`
-     - `search_stays(place_id: str, max_price: int | None = None)`
-     - `compute_trip_cost(travel_cost_per_person, room_price_per_night, daily_spend_per_person, people, nights)`
-     - `search_travel_tips_tool(query: str, place_id: str | None = None)`
-  2. Refactor `core/llminfo.py` to expose `get_llm(max_tokens: int = 500)` returning `ChatAnthropic` (reused by `enquire_llm`).
-  3. Upgrade `graph.py` `planner` to a ReAct tool loop (`get_llm().bind_tools(TOOLS)` + `ToolNode` / conditional tool edge, producing structured plan details + `interrupt()` approval card). On `reject`, `MessagesState` retains prior `weather` and `tips` tool outputs so the LLM only re-calls `search_stays` / `compute_trip_cost` when user asks for cheaper stays.
-  4. Upgrade `router.py` to `astream(..., stream_mode=["messages", "updates"])`: emit `token` SSE events directly from `AIMessageChunk` text deltas (no fake sleep) and emit matching `tool` `start`/`end` events for tool calls (`ToolMessage` / `tool_calls`).
+- **Dissected into 2 Connected Sub-Stages (per `AGENTS.md` teaching rules):**
+  - **Sub-Stage 3A (`core/llminfo.py` + `bots/trip_buddy/tools.py`):**
+    1. Refactor `core/llminfo.py` to expose `get_llm(max_tokens: int = 500) -> ChatAnthropic` (plus `get_chat_model = get_llm` alias for the 3-bot platform, and reuse `get_llm(250)` inside `enquire_llm`).
+    2. Create `api/bots/trip_buddy/tools.py` with 5 LangChain `@tool` functions + `TOOLS = [...]`:
+       - `get_weather(place_id: str, days: int = 3)` calling Open-Meteo (`https://api.open-meteo.com/v1/forecast`, free, no API key, `PLACE_COORDS` lat/lon dictionary for all 10 places; docstring notes forecasts cover ~14 days, so trips beyond 2 weeks fall back to `search_travel_tips_tool`).
+       - `lookup_destination(place: str)`
+       - `search_stays(place_id: str, max_price: int | None = None)`
+       - `compute_trip_cost(travel_cost_per_person, room_price_per_night, daily_spend_per_person, people=2, nights=2)`
+       - `search_travel_tips_tool(query: str, place_id: str | None = None)`
+  - **Sub-Stage 3B (`bots/trip_buddy/graph.py` + `bots/trip_buddy/router.py`):**
+    3. Upgrade `graph.py` `planner` to a ReAct tool loop (`get_llm().bind_tools(TOOLS)` + `ToolNode(TOOLS)` / conditional tool edge, producing structured plan details + `interrupt()` approval card with `payload_hash`). On `reject`, `MessagesState` / message list retains prior `weather` and `tips` tool outputs so the LLM only re-calls `search_stays` / `compute_trip_cost` when user asks for cheaper stays.
+    4. Upgrade `router.py` to `astream(..., stream_mode=["messages", "updates"])`: emit `token` SSE events directly from `AIMessageChunk` text deltas (no fake sleep) and emit matching `tool` `start`/`end` events for tool calls (`ToolMessage` / `tool_calls`).
 
 ### Phase 4: MCP Server (`mcp-tools`)
 - **Reference:** `excersices/Lab-project/Notes/Trip-Buddy/trip_mcp_server.py`.
@@ -289,7 +294,9 @@ Copy and paste the exact prompt matching what you are doing in your new **GPT Lu
 
 ## 8. Current Git Working Tree Snapshot (as of 23 Nov 2026)
 
-Recent commits (`git log --oneline -6`):
+Recent commits (`git log --oneline -8`):
+- `e69d5d4` trip phase 2 done: payload_hash, AsyncPostgresStore, AsyncPostgresSaver lifespan *(all 4 Phase 2 files verified via `py_compile` & runtime checks)*
+- `b9119a4` Phase 2 kick off
 - `c6757fb` trip phase 0 done, next phase 1 - v2 *(all Phase 0 fixes + Phase 1 ingestion/eval code; merge conflicts from `1e20a06` resolved)*
 - `1e20a06` trip phase 0 done, next phase 1 *(Mac Phase 0 updates, UI panels, 3-bot `docs/` plan)*
 - `f733245` basic framework for Trip buddy is done, final poslish phase is kickoff state
@@ -298,8 +305,9 @@ Recent commits (`git log --oneline -6`):
 - `943add5` Track Trip Buddy progress and move docs into Practice/
 
 Repo verification (23 Nov 2026):
-- All merge conflicts with `1e20a06` are resolved and committed in `c6757fb` (`.env` remains untracked/ignored).
-- All 10 Python files under `Practice/api/` pass `py_compile` and offline FastAPI/graph/eval imports (`ROUTES` + `EVAL_CASES: 18`, exit code `0`).
+- All Phase 0, Phase 1, and Phase 2 code changes are committed cleanly (`.env` remains untracked/ignored).
+- All 10 Python files under `Practice/api/` pass `py_compile` and offline FastAPI/graph/eval imports (`EVAL_CASES: 18`, all 5 `graph.py` nodes verified as `async def` coroutines, deterministic `payload_hash` verified).
+- **Immediate Resume Point on Next Machine:** Start at **Phase 3, Sub-Stage 3A** (`core/llminfo.py` adding `get_llm(max_tokens=500)` + `get_chat_model = get_llm`, and creating `bots/trip_buddy/tools.py` with the 5 `@tool` functions), followed by **Sub-Stage 3B** (`bots/trip_buddy/graph.py` ReAct `ToolNode` loop + `bots/trip_buddy/router.py` real SSE token streaming).
 
 > **Commit Discipline:** Always inspect `git status` before committing and verify `.env` is NOT listed.
 
