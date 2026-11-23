@@ -1,27 +1,16 @@
-import { Navigate, Outlet, Route, Routes } from "react-router-dom";
-import { Header } from "./components/Header";
+import { Navigate, Route, Routes } from "react-router-dom";
+import { BOTS } from "./config/bots";
 import { BotPage } from "./pages/BotPage";
-import { HomePage } from "./pages/HomePage";
 import { UserProvider } from "./UserContext";
 
-function Layout() {
-  return (
-    <div className="app">
-      <Header />
-      <Outlet />
-    </div>
-  );
-}
+const DEFAULT_BOT = BOTS.find((b) => b.status === "ready")?.id ?? BOTS[0].id;
 
 export default function App() {
   return (
     <UserProvider>
       <Routes>
-        <Route element={<Layout />}>
-          <Route index element={<HomePage />} />
-          <Route path="bots/:botId" element={<BotPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Route>
+        <Route path="bots/:botId" element={<BotPage />} />
+        <Route path="*" element={<Navigate to={`/bots/${DEFAULT_BOT}`} replace />} />
       </Routes>
     </UserProvider>
   );

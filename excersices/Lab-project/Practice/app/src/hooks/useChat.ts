@@ -1,5 +1,6 @@
 // Chat state for one bot + one user + one thread.
-// Sends messages, reads the SSE stream, and handles graph interrupts.
+// Sends messages, reads the SSE stream, handles graph interrupts,
+// and records a client-side trace of every run (for the Run trace panel).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type ChatEvent, type Interrupt, type ResumeValue } from "../api";
@@ -9,8 +10,33 @@ export interface ChatMessage {
   id: string;
   role: "user" | "assistant" | "tool" | "notice";
   text: string;
+  at: number;
   toolStatus?: "running" | "done";
   detail?: string;
+  /** Set on tool rows when the matching "end" event arrives. */
+  endedAt?: number;
+}
+
+export type RunKind = "chat" | "resume";
+export type RunOutcome = "done" | "interrupted" | "error" | "stopped";
+
+export interface RunRecord {
+  id: string;
+  kind: RunKind;
+  /** What started the run: the user message, or the resume action. */
+  label: string;
+  request: unknown;
+  startedAt: number;
+  firstTokenAt?: number;
+  endedAt?: number;
+  outcome?: RunOutcome;
+  events: TraceEvent[];
+}
+
+export interface TraceEvent {
+  id: string;
+  at: number;
+  event: ChatEvent;
 }
 
 function describeResume(r: ResumeValue): string {
@@ -32,16 +58,22 @@ function describeResume(r: ResumeValue): string {
 
 export function useChat(botId: string, userId: string | null) {
   const [threadId, setThreadId] = useState<string>(() => newId());
+  const [startedAt, setStartedAt] = useState<number>(() => Date.now());
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [interrupt, setInterrupt] = useState<Interrupt | null>(null);
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [runs, setRuns] = useState<RunRecord[]>([]);
 
   const abortRef = useRef<AbortController | null>(null);
   // Id of the assistant bubble currently receiving tokens; null = start a new bubble.
   const openAssistantRef = useRef<string | null>(null);
 
-  const applyEvent = useCallback((ev: ChatEvent) => {
+  const patchRun = useCallback((runId: string, fn: (r: RunRecord) => RunRecord) => {
+    setRuns((rs) => rs.map((r) => (r.id === runId ? fn(r) : r)));
+  }, []);
+
+  const applyEvent = useCallback((ev: ChatEvent, at: number) => {
     switch (ev.type) {
       case "token": {
         const openId = openAssistantRef.current;
@@ -50,7 +82,7 @@ export function useChat(botId: string, userId: string | null) {
         } else {
           const id = newId();
           openAssistantRef.current = id;
-          setMessages((m) => [...m, { id, role: "assistant", text: ev.text }]);
+          setMessages((m) => [...m, { id, role: "assistant", text: ev.text, at }]);
         }
         return;
       }
@@ -59,7 +91,7 @@ export function useChat(botId: string, userId: string | null) {
         if (ev.status === "start") {
           setMessages((m) => [
             ...m,
-            { id: newId(), role: "tool", text: ev.name, detail: ev.detail, toolStatus: "running" },
+            { id: newId(), role: "tool", text: ev.name, detail: ev.detail, toolStatus: "running", at },
           ]);
         } else {
           setMessages((m) => {
@@ -67,7 +99,7 @@ export function useChat(botId: string, userId: string | null) {
             for (let i = copy.length - 1; i >= 0; i--) {
               const x = copy[i];
               if (x.role === "tool" && x.text === ev.name && x.toolStatus === "running") {
-                copy[i] = { ...x, toolStatus: "done", detail: ev.detail ?? x.detail };
+                copy[i] = { ...x, toolStatus: "done", detail: ev.detail ?? x.detail, endedAt: at };
                 break;
               }
             }
@@ -90,38 +122,62 @@ export function useChat(botId: string, userId: string | null) {
   }, []);
 
   const run = useCallback(
-    async (start: (signal: AbortSignal) => AsyncGenerator<ChatEvent>) => {
+    async (
+      kind: RunKind,
+      label: string,
+      request: unknown,
+      start: (signal: AbortSignal) => AsyncGenerator<ChatEvent>,
+    ) => {
       const controller = new AbortController();
       abortRef.current = controller;
       openAssistantRef.current = null;
       setStreaming(true);
       setError(null);
+
+      const runId = newId();
+      setRuns((rs) => [...rs, { id: runId, kind, label, request, startedAt: Date.now(), events: [] }]);
+
+      let outcome: RunOutcome = "done";
       try {
-        for await (const ev of start(controller.signal)) applyEvent(ev);
+        for await (const ev of start(controller.signal)) {
+          const at = Date.now();
+          applyEvent(ev, at);
+          if (ev.type === "interrupt") outcome = "interrupted";
+          if (ev.type === "error") outcome = "error";
+          patchRun(runId, (r) => ({
+            ...r,
+            firstTokenAt: r.firstTokenAt ?? (ev.type === "token" ? at : undefined),
+            events: [...r.events, { id: newId(), at, event: ev }],
+          }));
+        }
       } catch (e) {
         if (controller.signal.aborted) {
+          outcome = "stopped";
           // Only note it when the user pressed Stop; New chat / unmount clear the ref first.
           if (abortRef.current === controller) {
-            setMessages((m) => [...m, { id: newId(), role: "notice", text: "Stopped." }]);
+            setMessages((m) => [...m, { id: newId(), role: "notice", text: "Stopped.", at: Date.now() }]);
           }
         } else {
+          outcome = "error";
           setError(e instanceof Error ? e.message : String(e));
         }
       } finally {
+        patchRun(runId, (r) => ({ ...r, endedAt: Date.now(), outcome }));
         if (abortRef.current === controller) abortRef.current = null;
         openAssistantRef.current = null;
         setStreaming(false);
       }
     },
-    [applyEvent],
+    [applyEvent, patchRun],
   );
 
   const send = useCallback(
     (text: string) => {
       const message = text.trim();
       if (!message || !userId || streaming || interrupt) return;
-      setMessages((m) => [...m, { id: newId(), role: "user", text: message }]);
-      void run((signal) => api.chat({ botId, userId, threadId, message }, signal));
+      setMessages((m) => [...m, { id: newId(), role: "user", text: message, at: Date.now() }]);
+      const request = { thread_id: threadId, message };
+      void run("chat", message, request, (signal) => api.chat({ botId, userId, threadId, message }, signal));
     },
     [botId, userId, threadId, streaming, interrupt, run],
   );
@@ -131,8 +187,12 @@ export function useChat(botId: string, userId: string | null) {
       if (!interrupt || !userId || streaming) return;
       const interruptId = interrupt.id;
       setInterrupt(null);
-      setMessages((m) => [...m, { id: newId(), role: "notice", text: describeResume(resume) }]);
-      void run((signal) => api.resume({ botId, userId, threadId, interruptId, resume }, signal));
+      const label = describeResume(resume);
+      setMessages((m) => [...m, { id: newId(), role: "notice", text: label, at: Date.now() }]);
+      const request = { thread_id: threadId, interrupt_id: interruptId, resume };
+      void run("resume", label, request, (signal) =>
+        api.resume({ botId, userId, threadId, interruptId, resume }, signal),
+      );
     },
     [botId, userId, threadId, interrupt, streaming, run],
   );
@@ -144,9 +204,11 @@ export function useChat(botId: string, userId: string | null) {
     abortRef.current = null;
     running?.abort();
     setThreadId(newId());
+    setStartedAt(Date.now());
     setMessages([]);
     setInterrupt(null);
     setError(null);
+    setRuns([]);
   }, []);
 
   // Switching bot or user starts a fresh thread.
@@ -164,5 +226,20 @@ export function useChat(botId: string, userId: string | null) {
     [],
   );
 
-  return { threadId, messages, interrupt, streaming, error, send, respond, stop, newChat };
+  return {
+    threadId,
+    startedAt,
+    messages,
+    interrupt,
+    streaming,
+    error,
+    runs,
+    send,
+    respond,
+    stop,
+    newChat,
+    dismissError: () => setError(null),
+  };
 }
+
+export type ChatController = ReturnType<typeof useChat>;

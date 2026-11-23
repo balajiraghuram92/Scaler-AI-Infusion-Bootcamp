@@ -74,7 +74,7 @@ def build_plan_from_db(
         stay = db.scalars(select(Stay).where(Stay.place_id == place.place_id).order_by(order_col)).first()
 
         rooms = math.ceil(people / 2)
-        stay_share = (rooms * stay.room_price_per_night * nights)
+        stay_share = (rooms * stay.room_price_per_night * nights)//people
         food_total = cost.daily_spend_per_person * nights
         per_person = cost.travel_cost_per_person + stay_share + food_total
 

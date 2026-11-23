@@ -50,7 +50,18 @@ function ApprovalCard({
           ))}
         </dl>
       )}
-      {interrupt.total && <p className="total">{interrupt.total}</p>}
+      {interrupt.total && (
+        <div className="total">
+          <span>Total</span>
+          <strong>{interrupt.total}</strong>
+        </div>
+      )}
+      {interrupt.payload !== undefined && (
+        <details className="raw">
+          <summary>Approval payload (what will be booked)</summary>
+          <pre>{JSON.stringify(interrupt.payload, null, 2)}</pre>
+        </details>
+      )}
 
       {!rejecting ? (
         <div className="actions">

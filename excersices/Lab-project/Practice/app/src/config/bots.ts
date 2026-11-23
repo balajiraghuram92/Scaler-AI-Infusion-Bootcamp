@@ -12,6 +12,14 @@ export interface BotConfig {
   placeholder: string;
   /** Example prompts shown on an empty chat. */
   suggestions: string[];
+  /** What the backend actually does today vs. what is planned. Shown read-only in the config panel. */
+  capabilities?: Capability[];
+}
+
+export interface Capability {
+  name: string;
+  detail: string;
+  status: "live" | "planned";
 }
 
 export const BOTS: BotConfig[] = [
@@ -27,6 +35,16 @@ export const BOTS: BotConfig[] = [
       "Plan a 3-day budget trip to Goa for me, and book the cheapest stay.",
       "Somewhere in the hills for a long weekend in January?",
       "What did I like about my last trip?",
+    ],
+    capabilities: [
+      { name: "Preference onboarding", detail: "LangGraph interrupt, saved to users.prefs", status: "live" },
+      { name: "Episodic memory", detail: "pgvector, filtered by user_id", status: "live" },
+      { name: "Hybrid retrieval", detail: "pgvector + Postgres FTS, RRF", status: "live" },
+      { name: "Human approval gate", detail: "Booking runs only after Approve", status: "live" },
+      { name: "Durable checkpoints", detail: "AsyncPostgresSaver (Phase 2)", status: "planned" },
+      { name: "Weather + tool calling", detail: "Open-Meteo, bind_tools (Phase 3)", status: "planned" },
+      { name: "MCP tool server", detail: "FastMCP (Phase 4)", status: "planned" },
+      { name: "A2A booking agent", detail: "Separate service (Phase 5)", status: "planned" },
     ],
   },
   {

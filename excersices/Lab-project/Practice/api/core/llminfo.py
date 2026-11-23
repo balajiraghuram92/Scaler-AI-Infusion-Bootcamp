@@ -1,16 +1,19 @@
 import os
 from dotenv import load_dotenv
-load_dotenv()
+load_dotenv(override=True)
 
 from langchain_openai import AzureOpenAIEmbeddings
 from langchain_anthropic import ChatAnthropic
- 
-emded_endpoint   = (os.getenv("AZURE_OPENAI_ENDPOINT") or "").strip().rstrip("/").removesuffix("/v1/messages")
-haiku_endpoint   = (os.getenv("AZURE_HAIKU_ENDPOINT"))
-deployment       = (os.getenv("AZURE_OPENAI_EMBED_DEPLOYMENT"))
-haiku_deployment = (os.getenv("AZURE_HAIKU_MODEL_NAME"))
-api_key          = (os.getenv("AZURE_API_KEY") or "").strip()
-api_version      = os.getenv("AZURE_OPENAI_API_VERSION", "2024-10-21")
+
+def _env(name:str) -> str:
+    return (os.getenv(name) or "").strip()
+
+emded_endpoint   = _env("AZURE_OPENAI_ENDPOINT").rstrip("/")
+haiku_endpoint   = _env("AZURE_HAIKU_ENDPOINT").rstrip("/").removesuffix("/v1/messages")
+deployment       = _env("AZURE_OPENAI_EMBED_DEPLOYMENT")
+haiku_deployment = _env("AZURE_HAIKU_MODEL_NAME")
+api_key          = _env("AZURE_API_KEY")
+api_version      = _env("AZURE_OPENAI_API_VERSION") or ("2024-10-21")
 
 
 def get_embeddings(dimensions:int = 768) ->AzureOpenAIEmbeddings:

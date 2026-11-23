@@ -1,6 +1,5 @@
 import asyncio
-import re
-import uuid
+import re 
 from collections.abc import AsyncGenerator
 from typing import Any
 
@@ -40,7 +39,7 @@ async def _stream_text(text:str) -> AsyncGenerator[str,None]:
                 "type" : "token",
                 "text" : chunk})
 
-async def _steam_graph(
+async def _stream_graph(
         graph_input:Any,
         thread_id: str,
         user: User,
@@ -97,7 +96,7 @@ async def chat(
     user: User = Depends(get_current_user),
 )-> StreamingResponse:             
     return StreamingResponse(
-       _steam_graph({
+       _stream_graph({
            "message" : req.message},
            req.thread_id, user),
         media_type = "text/event-stream",
@@ -111,7 +110,7 @@ async def resume(
     user: User = Depends(get_current_user),
 ) -> StreamingResponse: 
     return StreamingResponse(
-        _steam_graph(Command(resume=req.resume), req.thread_id, user),
+        _stream_graph(Command(resume=req.resume), req.thread_id, user),
         media_type="text/event-stream",
         headers=SSE_HEADERS,
     )

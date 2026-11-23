@@ -1,8 +1,6 @@
-import os
 import re
 import uuid
-from typing import Any
-import httpx
+from typing import Any 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy import Computed,ForeignKey, func, select, text
@@ -121,7 +119,7 @@ def search_user_memories(
         rows = db.scalars(
             select(UserMemory)
             .where(UserMemory.user_id == user_id)
-            .order_by(UserMemory.embedding .cosine_distance(q_vec))
+            .order_by(UserMemory.embedding.cosine_distance(q_vec))
             .limit(k)
         ).all()
         return [ m.content for m in rows ]

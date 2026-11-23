@@ -113,11 +113,13 @@ def planner(state:TripState)->dict[str, Any]:
     )
 
     memories = state.get("past_memories") or []
+    user_prefs = state.get('prefs', {})
     trip_block = "\n".join(f"-[{t['doc_id']}] {t['content']}" for t in tips) 
     prompt = ( 
         f"You are a Trip Buddy Planner. Write a concise 3-4 sentence recommendation for {place_name}.\n"
-        f"user request: {state.get('message', "")}\n"
+        f"user request: {state.get('message', '')}\n"
         f"Past trip memories: {memories}\n"
+        f"User preferences: {user_prefs}\n"
         f"Selected stay from DB: {plan['stay_name']} at ₹{plan['room_price']}/night\n"
         f"best months:{plan['best_months']}, cheaper_replan={cheaper},feedback={state.get("feedback", "")}. \n"
         f"RRF Retrieved travel tips(MUST cite the [doc_id] tags inline):\n{trip_block}"
