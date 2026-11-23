@@ -122,18 +122,16 @@ Source: https://balajiraghuram92.github.io/AWS-Capstone/ (23 projects). Practise
 
 No project covers **A2A**; add it to P7 or drop it.
 
-## 11. Progress (as of 19 Nov 2026)
+## 11. Progress (as of 23 Nov 2026)
 
 ### Done
-- **UI built** (by Claude, on request): `Practice/app/`, React + TypeScript + Vite. Pushed in commit `9da8a3b`.
-  - Bot dropdown → `/bots/<id>`; bots listed in `src/config/bots.ts` (Trip Buddy ready; AI Tutor, Vendor Risk "coming soon").
+- **UI built** (by Claude, on request): `Practice/app/`, React + TypeScript + Vite. Pushed in commit `9da8a3b` and updated in `1e20a06` (including SetupPanel, TracePanel, and multi-bot scaffolding).
+  - Bot dropdown → `/bots/<id>`; bots listed in `src/config/bots.ts` (Trip Buddy ready; plus multi-bot week plan in `Practice/docs/`).
   - Demo user picker → `X-User-Id` header on every request.
   - Streaming chat (SSE), tool lines, Stop, New chat, approval card (Approve / Request changes), input card (Save / Skip).
-  - Mock mode: `VITE_USE_MOCK=true` in `app/.env.development` (default). Set `false` to call FastAPI on `localhost:8000` via the Vite proxy; restart `npm run dev`.
+  - Mock mode: `VITE_USE_MOCK=false` in `app/.env.development` (calls FastAPI on `localhost:8000` via Vite proxy).
   - Docker: nginx serves the build and proxies `/api/*` to `API_UPSTREAM` (buffering off for SSE).
 - **API contract** in `Practice/api/README.md` (endpoints, events, interrupt shapes, rules).
-- **API skeleton** (empty `__init__.py` only): `Practice/api/core/`, `bots/`, `bots/trip_buddy/`. The Python package is `trip_buddy`; the URL stays `/api/bots/trip-buddy` via the router prefix.
-- Commit `585c22c` is local only (not pushed). This summary and `requirements.txt` were later moved into `Practice/` (not committed yet).
 
 ### Container architecture agreed
 - `web` container (nginx + React build, public) and `api` container (one FastAPI app, one router per bot, internal only) on Azure Container Apps. Same two images for every bot = uniform live testing.
@@ -143,10 +141,13 @@ No project covers **A2A**; add it to P7 or drop it.
 1. **Milestone 1 (Done):** FastAPI skeleton (`/api/health`, `/api/users` backed by portable PostgreSQL 18.7 `trip_buddy` DB on port `5433` via SQLAlchemy 2.0 + `psycopg` v3, `core/users.py`, `core/sse.py`, `bots/__init__.py`, `main.py`).
 2. **Milestone 2 (Done):** DB-backed `places`, `stays`, `costs` tables seeded in PostgreSQL (`bots/trip_buddy/store.py`), user preferences persisted in `users.prefs` (`JSONB`), and `/chat` + `/resume` streaming onboarding (`input`) and booking (`approval`) interrupts to the live React UI (`VITE_USE_MOCK=false`).
 3. **Milestone 3a (Done):** Real LangGraph `StateGraph` (`bots/trip_buddy/graph.py`) with 5 nodes (`load_memory → onboarding → planner → approval → book_trip`), conditional edge on approval (`approve` → `book_trip`, `reject` → `planner`), `interrupt()` + `Command(resume=...)`, `InMemorySaver` checkpointer, and confirmed bookings persisted to the PostgreSQL `bookings` table. `bots/trip_buddy/router.py` streams directly from `trip_graph.astream(..., stream_mode="updates")`.
-4. **Milestone 3b & 3c initial code (Written, compiles; Phase 0 fixes + live E2E test next):**
-   - `bots/trip_buddy/rag.py` + PostgreSQL `travel_tips` (19 unembedded rows, HNSW `vector(768)` + `tsvector` GIN) and `user_memories` (`user_id` filtered + HNSW `vector(768)`) using Azure AI Foundry `AzureOpenAIEmbeddings` (`text-embedding-3-small`, `dimensions=768`) + RRF hybrid search.
-   - `core/llminfo.py` + `bots/trip_buddy/graph.py` wired with LangChain `ChatAnthropic` (`enquire_llm`) so `planner` synthesizes recommendations citing `[doc_id]` and `book_trip` saves episodic memories.
-5. **Remaining Phases (Phases 0–6):** See [`TRIP_BUDDY_PLANNER_HANDOFF.md`](./TRIP_BUDDY_PLANNER_HANDOFF.md) (Phase 0 fixes & live E2E -> Phase 1 50–80 docs + Recall@k eval -> Phase 2 `AsyncPostgresSaver` + `payload_hash` -> Phase 3 Open-Meteo weather + `bind_tools` + real token streaming -> Phase 4 MCP -> Phase 5 A2A -> Phase 6 Docker/Azure).
+4. **Milestone 3b/3c + Phase 0 & Phase 1 Code (Done & Committed in `c6757fb`):**
+   - **Phase 0 fixes completed:** `core/llminfo.py` (`.removesuffix("/v1/messages")` + `_env()` + `embed_endpoint` fix + `load_dotenv(override=True)`), `bots/trip_buddy/store.py` (`// people` cost fix + `Travel` detail row), `bots/trip_buddy/graph.py` (`User preferences` in planner prompt + single-quoted f-string keys), `core/users.py` (`load_dotenv(override=True)`), and `Practice/requirements.txt` (`uvicorn[standard]`, `psycopg[binary]`, `langgraph-checkpoint-postgres`, `psycopg-pool`).
+   - **Phase 1 code completed:** `bots/trip_buddy/rag.py` (`ingest_pending_tips()` locked batch indexer using `itertools.batched` + `with_for_update(skip_locked=True)` + CLI `__main__`), `core/users.py` (`require_admin` header check), `bots/trip_buddy/router.py` (`POST /admin/ingest` admin backfill endpoint), and `bots/trip_buddy/eval_rag.py` (18-case Vector-only vs Keyword-only vs Hybrid RRF `Recall@3` & `MRR@3` evaluator).
+   - **Verified:** All 10 backend `.py` files pass `py_compile` and offline FastAPI/graph/eval imports; merge conflicts from `1e20a06` resolved cleanly.
+5. **What's Next (Live testing deferred to final stage by learner choice):**
+   - **Phase 1 DB execution (optional before or during final testing):** Paste expanded tips directly via `psql -d trip_buddy`, set `ADMIN_API_KEY` in `.env`, run batch ingestion + `eval_rag.py`.
+   - **Phase 2 (`AsyncPostgresSaver` + `AsyncPostgresStore` + `payload_hash`):** See [`TRIP_BUDDY_PLANNER_HANDOFF.md`](./TRIP_BUDDY_PLANNER_HANDOFF.md) §6, alongside the 3-bot shared platform roadmap in [`docs/README.md`](./docs/README.md).
 
 ### Environment notes (Office Windows 11 machine)
 - Native Windows 11 (no WSL or Docker on this machine); portable PostgreSQL 18.7 with **`pgvector 0.8.6` enabled** running on `127.0.0.1:5433`, database `trip_buddy`.
@@ -157,4 +158,4 @@ No project covers **A2A**; add it to P7 or drop it.
 
 ## 12. Next step (when resuming)
 
-**Read [`TRIP_BUDDY_PLANNER_HANDOFF.md`](./TRIP_BUDDY_PLANNER_HANDOFF.md) first**—it contains the complete, verified codebase audit (including exact Phase 0 bug lines in `core/llminfo.py`, `bots/trip_buddy/store.py`, and `bots/trip_buddy/graph.py`), live PostgreSQL schema/row counts, the full Phase 0–6 execution blueprint, and ready-to-paste prompts engineered for high-reasoning models (GPT Luna 6 xHigh / Gemini Hydrogen).
+**Read [`TRIP_BUDDY_PLANNER_HANDOFF.md`](./TRIP_BUDDY_PLANNER_HANDOFF.md) first**—it reflects the verified 23 Nov 2026 state (Phase 0 code fixes complete, Phase 1 RAG ingestion/eval code complete, live DB/Azure testing deferred to final stage) plus the Phase 2–6 blueprint and [`docs/README.md`](./docs/README.md) multi-bot schedule.

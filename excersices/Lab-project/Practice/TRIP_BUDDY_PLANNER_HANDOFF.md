@@ -2,7 +2,7 @@
 
 > **Purpose:** Self-contained technical specification, codebase audit, database state, phased roadmap (Phases 0–6), and high-leverage prompt playbook so a high-reasoning model (**GPT Luna 6 xHigh**, or **Gemini Hydrogen**) can immediately take over tutoring and reviewing Trip Buddy at maximum quality—zero repeated onboarding, zero lost invariants, zero broken assumptions.
 >
-> **Last verified:** 20 Nov 2026 (static audit + `py_compile` across all 9 API files, graph import smoke check, live PostgreSQL 18.7 schema/row inspection, git status check).
+> **Last verified:** 23 Nov 2026 (all Phase 0 fixes and Phase 1 code files verified via `py_compile`, SQLAlchemy query check, and offline FastAPI/graph/eval imports; merge conflicts from `1e20a06` resolved and committed in `c6757fb`).
 
 ---
 
@@ -73,6 +73,7 @@ Trip Buddy is **not a turnkey product**—it is the learner's hands-on rehearsal
 - `AZURE_HAIKU_MODEL_NAME`
 - `AZURE_API_KEY`
 - `LANGSMITH_API_KEY`, `LANGSMITH_TRACING`, `LANGSMITH_PROJECT`
+- `ADMIN_API_KEY` — required by `require_admin` dependency on `POST /api/bots/trip-buddy/admin/ingest`
 - *(Legacy unused keys also in `.env`: `AWS_BEARER_TOKEN_BEDROCK_*`, `DEEPINFRA_*` — ignore for Trip Buddy.)*
 
 ---
@@ -97,48 +98,32 @@ Verified against live server (`PostgreSQL 18.7`, `vector 0.8.6`) on 20 Nov 2026:
 
 ## 4. Complete Codebase Inventory & Verified Defect List
 
-### File Inventory (as of 20 Nov 2026)
+### File Inventory (as of 23 Nov 2026)
 
 | File | Lines | Responsibility | Status |
 |---|---|---|---|
-| `Practice/api/main.py` | 19 | FastAPI app, `/api/health`, `/api/users`, mounts `BOTS` under `/api/bots/{bot_id}` | Working (will add `lifespan` for `AsyncPostgresSaver` in Phase 2) |
+| `Practice/api/main.py` | 19 | FastAPI app, `/api/health`, `/api/users`, mounts `BOTS` under `/api/bots/{bot_id}` | Working (will add `lifespan` + Windows loop policy in Phase 2) |
 | `Practice/api/bots/__init__.py` | 7 | Bot registry `[('trip-buddy', trip_buddy_router)]` | Working |
 | `Practice/api/core/sse.py` | 5 | `sse(event)` -> `"data: {json}\n\n"` (`ensure_ascii=False`) | Working |
-| `Practice/api/core/users.py` | 78 | SQLAlchemy `engine`/`SessionLocal`/`Base`/`User`, `get_db`, `list_users`, `get_current_user`, `save_user_prefs` | Working (minor: `load_dotenv(override=True)` on L11) |
-| `Practice/api/core/llminfo.py` | 43 | Centralized Azure AI Foundry factories: `get_embeddings()` (`AzureOpenAIEmbeddings`) & `enquire_llm()` (`ChatAnthropic`) | **1 CRITICAL 404 BUG** (see Defect #1 below) |
-| `Practice/api/bots/trip_buddy/store.py` | 134 | `Booking`/`Place`/`Stay`/`Cost` ORM models, `find_place_in_message`, `build_plan_from_db`, `save_booking` | **1 MATH BUG + 1 DISPLAY GAP** (see Defect #2) |
-| `Practice/api/bots/trip_buddy/rag.py` | 134 | `TravelTip`/`UserMemory` ORM (`Vector(768)`, `TSVECTOR`), `embed_texts`, `index_unembedded_trips`, `search_travel_tips` (RRF), `search_user_memories`, `save_user_memory` | Compiles; minor leftover imports (see Hygiene #4) |
-| `Practice/api/bots/trip_buddy/graph.py` | 190 | 5-node LangGraph `StateGraph` (`load_memory → onboarding → planner → approval → book_trip`), conditional edge on approval, `InMemorySaver` | **1 PROMPT GAP + quote compatibility** (see Defect #3) |
-| `Practice/api/bots/trip_buddy/router.py` | 117 | `POST /chat` & `POST /resume` streaming `trip_graph.astream(..., stream_mode="updates")` as SSE | Compiles; minor unused import/typo (see Hygiene #5) |
-| `Practice/requirements.txt` | 10 | Python dependency list | Minor extras cleanup (see Hygiene #7) |
-| `Practice/app/` (React + TS + Vite) | — | Pre-built UI (`types.ts`, `httpClient.ts`, `mockClient.ts`, `UserContext.tsx`, `useChat.ts`, `InterruptCard.tsx`, `vite.config.ts`, `nginx/default.conf.template`, `Dockerfile`) | Complete; `VITE_USE_MOCK=false` already set |
+| `Practice/api/core/users.py` | 87 | SQLAlchemy `engine`/`SessionLocal`/`Base`/`User`, `get_db`, `list_users`, `get_current_user`, `require_admin`, `save_user_prefs` | Phase 0 & 1 Done (`override=True` + `require_admin`) |
+| `Practice/api/core/llminfo.py` | 46 | Centralized Azure AI Foundry factories: `get_embeddings()` (`AzureOpenAIEmbeddings`) & `enquire_llm()` (`ChatAnthropic`) | Phase 0 Done (`_env()` + `.removesuffix` + `embed_endpoint` fix) |
+| `Practice/api/bots/trip_buddy/store.py` | 137 | `Booking`/`Place`/`Stay`/`Cost` ORM models, `find_place_in_message`, `build_plan_from_db`, `save_booking` | Phase 0 Done (`// people` + `Travel` row); `payload_hash` next in Phase 2 |
+| `Practice/api/bots/trip_buddy/rag.py` | 165 | `TravelTip`/`UserMemory` ORM (`Vector(768)`, `TSVECTOR`), `embed_texts`, `ingest_pending_tips` (locked batches), `search_travel_tips` (RRF), `search_user_memories`, `save_user_memory` | Phase 0 & 1 Done (clean imports + batched ingest + CLI `__main__`) |
+| `Practice/api/bots/trip_buddy/graph.py` | 192 | 5-node LangGraph `StateGraph` (`load_memory → onboarding → planner → approval → book_trip`), conditional edge on approval, `InMemorySaver` | Phase 0 Done (`prefs` in prompt + quote fix); `AsyncPostgresStore` in Phase 2 |
+| `Practice/api/bots/trip_buddy/router.py` | 127 | `POST /chat`, `POST /resume`, and `POST /admin/ingest` (`require_admin`) | Phase 0 & 1 Done (`_stream_graph` fix + `/admin/ingest`) |
+| `Practice/api/bots/trip_buddy/eval_rag.py` | 98 | 18-case Vector-only vs Keyword-only vs Hybrid RRF `Recall@3` & `MRR@3` benchmark | Phase 1 Done (verified via `py_compile` & mock run) |
+| `Practice/requirements.txt` | 12 | Python dependency list (`uvicorn[standard]`, `psycopg[binary]`, `langgraph-checkpoint-postgres`, `psycopg-pool`, `httpx`) | Phase 0 & Phase 2 deps ready |
+| `Practice/app/` (React + TS + Vite) | — | UI (`types.ts`, `httpClient.ts`, `mockClient.ts`, `UserContext.tsx`, `useChat.ts`, `InterruptCard.tsx`, `SetupPanel.tsx`, `TracePanel.tsx`) | Updated in `1e20a06`; `VITE_USE_MOCK=false` |
 
-### Audited Defect List (Exact File & Line References — Verified 20 Nov 2026)
+### Phase 0 Defect List — ALL RESOLVED (Verified 23 Nov 2026)
 
-#### A. Must-Fix Bugs Before First Live Smoke Test (Phase 0)
-1. **[CRITICAL — 404 Runtime Error] `api/core/llminfo.py` lines 8–9 & 39:**
-   - **Bug:** `.removesuffix("/v1/messages")` was accidentally placed on line 8 (`emded_endpoint`) instead of line 9 (`haiku_endpoint`). Because `AZURE_HAIKU_ENDPOINT` in `.env` already ends with `/anthropic/v1/messages` and `ChatAnthropic` automatically appends `/v1/messages`, `base_url=haiku_endpoint` will POST to `.../anthropic/v1/messages/v1/messages` and fail with **HTTP 404**.
-   - **Fix:**
-     - L3: `load_dotenv(override=True)`
-     - L8: `emded_endpoint = (os.getenv("AZURE_OPENAI_ENDPOINT") or "").strip().rstrip("/")`
-     - L9: `haiku_endpoint = (os.getenv("AZURE_HAIKU_ENDPOINT") or "").strip().rstrip("/").removesuffix("/v1/messages")`
-     - L10–11: safely strip (`(os.getenv(...) or "").strip()`) so `None` doesn't exist before `if not ...`.
-2. **[CRITICAL — Cost Math & Card Breakdown Bug] `api/bots/trip_buddy/store.py` line 77 & lines 89–100:**
-   - **Bug:** Line 77 has `stay_share = (rooms * stay.room_price_per_night * nights)` — missing **`// people`**. With default `people=2`, every person is charged 100% of the room instead of 50%.
-   - **Fix L77:** `stay_share = (rooms * stay.room_price_per_night * nights) // people`
-   - **Display Gap L89–100:** `per_person` includes `cost.travel_cost_per_person`, and `interrupt["details"]` lists Destination, Stay, and Food & local spend, but omits the Travel row (`{"label": f"Travel ({cost.travel_mode})", "value": f"₹{cost.travel_cost_per_person} per person"}`). Add it so the card's line items sum cleanly to `total`.
-3. **[LOGIC — Personalization Ignored + Quote Portability] `api/bots/trip_buddy/graph.py` lines 117–125:**
-   - **Bug:** `load_memory` and `onboarding` put `prefs` into `TripState`, but `planner()`'s `prompt` (L117–124) never passes `User preferences: {state.get('prefs', {})}` to Claude Haiku! Add `f"User preferences: {state.get('prefs', {})}\n"` to `prompt` so food/pace/avoid preferences actually shape the recommendation.
-   - **Portability L119 & L122:** Nested double quotes inside double-quoted f-strings (`state.get('message', "")` and `state.get("feedback", "")`) work in local Python 3.14 (PEP 701) but break on Python 3.11 Docker images; change inner quotes to single quotes (`''`).
-
-#### B. Cleanup / Hygiene Items (Fix in Phase 0)
-4. **`api/bots/trip_buddy/rag.py` L1, L5, L49, L75, L119, L124:**
-   - Remove unused `import os` (L1) and unused `import httpx` (L5) so `rag.py` obeys `AGENTS.md` cleanly.
-   - Optional tidy: rename `index_unembedded_trips` -> `index_unembedded_tips`; remove stray space before `.` on L124 (`UserMemory.embedding.cosine_distance`); optionally use `get_embeddings(dimensions=EMBED_DIM).embed_query(query)` for single query embeddings on L75 and L119.
-5. **`api/bots/trip_buddy/router.py` L3, L43, L100, L114:**
-   - Remove unused `import uuid` (L3); optional rename `_steam_graph` -> `_stream_graph`.
-6. **`api/core/users.py` L11:** Change `load_dotenv()` -> `load_dotenv(override=True)` so restarted shells/uvicorn always pick up `.env` edits.
-7. **`Practice/requirements.txt`:** Use `uvicorn[standard]` and `psycopg[binary]`, and remove direct `httpx` once `rag.py` removes `import httpx` (until Phase 3 Open-Meteo weather tool re-adds `httpx` intentionally for non-LLM REST calls).
+1. **[RESOLVED]** `api/core/llminfo.py`: Moved `.removesuffix("/v1/messages")` onto `haiku_endpoint`, added `load_dotenv(override=True)` + `_env()`, and fixed upstream `emded_endpoint` typo to `embed_endpoint`.
+2. **[RESOLVED]** `api/bots/trip_buddy/store.py`: Fixed `stay_share` with `// people` (L77) and added the `Travel ({cost.travel_mode})` row inside `interrupt["details"]` (L91–94).
+3. **[RESOLVED]** `api/bots/trip_buddy/graph.py`: Added `User preferences: {user_prefs}` to `planner` prompt (L122) and replaced nested double quotes with single quotes (L120, L124).
+4. **[RESOLVED]** `api/bots/trip_buddy/rag.py`: Removed unused `os` & `httpx`, cleaned `.cosine_distance`, added `ingest_pending_tips()` batch indexer (`itertools.batched` + `with_for_update(skip_locked=True)`) + `__main__` CLI.
+5. **[RESOLVED]** `api/bots/trip_buddy/router.py`: Removed unused `uuid`, fixed `_stream_graph` spelling, and added `POST /admin/ingest` (`require_admin`).
+6. **[RESOLVED]** `api/core/users.py`: Changed to `load_dotenv(override=True)` and added `require_admin` (`X-Admin-Key`).
+7. **[RESOLVED]** `Practice/requirements.txt`: Switched to `uvicorn[standard]` + `psycopg[binary]` and added `langgraph-checkpoint-postgres` + `psycopg-pool` (kept `httpx` intentionally for Phase 3 Open-Meteo / Phase 5 A2A REST calls).
 
 ---
 
@@ -168,10 +153,11 @@ Do **not** change these wire shapes when modifying backend code (`Practice/api/R
 ## 6. Deep Technical Implementation Roadmap (Phases 0 through 6)
 
 ### Phase 0 (START HERE): Fix the 3 Bugs + First Live End-to-End Smoke Test
+- **Status (23 Nov 2026):** **ALL CODE FIXES COMPLETE** (committed in `c6757fb`). Live API/UI/Azure smoke testing is deferred to the final test stage by learner preference.
 - **Goal:** Prove the full stack (React -> FastAPI -> Postgres/pgvector -> Azure OpenAI Embeddings -> Hybrid RRF -> Azure Claude Haiku -> LangGraph `interrupt()` -> Postgres `bookings` & `user_memories` -> LangSmith trace) works end-to-end.
-- **Steps:**
-  1. Tutor the learner through applying Must-Fix #1 (`llminfo.py`), #2 (`store.py`), #3 (`graph.py`), and Cleanup #4–7 (`rag.py`, `router.py`, `users.py`, `requirements.txt`).
-  2. Run `py_compile` + graph import check.
+- **Steps (when running live verification):**
+  1. ~~Tutor the learner through applying Must-Fix #1 (`llminfo.py`), #2 (`store.py`), #3 (`graph.py`), and Cleanup #4–7 (`rag.py`, `router.py`, `users.py`, `requirements.txt`).~~ **Done & verified (`py_compile` + offline FastAPI/eval import passed).**
+  2. ~~Run `py_compile` + graph import check.~~ **Done.**
   3. Start `uvicorn main:app --reload --port 8000` (from `Practice/api`) and `npm run dev` (from `Practice/app`), open `http://localhost:5173`.
   4. Execute all **5 live test scenarios**:
      - **Test 1 (RAG Backfill + RRF + LLM Citations):** Select `Asha`, ask `"Plan a 3-day budget trip to Goa in July"`. Confirm tool lines (`node:load_memory`, `node:onboarding`, `node:planner`), Azure embeds all 19 `travel_tips` rows, and Claude Haiku cites `[goa-season]` / `[goa-areas]` inline while respecting Asha's preferences.
@@ -190,29 +176,31 @@ Do **not** change these wire shapes when modifying backend code (`Practice/api/R
      - If `ChatAnthropic` returns `401`/`403` on Azure AI Foundry `/anthropic`: add `default_headers={"api-key": api_key}` to `ChatAnthropic(...)` in `core/llminfo.py` (some Foundry gateways require `api-key` rather than `x-api-key`).
      - If `AzureOpenAIEmbeddings` returns `400` on `dimensions`: confirm `api_version` is `"2024-10-21"`.
   7. **LangSmith Verification:** Confirm runs appear under `LANGSMITH_PROJECT` with `AzureOpenAIEmbeddings` and `ChatAnthropic` child spans.
-  8. **Git Checkpoint:** Once Phase 0 passes, help the learner stage & commit all Milestone 1–3b/3c files cleanly—explicitly checking `git status` first to guarantee `.env` is NOT staged.
+  8. **Git Checkpoint:** ~~Commit all Milestone 1–3b/3c files cleanly.~~ **Done in `c6757fb` (`.env` excluded).**
 
 ### Phase 1: Expand RAG Corpus (50–80 Docs) + Seeded Memories + Retrieval Evaluation (`Recall@k`)
+- **Status (23 Nov 2026):** **ALL CODE COMPLETE** (`ingest_pending_tips` in `rag.py`, `POST /admin/ingest` in `router.py`, `require_admin` in `core/users.py`, and 18-case benchmark in `eval_rag.py`). Remaining for Phase 1 (can be run in Phase 1 chat or final test stage): paste 79 additional tips into `psql -d trip_buddy`, run `ingest_pending_tips`, and run `eval_rag.py`.
 - **Design Doc Target:** Section 3 (`50–80 quality travel docs`, `2–3 seeded dummy users with memories`, `small test set, recall@k`).
 - **Implementation:**
   1. Run the `INSERT INTO travel_tips ...` SQL **directly in `psql`** (`-d trip_buddy`) to expand `travel_tips` from 19 to **50–80 distinct, high-signal travel docs** (`ON CONFLICT (doc_id) DO NOTHING`, `embedding` left `NULL` so `ingest_pending_tips()` embeds only new rows via Azure)—do **not** store seed `.sql` or hardcoded data files in the repo code. Cover: month-by-month weather/monsoon nuances across all 10 places, neighborhood/area tradeoffs (quiet vs party, family vs backpacker), vegetarian/local food guides, transport options (train vs flight vs overnight bus), packing/safety rules, and group-size cost rules.
   2. Seed 2–3 realistic past-trip memories each for `Asha` and `Ravi` directly via `AsyncPostgresStore` (once Phase 2 Store is wired, using a one-off CLI command—not committed seed data in app code—e.g., Asha prefers quiet South Goa / vegetarian cafés / dislikes long winding drives; Ravi prefers budget hostels / trekking / adventure rafting).
-  3. Create `api/bots/trip_buddy/eval_rag.py` with **15–20 labeled test queries** (`query`, `place_id`, `expected_doc_ids`) that benchmarks **Vector-only (`pgvector`) vs Keyword-only (`ts_rank`) vs Hybrid RRF** using **`Recall@3`** and **`MRR`**, plus an automated **cross-user isolation assertion** verifying Asha's query never leaks Ravi's memories (and vice versa).
+  3. Create `api/bots/trip_buddy/eval_rag.py` (**Done**) with **15–20 labeled test queries** (`query`, `place_id`, `expected_doc_ids`) that benchmarks **Vector-only (`pgvector`) vs Keyword-only (`ts_rank`) vs Hybrid RRF** using **`Recall@3`** and **`MRR`**, plus an automated **cross-user isolation assertion** verifying Asha's query never leaks Ravi's memories (and vice versa).
 - **Acceptance:** `Recall@3` and `MRR` printed cleanly; RRF >= single-mode baselines; isolation assertion passes 100%.
 
-### Phase 2: Stateless Persistence (`AsyncPostgresSaver`) + Payload Hash Binding (`payload_hash`)
-- **Architectural Why:** `InMemorySaver()` stores graph checkpoints in process RAM. On Azure Container Apps (scale-to-zero or multiple instances), clicking **Approve** hits a fresh container and loses the paused thread. State must live in PostgreSQL.
-- **Packages to Install (`Practice\.venv`):** `pip install langgraph-checkpoint-postgres psycopg-pool` (and update `Practice/requirements.txt`).
+### Phase 2: Stateless Persistence (`AsyncPostgresSaver` + `AsyncPostgresStore`) + Payload Hash Binding (`payload_hash`)
+- **Architectural Why:** `InMemorySaver()` stores graph checkpoints in process RAM. On Azure Container Apps (scale-to-zero or multiple instances), clicking **Approve** hits a fresh container and loses the paused thread. State and user memory must live in PostgreSQL.
+- **Packages (`Practice\.venv` & `Practice/requirements.txt`):** `langgraph-checkpoint-postgres`, `psycopg-pool` (listed in `requirements.txt`; install into `Practice\.venv` if not yet installed).
 - **Key Implementation Details & Traps:**
-  1. Refactor `api/bots/trip_buddy/graph.py` to export `build_trip_graph(checkpointer)` instead of hardcoding `InMemorySaver()`.
+  1. Refactor `api/bots/trip_buddy/graph.py` to export `build_trip_graph(checkpointer, store)` instead of hardcoding `InMemorySaver()`. Convert nodes to `async def`, inject `*, store: BaseStore`, offload sync SQLAlchemy/LLM calls with `await asyncio.to_thread(...)`, and migrate preferences to `("prefs", user_id)` (`"profile"`) and episodic memories to `("memories", user_id)` (`{"text": ...}`) inside LangGraph's native **`AsyncPostgresStore`**.
   2. Add FastAPI `lifespan` in `api/main.py`:
+     - **CRITICAL WINDOWS TRAP:** `psycopg` v3 async fails on Windows' default `ProactorEventLoop`. At the top of `api/main.py`, set `if sys.platform == "win32": asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())` and run `uvicorn main:app --loop asyncio --reload --port 8000`.
      - Convert `DATABASE_URL` from `postgresql+psycopg://` to `postgresql://` for `psycopg_pool.AsyncConnectionPool`.
      - **CRITICAL TRAP:** `AsyncConnectionPool` MUST pass `kwargs={"autocommit": True, "prepare_threshold": 0}` (without `autocommit=True`, `await checkpointer.setup()` fails on `CREATE INDEX CONCURRENTLY`; without `prepare_threshold=0`, pooled connections fail on prepared statement collisions).
-     - Call `await checkpointer.setup()` once at startup, compile `trip_graph = build_trip_graph(checkpointer)`, and inject/expose it cleanly to `router.py` (e.g., via `request.app.state.trip_graph` or a shared accessor).
-  3. **CRITICAL LANGGRAPH `interrupt()` TRAP:** When LangGraph resumes a paused node, **it re-executes that node from its top line**. Verify NO side-effecting DB write (`save_user_prefs`, `save_booking`, `save_user_memory`) ever executes *before* `interrupt(...)` inside any node.
+     - Share one `AsyncConnectionPool` between **`AsyncPostgresSaver(pool)`** and **`AsyncPostgresStore(pool, index={"dims": 768, "embed": get_embeddings(768), "fields": ["text"], "distance_type": "cosine"})`**, call `await checkpointer.setup()` and `await store.setup()` once at startup, compile `app.state.trip_graph = build_trip_graph(checkpointer, store)`, and expose it cleanly in `router.py` via `request.app.state.trip_graph`.
+  3. **CRITICAL LANGGRAPH `interrupt()` TRAP:** When LangGraph resumes a paused node, **it re-executes that node from its top line**. Verify NO side-effecting DB write (`store.aput`, `save_booking`) ever executes *before* `interrupt(...)` inside any node.
   4. **Cryptographic Payload Binding:**
      - `ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payload_hash TEXT;`
-     - In `store.py`, compute `payload_hash = hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()` and embed it in `interrupt["payload"]["payload_hash"]` (or top-level and verified in `book_trip` against recomputed SHA-256). Store `payload_hash` in `bookings`.
+     - In `store.py`, compute `payload_hash = hashlib.sha256(json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()` (`compute_payload_hash`), embed it in `interrupt["payload"]["payload_hash"]`, and verify it in `save_booking` via `hmac.compare_digest` before saving `bookings.payload_hash`.
 - **Adversarial Verification:** Start chat -> pause at Approval card -> **`Ctrl+C` and restart `uvicorn`** -> click **Approve** in React -> booking succeeds from Postgres checkpoint tables and `bookings.payload_hash` matches the approved payload!
 
 ### Phase 3: Live Weather Tool (Open-Meteo) + True Tool-Calling Agent Loop (`bind_tools`) + Real Token Streaming
@@ -299,21 +287,21 @@ Copy and paste the exact prompt matching what you are doing in your new **GPT Lu
 
 ---
 
-## 8. Current Git Working Tree Snapshot (as of 20 Nov 2026)
+## 8. Current Git Working Tree Snapshot (as of 23 Nov 2026)
 
 Recent commits (`git log --oneline -6`):
+- `c6757fb` trip phase 0 done, next phase 1 - v2 *(all Phase 0 fixes + Phase 1 ingestion/eval code; merge conflicts from `1e20a06` resolved)*
+- `1e20a06` trip phase 0 done, next phase 1 *(Mac Phase 0 updates, UI panels, 3-bot `docs/` plan)*
+- `f733245` basic framework for Trip buddy is done, final poslish phase is kickoff state
 - `b2b71fd` Stop tracking `.env`
 - `1a7b2c7` Added `.env` to ignore category
 - `943add5` Track Trip Buddy progress and move docs into Practice/
-- `585c22c` Add Trip Buddy design summary and move requirements.txt
-- `9da8a3b` Add help-bots React UI and FastAPI contract for Trip Buddy
-- `d10a127` Trip Buddy HLD
 
-Uncommitted changes (`git status -s`):
-- **Modified:** `AGENTS.md`, `CLAUDE.md`, `excersices/Lab-project/Practice/TRIP_BUDDY_DESIGN_SUMMARY.md`, `excersices/Lab-project/Practice/api/bots/__init__.py`, `excersices/Lab-project/Practice/api/core/users.py`, `excersices/Lab-project/Practice/app/.env.development`, `excersices/Lab-project/Practice/requirements.txt`
-- **Untracked:** `excersices/Lab-project/Practice/TRIP_BUDDY_PLANNER_HANDOFF.md`, `excersices/Lab-project/Practice/api/main.py`, `api/core/sse.py`, `api/core/llminfo.py`, `api/bots/trip_buddy/{store,rag,graph,router}.py`
+Repo verification (23 Nov 2026):
+- All merge conflicts with `1e20a06` are resolved and committed in `c6757fb` (`.env` remains untracked/ignored).
+- All 10 Python files under `Practice/api/` pass `py_compile` and offline FastAPI/graph/eval imports (`ROUTES` + `EVAL_CASES: 18`, exit code `0`).
 
-> **Commit Discipline:** Make a clean commit right after **Phase 0** passes live testing. Always inspect `git status` beforehand and verify `.env` is NOT listed.
+> **Commit Discipline:** Always inspect `git status` before committing and verify `.env` is NOT listed.
 
 ---
 
