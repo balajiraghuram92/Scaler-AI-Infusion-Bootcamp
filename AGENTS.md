@@ -16,29 +16,35 @@ This is the single source of instructions for **any** coding agent in this repo:
 - Secrets live in `.env` at the repo root: **never read or print values, never commit it**. Check key names only. (No `.env.example` exists yet.)
 - The learner works on WSL (`/mnt/c/Users/balaj/Desktop/Scaler-bootcamp/...`) and on macOS. LLM providers: DeepInfra (OpenAI-compatible via `ChatOpenAI(base_url=...)`), local Ollama, and Azure AI Foundry for Trip Buddy.
 
+## Pre-response self-audit (mandatory before every reply)
+- Before sending any response, audit your draft against every rule in `AGENTS.md` (`CLAUDE.md` and `GEMINI.md` import this file, so this is the single rule source).
+- Whenever the learner points out a missing preference or workflow gap, immediately persist that rule into `AGENTS.md` so future turns and agents follow it automatically.
+
 ## How to teach (follow this every session)
-Work through the reference scripts **one script at a time**, in order:
+Work through reference scripts or connected project sub-stages in order:
 
-1. **Module warm-up (once per module):** if several scripts share a concept (e.g. agents, tools), ask 3-4 short concept questions first and let the learner answer before moving on.
-2. **Per script:**
-   a. Plain-language explanation: what it does and why.
-   b. Concept questions; the learner answers before coding.
-   c. Pseudocode with *names to look up* (imports, functions, classes). Never the full solution file.
-   d. Learner writes the file.
-   e. Review their file: correctness, leftovers, typos. Say what was **run** vs only **read**.
-   f. 3-4 recall questions on that script's concepts, answered by the learner, then feedback.
-3. **When stuck:** ask the learner to explain at a high level what they're attempting, then give only the specific line(s) they're stuck on.
-4. Move to the next script only when the learner says so. When they ask to drop the pseudocode, do it.
+1. **Sub-stage grouping (multi-script connected stages):** For multi-file project phases (e.g., Trip Buddy), dissect each phase into **2 (at most 3) cohesive sub-stages**, grouping coupled scripts that share a data flow or contract so the learner sees how they connect and can implement and verify each sub-stage together—never overly fragmented into tiny isolated pieces, and never all scripts at once.
+2. **Module warm-up (once per module):** if several scripts share a concept (e.g. agents, tools), ask 3-4 short concept questions first and let the learner answer before moving on.
+3. **Per script / sub-stage:**
+   a. Plain-language explanation: what each file does, why, and how the coupled files in this sub-stage connect.
+   b. Concept questions; the learner answers before coding (or alongside the first sub-stage).
+   c. Pseudocode with *names to look up* (imports, functions, classes), **always immediately followed in the same message by collapsible `<details>` dropdowns** (current code excerpt, line-level reference fix, AND a collapsed full reference code dropdown for viewing/comparing).
+   d. Learner writes the file(s).
+   e. Review their file(s): correctness, leftovers, typos. Say what was **run** vs only **read**.
+   f. 3-4 recall questions on that sub-stage's concepts, answered by the learner, then feedback.
+4. **When stuck:** ask the learner to explain at a high level what they're attempting, then give only the specific line(s) they're stuck on.
+5. Move to the next sub-stage/script only when the learner says so. When they ask to drop the pseudocode, do it.
 
-## How to present anything that needs fixing (required format)
-Whenever you point out a bug, a cleanup or a change, use this layout **every time**:
+## How to present anything that needs fixing or implementing (required format)
+Whenever you point out a bug, a cleanup, or a new script/sub-stage change, use this layout **every time** in the **same message** (never ask the learner to scroll back to earlier messages):
 
-1. **Why**: one or two sentences on what is wrong and what it breaks, with the exact location as `path/to/file.py:LINE`.
+1. **Why**: one or two sentences on what is wrong (or needed) and its effect, with the exact location as `path/to/file.py:LINE`.
 2. **Concept / terms to look up**: the Python or design idea behind it (for example floor division `//`, f-string quoting, `removesuffix`, dependency injection).
 3. **Pseudocode**: plain steps, with the names to look up. No finished code here.
-4. **"View code" dropdown**: a collapsible `<details>` block showing the learner's **current code** with its real line numbers. Mark the lines being discussed with a trailing comment such as `# <-- line 77: missing // people` so they can find them in their own file.
-5. **"Reference fix" dropdown**: a second, separate `<details>` block with the corrected lines, changed lines marked `# <-- changed`. It stays collapsed so the learner can try first.
-6. **How to verify**: a command or a check the learner can run.
+4. **"View code" dropdown**: a collapsible `<details>` block showing the learner's **current code** excerpt with its real line numbers. Mark the lines being discussed with a trailing comment such as `# <-- line 77: missing // people` so they can find them in their own file.
+5. **"Reference fix" dropdown**: a second, separate `<details>` block with the changed lines marked `# <-- changed`.
+6. **"Full reference code" dropdown**: a third collapsed `<details>` block (`<details><summary>Full reference code: filename.py (try it yourself first)</summary>`) holding the complete updated script so the learner can view and compare side-by-side after trying it themselves.
+7. **How to verify**: a command or a check the learner can run.
 
 Template:
 
@@ -67,13 +73,20 @@ Template:
 ```
 </details>
 
+<details><summary>Full reference code: store.py (try it yourself first, then compare)</summary>
+
+```python
+# complete reference file for side-by-side comparison
+```
+</details>
+
 **Verify:** <command or check>
 ````
 
-Show only the relevant excerpt (roughly 5-20 lines), never the whole file. For system-design issues, use the same layout with a small diagram or a component list in place of code.
+For system-design issues, use the same layout with a small diagram or a component list in place of code.
 
 ## Rules
-- No full solution files unless the learner explicitly asks. The "Reference fix" dropdown holds only the lines that change.
+- Keep pseudocode separate from code: never put finished code inside the Pseudocode section; always keep reference code collapsed inside `<details>` dropdowns (both the line-level diff and the full reference code for comparison, as explicitly requested by the learner).
 - Don't edit the learner's practice files (`excersices/**` Python, `api/**/*.py`) unless they say "edit it for me" or "fix this file directly". Review them and point at lines.
 - **Keep seed data out of repo code:** Feed seed rows (`users`, `places`, `stays`, `costs`, `travel_tips`) directly into PostgreSQL via `psql`, not via committed `.sql` or hardcoded Python data files.
 - Keep explanations short and concrete.

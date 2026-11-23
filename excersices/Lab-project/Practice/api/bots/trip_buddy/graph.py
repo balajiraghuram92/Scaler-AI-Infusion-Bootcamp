@@ -1,12 +1,15 @@
-import uuid
+import uuid, asyncio
 from typing import Any,Literal, TypedDict
 
 from langchain_core.runnables import RunnableConfig
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.store.base import BaseStore
+from langgraph.store.memory import InMemoryStore
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
-from bots.trip_buddy.rag import save_user_memory,search_travel_tips,search_user_memories
+from bots.trip_buddy.rag import  search_travel_tips 
 from bots.trip_buddy.store import build_plan_from_db, find_place_in_message, save_booking
 from core.users import SessionLocal, User, save_user_prefs
 from core.llminfo import enquire_llm
@@ -25,6 +28,69 @@ class TripState(TypedDict, total=False):
     decision: str
     reply: str
 
+def _load_db_user_prefs(user_id: uuid.UUID) -> tuple[bool, dict[str, Any]]:
+    with SessionLocal() as db:
+        user = db.get(User, user_id)
+        has_prefs = bool(user and user.has_prefs)
+        prefs = dict(user.prefs) if user and user.prefs else {}
+        return has_prefs,prefs
+ 
+   
+async def load_memory(state:TripState, config:RunnableConfig,*, store: BaseStore) -> dict[str, Any]:
+    user_id = _get_user_id(config)
+    uid_str = str(user_id)
+
+    pref_item = await store.aget(("prefs", uid_str), "profile")
+    if pref_item is not None and isinstance(pref_item.value, dict):
+        has_pref = True
+        prefs = pref_item.value
+    else:
+        has_pref,prefs = await asyncio.to_thread(_load_db_user_prefs, user_id)
+        if has_pref and prefs:
+            await store.aput(("prefs", uid_str), "profile", prefs, index=False)
+
+    msg = state.get("message", "")
+    place_id = await asyncio.to_thread(find_place_in_message, msg)
+
+    past_memories: list[str] = []
+    if msg.strip():
+        mem_items = await store.asearch(("memories", uid_str), query=msg,limit=2)
+        past_memories = [
+            it.value["text"] for it in mem_items if isinstance(it.value, dict) and "text" in it.value
+        ]
+
+    return {
+            "has_prefs": has_pref,
+            "prefs": prefs,
+            "past_memories": past_memories,
+            "place_id" : place_id,
+            "cheaper" : False
+        }
+
+async def onboarding(
+        state:TripState,
+        config:RunnableConfig,*,
+        store: BaseStore,) -> dict[str, Any]:
+    if state.get("has_prefs"):
+        return {}
+    
+    resume_val = interrupt(_build_input_interrupt())
+    action = resume_val.get("action", "skip")
+    values = resume_val.get("values") or{
+        "food": "No preference",
+        "pace" : "Balanced",
+        "avoid" : ""
+    }
+
+    prefs = {**values, "source": "user" if action == "submit" else "default"}
+    user_id = _get_user_id(config)
+    await store.aput(("prefs", str(user_id)), "profile", prefs, index=False)
+    await asyncio.to_thread(save_user_prefs, user_id, prefs)
+    
+    return {
+        "has_prefs" : True,
+        "prefs" : prefs,
+    }
 
 def _get_user_id(config: RunnableConfig) -> uuid.UUID:
     raw = config.get("configurable", {}).get("user_id")
@@ -60,57 +126,18 @@ def _build_input_interrupt() -> dict[str, Any]:
         "allow_skip": True,
     }
 
-def load_memory(state: TripState, config:RunnableConfig)-> dict[str, Any]:
-    user_id = _get_user_id(config)
-    with SessionLocal() as db:
-        user = db.get(User, user_id)
-        has_pref = bool(user and user.has_prefs)
-        prefs = (user.prefs if user and user.prefs else {})
-
-    msg = state.get("message","")
-    place_id = find_place_in_message(msg)
-    past_memories = search_user_memories(user_id=user_id, query=msg, k=2)
-
-
-    return {
-        "has_prefs": has_pref,
-        "prefs": prefs,
-        "past_memories": past_memories,
-        "place_id" : place_id,
-        "cheaper" : False
-    }
-
-def onboarding(state: TripState, config: RunnableConfig) -> dict[str, Any]:
-    if state.get("has_prefs"):
-        return {}
-
-    resume_val = interrupt(_build_input_interrupt())
-    action = resume_val.get("action", "skip")
-    values = resume_val.get("values") or{
-        "food": "No preference",
-        "pace" : "Balanced",
-        "avoid" : ""
-    }
-
-    prefs = {**values, "source" : "user" if action == "submit" else "default"}
-    save_user_prefs(_get_user_id(config), prefs)
-    return {
-        "has_prefs" : True,
-        "prefs" : prefs,
-    }
-
-
-def planner(state:TripState)->dict[str, Any]:
+async def planner(state:TripState)->dict[str, Any]:
     place_id = state.get("place_id", "GOA")
     cheaper = state.get("cheaper", False)
-    plan = build_plan_from_db(place_id=place_id, cheaper=cheaper)
+    plan = await asyncio.to_thread(build_plan_from_db, place_id=place_id, cheaper=cheaper)
     place_name = plan["place_name"]
 
-    tips = search_travel_tips(
+    tips = await asyncio.to_thread(
+        search_travel_tips,
         query=f"{state.get('message', '')} {place_name}",
         place_id=place_id,
-        k=3
-    )
+        k= 3,
+    ) 
 
     memories = state.get("past_memories") or []
     user_prefs = state.get('prefs', {})
@@ -124,7 +151,8 @@ def planner(state:TripState)->dict[str, Any]:
         f"best months:{plan['best_months']}, cheaper_replan={cheaper},feedback={state.get('feedback', '')}. \n"
         f"RRF Retrieved travel tips(MUST cite the [doc_id] tags inline):\n{trip_block}"
     )
-    reply = enquire_llm(prompt=prompt)
+
+    reply =  await asyncio.to_thread(enquire_llm, prompt=prompt)
 
     return {
         "plan" : plan,
@@ -133,7 +161,7 @@ def planner(state:TripState)->dict[str, Any]:
     }
 
 
-def approval(state:TripState) -> dict[str, Any]:
+async def approval(state:TripState) -> dict[str, Any]:
     plan = state["plan"]
     resume_val = interrupt(plan["interrupt"])
     action = resume_val.get("action")
@@ -149,18 +177,22 @@ def approval(state:TripState) -> dict[str, Any]:
         "feedback" : resume_val.get("feedback") or "something cheaper"
     }
 
-def book_trip(state: TripState, config:RunnableConfig) -> dict[str, Any]:
+async def book_trip(state: TripState, config:RunnableConfig, *, store: BaseStore) -> dict[str, Any]:
     user_id = _get_user_id(config)
     payload = state["approved_payload"]
-    code = save_booking(user_id=user_id, payload=payload)
+    code = await asyncio.to_thread(save_booking, user_id=user_id, payload=payload)
 
     memory_text = (
         f"Booked {payload['stay_name']} in {payload['place_id']} for "
         f"{payload['nights']} nights at  ₹{payload['total_per_person']:,}/person"
     )
 
-    save_user_memory(user_id=user_id, content=memory_text)
-
+    await store.aput(
+        ("memories", str(user_id)),
+        str(uuid.uuid4()),
+        {"text": memory_text},
+        )
+    
     return {
         "reply":(
             f"Booked in PostgreSQL! Confirmation {code} for {payload['stay_name']} "
@@ -174,19 +206,27 @@ def route_after_approval(state:TripState) -> Literal["planner", "book_trip"]:
         return "book_trip"
     return "planner"
 
+def build_trip_graph(
+        checkpointer: BaseCheckpointSaver | None = None,
+        store: BaseStore | None = None,
+):
+    builder = StateGraph(TripState)
+    builder.add_node("load_memory", load_memory)
+    builder.add_node("onboarding", onboarding)
+    builder.add_node("planner", planner)
+    builder.add_node("approval", approval)
+    builder.add_node("book_trip", book_trip)
 
-builder = StateGraph(TripState)
-builder.add_node("load_memory", load_memory)
-builder.add_node("onboarding", onboarding)
-builder.add_node("planner", planner)
-builder.add_node("approval", approval)
-builder.add_node("book_trip", book_trip)
+    builder.add_edge(START, "load_memory")
+    builder.add_edge("load_memory", "onboarding")
+    builder.add_edge("onboarding", "planner")
+    builder.add_edge("planner", "approval")
+    builder.add_conditional_edges("approval", route_after_approval)
+    builder.add_edge("book_trip", END)
 
-builder.add_edge(START, "load_memory")
-builder.add_edge("load_memory", "onboarding")
-builder.add_edge("onboarding", "planner")
-builder.add_edge("planner", "approval")
-builder.add_conditional_edges("approval", route_after_approval)
-builder.add_edge("book_trip", END)
+    return builder.compile(
+        checkpointer=checkpointer or InMemorySaver(),
+        store = store or InMemoryStore(),
+        )
 
-trip_graph = builder.compile(checkpointer=InMemorySaver())
+trip_graph = build_trip_graph()

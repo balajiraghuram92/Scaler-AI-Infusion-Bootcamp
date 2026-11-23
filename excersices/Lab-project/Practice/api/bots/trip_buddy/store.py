@@ -1,6 +1,5 @@
-import math
-import uuid
-from typing import Any
+import hmac, json, math, hashlib, uuid
+from typing import Any 
 
 from sqlalchemy import ForeignKey, select, text
 from sqlalchemy.orm import Mapped, mapped_column
@@ -19,6 +18,7 @@ class Booking(Base):
     nights:Mapped[int] = mapped_column(nullable=False)
     people:Mapped[int] = mapped_column(nullable=False)
     total_per_person:Mapped[int] = mapped_column(nullable=False)
+    payload_hash:Mapped[str] = mapped_column(nullable=False)
     status:Mapped[str] = mapped_column(nullable=False,server_default=text(" 'confirmed' "))
 
 class Place(Base):
@@ -46,6 +46,11 @@ class Cost(Base):
     travel_mode:Mapped[str] = mapped_column(nullable=False)
     travel_cost_per_person:Mapped[int] = mapped_column(nullable=False)
     daily_spend_per_person: Mapped[int] = mapped_column(nullable=False)
+
+def computer_payload_hash(payload: dict[str, Any])-> str:
+    canonical = {k: v for  k,v in payload.items() if k != "payload_hash"}
+    raw = json.dumps(canonical, sort_keys=True, separators=(",",":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
 
 def find_place_in_message(message:str) -> str:
     msg_upper = message.upper()
@@ -77,6 +82,15 @@ def build_plan_from_db(
         stay_share = (rooms * stay.room_price_per_night * nights)//people
         food_total = cost.daily_spend_per_person * nights
         per_person = cost.travel_cost_per_person + stay_share + food_total
+        payload: dict[str, Any] = {
+                "place_id": place.place_id,
+                "stay_id": stay.stay_id,
+                "stay_name": stay.stay_name,
+                "nights": nights,
+                "people": people,
+                "total_per_person": per_person,
+            }
+        payload["payload_hash"] = computer_payload_hash(payload)
 
         interrupt = {
             "id" : f"int-{uuid.uuid4().hex[:8]}",
@@ -102,14 +116,7 @@ def build_plan_from_db(
                 },
             ],
             "total": f"₹{per_person:,} per person ({people} people sharing {rooms} room)",
-            "payload": {
-                "place_id": place.place_id,
-                "stay_id": stay.stay_id,
-                "stay_name": stay.stay_name,
-                "nights": nights,
-                "people": people,
-                "total_per_person": per_person,
-            },
+            "payload": payload,
         }
         return {
             "place_name": place.name,
@@ -120,6 +127,12 @@ def build_plan_from_db(
         }
 
 def save_booking(user_id:uuid.UUID, payload:dict[str, Any]) -> str:
+    provided_hash = str(payload.get("payload_hash") or "")
+    expected_hash = computer_payload_hash(payload)
+    if not provided_hash or not hmac.compare_digest(provided_hash, expected_hash):
+        raise ValueError("Invalid or missing payload_hash in approved booking pyaload")
+
+
     with SessionLocal() as db:
         booking = Booking(
             user_id=user_id,
@@ -129,6 +142,7 @@ def save_booking(user_id:uuid.UUID, payload:dict[str, Any]) -> str:
             nights=payload["nights"],
             people=payload["people"],
             total_per_person=payload["total_per_person"],
+            payload_hash= expected_hash,
             status="confirmed",
         )
         db.add(booking)

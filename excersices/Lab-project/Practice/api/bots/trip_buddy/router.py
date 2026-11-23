@@ -8,6 +8,7 @@ from fastapi import APIRouter,Depends
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from langgraph.types import Command
+from fastapi import APIRouter,Depends,Request
 
 from bots.trip_buddy.graph import trip_graph
 from bots.trip_buddy.rag import ingest_pending_tips
@@ -41,6 +42,7 @@ async def _stream_text(text:str) -> AsyncGenerator[str,None]:
                 "text" : chunk})
 
 async def _stream_graph(
+        graph:Any,
         graph_input:Any,
         thread_id: str,
         user: User,
@@ -52,7 +54,7 @@ async def _stream_graph(
         }
     }
     try:
-        async for chunk in trip_graph.astream(
+        async for chunk in graph.astream(
             graph_input,
             config,
             stream_mode="updates",
@@ -94,11 +96,13 @@ async def _stream_graph(
 @router.post("/chat")
 async def chat(
     req: ChatRequest,
+    request:Request,
     user: User = Depends(get_current_user),
-)-> StreamingResponse:             
+)-> StreamingResponse:     
+    graph = getattr(request.app.state, "trip_graph", trip_graph)        
     return StreamingResponse(
-       _stream_graph({
-           "message" : req.message},
+       _stream_graph(graph,
+        { "message" : req.message},
            req.thread_id, user),
         media_type = "text/event-stream",
         headers=SSE_HEADERS, 
@@ -108,10 +112,12 @@ async def chat(
 @router.post("/resume")
 async def resume(
     req: ResumeRequest,
+    request:Request,
     user: User = Depends(get_current_user),
 ) -> StreamingResponse: 
+    graph= getattr(request.app.state, "trip_graph", trip_graph)
     return StreamingResponse(
-        _stream_graph(Command(resume=req.resume), req.thread_id, user),
+        _stream_graph(graph, Command(resume=req.resume), req.thread_id, user),
         media_type="text/event-stream",
         headers=SSE_HEADERS,
     )

@@ -1,10 +1,46 @@
+import asyncio, sys
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+if sys.platform == 'win32':
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
 from fastapi import Depends, FastAPI
 from sqlalchemy.orm import Session
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from langgraph.store.postgres.aio import AsyncPostgresStore
+from psycopg_pool import AsyncConnectionPool
+
 
 from bots import BOTS
-from core.users import get_db, list_users
+from core.users import get_db, list_users, DATABASE_URL
+from bots.trip_buddy.graph import build_trip_graph
+from bots.trip_buddy.rag import EMBED_DIM
+from core.llminfo import get_embeddings
 
-app = FastAPI(title="Help Bots API")
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    conninfo = DATABASE_URL.replace("postgresql+psycopg://", "postgresql://", 1)
+    async with AsyncConnectionPool(
+        conninfo=conninfo,
+        max_size=10,
+        kwargs={"autocommit":True, "prepare_threshold": 0},
+    ) as pool:
+        checkpointer = AsyncPostgresSaver(pool)
+        store = AsyncPostgresStore(
+            pool,
+            index = {
+                "dims" : EMBED_DIM,
+                "embed" : get_embeddings(dimensions=EMBED_DIM),
+                "fields" : ["text"],
+            },
+        )
+        await checkpointer.setup()
+        await store.setup()
+        app.state.trip_graph = build_trip_graph(checkpointer=checkpointer,store=store) 
+        yield
+
+app = FastAPI(title="Help Bots API", lifespan=lifespan)
 
 @app.get("/api/health")
 def health() -> dict[str,str]:
@@ -17,3 +53,5 @@ def get_users(db:Session = Depends(get_db)) -> list[dict]:
 
 for bot_id,bot_router in BOTS:
     app.include_router(bot_router, prefix=f"/api/bots/{bot_id}", tags=[bot_id])
+
+    
