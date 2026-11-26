@@ -14,3 +14,7 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Secret files with any extension (names and values must never be committed)
+.env.txt
+**/.env.txt
