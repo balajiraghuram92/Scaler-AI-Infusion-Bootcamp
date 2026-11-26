@@ -21,6 +21,20 @@ Paths start from this `docs/` folder. The app lives in p15 and is referenced her
 | [`app/db/repository.py`](../../p15-inventory-start-here/code/app/db/repository.py) | Reads stock levels: one SQL query that sums movements per SKU |
 | [`app/db/seed.py`](../../p15-inventory-start-here/code/app/db/seed.py) | Validates the fixture CSV and loads it into PostgreSQL, safely re-runnable |
 
+### Part 1b: files at the root of p15's code folder
+
+Review pass: these were missing from Part 1. Each file is listed once.
+
+| File | Its job |
+|---|---|
+| [`README.md`](../../p15-inventory-start-here/code/README.md) | Setup, the offline test command, the live run, and the variable names |
+| [`requirements.txt`](../../p15-inventory-start-here/code/requirements.txt) | Runtime packages for the API image: FastAPI, SQLAlchemy, LangGraph and the rest |
+| [`requirements-ui.txt`](../../p15-inventory-start-here/code/requirements-ui.txt) | Runtime packages for the chat UI image only: Gradio and httpx |
+| [`requirements-dev.txt`](../../p15-inventory-start-here/code/requirements-dev.txt) | The two runtime files plus pytest |
+| [`pytest.ini`](../../p15-inventory-start-here/code/pytest.ini) | Sets the import root to `code/` and the test folder to `tests/` |
+| [`.env.example`](../../p15-inventory-start-here/code/.env.example) | Variable names with empty values. Never a secret |
+| [`.dockerignore`](../../p15-inventory-start-here/code/.dockerignore) | Keeps `.env`, `tests/` and caches out of the images |
+
 Tests and fixtures in p15 (`code/tests/`) and the deploy scripts (p17) are not part of the tour.
 
 ## Part 2: one request, end to end
@@ -34,7 +48,7 @@ The message is "Which items are low?". Each step names the file that does the wo
 5. **Agent node.** LangGraph runs the `agent` node with the user message. It adds the system prompt and calls the model. The model is the `ChatAnthropic` object that [`llminfo.py`](../../p15-inventory-start-here/code/app/core/llminfo.py) created with `get_llm`, with the three tools bound.
 6. **Model picks a tool.** The model returns an `AIMessage` whose `tool_calls` names `low_stock_items` with `limit=20`. The model chose the tool, not the user ID or any write.
 7. **Route to tools.** The `route` function in `graph.py` sees the tool call and sends the state to the `tools` node (`ToolNode`). `ToolNode` calls the wrapper that `make_tools` created, which calls `low_stock_items(repo, limit)` in [`tools.py`](../../p15-inventory-start-here/code/app/agent/tools.py).
-8. **Tool reads the database.** `low_stock_items` calls `repo.list_stock_levels()` in [`repository.py`](../../p15-inventory-start-here/code/app/db/repository.py). That runs one query: `products` LEFT JOIN `stock_movements`, `SUM(qty_change)` per SKU. The session comes from the engine in [`session.py`](../../p15-inventory-start-here/code/app/db/session.py), and the table shapes come from [`models.py`](../../p15-inventory-start-here/code/app/db/models.py). The rows go to PostgreSQL over TLS.
+8. **Tool reads the database.** `low_stock_items` calls `repo.list_stock_levels()` in [`repository.py`](../../p15-inventory-start-here/code/app/db/repository.py). That runs one query: `products` LEFT JOIN `stock_movements`, `SUM(qty_change)` per SKU. The session comes from the engine in [`session.py`](../../p15-inventory-start-here/code/app/db/session.py), and the table shapes come from [`models.py`](../../p15-inventory-start-here/code/app/db/models.py). The rows go to PostgreSQL. TLS applies when the URL carries `sslmode=require` (p15 ADR-001). The code does not enforce that.
 9. **Tool shapes the answer.** Each row becomes a `StockLevel`. The tool keeps rows where `on_hand <= reorder_point`, sorts by shortfall, and returns `{"ok": true, "count": ..., "items": [...]}`. If step 8 had failed, the tool would return `{"ok": false, "error": {"code": "tool_failed", ...}}`, and the flow would continue.
 10. **Result back to the model.** `ToolNode` wraps the dict in a `ToolMessage`. The graph routes back to the `agent` node, and the model writes the final answer in plain words.
 11. **Loop ends.** The last message has no tool calls, so `route` returns END. `ask_agent` returns `{"reply": ..., "tools_called": ["low_stock_items"]}`. If the loop had not ended within 10 steps, LangGraph would raise `GraphRecursionError`, and `api.py` would return 503.

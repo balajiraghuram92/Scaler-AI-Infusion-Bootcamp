@@ -36,7 +36,7 @@ Course stack replaced: CrewAI goes to LangGraph (ADR-001). Hosted DeepSeek goes 
 | Citation validity | 100% of returned citations are in the evidence set | offline test and live check |
 | Faithfulness | at or above 0.90 supported claims on 20 sampled answers | hand labels |
 | Refusal on unanswerable questions | at or above 0.80 on 5 questions (use the stub web) | eval set |
-| Model calls per run | at most 13 (see section 11) | trace length in tests |
+| Model calls per run | at most 13 at the default cap of 3 rounds (19 at the maximum of 5; see section 11) | trace length in tests |
 | Data retention | nothing stored after a run; question text is not logged; the handbook in this repo is fictional | design rule |
 
 ## 3. What we reuse from Trip Buddy
@@ -102,7 +102,7 @@ flowchart TD
 **Components**
 - `app/core/llminfo.py`: `get_llm`, `enquire_llm`, `get_embeddings`. Config is read inside each function. Missing config raises `ValueError`.
 - `app/core/config.py`: `Settings` with the loop cap, top k, coverage threshold and web result count.
-- `app/core/text.py`: tokens, stop words, light stemming, term coverage. Pure Python.
+- `app/core/text.py`: tokens, stop words, word forms (plural `s`, then `ing` or `ed`), term coverage. Pure Python.
 - `app/ingest/readers.py`: `PageReader` protocol, `MarkdownPageReader`, `PypdfPageReader`, `reader_for`.
 - `app/ingest/chunker.py`, `ingest.py`: one passage per paragraph; load into a store.
 - `app/retrieval/store.py`, `memory_store.py`: `Passage`, `ChunkStore` protocol, in-memory store.
@@ -184,15 +184,15 @@ There is no per-user data in v1, so there is no user filter yet. If you add priv
 | Missing config | `ValueError` naming the variables, at startup | `test_llminfo.py` |
 | Blank pages (what a scanned PDF gives without OCR) | ingest raises "no text found" | `test_blank_pages_are_rejected_as_having_no_text` (markdown stand-in; PDF path untested) |
 | Provider down or slow | per-call timeout (30 s Azure, 120 s Ollama); the exception surfaces, no answer is invented | untested offline; live check |
-| Run takes too long (up to 13 calls) | no overall deadline in v1 (known gap) | phase 9 adds a run deadline |
-| Keyword miss ("refunded" vs "refund") | retrieval or grading may miss; the run goes to the web or refuses | phase 8 measures Recall@3 |
+| Run takes too long (up to 13 calls at the default cap) | no overall deadline in v1 (known gap) | phase 9 adds a run deadline |
+| Keyword miss on other word forms ("charged" vs "charge", "cancel" vs "cancellation") | retrieval or grading may miss; the run goes to the web or refuses. Suffix stripping covers "refunded" vs "refund" | phase 8 measures Recall@3; `test_refunded_matches_refund` (`test_text.py`) covers the suffix case |
 | Process restart | nothing is lost (no per-user state); the handbook reloads at start | live check |
 | Double click or repeated request | no side effects, so a repeat is simply a second run | by design |
 | Money maths drift | no money in v1 | not applicable |
 
 ## 10. Evaluation plan
 
-**Offline (pytest, seconds, no network):** routing paths with exact traces; grader keeps relevant passages and fails closed; web fallback on no-answer and all-rejected; citation check flags unsupported, unknown and missing citations; loop caps at 1, 2 and 3 rounds; refusal without generation; unreadable draft retried; ingest ids and ranking; config fail-fast; parsing.
+**Offline (pytest, seconds, no network):** routing paths with exact traces; grader keeps relevant passages and fails closed; web fallback on no-answer and all-rejected; citation check flags unsupported, unknown and missing citations; loop caps at 1, 2 and 3 rounds; refusal without generation; unreadable draft retried; ingest ids and ranking; config fail-fast; parsing; word forms (`test_text.py`); both Tavily reply shapes (`test_tavily_parse.py`).
 
 **Live (you run after setup):**
 
@@ -216,6 +216,8 @@ The keyword baseline is measured in the same run. Report the numbers per provide
 | Web route | router 1, then generate, grounding, answer per round | 4 | 10 |
 | Direct route | router 1, direct answer 1 | 2 | 2 |
 
+Review note (26 Nov 2026): the worst cases above assume the default cap of 3 rounds. At the maximum cap of 5, the handbook path with failing checks is 19 calls (1 + 3 + 5 × 3) and the web route is 16 (1 + 5 × 3).
+
 Web search calls are separate from model calls. Rough estimate, to check in phase 8: about 2,500 input tokens and 300 output tokens on the typical path, since each grader sees one passage of about 80 words. Cost target: at or under ₹0.50 per answered question on the Foundry price sheet of the test day. Measure it. Do not quote a price from memory.
 
 Latency: calls run in sequence. The typical path is about 7 sequential calls. Grading the three passages in parallel would make it 5 (a phase 8 option, not built). Each call times out (30 s Azure, 120 s Ollama), but there is no overall run deadline, which is a known gap.
@@ -226,13 +228,13 @@ Latency: calls run in sequence. The typical path is about 7 sequential calls. Gr
 2. Should the document grader see the whole page as well as the paragraph?
 3. Should the grounding grader use a different model from the generator, to avoid a model grading its own work?
 4. Some local reasoning models spend the whole token budget on thinking. Which local model is good enough for the graders?
-5. What user-facing timeout should a whole run have, given up to 13 calls?
+5. What user-facing timeout should a whole run have, given up to 13 calls at the default cap?
 6. Should general-knowledge questions be allowed to use the web by policy, or should the handbook be the only source?
 
 ## 13. Four senior interview questions
 
 1. **Why cap the loop at 3, and what does the user see at the cap?**
-   Hint: the cap bounds cost and latency (13 calls at most). The user gets an honest refusal, not a guess. Measure how often the cap is hit, because a cap is also a quality decision.
+   Hint: the cap bounds cost and latency (13 calls at most at the default cap of 3). The user gets an honest refusal, not a guess. Measure how often the cap is hit, because a cap is also a quality decision.
 2. **Your citation check and your grounding grader can disagree. Which one wins?**
    Hint: both are gates, so both must pass. The deterministic check catches a wrong or invented id for free. The grader catches paraphrase that goes beyond the text. Measure their agreement on hand labels, and say which failures you saw in the numbers.
 3. **Why JSON text parsed into Pydantic, rather than tool calling or structured output?**

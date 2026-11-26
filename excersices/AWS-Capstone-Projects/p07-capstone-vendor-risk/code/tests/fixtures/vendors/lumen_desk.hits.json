@@ -1,0 +1,17 @@
+{
+  "fictional": true,
+  "hits": {
+    "security_report": [
+      {"url": "https://security-watch.example.test/lumen-desk/report", "title": "FICTIONAL: Lumen Desk security report", "published": "2026-02-10", "text": "Lumen Desk publishes an annual security report. It covers all office tools."}
+    ],
+    "no_recent_breach": [
+      {"url": "https://trusted-authority.example.test/lumen-desk/notice", "title": "FICTIONAL: Lumen Desk regulator notice", "published": "2026-04-02", "text": "Lumen Desk suffered a data breach in March 2026, according to a regulator notice."}
+    ],
+    "data_region": [
+      {"url": "https://trusted-authority.example.test/lumen-desk/regions", "title": "FICTIONAL: Lumen Desk data regions (undated)", "published": null, "text": "Lumen Desk stores customer data only in approved regions."}
+    ],
+    "subprocessors": [
+      {"url": "https://security-watch.example.test/lumen-desk/subprocessors", "title": "FICTIONAL: Lumen Desk subprocessors", "published": "2025-09-02", "text": "Lumen Desk publishes its list of subprocessors."}
+    ]
+  }
+}

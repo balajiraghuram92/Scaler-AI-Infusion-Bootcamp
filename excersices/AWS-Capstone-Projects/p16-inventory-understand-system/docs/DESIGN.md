@@ -48,6 +48,11 @@ Who asks: the learner, before p17 and p18 deploy the app.
 
 The full mapping is in [p15's DESIGN](../../p15-inventory-start-here/docs/DESIGN.md#course-aws-to-azure-mapping).
 
+**p15 decisions this tour relies on (review pass, 26 Nov 2026):**
+- PostgreSQL instead of SQLite: [p15 ADR-001](../../p15-inventory-start-here/docs/adr/ADR-001-sqlite-efs-to-postgresql.md). Tour step 8 depends on it.
+- Draft-only reorder, no write tool: [p15 ADR-002](../../p15-inventory-start-here/docs/adr/ADR-002-draft-only-reorder.md). Tour steps 7 and 10 depend on it.
+- Shared `X-API-Key` header: [p15 ADR-004](../../p15-inventory-start-here/docs/adr/ADR-004-shared-api-key-header.md). Tour steps 2 and 3 depend on it.
+
 ## 4. Decisions and trade-offs
 
 | # | Decision | Alternatives | Chosen | Why |
@@ -69,10 +74,13 @@ flowchart LR
 ```
 
 **Components**
-- `code/reorder/maths.py`: three public functions, one `Result` type, two private helpers (`_to_decimal`, `_prepare`).
-- `code/tests/test_reorder_maths.py`: 13 tests. Three are worked examples. Ten cover edge cases and error values.
+- `code/reorder/maths.py`: three public functions, one `Result` type, three private helpers (`_to_decimal`, `_prepare`, `_round_up`). Review pass: the old text said two helpers.
+- `code/tests/test_reorder_maths.py`: 14 tests. Three are worked examples. Eleven cover edge cases and error values. Review pass: one non-numeric-text test was added (13 before), because N5 claims every error branch is tested.
+
+Review pass, hand check (26 Nov 2026): the three worked examples were recomputed. ROP: 12 x 5 = 60, +20 = 80. SS: 1.65 x 4 = 6.6, x sqrt(9) = 3, so 19.8, ceiling 20. EOQ: 2 x 1200 x 50 / 6 = 20000, sqrt = 141.42..., ceiling 142. Every docstring and test value matches. No number needed changing.
 - `docs/TOUR.md`: the map of p15 and one traced request.
 - `docs/adr/ADR-001`: the rounding rule.
+- Review pass: the TOUR (`docs/TOUR.md`) lists the p15 app files and the root files of p15's `code/` folder.
 
 ## 6. State and contracts
 
@@ -96,7 +104,7 @@ None. The module keeps no state and reads no files. Inputs come in as arguments.
 ## 8. Security and isolation
 
 - The maths has no input that reaches a shell, SQL or a model. The only risk is a wrong number, which the tests guard.
-- Error text names the input and echoes the bad value with `repr`. It is safe to show to a model or a user because it contains no secret.
+- Error text names the input. Only the non-numeric branch echoes the bad value (with `repr`). Review pass: the old text said every error echoes the value, which was wrong. It is safe to show to a model or a user because it contains no secret.
 - Nothing is written. The module cannot change stock or create an order.
 
 ## 9. Failure modes
@@ -107,6 +115,7 @@ None. The module keeps no state and reads no files. Inputs come in as arguments.
 | Negative lead time | `Result(error=...)` | Name in the message | `test_negative_lead_time_is_an_error_value` |
 | Float passed | `Result(error=...)` with "not float" | Refused on purpose | `test_float_input_is_refused` |
 | NaN passed | `Result(error=...)` with "finite" | Checked before comparison | `test_nan_input_is_refused` |
+| Non-numeric text, for example "twelve" | `Result(error=...)` with "must be a number" | Checked in `_to_decimal`. Review pass: this row was missing | `test_non_numeric_text_is_refused` |
 | Zero holding cost (division) | `Result(error=...)` | Checked before dividing | `test_zero_holding_cost_is_refused` |
 | Zero order cost | `Result(error=...)` | Checked before the square root | `test_zero_order_cost_is_refused` |
 | Zero demand | Value 0, not an error | Valid input | `test_zero_demand_gives_zero_eoq` and the reorder-point test |
@@ -115,7 +124,7 @@ None. The module keeps no state and reads no files. Inputs come in as arguments.
 
 ## 10. Evaluation plan
 
-- Offline pytest: 13 tests. The worked examples prove the formulas. The edge cases prove the error values.
+- Offline pytest: 14 tests (13 before the review pass). The worked examples prove the formulas. The edge cases prove the error values.
 - Hand check: you recompute the three worked examples on paper, then compare with the test output. A mismatch means the docstring or the code is wrong.
 - No live eval: nothing here calls a model.
 

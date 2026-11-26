@@ -24,11 +24,13 @@ def load_document(path: Path, tenant_id: str, ocr: OcrProvider | None = None) ->
     elif suffix in {".html", ".htm"}:
         markdown = html_to_markdown(path.read_text(encoding="utf-8"))
     elif suffix == ".pdf":
-        markdown = extract_pdf_text(path)
+        markdown = extract_pdf_text(path, ocr)
     elif suffix in {".png", ".jpg", ".jpeg"}:
         markdown = (ocr or NotConfiguredOcr()).extract_text(path.read_bytes())
     else:
         raise ValueError(f"unsupported source type: {path.name}")
+    if not markdown.strip():
+        raise ValueError(f"{path.name} has no text to index")
 
     doc_id = path.stem
     return SourceDoc(

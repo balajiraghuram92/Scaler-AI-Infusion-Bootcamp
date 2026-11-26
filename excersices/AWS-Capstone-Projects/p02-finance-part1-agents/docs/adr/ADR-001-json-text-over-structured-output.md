@@ -16,4 +16,5 @@ Option 3. Each node prompt ends with the exact JSON shape. The node parses the r
 ## Consequences
 - One code path: the function that calls the model is the function the tests call.
 - Trade-off: we rely on the model following the shape. The retry and the warning path cover that. Quote and number checks are in code (`quotes.py`, `decision.py`).
+- The ratio lookup step (`agents/ratio_lookup.py`) applies the same rule to tool use: the model returns a JSON `ToolAction`, Python runs the retriever, and the loop stops after 3 steps. No `bind_tools` is needed, so the offline fake runs the same loop.
 - Revisit when a provider's structured output is needed in production and offline tests can use the same path.

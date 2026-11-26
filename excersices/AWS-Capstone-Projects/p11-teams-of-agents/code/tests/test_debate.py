@@ -31,6 +31,8 @@ def test_debate_stops_after_two_rounds(companies, tmp_path):
     assert len(llm.seen) == 5  # 2 rounds x 2 analysts + 1 chair; no third round
     assert [(t["round"], t["stance"]) for t in final["transcript"]] == [(1, "bull"), (1, "bear"), (2, "bull"), (2, "bear")]
     assert final["rounds"] == 2
+    done = [e["node"] for e in final["audit"] if e["kind"] == "node_done"]
+    assert done == ["research", "bull", "bear", "bull", "bear", "risk_officer", "chair", "write_record"]  # bull and bear once per round
     assert final["record"]["status"] == "decided"
     assert final["record"]["final_decision"] == "BUY"
     saved = json.loads(Path(final["record_path"]).read_text(encoding="utf-8"))

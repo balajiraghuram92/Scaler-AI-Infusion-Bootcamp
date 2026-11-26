@@ -9,6 +9,12 @@ import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
+
+# Read code/.env before the app modules are imported: pgvector_store.py reads RAG_EMBED_DIM at import
+# time, so a value set only in .env would otherwise be missed. The path is fixed, so no parent .env is
+# picked up. Values are never printed.
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+
 from fastapi import FastAPI
 from langchain_core.embeddings import Embeddings
 from sqlalchemy import Engine, create_engine
@@ -23,11 +29,11 @@ from app.ingest.loader import load_document
 from app.retrieval.pgvector_store import PgVectorChunkStore, create_schema
 from app.retrieval.reranker import LLMReranker
 
-SUPPORTED_SUFFIXES = {".md", ".markdown", ".html", ".htm", ".pdf"}
+# Images need an OcrProvider. Without one, the ingest stops with OcrNotConfiguredError instead of skipping them.
+SUPPORTED_SUFFIXES = {".md", ".markdown", ".html", ".htm", ".pdf", ".png", ".jpg", ".jpeg"}
 
 
 def _store_and_embeddings() -> tuple[PgVectorChunkStore, Embeddings, Engine]:
-    load_dotenv()  # reads code/.env if present; never prints values
     dim = embed_dim()
     engine = create_engine(database_url())
     store = PgVectorChunkStore(sessionmaker(engine), dim=dim)

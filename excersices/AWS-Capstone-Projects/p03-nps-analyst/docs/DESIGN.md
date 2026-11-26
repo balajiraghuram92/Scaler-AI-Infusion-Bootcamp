@@ -142,7 +142,7 @@ The three analysts write different keys, so no reducer is needed.
 
 - `user_id` is a string from the header; there is no users table in this standalone build.
 - Every per-user read filters by `user_id` (`list_runs`). The isolation test is in `tests/test_api.py`.
-- No comment text is stored in the database. The approval card shows a 60-character snippet.
+- Callback rows store no comment text. The approval card shows a 60-character snippet, which is not saved. The run's `brief` is saved and may quote short comment fragments (open question 9).
 - Survey data is read-only from the CSV, cached per path with `lru_cache`.
 
 ## 8. Security and isolation
@@ -162,7 +162,7 @@ The three analysts write different keys, so no reducer is needed.
 |---|---|---|
 | Server restart mid-approval | `MemorySaver` loses the paused run. The learner must start again. | Untested (by design in v1). Fix: Postgres checkpointer (open question 1). |
 | Double click on approve | The first resume saves and ends the thread. A second resume has no open interrupt and fails. | Untested here. Fix: idempotency key on the run (open question 5). |
-| Bad LLM output (not JSON, wrong shape) | `parse_model` raises `ValueError`. API returns 502. Nothing saved. | `test_unusable_model_output_raises_and_saves_nothing` |
+| Bad LLM output (not JSON, wrong shape) | `parse_model` raises `ValueError`. API returns 502. Nothing saved. | `test_unusable_model_output_raises_and_saves_nothing` (graph), `test_unusable_model_output_is_a_502_and_saves_nothing` (API) |
 | Provider timeout or outage | Exception propagates. No canned fallback text (repo rule). `max_tokens` bounds the response. | Untested. Open question 2 (timeouts and retry policy). |
 | Wrong figure in the brief | Fact check fails, writer retries once with the failures listed. At the limit, the brief ships behind a warning banner. | `test_wrong_figure_is_caught_and_the_writer_retries_once`, `test_two_failed_fact_checks_ship_with_a_warning_banner` |
 | Sign dropped (`+7.5` written as `7.5`) | The sign is part of the expected string, so it fails. | `test_deliberately_wrong_sign_is_caught` |
@@ -170,7 +170,7 @@ The three analysts write different keys, so no reducer is needed.
 | Stale or tampered approval | Hash mismatch gives `stale`. Nothing saved. | `test_approval_with_a_different_payload_hash_is_not_saved` |
 | Reject | Nothing saved; brief stays visible with a note. | `test_reject_saves_nothing_and_says_so` |
 | Survey missing or malformed | Tools return error dicts. The run ends before any question. | `test_missing_survey_ends_the_run_before_any_question`, `test_missing_env_and_bad_scores_return_error_dicts` |
-| Money maths drift | All rupee figures are Python sums. Churn rates are validated (0 to 1). | `test_revenue_at_risk_house_and_pessimistic_match_hand_sums`, `test_invalid_inputs_return_error_dicts_and_never_raise` |
+| Money maths drift | All rupee figures are `Decimal` sums in `risk.py` and `whatif.py`, rounded half-up to lakh; floats appear only at the return boundary. Churn rates are validated (0 to 1). | `test_revenue_at_risk_house_and_pessimistic_match_hand_sums`, `test_invalid_inputs_return_error_dicts_and_never_raise` |
 | Low-sample segment called best or worst | Flag on every segment; prompt rule. A rule-based guard in the writer is not built. | Partly tested (`test_monthly_nps_matches_hand_values` checks the flags). Writer behaviour: live eval. |
 | Score and comment disagree | Flagged in `data_quality_flags`, never corrected. | `test_mismatch_finds_the_one_positive_comment_with_score_two` |
 
@@ -215,6 +215,7 @@ The three analysts write different keys, so no reducer is needed.
 6. **Analyst agency:** does the LLM ever need to choose drill-downs? If yes, bring back `bind_tools` for the score analyst (ADR-001 revisit).
 7. **Themes:** keyword themes miss synonyms. An LLM tagger with fixed labels, cached to CSV, could be compared with keywords (stretch).
 8. **Follow-ups:** the learner's N7 (questions about a finished brief) needs a router and checkpoint reads.
+9. **Quotes in the saved brief:** the voc quotes carry up to 120 characters of a comment, and the writer may copy them into the brief. `nps_runs.brief` then stores that fragment. Decide whether to strip quotes before saving, or accept it and widen the retention note.
 
 ## 13. Senior interview questions (grounded in this design)
 

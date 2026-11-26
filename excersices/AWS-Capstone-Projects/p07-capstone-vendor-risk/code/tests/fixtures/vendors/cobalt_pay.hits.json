@@ -1,0 +1,20 @@
+{
+  "fictional": true,
+  "hits": {
+    "security_report": [
+      {"url": "https://security-watch.example.test/cobalt-pay/security-report", "title": "FICTIONAL: Cobalt Pay security report", "published": "2026-03-14", "text": "Cobalt Pay publishes an annual security report. The latest report was reviewed by an independent auditor."},
+      {"url": "https://security-watch.example.test/cobalt-pay/archive", "title": "FICTIONAL: Cobalt Pay archive (3 years old)", "published": "2023-11-20", "text": "Cobalt Pay publishes an annual security report."}
+    ],
+    "no_recent_breach": [
+      {"url": "https://trusted-authority.example.test/cobalt-pay/incidents", "title": "FICTIONAL: Cobalt Pay incident log", "published": "2025-09-02", "text": "Cobalt Pay reports no data breaches in the last 24 months."},
+      {"url": "https://trusted-authority.example.test/cobalt-pay/notice", "title": "FICTIONAL: Cobalt Pay notice (undated)", "published": null, "text": "Cobalt Pay suffered a data breach in 2019."}
+    ],
+    "data_region": [
+      {"url": "https://trusted-authority.example.test/cobalt-pay/regions", "title": "FICTIONAL: Cobalt Pay data regions", "published": "2025-01-20", "text": "Cobalt Pay stores customer data only in approved regions."},
+      {"url": "https://forum-chatter.example.test/threads/cobalt-pay", "title": "FICTIONAL: forum thread (not on the trusted list)", "published": "2026-02-01", "text": "Cobalt Pay stores customer data outside approved regions, a forum user claims."}
+    ],
+    "subprocessors": [
+      {"url": "https://security-watch.example.test/cobalt-pay/trust-page", "title": "FICTIONAL: Cobalt Pay trust page", "published": "2026-03-14", "text": "Cobalt Pay publishes its list of subprocessors on its trust page."}
+    ]
+  }
+}

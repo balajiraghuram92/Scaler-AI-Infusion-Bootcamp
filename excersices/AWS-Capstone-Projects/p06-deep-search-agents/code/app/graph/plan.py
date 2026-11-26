@@ -1,4 +1,5 @@
 """Planner node: one model call turns the brief into at most MAX_CHECKS checks (JSON, validated by Pydantic).
+Code then drops any check whose asserted value is not in the brief, cuts to the cap, and numbers the checks by position.
 Then the fan-out: one Send per check, so each check gets its own search worker (ADR-001)."""
 import re
 
@@ -6,6 +7,7 @@ from langgraph.types import Send
 from pydantic import ValidationError
 
 from app.budget import MAX_CHECKS, STOP_SEARCH_CAP, STOP_WALL_CLOCK, expired, page_quota
+from app.checks.verdicts import normalize_value
 from app.graph.deps import Deps
 from app.graph.state import DiligenceState, WorkerInput
 from app.prompts import build_planner_prompt
@@ -26,12 +28,35 @@ def parse_plan(raw: str) -> DiligencePlan:
         raise PlanError(f"planner reply is not a valid plan ({exc.error_count()} error(s))") from exc
 
 
+def value_in_brief(value: str, brief: str) -> bool:
+    """Whole-word match after normalisation, so 'none' does not match 'nonetheless'."""
+    pattern = r"(?<!\w)" + re.escape(normalize_value(value)) + r"(?!\w)"
+    return re.search(pattern, normalize_value(brief)) is not None
+
+
+def ground_checks(checks: list[CheckSpec], brief: str) -> tuple[list[CheckSpec], list[str]]:
+    """Drop every check whose asserted value does not appear in the brief. The model cannot invent the value under test."""
+    kept: list[CheckSpec] = []
+    notes: list[str] = []
+    for check in checks:
+        if value_in_brief(check.asserted_value, brief):
+            kept.append(check)
+        else:
+            notes.append(f"planner check dropped: asserted value not in the brief ({check.id})")
+    return kept, notes
+
+
 def cap_checks(checks: list[CheckSpec], limit: int) -> tuple[list[CheckSpec], list[str]]:
     """Keep the first `limit` checks. Returns the kept checks and a note when anything was cut."""
     kept = checks[:limit]
     if len(kept) == len(checks):
         return kept, []
     return kept, [f"planner proposed {len(checks)} checks; kept the first {len(kept)}"]
+
+
+def renumber(checks: list[CheckSpec]) -> list[CheckSpec]:
+    """Code sets the check ids by position. The model's ids are not kept (the LLM never chooses ids)."""
+    return [check.model_copy(update={"id": f"c{index}"}) for index, check in enumerate(checks, start=1)]
 
 
 def make_plan_node(deps: Deps):
@@ -46,9 +71,12 @@ def make_plan_node(deps: Deps):
             parsed = parse_plan(str(reply.content))
         except PlanError as exc:
             return {"plan_error": str(exc)}
-        checks, notes = cap_checks(parsed.checks, min(deps.budget.max_searches, MAX_CHECKS))
-        update: dict = {"checks": checks, "budget_notes": notes}
-        if notes:
+        grounded, notes = ground_checks(parsed.checks, state["brief"])
+        if not grounded:
+            return {"plan_error": "no check's asserted value appears in the brief", "budget_notes": notes}
+        checks, cut_notes = cap_checks(grounded, min(deps.budget.max_searches, MAX_CHECKS))
+        update: dict = {"checks": renumber(checks), "budget_notes": notes + cut_notes}
+        if cut_notes:
             update["stop_reasons"] = [STOP_SEARCH_CAP]
         return update
 

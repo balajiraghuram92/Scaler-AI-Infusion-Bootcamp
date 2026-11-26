@@ -46,7 +46,7 @@ A good result: every decision traces to a cited fact or clause id; money is exac
 | NFR-1 | Money exact | 0 float in the money path; 6 exact payable cases pass | `test_payable.py` |
 | NFR-2 | Citations | 100% of findings and debate points cite an existing id | `test_citations.py` |
 | NFR-3 | Human sign-off | 0 rejections settle without a resume | `test_approval.py` |
-| NFR-4 | Audit | one `node_done` per node per run; sequence numbers with no gaps | `test_audit_trail.py` |
+| NFR-4 | Audit | on a claim's success path, exactly one event per node and one `node_done` per node; sequence numbers with no gaps. Committee bull and bear repeat once per debate round | `test_audit_trail.py`, `test_debate.py` |
 | NFR-5 | Failure bound | at most 2 retries (3 attempts) per node, then the queue | `test_failure_escalation.py` |
 | NFR-6 | Debate bound | at most 2 rounds, at most 5 LLM calls per committee decision | `test_debate.py` |
 | NFR-7 | Claim LLM calls | at most 4 per claim on the approve path, 3 on a coverage rejection | `test_audit_trail.py` |
@@ -126,7 +126,8 @@ flowchart LR
 ```
 
 Components:
-- `app/committee/`: `research` (inside `graph.py`), `debate.py` (bull and bear share one function), `risk.py`, `chair.py`, `record.py`, `graph.py`.
+- `app/committee/`: `research` (inside `graph.py`), `debate.py` (bull and bear share one function), `risk.py` (limits and `apply_risk_gate`), `chair.py`, `record.py`, `graph.py`, plus `schemas.py`, `data.py`, `state.py`.
+- `app/baseline/single_prompt.py`: ADR-001 arm A (`answer_case`). One prompt, the committee's reply schema, and the same risk gate. Written in the review pass; not measured yet.
 - `app/claims/`: `nodes_intake.py` (intake, extractor), `nodes_policy.py` (matcher, coverage), `nodes_money.py` (payable, fraud), `nodes_final.py` (approval, settle, escalate), `fraud_rules.py`, `money.py`, `citations.py`, `store.py`, `prompts.py`, `graph.py`.
 - `app/core/`: `llminfo.py`, `llm_json.py`, `audit.py`, `context.py`, `citations.py`, `resilience.py` (the guard).
 - `app/cli.py`: live runs only. Offline tests never import it.
@@ -206,7 +207,7 @@ There is no vector store and no long-term memory. The per-user rule still applie
 | Rejection tries to settle without a reviewer | the graph pauses; settle raises if reached without approval | `test_rejection_pauses_and_cannot_settle_without_resume` |
 | Approval echoes a different hash | escalate to queue; no settlement | `test_wrong_payload_hash_escalates_instead_of_settling` |
 | Double click on approve or a retried settle | write-once ledger returns the first record | `test_double_settle_writes_one_record` |
-| Money drift from float | Decimal everywhere; sub-paise input rejected | `test_payable.py` |
+| Money drift from float | Decimal everywhere; sub-paise amounts, deductibles and caps rejected | `test_payable.py` |
 | Debate loops forever | round counter in state; bear advances it; cap at 2 | `test_debate_stops_after_two_rounds` |
 | Chair says BUY on a risk breach | Python override to PASS | `test_risk_breach_turns_a_buy_into_a_pass` |
 | Cross-user access | actor comes only from config; no per-user reads in v1 | not tested beyond the audit actor check (Phase 8) |
@@ -234,9 +235,11 @@ The gold labels are the authors' rubric, not market truth. The committee metric 
 | Committee, single-prompt baseline | 1 | about 3,500 | about 600 |
 | Claim, approve | 4 | about 4,000 | about 600 |
 | Claim, coverage rejection | 3 | about 3,000 | about 450 |
-| Claim, fraud referral | 3 | about 3,000 | about 450 |
+| Claim, fraud referral by rule | 3 | about 3,000 | about 450 |
+| Claim, fraud referral by LLM | 4 | about 4,000 | about 600 |
 
 The token figures are estimates from prompt size, not measurements. Phase 6 replaces them with `usage_metadata` totals.
+Review pass: the fraud row is split. A rule hit skips the fraud LLM call (3 calls). An LLM referral comes after that call (4 calls). The old row said 3 for both.
 
 Cost = input tokens x input price + output tokens x output price, using the price sheet on the day.
 
@@ -251,6 +254,7 @@ Latency: calls run one after another, so p95 is about the sum of per-call p95 ti
 5. Who signs off the committee rubric? Today only the authors' rubric exists.
 6. Should the committee gain a HOLD decision? v1 is BUY or PASS only.
 7. Is an LLM fraud opinion acceptable for claims, given fairness and explainability? Rules-first limits the exposure but does not settle the question.
+8. Arm A writes no decision record, so the single-prompt result lacks `record` and `record_path` that the committee returns. Should the Phase 6 harness write records for both arms? Read the decision from `verdict` until then.
 
 ## 13. Four senior interview questions
 

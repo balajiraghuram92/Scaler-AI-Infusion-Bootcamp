@@ -6,13 +6,14 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
-from app.graph.nodes_review import PayloadMismatchError
+from app.graph.nodes_review import OwnerReviewError, PayloadMismatchError
 from tests.helpers import (
     claim_by_id,
     config_for,
     fake_llm,
     make_deps,
     make_graph,
+    reviewer_config_for,
     scripted_reply,
     start_claim,
 )
@@ -74,7 +75,7 @@ def test_reviewer_resume_finishes_the_rejection() -> None:
     graph = make_graph(deps)
     start_claim(graph, deps, fx)
     payload_hash = snapshot_values(graph, fx)["payload_hash"]
-    graph.invoke(Command(resume={"action": "reject", "note": "confirmed", "payload_hash": payload_hash}), config_for(fx))
+    graph.invoke(Command(resume={"action": "reject", "note": "confirmed", "payload_hash": payload_hash}), reviewer_config_for(fx))
     row = deps.repo.get_for_user(fx["claim_id"], fx["user_id"])
     assert row["status"] == "rejected"
     assert row["payable"] == "0.00"
@@ -87,7 +88,7 @@ def test_resume_with_wrong_payload_hash_is_refused() -> None:
     graph = make_graph(deps)
     start_claim(graph, deps, fx)
     with pytest.raises(PayloadMismatchError):
-        graph.invoke(Command(resume={"action": "approve", "payload_hash": "0" * 64}), config_for(fx))
+        graph.invoke(Command(resume={"action": "approve", "payload_hash": "0" * 64}), reviewer_config_for(fx))
     assert deps.repo.get_for_user(fx["claim_id"], fx["user_id"])["status"] == "processing"
 
 
@@ -99,7 +100,7 @@ def test_resume_works_on_a_new_graph_built_over_the_same_checkpointer() -> None:
     start_claim(make_graph(deps, saver), deps, fx)
     fresh_graph = make_graph(deps, saver)
     payload_hash = snapshot_values(fresh_graph, fx)["payload_hash"]
-    fresh_graph.invoke(Command(resume={"action": "reject", "payload_hash": payload_hash}), config_for(fx))
+    fresh_graph.invoke(Command(resume={"action": "reject", "payload_hash": payload_hash}), reviewer_config_for(fx))
     assert deps.repo.get_for_user(fx["claim_id"], fx["user_id"])["status"] == "rejected"
 
 
@@ -132,6 +133,18 @@ def test_uncited_or_unretrieved_clause_routes_to_review() -> None:
     assert values["verdict"]["verdict"] == "unclear"
     assert values["decision"] == "review"
     assert any(entry["step"] == "check_citations" and "rejected" in entry["summary"] for entry in values["audit"])
+
+
+def test_claim_owner_cannot_resume_own_rejection_at_graph_level() -> None:
+    # The API refuses the owner first. The graph refuses too, so no direct caller can approve their own claim.
+    fx = claim_by_id("CLM-1002")
+    deps = make_deps(fake_llm(scripted_reply(fx)))
+    graph = make_graph(deps)
+    start_claim(graph, deps, fx)
+    payload_hash = snapshot_values(graph, fx)["payload_hash"]
+    with pytest.raises(OwnerReviewError):
+        graph.invoke(Command(resume={"action": "approve", "payload_hash": payload_hash}), config_for(fx))
+    assert deps.repo.get_for_user(fx["claim_id"], fx["user_id"])["status"] == "processing"
 
 
 def test_unknown_policy_is_refused_at_intake() -> None:

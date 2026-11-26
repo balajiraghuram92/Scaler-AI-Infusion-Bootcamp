@@ -11,7 +11,7 @@ The trade call needs a stance (BUY, HOLD, SELL). A model can write a convincing 
 3. Python chooses the stance and the model also votes (self-consistency). Costs more and still needs a tie-break rule.
 
 ## Decision
-Option 2. `finance/decision.py` holds a threshold table: for example, a current ratio at or above a set level, a debt to equity below a set level, and a return on equity band. `stance_from_ratios(ratios)` returns one stance. The PM node receives the stance as an input fact and writes only `rationale` and `key_risk`. The `TradeCall.stance` field is set from Python, so a scripted model that names a different stance is overruled, and the test checks it.
+Option 2. `finance/decision.py` holds a threshold table. SELL if return on equity is below 0, debt to equity is above 1.5, or current ratio is below 1.0. BUY if return on equity is at least 0.10, gross margin at least 0.30, debt to equity at most 1.0 and current ratio at least 1.2. Anything else is HOLD. `stance_from_ratios(ratios)` returns one stance. The PM node receives the stance as an input fact and writes only `rationale` and `key_risk`. The `TradeCall.stance` field is set from Python, so a scripted model that names a different stance is overruled, and the test checks it.
 
 ## Consequences
 - Deterministic and unit-tested with boundary cases (exact-equal values fall on a stated side).

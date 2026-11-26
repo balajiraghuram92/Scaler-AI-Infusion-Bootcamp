@@ -63,7 +63,7 @@ def _verdict_row(v: Verdict) -> str:
 def _kept_conflicts(claims: list[Claim]) -> list[str]:
     winners = {(c.check_id, c.source_id): c for c in claims}
     lines = []
-    for claim in claims:
+    for claim in sorted(claims, key=lambda c: (c.check_id, c.source_id)):
         if claim.superseded_by is None:
             continue
         winner = winners[(claim.check_id, claim.superseded_by)]

@@ -1,0 +1,17 @@
+{
+  "fictional": true,
+  "hits": {
+    "security_report": [
+      {"url": "https://security-watch.example.test/harbour-notes/report", "title": "FICTIONAL: Harbour Notes security report", "published": "2026-02-10", "text": "Harbour Notes publishes an annual security report, covering its note-taking service."}
+    ],
+    "no_recent_breach": [
+      {"url": "https://security-watch.example.test/harbour-notes/old", "title": "FICTIONAL: Harbour Notes review (3 years old)", "published": "2023-11-20", "text": "Harbour Notes reports no data breaches in the last 24 months."}
+    ],
+    "data_region": [
+      {"url": "https://trusted-authority.example.test/harbour-notes/regions", "title": "FICTIONAL: Harbour Notes data regions", "published": "2026-01-08", "text": "Harbour Notes stores customer data only in approved regions."}
+    ],
+    "subprocessors": [
+      {"url": "https://trusted-authority.example.test/harbour-notes/subprocessors", "title": "FICTIONAL: Harbour Notes subprocessors", "published": "2025-09-02", "text": "Harbour Notes publishes its list of subprocessors."}
+    ]
+  }
+}

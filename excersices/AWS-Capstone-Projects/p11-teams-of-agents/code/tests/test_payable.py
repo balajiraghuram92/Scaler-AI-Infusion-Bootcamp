@@ -43,3 +43,12 @@ def test_negative_amount_is_rejected():
 def test_copay_outside_0_to_100_is_rejected():
     with pytest.raises(ValueError):
         compute_payable(Decimal("100"), Decimal("0"), Decimal("101"), Decimal("1000"))
+
+
+@pytest.mark.parametrize(("remaining", "cap"), [
+    ("0.005", "150000.00"),  # deductible left with a half paisa
+    ("0.00", "150000.005"),  # cap with a half paisa
+])
+def test_sub_paise_policy_or_claim_value_is_rejected(remaining, cap):
+    with pytest.raises(ValueError, match="at most 2 decimals"):
+        compute_payable(Decimal("1000.00"), Decimal(remaining), Decimal("10"), Decimal(cap))

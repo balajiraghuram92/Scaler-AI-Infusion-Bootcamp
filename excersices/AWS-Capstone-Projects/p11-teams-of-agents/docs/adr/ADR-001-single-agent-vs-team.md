@@ -1,6 +1,6 @@
 # ADR-001: One agent or a team?
 
-- **Status:** Proposed. The committee numbers are filled in at Phase 6.
+- **Status:** Proposed. The committee numbers are filled in at Phase 6. The single-prompt arm is written (`app/baseline/single_prompt.py`, review pass 26 Nov 2026); its numbers are not measured yet.
 - **Date:** 26 Nov 2026
 - **Scope:** `app/committee/` (team candidate) and `app/claims/` (pipeline)
 
@@ -66,7 +66,7 @@ The risk gate stays in Python in both arms. The rule does not weaken it.
 
 **Noise.** With 20 cases, a gap of one or two cases is noise. Report every disagreeing case by its id, so you can read them and judge.
 
-**Offline check (Phase 6 test).** `test_single_arm_makes_one_call` uses `RecordingFakeChat` to show that arm A makes one call per case. That verifies the harness; it says nothing about quality.
+**Offline check (Phase 6 test).** `test_single_arm_makes_one_call` uses `RecordingFakeChat` to show that arm A makes one call per case. That verifies the harness; it says nothing about quality. The arm is `answer_case` in `app/baseline/single_prompt.py`, written in the review pass.
 
 ## Consequences
 

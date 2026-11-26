@@ -58,9 +58,9 @@ Expected coverage: chunking determinism, BM25 top hits, RRF math, metric math, t
 
 ## Not tested
 
-- The pgvector store (`retrieval/pgvector_store.py`) has no offline test. It needs a database.
+- The pgvector store's SQL (`retrieval/pgvector_store.py`). Offline tests check only its method signatures and primary key. The queries need a database.
 - Real model calls, real embeddings, and any provider's behaviour. Offline tests use `ScriptedChatModel` and `DeterministicFakeEmbedding`.
-- The PDF adapter and real OCR.
+- Real PDF files and real OCR. The PDF adapter is tested with a fake pypdf reader.
 - Timeouts and retries (not built yet).
 - Eval numbers. The offline eval tests check structure and maths only, not quality.
 - Latency and cost targets (see `docs/DESIGN.md`, sections 2 and 11).
@@ -69,3 +69,18 @@ Expected coverage: chunking determinism, BM25 top hits, RRF math, metric math, t
 ## Design and phases
 
 - `docs/DESIGN.md` for the 13-section design, `docs/PHASES.md` for the milestones, `docs/adr/` for the trade-offs.
+
+## Review pass (26 Nov 2026)
+
+Static read only. Nothing was run.
+
+- `retrieval/pgvector_store.py`: primary key is (tenant_id, chunk_id), as in the in-memory store. A write can no longer replace another tenant's row.
+- `evaluation/metrics.py`: a document counts once, at its first position. nDCG with repeated chunks could exceed 1.0 before this.
+- `ingest/pdf_adapter.py`, `ingest/loader.py`: an injected OCR provider now reads scanned PDF pages. It was ignored before. Without a provider the adapter still raises.
+- `ingest/loader.py`: a source with no text after parsing or OCR raises, and is not indexed as empty.
+- `ingest/indexer.py`: the page title is cleaned like the body, since it is written into the answer prompt.
+- `main.py`: loads `code/.env` before app modules are imported, so `RAG_EMBED_DIM` set in `.env` is read. The path is fixed. Image files stop the CLI ingest instead of being skipped.
+- Tests added or changed: metrics on repeated chunks (with hand-worked values), PDF and empty-OCR cases (fake pypdf), forged title, store signatures for both stores, pgvector primary key.
+- DESIGN.md: NF3 and NF5 wording, section 7 key, section 8 title cleaning, section 9 rows, open issues 7 to 11 in section 12.
+
+Open issues: DESIGN.md section 12, items 7 to 11.

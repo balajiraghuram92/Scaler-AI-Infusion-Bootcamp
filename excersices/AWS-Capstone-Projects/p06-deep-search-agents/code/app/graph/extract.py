@@ -4,6 +4,7 @@ import re
 
 from pydantic import ValidationError
 
+from app.checks.verdicts import normalize_value
 from app.schemas import Claim, ClaimReply, FetchedPage
 
 FENCE_RE = re.compile(r"^\s*```(?:json)?\s*|\s*```\s*$")
@@ -19,11 +20,6 @@ def parse_claims(raw: str) -> ClaimReply:
         return ClaimReply.model_validate_json(text)
     except ValidationError as exc:
         raise ReplyError(f"extraction reply is not valid ({exc.error_count()} error(s))") from exc
-
-
-def normalize_value(value: str) -> str:
-    """Collapse spaces, lower-case, drop a trailing full stop. '1.5 %' and '1.5%' differ; 'Active.' and 'active' do not."""
-    return " ".join(value.split()).casefold().rstrip(".")
 
 
 def _squash(text: str) -> str:

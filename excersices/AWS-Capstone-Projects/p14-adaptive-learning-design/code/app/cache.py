@@ -1,6 +1,11 @@
 """Read-through cache with TTL, one asyncio.Lock per key (single-flight) and an epoch check.
 
 The epoch stops a load that started before an invalidation from storing a stale value.
+
+Process-local limit: the locks, the epoch and invalidate() live in one process. Other replicas are not
+invalidated and do not share the lock, so each can run its own load for the same key. Their pointers
+change only when the 300 s TTL expires. Cross-replica invalidation is untested.
+See ../docs/DESIGN.md section 12, item 7.
 """
 
 import asyncio

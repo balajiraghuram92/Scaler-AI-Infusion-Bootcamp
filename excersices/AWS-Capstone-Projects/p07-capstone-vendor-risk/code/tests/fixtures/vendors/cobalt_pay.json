@@ -1,0 +1,17 @@
+{
+  "fictional": true,
+  "vendor": {
+    "vendor_id": "v-cobalt-pay",
+    "name": "Cobalt Pay",
+    "domain": "cobalt-pay.example.test",
+    "service_description": "FICTIONAL card payment processor for the demo."
+  },
+  "expected_risk_level": "low",
+  "expected_check_verdicts": {
+    "security_report": "verified",
+    "no_recent_breach": "verified",
+    "data_region": "verified",
+    "subprocessors": "verified"
+  },
+  "hits_file": "cobalt_pay.hits.json"
+}

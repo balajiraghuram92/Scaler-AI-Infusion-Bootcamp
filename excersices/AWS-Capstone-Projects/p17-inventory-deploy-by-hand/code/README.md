@@ -1,6 +1,6 @@
 # Deploy it yourself (p17): code
 
-Nine numbered Bash scripts that take the p15 inventory app from an empty Azure subscription to a public URL, then delete it. Each script does one job. Run them in order, one at a time, and read each one before you run it.
+Eight numbered Bash scripts (01 to 07, and 99) that take the p15 inventory app from an empty Azure subscription to a public URL, then delete it. Each script does one job. Run them in order, one at a time, and read each one before you run it.
 
 **Status:** written, not run. Nothing here has been executed.
 
@@ -52,3 +52,12 @@ Names are in `01-env.sh`. Secret values never are. Key Vault holds `database-url
 
 - `.env.example`: a reminder of the shell variable names. It is not read by any script.
 - `requirements.txt`: no Python packages. The tools are Azure CLI, Docker and `openssl`.
+
+## Review pass (26 Nov 2026, read statically, nothing run)
+
+- "Nine scripts" corrected to eight in this README, DESIGN and ADR-001. The folder has eight numbered scripts. The nine count came from the nine phases, and phase 0 is not scripted.
+- PHASES: phase names now carry their file names. Phase 8 is `99-teardown.sh`.
+- ADR-002: only script 03 writes secret values to Key Vault. Script 06 refers to them.
+- DESIGN section 8 and open items 5 and 6 added: the app uses the PostgreSQL admin login, and no script seeds Azure.
+- `docker/Dockerfile.web`: the comment said the image has no database code. `COPY app/` copies it, though the UI never imports it. Comment corrected.
+- Open: nothing run. The Azure CLI calls are read-checked only. Script 06 re-run safety for the role assignments is not verified.

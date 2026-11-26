@@ -32,7 +32,10 @@ def index_documents(
     chunk_total = 0
     stripped_total = 0
     for doc in docs:
-        clean_markdown, removed = sanitize_text(doc.markdown)
+        # The title is written into the answer prompt as an attribute, so it is cleaned like the body.
+        clean_title, title_removed = sanitize_text(doc.title)
+        clean_markdown, body_removed = sanitize_text(doc.markdown)
+        removed = [*title_removed, *body_removed]
         for line in removed:
             log_event(
                 "injection_line_stripped",
@@ -42,7 +45,8 @@ def index_documents(
                 doc_id=doc.doc_id,
                 line=line,
             )
-        chunks = chunk_document(doc.model_copy(update={"markdown": clean_markdown}))
+        title = " ".join(clean_title.split()) or doc.doc_id
+        chunks = chunk_document(doc.model_copy(update={"title": title, "markdown": clean_markdown}))
         if chunks:
             vectors = embeddings.embed_documents([embed_input(c) for c in chunks])
             store.upsert(doc.tenant_id, chunks, vectors)

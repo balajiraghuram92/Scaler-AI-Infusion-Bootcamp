@@ -43,12 +43,15 @@ async def test_approved_variant_is_served_and_cached(client, container):
     assert contents.hits == 1  # second read is served from the cache
 
 
-async def test_generation_stampede(client, fake_llm: CountingFakeLLM):
+async def test_generation_stampede(client, container, fake_llm: CountingFakeLLM):
+    # fake_llm.delay (0.05 s, set in conftest) keeps the first generation in flight while the others arrive.
     responses = await asyncio.gather(
         *(client.get("/lessons/L-002", params=LEVEL) for _ in range(20))
     )
     assert {r.status_code for r in responses} == {202}
     assert fake_llm.calls == 1  # 20 concurrent misses, one generation
+    outcomes = container.lesson_service.outcomes
+    assert (outcomes.misses, outcomes.hits) == (1, 19)  # the other 19 read the first call's outcome
     pending = (await client.get("/reviews/pending", headers=REVIEWER_HEADERS)).json()
     assert [p["lesson_id"] for p in pending] == ["L-002"]
 

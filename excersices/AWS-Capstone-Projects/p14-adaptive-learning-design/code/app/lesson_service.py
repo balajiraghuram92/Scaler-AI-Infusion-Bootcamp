@@ -79,7 +79,7 @@ class LessonService:
                 return "unavailable"
             return "pending_review"
 
-        # One outcome per key for outcome_ttl_seconds: concurrent misses share one generation.
+        # One outcome per key for outcome_ttl_seconds: concurrent misses in this process share one generation (DESIGN section 12, item 7).
         return await self.outcomes.get_or_load((lesson_id, level), generate_once)
 
     async def next_lesson(self, learner_id: str, level: str) -> NextLessonOut | None:

@@ -12,13 +12,13 @@ Written 26 Nov 2026. Source: https://balajiraghuram92.github.io/AWS-Capstone/ (2
 
 | Batch | Projects | Status |
 |---|---|---|
-| 1 | P21 AI Tutor, P15 to P18 inventory agent on Azure | in progress |
-| 2 | P11 Teams of agents, P13 Eval harness, P12 Agentic RAG in finance | pending |
-| 3 | P2 Finance part 1, P8 Finance part 2, P9 Finance part 3 | pending |
-| 4 | P4 Production RAG, P5 Agentic RAG, P6 Deep search | pending |
-| 5 | P3 NPS analyst, P10 Reasoning paradigms, P14 Adaptive learning design | pending |
-| 6 | P20 Nova + Brown blog writer, P22 ClaimSense, P23 Mini Cursor | pending |
-| 7 | P7 Capstone (vendor risk assessor), P19 Live Auction House | pending |
+| 1 | P21 AI Tutor, P15 to P18 inventory agent on Azure | built and reviewed, not run |
+| 2 | P11 Teams of agents, P13 Eval harness, P12 Agentic RAG in finance | built and reviewed, not run |
+| 3 | P2 Finance part 1, P8 Finance part 2, P9 Finance part 3 | built and reviewed, not run |
+| 4 | P4 Production RAG, P5 Agentic RAG, P6 Deep search | built and reviewed, not run |
+| 5 | P3 NPS analyst, P10 Reasoning paradigms, P14 Adaptive learning design | built and reviewed, not run |
+| 6 | P20 Nova + Brown blog writer, P22 ClaimSense, P23 Mini Cursor | built and reviewed, not run |
+| 7 | P7 Capstone (vendor risk assessor), P19 Live Auction House | built and reviewed, not run |
 
 ## Project folders
 
@@ -48,6 +48,29 @@ Written 26 Nov 2026. Source: https://balajiraghuram92.github.io/AWS-Capstone/ (2
 | P23 | Mini Cursor: coding agent in the terminal | `p23-mini-cursor/` |
 
 P1 (Trip Buddy) is the reference in `excersices/Lab-project/Practice/`.
+
+## Status (26 Nov 2026)
+
+- All 22 projects are written. Each one had a second, static review pass by a separate agent. P7 also had a cross-part review, because its three parts were written in parallel.
+- **Nothing has been run.** No tests, builds, deploys or live model calls. The first real check is each project's offline tests, then the live steps in its `docs/PHASES.md`.
+- Each `code/README.md` ends with a "Review pass" section (what the reviewer changed) and a "Verify on first install" list (import paths and API shapes that were written from memory).
+
+### Open items (not fixed; each needs a decision or a live run)
+
+| Project | Open item |
+|---|---|
+| P22 ClaimSense | The owner cannot approve their own rejection, but only for their own user ID. Roles come from request headers, which can be forged, until tokens are validated. Storage is in memory. |
+| P15 inventory | The app connects as the PostgreSQL admin. It needs a least-privilege role. |
+| P19 auction | The outbox relay and the scheduler have a worker entry point, but no broker is connected. |
+| P13 eval gate | Gate thresholds and prices are placeholders and need your sign-off. |
+| P10 paradigms | Prices are placeholders, so cost figures are estimates. |
+| P14 adaptive learning | Cross-replica cache invalidation is untested. The per-key lock only works inside one process. |
+| P23 mini cursor | `run_tests` runs the workspace's code with no sandbox. There is a warning, but no isolation. |
+| P11 teams | The single-prompt comparison arm is written but not measured. |
+| P4 production RAG | The pgvector store, OCR and PDF paths are untested against real data. |
+| P5, P12, P20, P7 | Tavily reply shapes and the LangGraph and langchain-tavily import paths are from memory. Check them on first install. |
+| P7 capstone | The API's policy store is empty, so a live run gives `unknown` until a loader is wired. `max_pages` is not used yet. |
+| P21 tutor | Five unanswerable questions and the planned unit tests are not written. |
 
 ## How to read a project
 

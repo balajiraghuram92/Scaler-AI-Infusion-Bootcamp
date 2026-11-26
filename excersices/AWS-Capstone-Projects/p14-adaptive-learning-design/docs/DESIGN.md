@@ -176,23 +176,26 @@ Components:
 | Peak factor | evening peak [assumption] | x3 |
 | Peak QPS | 3 x average | lessons 347; next-lesson 347; progress 1,042 |
 | Progress storage | 30M x 120 bytes | 3.6 GB a day; 2.6 TB for 2 years (raw) |
-| Content working set | 2,000 lessons x 3 levels x 1 approved body, about 6 KB each | 36 MB, fits in each replica |
+| Content working set | 2,000 lessons x 3 levels x 1 approved body, about 6 KB each [assumption; a 400-word body is about 2.5 KB, so this is conservative] | 36 MB, fits in each replica |
 
 **Cache hit ratio target**
 
 - Content keys: 6,000 (2,000 lessons x 3 levels) with TTL 3600 s.
-- Upper bound on misses: 24 per key per replica per day, if every key is read in every hour. With 4 replicas that is 576,000 misses a day.
-- Floor on hit ratio: 1 - 576,000 / 10,000,000 = **94.2%** (worst case). Real traffic is skewed, so the target is **at least 95%**, measured. If it is missed, raise the TTL (content is immutable per version, so this is safe) or add a shared cache.
+- Upper bound on misses: a key can miss at most once per replica per hour (TTL 3600 s), so at most 24 a day per key per replica. With 4 replicas (assumption) that is at most 576,000 misses a day.
+- Floor on hit ratio: 1 - 576,000 / 10,000,000 = **94.2%** (worst case). This assumes all 10M reads find an approved version, so all of them reach the content cache. Real traffic is skewed, so the target is **at least 95%**, measured. If it is missed, raise the TTL (content is immutable per version, so this is safe) or add a shared cache.
+- Review note (26 Nov): the 94.2% counts content-cache lookups only, and pointer misses are not counted (section 12, item 8).
 
-**Pointer cache load:** TTL 300 s means at most 288 loads per key per replica per day. That is 6,000 x 4 x 288 = 6.9M lookups a day, about 80 QPS average on primary-key reads. PostgreSQL handles this easily.
+**Pointer cache load:** TTL 300 s means at most 288 loads per key per replica per day. That is 6,000 x 4 x 288 = 6.9M pointer loads a day, at most 69% of the 10M reads, about 80 QPS average on primary-key reads. PostgreSQL handles this easily. Each load is a pointer miss, which the hit ratio does not count (section 12, item 8).
 
-**LLM cost per variant (prices are assumptions; check the current list)**
+**LLM cost per variant (all prices are assumptions, not a quoted list; check the current list)**
 
-- Assumed: 9 paise per 1,000 input tokens; 44 paise per 1,000 output tokens. Each variant uses about 900 input tokens and 600 output tokens.
-- Cost per generated variant: 900/1000 x 9 + 600/1000 x 44 = 8.1 + 26.4 = 34.5 paise, about **0.35 INR**.
-- At 80% approval, cost per approved variant: 0.35 / 0.8 = **0.43 INR**.
-- One full pass over 6,000 variants: 7,500 generations x 0.345 = about **2,600 INR**.
-- Default daily cap 500 INR (50,000 paise) allows about 1,450 generations a day. A full pass takes about 5 days.
+- Prices (assumption): 9 paise per 1,000 input tokens; 44 paise per 1,000 output tokens. These match the `.env.example` defaults. If the list is in dollars, convert it first.
+- Tokens (assumption): about 900 input and 600 output per variant. The 600 is the `MAX_OUTPUT_TOKENS` cap. The 900 is conservative: the current prompt is about 360 characters, about 90 tokens by the code's estimate.
+- Cost per generated variant: 900/1000 x 9 + 600/1000 x 44 = 8.1 + 26.4 = 34.5 paise. `cost_paise` rounds up, so the recorded cost is **35 paise, about 0.35 INR**.
+- At 80% approval (assumption), cost per approved variant: 35 / 0.8 = 43.75 paise, about **0.44 INR**. That is under N4's 0.45 INR.
+- One full pass over 6,000 approved variants: 6,000 / 0.8 = 7,500 generations x 35 paise = 262,500 paise, about **2,625 INR**.
+- Default daily cap 500 INR (50,000 paise) allows 50,000 / 35 = 1,428 generations a day, about 1,430. A full pass takes 2,625 / 500 = about 5.3 days.
+- Review note (26 Nov): 0.43 became 0.44 INR (0.35 / 0.8 is 0.4375), and 1,450 became about 1,430 generations a day, because the code records 35 paise per call.
 - Not in INR: reviewer time. 6,000 variants x 3 minutes is 300 reviewer hours per catalogue version. Review, not the LLM, is the bottleneck.
 
 **Latency budget (server-side, p95)**
@@ -213,6 +216,8 @@ Components:
 4. Multiple replicas: move both caches to Redis, or use PostgreSQL `LISTEN/NOTIFY` for invalidation?
 5. Should `GET /lessons` require a learner token to slow scraping of approved content?
 6. Prices: confirm the current provider price list before quoting any INR figure.
+7. **Cross-replica limit (untested).** Single-flight, the outcome cache and the epoch check run inside one process. Across replicas, a pointer change reaches other replicas only when their 300 s TTL expires, so they can serve the previous approved version, or a stale 202, for up to 300 s. Two replicas that miss the same key at the same moment can each run one generation, so reviewers may see two pending variants for that key. The unique version key stops a duplicate version number, not a second paid call. The shared daily cap (PostgreSQL row lock) still bounds spend. There is no multi-process test. Fix options: shared invalidation (item 4) and a database claim row before each generation.
+8. **What the hit ratio and the 30 ms target cover.** The 94.2% and 95% figures count content-cache lookups only. A read whose pointer has expired still reads PostgreSQL, and by the bound in section 11 that is up to 69% of reads. The 30 ms target therefore describes only reads where both caches hit. Phase 7 must measure the pointer-miss path too and report both ratios.
 
 ## 13. Four senior interview questions
 

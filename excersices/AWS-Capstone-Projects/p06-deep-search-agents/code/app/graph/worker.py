@@ -12,6 +12,7 @@ from app.sources.urls import unique_hits
 
 SEARCH_RESULTS = 3  # hits asked for per check; the page quota decides how many are fetched
 SAMPLE_CHARS = 120  # stripped-line samples are cut to this length in the record
+MAX_PAGE_CHARS = 6000  # cleaned text sent to the extractor; quotes past this cut cannot be grounded and are dropped
 
 
 def make_worker_node(deps: Deps):
@@ -61,6 +62,7 @@ async def _one_page(deps: Deps, check: CheckSpec, hit: SearchHit, update: dict) 
         return
     page = page.model_copy(update={"published": page.published or hit.published})
     cleaned = strip_instructions(page.text, page.url)
+    text = cleaned.text[:MAX_PAGE_CHARS]
     update["pages"].append(
         PageRecord(
             check_id=check.id,
@@ -73,7 +75,7 @@ async def _one_page(deps: Deps, check: CheckSpec, hit: SearchHit, update: dict) 
         )
     )
     try:
-        raw = await deps.llm.ainvoke(build_extract_prompt(check, page.url, cleaned.text))
+        raw = await deps.llm.ainvoke(build_extract_prompt(check, page.url, text))
         reply = parse_claims(str(raw.content))
     except ReplyError:
         update["errors"].append(f"{check.id} extraction: invalid reply")
@@ -83,7 +85,7 @@ async def _one_page(deps: Deps, check: CheckSpec, hit: SearchHit, update: dict) 
         return
     claims, dropped = build_claims(
         reply,
-        cleaned.text,
+        text,
         check.id,
         page,
         deps.trust.tier_of(page.domain),

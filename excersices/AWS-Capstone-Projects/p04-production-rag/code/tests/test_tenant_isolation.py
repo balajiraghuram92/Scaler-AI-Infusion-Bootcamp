@@ -10,6 +10,7 @@ from app.ingest.chunking import chunk_document
 from app.ingest.indexer import index_documents
 from app.ingest.loader import load_document
 from app.retrieval.memory_store import InMemoryChunkStore
+from app.retrieval.pgvector_store import ChunkRow, PgVectorChunkStore
 from tests.fakes import make_service
 
 PINECREST_DIR = Path(__file__).parent / "fixtures" / "pinecrest"
@@ -23,10 +24,16 @@ def two_tenants(store: InMemoryChunkStore, embeddings: DeterministicFakeEmbeddin
     return store
 
 
-def test_tenant_id_has_no_default_in_store_methods() -> None:
+@pytest.mark.parametrize("store_class", [InMemoryChunkStore, PgVectorChunkStore])
+def test_tenant_id_has_no_default_in_store_methods(store_class: type) -> None:
     for name in ("upsert", "list_chunks", "vector_search"):
-        parameter = inspect.signature(getattr(InMemoryChunkStore, name)).parameters["tenant_id"]
+        parameter = inspect.signature(getattr(store_class, name)).parameters["tenant_id"]
         assert parameter.default is inspect.Parameter.empty
+
+
+def test_pgvector_primary_key_is_tenant_and_chunk() -> None:
+    keys = {column.name for column in ChunkRow.__table__.primary_key.columns}
+    assert keys == {"tenant_id", "chunk_id"}
 
 
 def test_list_chunks_never_crosses_tenants(two_tenants: InMemoryChunkStore) -> None:

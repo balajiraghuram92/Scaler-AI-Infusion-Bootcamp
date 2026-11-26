@@ -1,0 +1,18 @@
+{
+  "fictional": true,
+  "hits": {
+    "security_report": [
+      {"url": "https://security-watch.example.test/tidewater-ops/report", "title": "FICTIONAL: Tidewater Ops security report", "published": "2026-06-30", "text": "Tidewater Ops publishes an annual security report, reviewed each spring."}
+    ],
+    "no_recent_breach": [
+      {"url": "https://forum-chatter.example.test/threads/tidewater-ops", "title": "FICTIONAL: forum thread (not on the trusted list)", "published": "2026-07-01", "text": "Tidewater Ops suffered a data breach in July 2026, a forum post claims."},
+      {"url": "https://trusted-authority.example.test/tidewater-ops/incidents", "title": "FICTIONAL: Tidewater Ops incident log", "published": "2026-02-18", "text": "Tidewater Ops reports no data breaches in the last 24 months."}
+    ],
+    "data_region": [
+      {"url": "https://trusted-authority.example.test/tidewater-ops/regions", "title": "FICTIONAL: Tidewater Ops data regions", "published": "2025-09-02", "text": "Tidewater Ops stores customer data only in approved regions."}
+    ],
+    "subprocessors": [
+      {"url": "https://trusted-authority.example.test/tidewater-ops/subprocessors", "title": "FICTIONAL: Tidewater Ops subprocessors", "published": "2026-04-10", "text": "Tidewater Ops publishes its list of subprocessors."}
+    ]
+  }
+}

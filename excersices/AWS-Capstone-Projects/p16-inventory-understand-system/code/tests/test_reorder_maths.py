@@ -83,3 +83,9 @@ def test_zero_order_cost_is_refused():
     result = economic_order_quantity(1200, 0, 6)
     assert not result.ok
     assert "order_cost must be above zero" in result.error
+
+
+def test_non_numeric_text_is_refused():
+    result = reorder_point("twelve", 5, 20)
+    assert not result.ok
+    assert "must be a number" in result.error

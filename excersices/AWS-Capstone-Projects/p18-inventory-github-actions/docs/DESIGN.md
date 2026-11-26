@@ -7,7 +7,7 @@
 
 Every change to the inventory agent should reach the live URL without anyone logging in to Azure by hand. Tearing the environment down should be one deliberate action, not something that happens by accident.
 
-**CI and CD in plain words.** Continuous integration (CI) checks each change automatically: it builds, runs tests and reports the result. Continuous delivery (CD) takes a passing build and puts it in an environment without a manual copy step. This pipeline does the CD part: build two images, push them, point the apps at them, and check the result. The offline tests run in another project's test command for now. Adding them as a gate is an extra phase.
+**CI and CD in plain words.** Continuous integration (CI) checks each change automatically: it builds, runs tests and reports the result. Continuous delivery (CD) takes a passing build and puts it in an environment without a manual copy step. This pipeline does the CD part: build two images, push them, point the apps at them, and check the result. The offline workflow tests run on your machine with `pytest` in `code/`. No job runs them yet. Adding them as a gate is an extra phase (open question 3). Review pass: the old sentence named no place where the tests run.
 
 Who asks: the learner, who will own the pipeline the way a team would.
 

@@ -62,7 +62,25 @@ Set `DATABASE_URL` (PostgreSQL with `psycopg`), `LLM_PROVIDER`, `LLM_BASE_URL`, 
 
 ## Known limits
 
-- Caches are per process. Pointer changes take up to 300 s to reach other replicas.
-- The threading lock in the cost cap covers one process. PostgreSQL row locks cover several processes.
+- Caches, single-flight locks and the outcome cache are per process. Pointer changes take up to 300 s to reach other replicas.
+- Cross-replica invalidation is untested. Two replicas that miss the same key can each generate once, so reviewers may see two pending variants. The shared daily cap still bounds spend. See `../docs/DESIGN.md` section 12, item 7.
+- The threading lock in the cost cap covers one process. PostgreSQL row locks should cover several processes, but that is untested.
+- A crash between reserve and settle is not tested. The stuck reservation counts against the day's cap, so the cap fails closed.
+- The hit ratio counts content-cache lookups only. Pointer misses still query PostgreSQL. See `../docs/DESIGN.md` section 12, item 8.
 - The next-lesson scan looks at 20 candidates only.
 - Prices in `.env.example` are assumptions. Check the provider's current price list.
+
+## Review pass (26 Nov 2026, static read only; nothing run)
+
+- DESIGN section 12: items 7 (cross-replica limit) and 8 (what the 94.2% and 30 ms figures cover) added.
+- `app/cache.py`, `app/lesson_service.py`, `app/cost_cap.py`: comments say the locks and single-flight are per process, matching this README and DESIGN section 12.
+- DESIGN section 11: prices marked as assumptions; 0.35 / 0.8 corrected to 0.44 INR per approved variant (was 0.43); daily cap now about 1,430 generations (was 1,450), because the code records 35 paise per call; hit-ratio assumptions stated.
+- DESIGN sections 6, 9 and 10: test names corrected (503 cap test is in `test_cost_cap.py`; epoch test named; 404 for unknown review variant added).
+- `docs/PHASES.md`: test names added to phases 1, 4 and 7.
+- `docs/adr/ADR-001` and `ADR-002`: single-flight is per process.
+- `tests/test_cost_cap.py`: added concurrent reserves, reservation held during the call with settle to actual, and failed call settled at worst case.
+- `tests/test_lessons_api.py`: stampede also asserts 1 outcome miss and 19 hits; the 0.05 s fake delay keeps the first call in flight.
+- `tests/test_generator.py`: seed counts and unique version key.
+- `tests/test_app.py` (new): `/health` returns 200.
+
+Open issues: cross-replica invalidation and duplicate generation (untested); pointer-miss path not in the hit ratio; crash between reserve and settle (untested); stampede overlap is made likely by the delay but not asserted directly; prices are assumptions.

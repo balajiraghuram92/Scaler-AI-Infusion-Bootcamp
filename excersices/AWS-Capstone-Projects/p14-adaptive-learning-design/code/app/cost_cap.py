@@ -64,7 +64,7 @@ class DailyCostCap:
         self._sf = session_factory
         self._cap = cap_paise
         self._today = today or (lambda: datetime.now(timezone.utc).date())
-        self._lock = threading.Lock()  # one process; the row lock covers several processes on PostgreSQL
+        self._lock = threading.Lock()  # one process; the row lock covers several processes on PostgreSQL (untested)
 
     def reserve(self, estimate_paise: int) -> Reservation:
         day = self._today()

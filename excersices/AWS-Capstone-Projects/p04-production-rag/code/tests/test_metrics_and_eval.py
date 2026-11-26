@@ -22,7 +22,9 @@ def test_recall_at_k_on_tiny_case() -> None:
 
 
 def test_reciprocal_rank_on_tiny_case() -> None:
+    # 'a' is rank 1 in RANKED, so RR = 1 / 1 = 1.0.
     assert reciprocal_rank(RANKED, RELEVANT) == 1.0
+    # 'a' is rank 2 in ['x', 'a'], so RR = 1 / 2 = 0.5.
     assert reciprocal_rank(["x", "a"], {"a"}) == 0.5
 
 
@@ -37,6 +39,17 @@ def test_ndcg_on_tiny_case() -> None:
 def test_metrics_are_zero_when_nothing_relevant_in_top_k() -> None:
     assert ndcg_at_k(["x", "a"], {"a"}, k=1) == 0.0
     assert recall_at_k(["x", "a"], {"a"}, k=1) == 0.0
+
+
+def test_repeated_chunks_of_one_doc_count_once() -> None:
+    # 'a' appears twice. Counted once at rank 1, it is the only hit, and the ideal DCG is also 1
+    # (one relevant doc), so nDCG = 1 / 1 = 1.0. Before the fix the gains were 1 + 1/log2(3) = 1.63,
+    # so nDCG came out above 1.
+    assert ndcg_at_k(["a", "a"], {"a"}, k=2) == pytest.approx(1.0)
+    # Distinct ['a', 'b'] fill both top-2 slots, so recall@2 = 2 / 2 = 1.0.
+    assert recall_at_k(["a", "a", "b"], {"a", "b"}, k=2) == 1.0
+    # Once duplicates collapse, 'a' is at rank 2, so RR = 1 / 2 = 0.5.
+    assert reciprocal_rank(["x", "x", "a"], {"a"}) == 0.5
 
 
 def test_empty_relevant_set_gives_zero_recall() -> None:

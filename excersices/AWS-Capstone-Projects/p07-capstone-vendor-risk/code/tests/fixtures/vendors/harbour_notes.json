@@ -1,0 +1,17 @@
+{
+  "fictional": true,
+  "vendor": {
+    "vendor_id": "v-harbour-notes",
+    "name": "Harbour Notes",
+    "domain": "harbour-notes.example.test",
+    "service_description": "FICTIONAL note-taking app with customer records, for the demo."
+  },
+  "expected_risk_level": "medium",
+  "expected_check_verdicts": {
+    "security_report": "verified",
+    "no_recent_breach": "unknown",
+    "data_region": "verified",
+    "subprocessors": "verified"
+  },
+  "hits_file": "harbour_notes.hits.json"
+}

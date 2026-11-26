@@ -1,0 +1,17 @@
+{
+  "fictional": true,
+  "vendor": {
+    "vendor_id": "v-quarry-ledger",
+    "name": "Quarry Ledger",
+    "domain": "quarry-ledger.example.test",
+    "service_description": "FICTIONAL bookkeeping service with bank feeds, for the demo."
+  },
+  "expected_risk_level": "high",
+  "expected_check_verdicts": {
+    "security_report": "contradicted",
+    "no_recent_breach": "verified",
+    "data_region": "contradicted",
+    "subprocessors": "unknown"
+  },
+  "hits_file": "quarry_ledger.hits.json"
+}

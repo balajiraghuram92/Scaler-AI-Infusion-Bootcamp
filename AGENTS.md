@@ -146,3 +146,4 @@ The next model knows only what is written down. (Model rotation: Claude Opus 21�
   - NPS Agent (course P3, own design): `Practice/docs/nps-agent/` (DESIGN, PHASES N0–N9, IMPLEMENTATION, TRACKER).
   - Finance Agent (course P2, own design): `Practice/docs/finance-agent/` (DESIGN, PHASES F0–F9, IMPLEMENTATION, TRACKER).
   - Update the matching TRACKER.md when a phase is reviewed, with evidence of what was run.
+- AWS capstone design docs and code (`excersices/AWS-Capstone-Projects/`, P2–P23; P1 is this Trip Buddy project): all 22 written, each reviewed statically by a second agent. **Nothing run.** Index, status and open items: `excersices/AWS-Capstone-Projects/README.md`.

@@ -26,9 +26,9 @@ A good result: a correct answer in one or two sentences, each claim cited to a p
 
 - NF1. Latency: p95 of `/ask` under 3.0 s, with the LLM calls included. Per-stage timings are logged.
 - NF2. Cost: at most US$0.01 per query on the example price in section 11. Cost uses Decimal, rounded to 6 places.
-- NF3. Quality: Recall@3 at least 0.85 on the 20-question set. Every answer is either cited or refused, so unsupported answers are 0 by construction.
+- NF3. Quality: Recall@3 at least 0.85 on the 20-question set. Every answer is either cited or refused. A citation is checked for existence, not for faithfulness, which is measured live (section 10). *Review pass, 26 Nov: wording only; the target is unchanged.*
 - NF4. Security: no query can read another tenant's chunks. Injection lines never reach a model prompt.
-- NF5. Data retention: logs hold the question length, not the question text. Chunk text is stored only in the vector database, and no secret is logged.
+- NF5. Data retention: logs hold the question length, not the question text. The only page text in logs is an instruction-like line that was stripped, kept for audit. Chunk text is stored only in the vector database, and no secret is logged. *Review pass, 26 Nov: the stripped-line logging was already in the code; this line now says so.*
 - NF6. Test: the offline suite runs with no network and no database. Live tests are listed separately.
 
 ## 3. What we reuse from Trip Buddy
@@ -129,20 +129,20 @@ Log event `ask_completed` (JSON, one line): tenant id, question length, grounded
 
 | Data | Where | Read by |
 |---|---|---|
-| Chunks and vectors | `rag_chunks` table (pgvector), primary key `chunk_id`, indexed `tenant_id` | `list_chunks(tenant)`, `vector_search(tenant, vector, k)` |
+| Chunks and vectors | `rag_chunks` table (pgvector), primary key (`tenant_id`, `chunk_id`) | `list_chunks(tenant)`, `vector_search(tenant, vector, k)` |
 | Keyword index | Built in memory from `list_chunks(tenant)` for each request | `Bm25Index(...).search` |
 | Source pages | `code/tests/fixtures/pinecrest/` for tests; a real corpus is loaded from a folder | `load_document` |
 | Eval questions | `code/tests/fixtures/eval_questions.json` (20 rows) | `load_cases` |
 
 - The tenant filter sits in the store. Every method takes `tenant_id` with no default, and `check_tenant_id` runs before any query.
-- `chunk_id` hashes the tenant, so the same page in two tenants gets two primary keys.
+- `chunk_id` hashes the tenant, so the same page in two tenants gets two chunk ids. The primary key is (`tenant_id`, `chunk_id`), so a write can never replace another tenant's row, even when a chunk id repeats. *Review pass, 26 Nov: the key was `chunk_id` alone before; it now matches the in-memory store.*
 - There is no per-user memory in v1. Conversation memory is out of scope.
 - The keyword index is not cached, so it always matches the stored chunks. Caching per tenant and version is an extra phase (PHASES P8).
 
 ## 8. Security and isolation
 
 - **Tenant:** taken only from the `X-Tenant-Id` header, validated by regex. The LLM never chooses a tenant, and the request body has no tenant field.
-- **Injection:** retrieved text is cleaned twice. Ingest removes instruction-like lines from pages. Answer time removes them again from candidates, before the reranker. Each removal is logged. Sources are wrapped as `untrusted="true"` and the rules say to ignore instructions inside them.
+- **Injection:** retrieved text is cleaned twice. Ingest removes instruction-like lines from pages. Answer time removes them again from candidates, before the reranker. Each removal is logged. The page title is cleaned the same way at ingest, because it is also written into the prompt. Sources are wrapped as `untrusted="true"` and the rules say to ignore instructions inside them.
 - **Forged tags:** a line containing `<source` or `</source` is stripped, so a page cannot close our wrapper.
 - **Citations:** the model can only cite labels we gave it. Unknown labels are removed.
 - **OCR and PDF:** they fail closed. A scanned page raises instead of being indexed as empty text.
@@ -153,12 +153,15 @@ Log event `ask_completed` (JSON, one line): tenant id, question length, grounded
 
 | Failure | Handling | Test that proves it |
 |---|---|---|
-| Reranker returns bad JSON or unknown labels | Keep RRF order, set `reranker_fallback=true`, log `reranker_fallback` | `test_reranker.py::test_bad_output_falls_back_to_rrf_order_and_logs` |
+| Reranker returns bad JSON or no valid label (unknown labels are dropped) | Keep RRF order, set `reranker_fallback=true`, log `reranker_fallback` | `test_reranker.py::test_bad_output_falls_back_to_rrf_order_and_logs` |
 | Nothing retrieved (empty tenant or no match) | Refuse with no LLM call, `token_source=none` | `test_tenant_isolation.py::test_empty_tenant_refuses_without_calling_any_model` |
 | Model cites a label that does not exist | Remove the marker. If no valid marker is left, refuse | `test_citations.py::test_answer_citing_only_unknown_labels_is_refused` |
-| Cross-tenant read | Store signature requires tenant, and every query filters on it | `test_tenant_isolation.py` (4 tests) |
-| Injection in a page | Strip at ingest and at answer time, log each line | `test_injection.py` (3 tests) |
-| Scanned file with no OCR configured | Raise `OcrNotConfiguredError` | `test_ocr.py::test_loading_an_image_without_ocr_fails` |
+| Cross-tenant read | Store signature requires tenant, and every query filters on it | `test_tenant_isolation.py` (signatures, primary key, cross-tenant reads) |
+| Injection in a page or title | Strip at ingest and at answer time, log each line | `test_injection.py` (ingest, answer, forged title) |
+| Scanned file with no OCR configured | Raise `OcrNotConfiguredError`, for images and PDF pages | `test_ocr.py::test_loading_an_image_without_ocr_fails`; `test_ocr.py::test_pdf_page_without_text_and_without_ocr_raises` |
+| Empty text after parse or OCR | Raise `ValueError`, never index an empty document | `test_ocr.py::test_empty_ocr_output_is_never_indexed` |
+
+*Review pass, 26 Nov: the test counts in the cross-tenant and injection rows were wrong (4 and 3). They now name the cases instead of counting.*
 | Vector size differs from the table | Store refuses the write | **Untested.** Code path exists in `pgvector_store.py` and `memory_store.py`. |
 | Provider down or slow | Exception propagates, request fails with 500. No retry or timeout yet | **Untested.** Phase P8 adds timeout and retry. |
 | Token usage missing from provider | Estimate by word count, labelled `token_source=estimate` | `test_cost.py::test_invoke_with_usage_estimates_when_the_model_reports_none` |
@@ -207,6 +210,11 @@ Example price for the arithmetic only: US$3 per million input tokens and US$15 p
 4. Which OCR service should be used for scanned pages: Azure Document Intelligence, or another?
 5. How is tenant identity set in production? Header only, or Entra ID with a tenant claim?
 6. Should refusals be measured as a quality metric, and what is the right threshold?
+7. The injection phrase list has false positives: "you are now ..." strips a valid policy line such as "you are now eligible". Tune it on real pages before launch. (Found in review, 26 Nov; not changed.)
+8. The injection filter works line by line, so a `<` at the end of one line and `source>` at the start of the next is not caught. A classifier layer is the answer (ADR-003). (Found in review; not changed.)
+9. The TEMPLATE lists `enquire_llm` in `core/llminfo.py`. This project has none. `cost.invoke_with_usage` is the single call site, so it was left out on purpose. (Found in review; not changed.)
+10. The PDF path is tested only with a fake pypdf reader. `page.images` and real scanned PDFs are untested. (Found in review; not changed.)
+11. The pgvector SQL (upsert, search) is untested. Only the method signatures and the primary key are checked offline. (Found in review; not changed.)
 
 ## 13. Four senior interview questions
 

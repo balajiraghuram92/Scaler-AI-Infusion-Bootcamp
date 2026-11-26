@@ -58,3 +58,12 @@ The tests parse the YAML and check the required keys. They do not call Azure or 
 
 - `deploy.yml`: checks out the code, logs in with OIDC, builds and pushes both images tagged with the commit SHA, points each container app at its new image, and calls `GET /health`.
 - `destroy.yml`: checks the typed word first, then logs in, then runs `az group delete`. A wrong word stops the run before any login.
+
+## Review pass (26 Nov 2026, read statically, nothing run)
+
+- `tests/test_workflows.py`: `triggers()` accepts the `on` key and the boolean `True` key that PyYAML produces. Checked by reading.
+- Both workflow files were read as YAML 1.1 by hand: indentation, quoting of `${{ }}` plain scalars, `run: |` blocks, and booleans (`true`, `false`). No parse error found. Not parsed by a tool.
+- The test count (11 cases from 9 functions, two parametrized) matches the file.
+- No GUID appears in either workflow file.
+- PHASES: phases 1 to 7 are marked (extra). The `KeyError: 'on'` troubleshooting row now says it applies only to a new test.
+- Open: nothing run. `actionlint` is not run (DESIGN section 9 lists it as an extra).

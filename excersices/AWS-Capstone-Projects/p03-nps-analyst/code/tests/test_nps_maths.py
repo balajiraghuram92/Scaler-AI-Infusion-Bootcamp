@@ -72,7 +72,7 @@ def test_wealth_is_the_largest_product_at_risk():
 
 def test_login_fix_impact_matches_hand_count():
     # 6 of 14 detractors mention login/OTP. NPS gain = 6 / 40 x 100 = 15.0.
-    # Their revenue 5,550,000 x (0.25 - 0.10) = 832,500 -> 8.325 lakh (rounded to 2 places)
+    # Their revenue 5,550,000 x (0.25 - 0.10) = 832,500 -> 8.325 lakh (Decimal, half-up to 2 places: 8.33)
     result = estimate_fix_impact("login_otp")
     assert result["k"] == 6
     assert result["n"] == 40

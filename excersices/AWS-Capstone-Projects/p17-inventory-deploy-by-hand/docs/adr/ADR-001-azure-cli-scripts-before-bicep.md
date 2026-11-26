@@ -8,7 +8,7 @@ The course has you create cloud resources one CLI command at a time. The point i
 
 ## Decision
 
-Build the platform with nine numbered Bash scripts. Each script has one job and sources `01-env.sh` for names. Each phase has a "done when" check the learner runs by hand.
+Build the platform with eight numbered Bash scripts (01 to 07, and 99). Review pass: "nine" corrected. Each script has one job and sources `01-env.sh` for names. Each phase has a "done when" check the learner runs by hand.
 
 ## Alternatives
 

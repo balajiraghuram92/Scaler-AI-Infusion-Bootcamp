@@ -1,0 +1,17 @@
+{
+  "fictional": true,
+  "hits": {
+    "security_report": [
+      {"url": "https://security-watch.example.test/juniper-vault/report", "title": "FICTIONAL: Juniper Vault security report", "published": "2025-02-14", "text": "Juniper Vault publishes an annual security report."}
+    ],
+    "no_recent_breach": [
+      {"url": "https://trusted-authority.example.test/juniper-vault/incidents", "title": "FICTIONAL: Juniper Vault incident log (wording differs)", "published": "2026-03-03", "text": "Juniper Vault reports no data breach in the last 24 months."}
+    ],
+    "data_region": [
+      {"url": "https://trusted-authority.example.test/juniper-vault/regions", "title": "FICTIONAL: Juniper Vault data regions", "published": "2026-05-20", "text": "Juniper Vault stores customer data only in approved regions."}
+    ],
+    "subprocessors": [
+      {"url": "https://trusted-authority.example.test/juniper-vault/old-list", "title": "FICTIONAL: Juniper Vault old list (3 years old)", "published": "2023-11-20", "text": "Juniper Vault publishes its list of subprocessors."}
+    ]
+  }
+}

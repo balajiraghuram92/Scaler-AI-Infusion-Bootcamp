@@ -67,7 +67,7 @@ Written 26 Nov 2026. Status: code written, **not run**. Every number marked *tar
 | Domain independence | Last two labels (p09); full public-suffix list | Last two labels, unless the host ends in a suffix listed in `domain_tiers.json` (`example.test`, `example.invalid`, `co.uk`) | Fictional `*.example.test` hosts would otherwise collapse into one domain. A full list is an open question. |
 | Claim values | Trust the model's value | Model gives value and quote; code keeps the claim only if the quote is on the cleaned page (word for word, case and spacing ignored) | A value the page does not contain cannot support a verdict. Counted as `dropped_claims`. |
 | Injection defence | An LLM detector; prompt wording alone | Line patterns stripped and counted (ADR-003), plus structure: the planner and narrator never see page text, and a tool allowlist | A detector can be fooled by the same text it checks. Structure is cheaper to prove in tests. |
-| Budget | Shared ledger across workers; limits in the prompt | Plain Python: per-worker page quota (`max_pages // checks`), a check cap, and a wall-clock check between steps (ADR-004 and section 12) | Quotas make the total fixed by construction. A model must not set its own limits. |
+| Budget | Shared ledger across workers; limits in the prompt | Plain Python: per-worker page quota (`max_pages // checks`), a check cap, and a wall-clock check between steps (section 13, question 4) | Quotas make the total fixed by construction. A model must not set its own limits. |
 | Concurrency model | Sync threads (p09) | `async` workers: `httpx.AsyncClient` for fetch, `ainvoke` for model and search | Fetching is I/O heavy. The brief allows httpx for non-LLM REST. |
 | Planner output | Tool calling or `with_structured_output`; free text | JSON text parsed by Pydantic (ADR-004) | Runs offline with a keyed fake and with any chat model. |
 | Check ids | Model-chosen ids | Code renumbers checks `c1`, `c2`, ... by position | The model never chooses ids (AGENTS.md invariant). Source ids `S1`, `S2` are also code-assigned, sorted by URL. |
@@ -178,11 +178,11 @@ v1 stores nothing. Each run lives in graph state and is returned to the caller.
 | Two runs at once | No shared mutable state; each run has its own graph state | `test_end_to_end.py` (sequential only; concurrency not tested) |
 | Process restart mid-run | Nothing persisted; re-run from the brief | not tested, by design |
 | Private address fetched (SSRF) | **Not handled** | known gap, section 12 |
-| In-flight call runs past the limit | Overrun by one provider or fetch call | known gap, ADR-004 |
+| In-flight call runs past the limit | Overrun by one provider or fetch call | known gap, section 13, question 4 |
 
 ## 10. Evaluation plan
 
-**Offline (pytest, no network, no keys): about 60 test cases in 10 files.** Run with `python -m pytest -q` from `code/`.
+**Offline (pytest, no network, no keys): about 70 test cases in 10 files.** Run with `python -m pytest -q` from `code/`.
 
 - Planner: valid JSON; fenced JSON; prose and duplicate ids rejected; cap at five with a note; asserted value not in brief dropped; prose plan fails the run before any search.
 - Fan-out: one `Send` per check; quota split; `report` after a failed plan; one search per check; a failed search does not fail the run.

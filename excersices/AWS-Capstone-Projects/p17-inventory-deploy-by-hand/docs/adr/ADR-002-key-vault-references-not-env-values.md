@@ -12,7 +12,7 @@ The apps need three secrets: the database URL (which contains the password), the
 
 ## Decision
 
-Option 3. Scripts 03 and 06 write values to Key Vault once. Script 06 refers to them with `keyvaultref:<vault URI>secrets/<name>,identityref:<identity ID>`, and the app reads them with `secretref:` environment variables. Only non-secret settings (the endpoint and the model name) are plain environment variables.
+Option 3. Script 03 writes the values to Key Vault once. Review pass: script 06 only refers to them, so the old wording was wrong. Script 06 refers to them with `keyvaultref:<vault URI>secrets/<name>,identityref:<identity ID>`, and the app reads them with `secretref:` environment variables. Only non-secret settings (the endpoint and the model name) are plain environment variables.
 
 ## Alternatives
 

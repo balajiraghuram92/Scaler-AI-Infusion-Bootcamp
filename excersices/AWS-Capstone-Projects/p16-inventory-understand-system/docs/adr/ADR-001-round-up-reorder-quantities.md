@@ -23,4 +23,4 @@ Round every unit quantity up to the next whole unit with `ROUND_CEILING`. Exampl
 
 - Safety stock and reorder point are slightly higher than the textbook value. That is the intended bias. The cost is holding a few extra units.
 - EOQ rounds up, so the order size can be one unit larger than the exact optimum. A supplier pack size is a later refinement, not part of this rule.
-- Every test that involves rounding names the input that would round differently under nearest rounding, so a future change to the rule breaks a test.
+- The tests that prove the rule name inputs that round differently under nearest rounding: 30.3 (`test_rounds_up_not_to_nearest`) and 141.42 (`test_eoq_worked_example`). Review pass: the safety-stock example (19.8 becomes 20 under both rules) does not prove the rule, so the old claim that every rounding test does was wrong.

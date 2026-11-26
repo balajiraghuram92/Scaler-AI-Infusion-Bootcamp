@@ -5,6 +5,7 @@ from typing import Any
 
 from langchain_core.language_models import BaseChatModel
 
+from app.committee.risk import apply_risk_gate
 from app.committee.schemas import ChairVerdict, Company
 from app.core.citations import CitationError, check_cited
 from app.core.llm_json import ask_json
@@ -31,8 +32,7 @@ def make_chair(llm: BaseChatModel):
         known = {f.fact_id for f in company.facts}
         for fact_id in verdict.cited_fact_ids:
             check_cited("chair", fact_id, known)
-        overridden = verdict.decision == "BUY" and not risk["passed"]
-        final = "PASS" if overridden else verdict.decision
+        final, overridden = apply_risk_gate(verdict.decision, risk["passed"])
         return {
             "verdict": {
                 "llm_decision": verdict.decision,

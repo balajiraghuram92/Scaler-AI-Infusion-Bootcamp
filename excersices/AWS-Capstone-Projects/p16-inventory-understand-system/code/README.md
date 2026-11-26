@@ -37,3 +37,14 @@ else:
 ```
 
 Every function returns `Result(value, error)`. Check `.ok` first. Floats are refused, so pass `Decimal` or `int`.
+
+## Review pass (26 Nov 2026, read statically, nothing run)
+
+- Added `test_non_numeric_text_is_refused`. The suite now has 14 tests.
+- Worked examples (ROP 80, safety stock 20, EOQ 142) rechecked by hand against the docstrings and tests. No number was wrong.
+- DESIGN section 5 said two private helpers. There are three (`_round_up` was missing). Fixed.
+- ADR-001: the claim that every rounding test distinguishes nearest from ceiling was false for the safety-stock example. Corrected.
+- TOUR: added Part 1b for the root files of p15's `code/` folder. Corrected the TLS claim in step 8.
+- PHASES: Phase 5 marked (extra). Counts updated.
+- DESIGN section 3 now links p15 ADR-001, ADR-002 and ADR-004.
+- Open: nothing run. The tests and links are read-checked only.

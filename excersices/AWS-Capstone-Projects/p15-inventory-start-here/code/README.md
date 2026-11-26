@@ -74,3 +74,12 @@ Built and pushed by the p17 scripts (`excersices/AWS-Capstone-Projects/p17-inven
 ## Data
 
 Fictional only. `tests/fixtures/inventory_seed.csv` has 12 rows, and every product name and supplier starts with "Fictional".
+
+## Review pass (26 Nov 2026, read statically, nothing run)
+
+- Added `tests/test_config.py` (3 tests) and `tests/test_api.py` (5 tests), and one agent test (`test_a_model_that_always_calls_a_tool_hits_the_step_limit`). DESIGN section 9 and PHASES.md cited these tests before they existed.
+- Added `docs/adr/ADR-004-shared-api-key-header.md`. The `X-API-Key` decision was in DESIGN D8 with no ADR.
+- ADR-001: `sslmode=require` is a convention in the example URL and the p17 secret. `make_engine` checks only the scheme.
+- DESIGN: N1 and section 11 call counts corrected. Section 8 notes that the app uses the PostgreSQL admin login. Open questions 8 (app role) and 9 (seed in Azure) added.
+- Open: the app connects as the admin login; no script seeds Azure; `sslmode` is not enforced in code; nothing has been run.
+

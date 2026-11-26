@@ -13,5 +13,5 @@
 
 **Consequences:**
 - Scale to zero means a cold start on the first claim. Accept it for a demo; measure it in the live phase.
-- The reviewer's resume may hit a new instance. The state therefore lives in the Postgres checkpointer, not in the container.
-- The Streamlit reviewer page is optional and **untested**. It is not part of the required deployment.
+- The reviewer's resume may hit a new instance. The state therefore lives in the Postgres checkpointer, not in the container. Limit: this code keeps state in memory; the Postgres checkpointer is the production design (DESIGN.md section 12, item 7).
+- The Streamlit reviewer page is optional, **not built** in this code, and not part of the required deployment.
