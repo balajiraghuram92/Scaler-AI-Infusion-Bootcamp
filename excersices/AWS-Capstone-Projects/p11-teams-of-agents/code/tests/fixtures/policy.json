@@ -1,0 +1,31 @@
+{
+  "_note": "FICTIONAL health policy and clauses (Aurora Bluebay Health, invented). Not a real insurer's wording. Amounts in INR.",
+  "policy_id": "AB-HEALTH-GOLD-2026",
+  "start_date": "2026-01-01",
+  "end_date": "2026-12-31",
+  "deductible": "5000.00",
+  "copay_pct": "10",
+  "per_claim_cap": "150000.00",
+  "typical_amount_by_category": {
+    "hospitalisation": "120000.00",
+    "day_care": "30000.00",
+    "dental": "8000.00",
+    "optical": "6000.00",
+    "maternity": "90000.00",
+    "other": "20000.00"
+  },
+  "clauses": [
+    {"clause_id": "CL-3.1", "category": "hospitalisation", "effect": "covers",
+     "text": "In-patient stay, surgery and nursing charges are covered up to the per-claim cap."},
+    {"clause_id": "CL-3.4", "category": "dental", "effect": "covers",
+     "text": "Dental treatment needed after an accident or illness is covered."},
+    {"clause_id": "CL-3.6", "category": "day_care", "effect": "covers",
+     "text": "Day-care procedures and chemotherapy sessions are covered."},
+    {"clause_id": "CL-3.8", "category": "optical", "effect": "covers",
+     "text": "Corrective lenses after a documented eye condition are covered."},
+    {"clause_id": "CL-7.2", "category": "any", "effect": "excludes",
+     "text": "Cosmetic procedures, including teeth whitening and rhinoplasty, are excluded."},
+    {"clause_id": "CL-7.5", "category": "any", "effect": "excludes",
+     "text": "Weight-loss programmes are excluded."}
+  ]
+}

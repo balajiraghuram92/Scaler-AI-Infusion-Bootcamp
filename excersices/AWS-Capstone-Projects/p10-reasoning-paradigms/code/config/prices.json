@@ -1,0 +1,6 @@
+{
+  "label": "PLACEHOLDER prices. These are not a real rate card. Replace them with your provider's current price per 1K tokens before you quote any cost.",
+  "currency": "USD",
+  "input_per_1k": "0.00100",
+  "output_per_1k": "0.00500"
+}

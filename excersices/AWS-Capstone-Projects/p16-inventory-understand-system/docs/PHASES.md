@@ -1,0 +1,22 @@
+# p16: Understand the system, build phases
+
+Course build text: "A code tour of every file, and one request followed end to end." Phases 1 to 4 and 6 are **(extra)**: Trip Buddy has no reorder maths. Every phase ends with offline tests or a checked document.
+
+| Phase | Build | Done when (testable) | Concepts | Time |
+|---|---|---|---|---|
+| 0. Scaffold | `reorder/` package, `pytest.ini`, `requirements.txt`, `.env.example` | `pytest` runs and collects 13 tests (they fail until the functions exist) | Package layout, pytest `pythonpath`, a project that needs no secrets | 1 h |
+| 1. Reorder point **(extra)** | `reorder_point(d, L, SS)` with ceiling rounding and the docstring worked example | `test_reorder_point_worked_example` and `test_zero_demand_gives_zero_reorder_point` pass | `Decimal` arithmetic, `ROUND_CEILING`, the meaning of a reorder trigger | 1.5 h |
+| 2. Safety stock **(extra)** | `safety_stock(z, sigma, L)` using `Decimal.sqrt()` | `test_safety_stock_worked_example` and `test_zero_sigma_gives_zero_safety_stock` pass | Service level and z-scores, square roots on `Decimal`, why lead time is in the formula | 2 h |
+| 3. EOQ **(extra)** | `economic_order_quantity(D, S, H)` | `test_eoq_worked_example` passes (142). Zero demand gives 0 | Trade-off between ordering and holding cost, derivation of the square root | 2 h |
+| 4. Input rules **(extra)** | `_prepare`: refuse floats, NaN and negatives as `Result` errors | The 6 error tests pass. `grep -n "raise" code/reorder/maths.py` shows no raised exceptions | Result-value pattern, why floats are refused for money-like values | 1.5 h |
+| 5. Code tour | Fill `docs/TOUR.md` (one line per p15 file, one traced request) | Every file in `p15 .../code/app/` appears once in TOUR.md. Every link resolves when you open it in your editor | Reading a codebase by its contracts, tracing one request across layers | 2 h |
+| 6. Ship and retro **(extra: wire-in plan)** | Write a one-page plan (in your own notes, not in the repo) for calling this maths from p15's `draft_reorder`. Write a retro | The plan names the exact p15 lines that would change, and why nothing in p15 was edited here. The retro answers the questions below | Change planning, trade-offs, tests as the contract | 1.5 h |
+
+**Total:** about 12 hours.
+
+## Retro questions (answer in your own words, then critique)
+
+1. Why round up for the reorder point, and what does rounding down cost you on the shelf?
+2. Why does a bad input return an error value instead of raising? Who reads that value?
+3. The EOQ formula assumes constant demand. Which input would you change first if demand is seasonal?
+4. What would you test next: a supplier pack size, a service-level target, or the wiring into p15?

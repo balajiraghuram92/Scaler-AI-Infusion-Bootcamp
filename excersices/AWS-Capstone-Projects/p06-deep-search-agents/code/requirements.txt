@@ -1,0 +1,10 @@
+# Ranges, not pins. Versions were not checked in this batch: after the first install, run `pip freeze`
+# and pin the versions you test with.
+langgraph>=1.0,<2
+langchain-core>=1.0,<2
+langchain-anthropic>=1.0,<2
+langchain-tavily>=0.2,<1
+httpx>=0.27,<1
+pydantic>=2.7,<3
+python-dotenv>=1.0,<2
+pytest>=8,<9

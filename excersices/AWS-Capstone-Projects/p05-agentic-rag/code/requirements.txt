@@ -1,0 +1,13 @@
+# Core: LangGraph graph, LangChain model classes, Pydantic contracts
+langgraph>=0.2.60
+langchain-core>=0.3.20
+langchain-anthropic>=0.3.0       # production chat model on Azure AI Foundry (Claude Haiku)
+langchain-openai>=0.2.14         # AzureOpenAIEmbeddings (get_embeddings)
+langchain-ollama>=0.2.0          # laptop chat model (ChatOllama)
+langchain-tavily>=0.1.0          # production web search (imported only by app/tools/tavily_search.py)
+pydantic>=2.7
+python-dotenv>=1.0
+# Optional PDF adapter: imported only by PypdfPageReader. Offline tests never need it.
+pypdf>=5.0
+# Tests
+pytest>=8.0

@@ -1,0 +1,7 @@
+{
+  "_note": "FICTIONAL learners for offline tests. display_name is a label only.",
+  "learners": [
+    {"learner_id": "learner-asha", "display_name": "Asha (fictional)", "level": "beginner"},
+    {"learner_id": "learner-ravi", "display_name": "Ravi (fictional)", "level": "intermediate"}
+  ]
+}

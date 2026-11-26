@@ -1,0 +1,264 @@
+# p11 Teams of agents: system design
+
+Course: AWS AI Capstone, Project 11 (Finance Part 5), "Teams of agents". Written 26 Nov 2026.
+Status: code written and read, **not run**. Every number marked "target" is unmeasured.
+
+---
+
+## 1. Problem framing
+
+Two asks in one repo, each rebuilt as a work assignment.
+
+- **(a) Investment committee.** Given a fictional company and a proposed position size, produce BUY or PASS. The decision must cite company facts, must respect risk limits that no model output can argue away, and must leave a JSON record an auditor can replay.
+- **(b) Claims pipeline.** Given a fictional health-insurance claim and its invoice, produce approve or reject with an exact payable amount. The model reads and classifies. Python does the money. A human signs every rejection.
+
+Who asks: a portfolio chair (a) and a claims operations lead (b).
+
+A good result: every decision traces to a cited fact or clause id; money is exact to the paisa; no rejection settles without a named reviewer and a hash-bound approval; each step leaves an audit event; and a failing step ends in a human queue, not a silent drop.
+
+## 2. Requirements
+
+**Functional**
+
+| ID | Requirement |
+|---|---|
+| FR-1 | Committee research loads the facts for one company from fixtures. |
+| FR-2 | Bull and bear each produce points; every point cites at least one fact id that exists. |
+| FR-3 | Debate runs at most 2 rounds (one round = bull then bear). |
+| FR-4 | The risk officer checks position size, volatility and liquidity in Python. |
+| FR-5 | The chair decides BUY or PASS. A BUY on a risk breach becomes PASS. |
+| FR-6 | Every committee run writes one JSON decision record, including `NO_DECISION` runs. |
+| FR-7 | Intake classifies a claim into a fixed category. |
+| FR-8 | The extractor reads invoice line items; Python checks they sum to the printed total. |
+| FR-9 | The policy matcher cites a clause id for every finding; unknown or missing ids are rejected. |
+| FR-10 | Coverage applies clause effects (exclusions, category cover, policy period). |
+| FR-11 | The payable calculator applies deductible, co-pay % and per-claim cap in Decimal. |
+| FR-12 | The fraud flagger runs rules first; the LLM gives a second opinion only on claims that would be paid. |
+| FR-13 | Every rejection (coverage or fraud) pauses at a human approval interrupt. |
+| FR-14 | Every node run writes one audit event; failed attempts write their own events. |
+| FR-15 | A node failure retries twice, then the claim goes to a write-once human queue. |
+| FR-16 | Settlement is write-once per claim id. |
+
+**Non-functional**
+
+| ID | Requirement | Target | Checked by |
+|---|---|---|---|
+| NFR-1 | Money exact | 0 float in the money path; 6 exact payable cases pass | `test_payable.py` |
+| NFR-2 | Citations | 100% of findings and debate points cite an existing id | `test_citations.py` |
+| NFR-3 | Human sign-off | 0 rejections settle without a resume | `test_approval.py` |
+| NFR-4 | Audit | one `node_done` per node per run; sequence numbers with no gaps | `test_audit_trail.py` |
+| NFR-5 | Failure bound | at most 2 retries (3 attempts) per node, then the queue | `test_failure_escalation.py` |
+| NFR-6 | Debate bound | at most 2 rounds, at most 5 LLM calls per committee decision | `test_debate.py` |
+| NFR-7 | Claim LLM calls | at most 4 per claim on the approve path, 3 on a coverage rejection | `test_audit_trail.py` |
+| NFR-8 | Latency | committee p95 at most 15 s; claim p95 at most 12 s, excluding the human wait | Phase 6 and 7 live runs (not measured) |
+| NFR-9 | Cost | committee at most Rs 2.00 per decision; claim at most Rs 1.00, at the deployed model's price on the day | Phase 6 usage x price sheet (not measured) |
+| NFR-10 | Quality, live | committee agreement with rubric gold at least 16/20; claim outcomes 4/4 on fixtures | Phase 6 and 7 (not run) |
+| NFR-11 | Offline suite | full `pytest` under 10 s, no network, no keys | timed in Phase 8 |
+| NFR-12 | Retention | records, ledger and queue are JSON under `runs/`; period not decided | open question 1 |
+
+The rupee figures are design targets. Token prices change by model and date; take the price from the Azure pricing page on the day you measure.
+
+## 3. What we reuse from Trip Buddy
+
+| Trip Buddy part | Here | Status |
+|---|---|---|
+| `core/llminfo.py`: `ChatAnthropic` behind an Azure base URL, same env names | `app/core/llminfo.py` | changed: adds `get_llm(max_tokens)`; `enquire_llm` takes an injected model; no embeddings |
+| LangGraph `StateGraph` with `interrupt()` and `Command(resume=...)` | `human_approval` node | reused |
+| Postgres checkpointer for resume | `InMemorySaver` in v1 | changed: Postgres saver deferred (Phase 8 extra) |
+| Payload hash with `hmac.compare_digest` on approval | proposal hash in `nodes_money.py`, check in `nodes_final.py` | reused |
+| `user_id` from config, never from the LLM | `actor_from(config)` in `core/context.py` | reused |
+| Pydantic v2 contracts | `schemas.py` in both packages | reused |
+| FastAPI router with SSE | not built; CLI only | not reused yet |
+| `BaseStore` per-user memory | not needed: no per-user memory here | not reused |
+| Hybrid RRF retrieval | not needed: clauses are few and cited by id | not reused |
+
+## 4. Decisions and trade-offs
+
+| Decision | Alternatives | Chosen | Why |
+|---|---|---|---|
+| Committee shape | single prompt; four-role team | team of bull, bear and chair, with a single-prompt arm as baseline (ADR-001) | the team must earn its extra calls by measurement |
+| Claims shape | seven autonomous agents with tool loops | seven fixed nodes; LLM in four of them | the order is always known; each LLM step has a schema and a validator |
+| Who decides in the committee | LLM alone; rules alone | LLM chair decides; Python risk gate can turn a BUY into a PASS | judgement stays with the model; limits stay in code |
+| Money type | float; integer paise | Decimal, quantized to paise with ROUND_HALF_UP (ADR-003) | exact and reviewable |
+| Who does the arithmetic | LLM computes the payable | Python computes; the LLM only copies amounts as text | model arithmetic is not repeatable enough for money |
+| Retry mechanism | LangGraph `RetryPolicy` | own guard wrapper (ADR-002) | `RetryPolicy` re-raises and ends the run; we need a route to the queue |
+| Fraud order | LLM first; rules only | rules first; LLM second on paid claims only (ADR-003) | cheaper, explainable, and the LLM can refer but never clear |
+| Approval | separate review service; `interrupt()` | `interrupt()` with a hash-bound resume | the pause state already lives in the checkpointer |
+| Structured output | tool calls or `with_structured_output`; JSON text parsed by Pydantic | JSON text parsed by Pydantic (ADR-004) | the same path runs offline and live |
+| Model provider | OpenAI or AWS (course); Azure AI Foundry (learner's stack) | Azure AI Foundry through `ChatAnthropic` | learner's stack per `AGENTS.md`; swap recorded in ADR-004 |
+| Storage | Postgres from day one; JSON files | JSON files named by id, written once | enough for v1; a Postgres upsert can replace it later |
+
+## 5. Architecture
+
+Committee:
+
+```mermaid
+flowchart LR
+  R["research: fixtures"] --> B["bull: LLM"]
+  B --> E["bear: LLM"]
+  E -->|"rounds < 2"| B
+  E -->|"rounds = 2"| K["risk_officer: Python limits"]
+  K --> C["chair: LLM decides"]
+  C --> W["write_record: JSON file"]
+  R -.->|"retries exhausted"| W
+  B -.->|"retries exhausted"| W
+  E -.->|"retries exhausted"| W
+  K -.->|"retries exhausted"| W
+  C -.->|"retries exhausted"| W
+```
+
+Claims:
+
+```mermaid
+flowchart LR
+  I["1 intake: LLM"] --> X["2 extractor: LLM + sum check"]
+  X --> M["3 policy matcher: LLM + citation check"]
+  M --> V["4 coverage: rules"]
+  V --> P["5 payable: Decimal"]
+  P --> F["6 fraud: rules, then LLM"]
+  F -->|"approve, no flag"| S["settle: write-once ledger"]
+  F -->|"reject or flagged"| H["7 human approval: interrupt"]
+  H -->|"hash matches"| S
+  H -->|"hash or action wrong"| Q["escalate: human queue"]
+  X -.->|"any agent: retries exhausted"| Q
+  S --> END1(["end"])
+  Q --> END2(["end"])
+```
+
+Components:
+- `app/committee/`: `research` (inside `graph.py`), `debate.py` (bull and bear share one function), `risk.py`, `chair.py`, `record.py`, `graph.py`.
+- `app/claims/`: `nodes_intake.py` (intake, extractor), `nodes_policy.py` (matcher, coverage), `nodes_money.py` (payable, fraud), `nodes_final.py` (approval, settle, escalate), `fraud_rules.py`, `money.py`, `citations.py`, `store.py`, `prompts.py`, `graph.py`.
+- `app/core/`: `llminfo.py`, `llm_json.py`, `audit.py`, `context.py`, `citations.py`, `resilience.py` (the guard).
+- `app/cli.py`: live runs only. Offline tests never import it.
+
+## 6. State and contracts
+
+`ClaimState` keys: `claim_id`, `claim`, `category`, `doc`, `findings`, `coverage`, `payable`, `fraud`, `proposal`, `approval`, `outcome`, `status`, `escalation`, `audit` (appended with a reducer). Values are JSON-safe; amounts are strings.
+
+`CommitteeState` keys: `case_id`, `company_id`, `position_pct`, `company`, `rounds`, `transcript` (reducer), `risk`, `verdict`, `record`, `record_path`, `status`, `escalation`, `audit` (reducer).
+
+Approval pause (what the reviewer sees):
+
+```json
+{"kind": "rejection_review", "claim_id": "C-1002",
+ "proposal": {"outcome": "reject", "amount": "0.00", "reasons": ["L1: excluded by clause"], "hash": "<sha256>"},
+ "allowed_actions": ["uphold", "overturn"]}
+```
+
+Resume (what the reviewer sends back):
+
+```json
+{"action": "uphold", "payload_hash": "<the same sha256>", "note": "agreed"}
+```
+
+The reviewer identity comes from the run config (`user_id`), never from the resume body.
+
+Audit event:
+
+```json
+{"seq": 3, "node": "check_coverage", "kind": "node_done", "run_key": "C-1002",
+ "actor": "adjuster-07", "at": "2026-11-26T10:00:00+00:00", "detail": {"attempt": 1}}
+```
+
+Committee decision record (abbreviated):
+
+```json
+{"decision_id": "<hex>", "case_id": "IC-04", "status": "decided", "final_decision": "BUY",
+ "risk": {"passed": true, "breaches": []}, "transcript": [], "verdict": {"llm_decision": "BUY", "final_decision": "BUY", "overridden_by_risk": false},
+ "inputs_sha256": "<sha256>", "model": "<deployment>", "prompt_version": "committee-v1",
+ "requested_by": "analyst-01", "audit": []}
+```
+
+## 7. Data and memory
+
+| Data | Where | Key | Read by |
+|---|---|---|---|
+| Policy and clauses | `tests/fixtures/policy.json` | `policy_id` | matcher, coverage, payable, fraud rules |
+| Demo claims | `tests/fixtures/claims.json` | `claim_id` | CLI |
+| Companies and facts | `tests/fixtures/companies.json` | `company_id` | research, risk |
+| Committee cases (20) | `tests/fixtures/committee_cases.json` | `case_id` | Phase 6 measurement |
+| Decision records | `runs/records/<decision_id>.json` | `decision_id` | auditors |
+| Settlement ledger | `runs/ledger/<claim_id>.json`, written once | `claim_id` | settle |
+| Human queue | `runs/queue/<claim_id>.json`, written once | `claim_id` | reviewers |
+| Pauses (graph state) | checkpointer; in memory in v1 | `thread_id` = `claim_id` | approval resume |
+
+There is no vector store and no long-term memory. The per-user rule still applies: the actor from the run config is written on every event, and approvals record the reviewer.
+
+## 8. Security and isolation
+
+- `user_id` comes from the run config, set by the caller. The LLM never chooses an id, an amount, a clause id outside the catalogue, or the reviewer.
+- Prompt injection: claim text and fact text are wrapped and labelled as data. Outputs must match a schema, and every cited id must exist. The fraud LLM can add a referral, never clear a rule hit. A claim cannot pay out by persuasion: the decision is a Python function of cited clauses and Python checks.
+- Approval binds to the exact proposal: the reviewer must echo the SHA-256 of the proposal, and the comparison uses `hmac.compare_digest`. A mismatch escalates instead of settling.
+- File stores use only ids matching `^[A-Za-z0-9_-]{1,40}$`, so an id cannot become a path such as `../x`.
+- Write-once stores make a double click or a retry harmless.
+- Committee: the risk limits are Python constants. A chair BUY on a breach becomes PASS, and the record shows `overridden_by_risk`.
+- Not in v1: real authentication. `--actor` in the CLI stands in for the authenticated user. Entra ID is a later phase.
+
+## 9. Failure modes
+
+| Failure | Handling | Test |
+|---|---|---|
+| LLM returns invalid JSON or the wrong schema | `LLMOutputError`; retry twice; then queue | `test_extractor_escalates_after_two_retries` |
+| Line items do not sum to the printed total | `ValueError`; retry; then queue | `test_sum_mismatch_is_retried_then_escalated` |
+| Finding without a clause id, or a clause not in the policy | `CitationError`; retry; then queue | `test_citations.py` |
+| Provider down or timeout | any exception is a node failure; same path as bad JSON | covered by the same guard; live drill in Phase 7 |
+| Node fails once, then works | retry succeeds; audit shows `attempt: 2` or `3` | `test_node_recovers_on_second_retry_and_the_claim_completes` |
+| Rejection tries to settle without a reviewer | the graph pauses; settle raises if reached without approval | `test_rejection_pauses_and_cannot_settle_without_resume` |
+| Approval echoes a different hash | escalate to queue; no settlement | `test_wrong_payload_hash_escalates_instead_of_settling` |
+| Double click on approve or a retried settle | write-once ledger returns the first record | `test_double_settle_writes_one_record` |
+| Money drift from float | Decimal everywhere; sub-paise input rejected | `test_payable.py` |
+| Debate loops forever | round counter in state; bear advances it; cap at 2 | `test_debate_stops_after_two_rounds` |
+| Chair says BUY on a risk breach | Python override to PASS | `test_risk_breach_turns_a_buy_into_a_pass` |
+| Cross-user access | actor comes only from config; no per-user reads in v1 | not tested beyond the audit actor check (Phase 8) |
+| Process restart while a rejection waits | pause lost with `InMemorySaver` | **untested**; Postgres saver in Phase 8 |
+| Missing LLM settings | `ValueError` at the first call | `test_missing_llm_settings_fail_fast` |
+| Partial write to a JSON store | a crash can leave a partial file | **untested**; open question 4 |
+
+## 10. Evaluation plan
+
+Offline (pytest, runs without a network): the six areas the brief names, plus the sum check, the cap case, the risk limits and the missing-config check. About 40 test cases. All use scripted replies.
+
+Live (not run yet):
+- Committee: 20 fictional cases from `committee_cases.json`, gold from the rubric in that file. Metric: agreement. Target: 16/20 or more.
+- Claims: the four fixture claims in `claims.json`, each with an `expected` block. Metric: outcome and amount agreement. Target: 4/4.
+- Extraction: items match the invoice on the fixtures, and the sum check passes.
+- ADR-001 decides whether the team stays, using the same 20 cases.
+
+The gold labels are the authors' rubric, not market truth. The committee metric measures agreement with the rubric, not investment performance.
+
+## 11. Cost and latency budget
+
+| Path | LLM calls | Input tokens (est.) | Output tokens (est.) |
+|---|---|---|---|
+| Committee, team | 5 | about 6,000 | about 1,250 |
+| Committee, single-prompt baseline | 1 | about 3,500 | about 600 |
+| Claim, approve | 4 | about 4,000 | about 600 |
+| Claim, coverage rejection | 3 | about 3,000 | about 450 |
+| Claim, fraud referral | 3 | about 3,000 | about 450 |
+
+The token figures are estimates from prompt size, not measurements. Phase 6 replaces them with `usage_metadata` totals.
+
+Cost = input tokens x input price + output tokens x output price, using the price sheet on the day.
+
+Latency: calls run one after another, so p95 is about the sum of per-call p95 times. The assumption is 2 to 3 s per call, which gives about 12 to 15 s for five calls. Phase 6 measures it.
+
+## 12. Open questions
+
+1. Retention period for decision records, the ledger and the queue. This needs a policy decision, not a code change.
+2. Reviewer identity in production: Entra ID claims, not a CLI flag.
+3. Pauses across restarts: the Postgres checkpointer is needed before any real use (Phase 8).
+4. Crash-safe writes: write to a temp file and rename, so no partial JSON appears.
+5. Who signs off the committee rubric? Today only the authors' rubric exists.
+6. Should the committee gain a HOLD decision? v1 is BUY or PASS only.
+7. Is an LLM fraud opinion acceptable for claims, given fairness and explainability? Rules-first limits the exposure but does not settle the question.
+
+## 13. Four senior interview questions
+
+1. **Why is the committee a team but the claims pipeline not an agent team?**
+   Hint: the debate buys adversarial disagreement, which you can measure. The claims steps have a fixed order, so extra agents would only add routing and failure surface. Show the measurement, not the diagram.
+2. **The model returns 9000.00 for a line, but the invoice total says 9900.00. Walk me through it.**
+   Hint: the extractor sums amounts in Decimal and compares them with the printed total. A mismatch raises. The guard retries, then the claim goes to the human queue. The model never computes the payable.
+3. **A reviewer approves a rejection, but the proposal changed before the resume arrives. What happens, and why?**
+   Hint: the resume must echo the proposal hash. `hmac.compare_digest` fails, the run escalates, and nothing settles. Also say what the in-memory checkpointer does on restart, and why that is a known gap.
+4. **How would you prove the committee beats a single prompt?**
+   Hint: a pre-registered rule (accuracy gain of at least 10 points, cost at most 3x, p95 at most 2x), the same 20 cases, three repeats, and a list of the disagreeing cases. Twenty cases is small, so a gap of one or two cases is noise.

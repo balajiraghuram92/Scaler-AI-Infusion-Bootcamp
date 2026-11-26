@@ -1,0 +1,20 @@
+{
+  "note": "FICTIONAL evaluation questions for the FICTIONAL lesson corpus in tests/fixtures/corpus/. Not real course material. Each gold pair is (expected_source, expected_section) and must be a section the corpus produces.",
+  "questions": [
+    {"id": "q01", "question": "What does the quarry index hold?", "expected_source": "lesson-01-quarry-overview.md", "expected_section": "What a quarry is"},
+    {"id": "q02", "question": "What is a ledger?", "expected_source": "lesson-01-quarry-overview.md", "expected_section": "Glossary"},
+    {"id": "q03", "question": "What is the default batch size?", "expected_source": "lesson-02-cutting-stones.md", "expected_section": "Batch size"},
+    {"id": "q04", "question": "How many rows does the cutter write in one batch?", "expected_source": "lesson-02-cutting-stones.md", "expected_section": "Batch size"},
+    {"id": "q05", "question": "How many words do neighbouring stones share?", "expected_source": "lesson-02-cutting-stones.md", "expected_section": "Overlap"},
+    {"id": "q06", "question": "Why does a sentence still appear whole after a cut?", "expected_source": "lesson-02-cutting-stones.md", "expected_section": "Overlap"},
+    {"id": "q07", "question": "What does keyword lookup count in a stone?", "expected_source": "lesson-03-keyword-and-vector-search.md", "expected_section": "Keyword lookup"},
+    {"id": "q08", "question": "What distance does vector lookup use?", "expected_source": "lesson-03-keyword-and-vector-search.md", "expected_section": "Vector lookup"},
+    {"id": "q09", "question": "What does reciprocal rank fusion add up?", "expected_source": "lesson-04-fusing-results.md", "expected_section": "Reciprocal rank fusion"},
+    {"id": "q10", "question": "Does the right section appear in the top three results?", "expected_source": "lesson-05-measuring-recall.md", "expected_section": "Recall at three"},
+    {"id": "q11", "question": "How many labelled questions are enough for a first check?", "expected_source": "lesson-05-measuring-recall.md", "expected_section": "Recall at three"},
+    {"id": "q12", "question": "How should an answer name the lesson file it used?", "expected_source": "lesson-06-citations-and-refusals.md", "expected_section": "Citations"},
+    {"id": "q13", "question": "What should the tutor say when no section answers the question?", "expected_source": "lesson-06-citations-and-refusals.md", "expected_section": "When the lessons are silent"},
+    {"id": "q14", "question": "What is the source file name of a stone?", "expected_source": "lesson-01-quarry-overview.md", "expected_section": "Glossary"},
+    {"id": "q15", "question": "How does vector lookup compare the query with each stone?", "expected_source": "lesson-03-keyword-and-vector-search.md", "expected_section": "Vector lookup"}
+  ]
+}

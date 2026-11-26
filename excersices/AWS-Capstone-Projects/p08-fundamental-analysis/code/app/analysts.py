@@ -1,0 +1,93 @@
+"""The four analysts. One runner, four specs: compute in Python, set the stance by rule, get the narrative from the LLM.
+
+Failure isolation: any error in one analyst becomes its own error report. The other analysts are unaffected.
+"""
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any
+
+from langchain_core.language_models import BaseChatModel
+
+from app.metrics import growth_metrics, ratio_metrics, risk_metrics, valuation_metrics
+from app.narrative import LLMAnalystJSON, ask_json
+from app.prompts import ANALYST_JSON_SHAPE, analyst_user_prompt, system_prompt
+from app.reports import AnalystReport
+from app.schemas import CompanyFinancials
+from app.stance import growth_stance, ratio_stance, risk_stance, valuation_stance
+from app.state import AnalysisState
+
+Metrics = dict[str, Decimal]
+
+
+@dataclass(frozen=True)
+class AnalystSpec:
+    role: str  # also the graph node name and the key the scripted test model routes on
+    title: str
+    instructions: str
+    compute: Callable[[CompanyFinancials], Metrics]
+    stance: Callable[[Metrics], str]
+
+
+ANALYSTS: tuple[AnalystSpec, ...] = (
+    AnalystSpec(
+        "ratio_analyst", "Ratio Analyst",
+        "Explain margins and return on equity for the latest year.",
+        ratio_metrics, ratio_stance,
+    ),
+    AnalystSpec(
+        "growth_analyst", "Growth Analyst",
+        "Explain revenue and earnings growth across the fiscal years given.",
+        growth_metrics, growth_stance,
+    ),
+    AnalystSpec(
+        "valuation_analyst", "Valuation Analyst",
+        "Explain what the share price pays for earnings, cash flow and book value.",
+        valuation_metrics, valuation_stance,
+    ),
+    AnalystSpec(
+        "risk_quality_analyst", "Risk and Quality Analyst",
+        "Explain leverage, interest cover and how well profit turns into cash.",
+        risk_metrics, risk_stance,
+    ),
+)
+
+
+async def analyst_report(spec: AnalystSpec, state: AnalysisState, llm: BaseChatModel) -> AnalystReport:
+    if state.get("input_error"):
+        return AnalystReport.failed(spec.role, spec.title, str(state["input_error"]))
+    financials = state["financials"]
+    if financials is None:
+        return AnalystReport.failed(spec.role, spec.title, "no financials to analyse")
+    try:
+        metrics = spec.compute(financials)
+        stance = spec.stance(metrics)
+    except (ValueError, ArithmeticError) as exc:
+        return AnalystReport.failed(spec.role, spec.title, f"cannot compute: {exc}")
+    user = analyst_user_prompt(financials.name, metrics, stance)
+    try:
+        narrative = await ask_json(
+            llm,
+            system_prompt(spec.role, spec.instructions, ANALYST_JSON_SHAPE),
+            user,
+            LLMAnalystJSON,
+        )
+    except Exception as exc:  # one provider or parse failure must not stop the other analysts
+        return AnalystReport.failed(spec.role, spec.title, f"narrative failed: {type(exc).__name__}: {exc}")
+    return AnalystReport(
+        role=spec.role,
+        title=spec.title,
+        status="ok",
+        stance=stance,
+        metrics=metrics,
+        narrative=narrative.narrative,
+        key_points=narrative.key_points,
+    )
+
+
+def analyst_node(spec: AnalystSpec, llm: BaseChatModel) -> Callable[[AnalysisState], Awaitable[dict[str, Any]]]:
+    async def node(state: AnalysisState) -> dict[str, Any]:
+        return {"reports": [await analyst_report(spec, state, llm)]}
+
+    return node

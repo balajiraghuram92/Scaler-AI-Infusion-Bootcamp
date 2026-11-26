@@ -1,0 +1,89 @@
+{
+  "_fictional": "FICTIONAL claims for offline tests. Names, ids, places and amounts are invented. Expected values were worked out by hand from policy.json (see the 'expected' block).",
+  "users": {
+    "user_a": "11111111-1111-4111-8111-111111111111",
+    "user_b": "22222222-2222-4222-8222-222222222222"
+  },
+  "claims": [
+    {
+      "claim_id": "CLM-1001",
+      "label": "clear approve",
+      "user_id": "11111111-1111-4111-8111-111111111111",
+      "policy_id": "MP-1001",
+      "incident_date": "2026-06-15",
+      "incident_description": "Front bumper and headlamp damaged in a collision in a car park.",
+      "vehicle_class": "hatchback",
+      "vehicle_age_years": 2,
+      "claimed_amount": "50000.00",
+      "documents": [
+        {"doc_id": "INV-1001", "kind": "invoice", "text": "Parts (covered): 40000.00\nLabour: 10000.00\nAccessories (excluded): 0.00"}
+      ],
+      "scripted_coverage": {
+        "verdict": "covered",
+        "clause_ids": ["C-1.1", "C-2.1", "C-2.2", "C-3.1", "C-3.2", "C-6.1"],
+        "reason": "Collision damage to the insured vehicle; repair invoice is covered for parts and labour."
+      },
+      "expected": {"verdict": "covered", "decision": "auto_approve", "payable": "33300.00", "excluded_total": "0.00", "fraud_flags": []}
+    },
+    {
+      "claim_id": "CLM-1002",
+      "label": "clear reject",
+      "user_id": "11111111-1111-4111-8111-111111111111",
+      "policy_id": "MP-1001",
+      "incident_date": "2026-05-20",
+      "incident_description": "Engine failed on the motorway; the garage says wear and tear from lack of maintenance.",
+      "vehicle_class": "hatchback",
+      "vehicle_age_years": 4,
+      "claimed_amount": "25000.00",
+      "documents": [
+        {"doc_id": "EST-1002", "kind": "estimate", "text": "Parts (covered): 12000.00\nLabour: 13000.00\nAccessories (excluded): 0.00"}
+      ],
+      "scripted_coverage": {
+        "verdict": "not_covered",
+        "clause_ids": ["C-4.2"],
+        "reason": "Engine failure from wear and tear and lack of maintenance is excluded by clause C-4.2."
+      },
+      "expected": {"verdict": "not_covered", "decision": "reject", "payable": "0.00", "excluded_total": "0.00", "fraud_flags": []}
+    },
+    {
+      "claim_id": "CLM-1003",
+      "label": "suspicious",
+      "user_id": "22222222-2222-4222-8222-222222222222",
+      "policy_id": "MP-1002",
+      "incident_date": "2026-10-12",
+      "incident_description": "Vehicle written off in a collision, reported eleven days after the policy started.",
+      "vehicle_class": "hatchback",
+      "vehicle_age_years": 0,
+      "claimed_amount": "240000.00",
+      "documents": [
+        {"doc_id": "INV-1003", "kind": "invoice", "text": "Parts (covered): 180000.00\nLabour: 60000.00\nAccessories (excluded): 0.00"}
+      ],
+      "scripted_coverage": {
+        "verdict": "covered",
+        "clause_ids": ["C-1.1", "C-2.1", "C-2.2", "C-3.1", "C-3.2", "C-6.1"],
+        "reason": "Collision write-off is covered on the face of the documents, but the claim needs review."
+      },
+      "expected": {"verdict": "covered", "decision": "review", "payable": "211500.00", "excluded_total": "0.00", "fraud_flags": ["new_policy_claim", "amount_over_median_multiple"]}
+    },
+    {
+      "claim_id": "CLM-1004",
+      "label": "partial",
+      "user_id": "11111111-1111-4111-8111-111111111111",
+      "policy_id": "MP-1001",
+      "incident_date": "2026-07-02",
+      "incident_description": "Side panel dented in a collision; roof rack fitted after purchase was damaged too.",
+      "vehicle_class": "hatchback",
+      "vehicle_age_years": 3,
+      "claimed_amount": "53000.00",
+      "documents": [
+        {"doc_id": "INV-1004", "kind": "invoice", "text": "Parts (covered): 30000.00\nLabour: 15000.00\nAccessories (excluded): 8000.00"}
+      ],
+      "scripted_coverage": {
+        "verdict": "covered",
+        "clause_ids": ["C-1.1", "C-2.1", "C-2.2", "C-3.1", "C-3.2", "C-5.1", "C-6.1"],
+        "reason": "Panel damage is covered; the roof rack is an aftermarket accessory and is excluded by C-5.1."
+      },
+      "expected": {"verdict": "covered", "decision": "review", "payable": "27900.00", "excluded_total": "8000.00", "fraud_flags": []}
+    }
+  ]
+}

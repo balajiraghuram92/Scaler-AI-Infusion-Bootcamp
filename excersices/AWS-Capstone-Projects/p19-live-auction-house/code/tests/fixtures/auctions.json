@@ -1,0 +1,22 @@
+{
+  "note": "FICTIONAL test data. No real sellers, bidders, products or payment details.",
+  "auctions": [
+    {
+      "key": "lamp",
+      "title": "Brass desk lamp (fictional)",
+      "seller_id": "seller-fictional-ada",
+      "starting_price_minor": 100000,
+      "increment_minor": 10000,
+      "duration_minutes": 60
+    },
+    {
+      "key": "clock",
+      "title": "Pocket clock (fictional)",
+      "seller_id": "seller-fictional-ravi",
+      "starting_price_minor": 50000,
+      "increment_minor": 5000,
+      "duration_minutes": 30
+    }
+  ],
+  "bidders": ["bidder-fictional-meera", "bidder-fictional-kofi"]
+}

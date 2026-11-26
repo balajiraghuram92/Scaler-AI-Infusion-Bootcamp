@@ -1,0 +1,2 @@
+# Pure Python. The only dependency is pytest, for the offline tests.
+pytest>=8.0

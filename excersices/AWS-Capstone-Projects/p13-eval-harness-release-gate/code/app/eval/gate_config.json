@@ -1,0 +1,21 @@
+{
+  "_note": "Reviewed in PRs. PLACEHOLDERS, not validated: (1) the prices in cost, to be checked against the Azure AI Foundry price list before any real run; (2) the thresholds, chosen by hand and not calibrated on a labelled set. Set both in a reviewed PR after the first real run, with that run's evidence.",
+  "as_of": "2026-11-26",
+  "thresholds": {
+    "max_false_approve_rate": 0.0,
+    "min_schema_validity_rate": 0.95,
+    "min_accuracy": 0.9,
+    "drift_tolerance": 0.05
+  },
+  "cost": {
+    "cap_usd": "1.00",
+    "input_usd_per_mtok": "1.00",
+    "output_usd_per_mtok": "5.00"
+  },
+  "max_attempts": 3,
+  "base_delay_s": 0.5,
+  "max_delay_s": 4.0,
+  "dataset_path": "../../tests/fixtures/kyc_cases.json",
+  "sanctions_path": "../../tests/fixtures/sanctions_fictional.json",
+  "baseline_path": "baseline_scorecard.json"
+}

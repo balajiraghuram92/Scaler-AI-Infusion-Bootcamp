@@ -1,0 +1,22 @@
+{
+  "ratio_analyst": {
+    "narrative": "RATIO-NARRATIVE: Gross margin held at 40 percent, and operating margin reached 20 percent in the latest year.",
+    "key_points": ["Operating margin 20 percent", "Return on equity 15 percent"]
+  },
+  "growth_analyst": {
+    "narrative": "GROWTH-NARRATIVE: Revenue compounded at 10 percent a year across the three fiscal years.",
+    "key_points": ["Revenue CAGR 10 percent", "EPS CAGR about 8 percent"]
+  },
+  "valuation_analyst": {
+    "narrative": "VALUATION-NARRATIVE: At about 18 times earnings the shares look fair rather than cheap.",
+    "key_points": ["P/E 18.18", "EV/EBITDA 10.50"]
+  },
+  "risk_quality_analyst": {
+    "narrative": "RISK-NARRATIVE: Leverage is modest and interest is well covered by operating profit.",
+    "key_points": ["Debt to equity 0.33", "Quality score 84.4"]
+  },
+  "portfolio_manager": {
+    "thesis": "PM-THESIS: Three of the four lenses are positive and valuation is neutral.",
+    "what_would_change_our_mind": ["Operating margin falling below 15 percent", "Free cash flow falling for two years"]
+  }
+}

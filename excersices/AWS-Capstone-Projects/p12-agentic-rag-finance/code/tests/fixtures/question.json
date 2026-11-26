@@ -1,0 +1,7 @@
+{
+  "case_id": "fictional-surveillance-001",
+  "note": "All policies, names and figures in this fixture are fictional.",
+  "question": "A Harbour Bank employee's personal account trade is flagged as a possible wash trade by trade surveillance. How quickly must the alert be closed, who must a confirmed case be escalated to, and how long must the alert record be kept?",
+  "expected_doc_ids": ["trade-surveillance-policy", "escalation-reporting-policy", "record-retention-policy"],
+  "key_facts": ["2 business days", "Chief Compliance Officer", "7 years"]
+}

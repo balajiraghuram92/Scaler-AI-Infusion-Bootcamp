@@ -1,0 +1,11 @@
+# Runtime
+fastapi==0.165.0
+uvicorn[standard]==0.54.0
+pydantic>=2.7,<3
+langgraph==1.2.22
+langchain-core==1.8.4
+langchain-anthropic==1.7.12
+
+# Tests (offline: no network, fake model)
+pytest>=8.3
+httpx>=0.28,<1

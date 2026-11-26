@@ -1,0 +1,4 @@
+# Local development and offline tests: install everything, then run pytest from code/.
+-r requirements.txt
+-r requirements-ui.txt
+pytest>=8.0

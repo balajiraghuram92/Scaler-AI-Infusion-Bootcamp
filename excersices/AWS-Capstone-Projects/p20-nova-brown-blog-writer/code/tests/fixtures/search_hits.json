@@ -1,0 +1,9 @@
+[
+  {"url": "https://www.trusted-labs.example/reports/basin-rainfall-2026", "title": "Basin rainfall report 2026 (fictional)", "snippet": "Rainfall in the basin rose this year against the ten-year average.", "published": "2026-10-02"},
+  {"url": "https://trusted-labs.example/archive/basin-2019", "title": "Basin notes 2019 (fictional)", "snippet": "Older notes on basin rainfall.", "published": "2019-03-01"},
+  {"url": "https://evil-trusted-labs.example/basin-rainfall", "title": "Lookalike host (fictional)", "snippet": "A host that only looks like an allowlisted one.", "published": "2026-10-02"},
+  {"url": "https://gov-stats.example/data/rainfall-undated", "title": "Undated table (fictional)", "snippet": "A table with no publication date.", "published": null},
+  {"url": "https://blog.unknown.example/basin-post", "title": "Unlisted blog (fictional)", "snippet": "A post on a domain that is not on the allowlist.", "published": "2026-11-01"},
+  {"url": "https://gov-stats.example/tables/rainfall-2026", "title": "Rainfall tables 2026 (fictional)", "snippet": "District totals for the first ten months of 2026.", "published": "2026-11-10"},
+  {"url": "https://trusted-labs.example/notes/future-outlook", "title": "Future-dated note (fictional)", "snippet": "A note dated after today.", "published": "2026-12-30"}
+]

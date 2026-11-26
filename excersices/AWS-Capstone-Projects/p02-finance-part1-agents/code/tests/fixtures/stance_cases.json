@@ -1,0 +1,10 @@
+[
+  {"name": "clear_buy", "ratios": {"roe": "0.18", "gross_margin": "0.42", "debt_to_equity": "0.40", "current_ratio": "1.80"}, "expected": "BUY"},
+  {"name": "sell_negative_roe", "ratios": {"roe": "-0.05", "gross_margin": "0.30", "debt_to_equity": "0.60", "current_ratio": "1.30"}, "expected": "SELL"},
+  {"name": "sell_high_leverage", "ratios": {"roe": "0.12", "gross_margin": "0.35", "debt_to_equity": "1.80", "current_ratio": "1.40"}, "expected": "SELL"},
+  {"name": "sell_low_liquidity", "ratios": {"roe": "0.11", "gross_margin": "0.35", "debt_to_equity": "0.60", "current_ratio": "0.90"}, "expected": "SELL"},
+  {"name": "hold_fy2025_like", "ratios": {"roe": "0.1167", "gross_margin": "0.38", "debt_to_equity": "0.50", "current_ratio": "1.10"}, "expected": "HOLD"},
+  {"name": "boundary_buy_all_exact", "ratios": {"roe": "0.10", "gross_margin": "0.30", "debt_to_equity": "1.00", "current_ratio": "1.20"}, "expected": "BUY"},
+  {"name": "boundary_de_1_5_is_hold", "ratios": {"roe": "0.12", "gross_margin": "0.35", "debt_to_equity": "1.50", "current_ratio": "1.30"}, "expected": "HOLD"},
+  {"name": "boundary_current_ratio_1_0_is_hold", "ratios": {"roe": "0.12", "gross_margin": "0.35", "debt_to_equity": "0.60", "current_ratio": "1.00"}, "expected": "HOLD"}
+]

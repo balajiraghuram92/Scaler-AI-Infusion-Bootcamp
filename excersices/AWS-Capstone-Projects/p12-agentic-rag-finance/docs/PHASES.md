@@ -1,0 +1,17 @@
+# P12 phases
+
+Each phase ends with something runnable and covered by offline tests. "(extra)" marks work Trip Buddy does not already have.
+
+| Phase | Build | Done when (testable) | Concepts | Time |
+|---|---|---|---|---|
+| P0 Scaffold | Project layout, `config.py`, `schemas.py`, loader for the eight fictional policies and the question, `ScriptedChatModel`, fixtures | `pytest` collects; `test_ingest.py::test_eight_policies_with_distinct_domains` and `test_missing_domain_fails_fast` pass | Pydantic v2 contracts, front matter, fixtures, test doubles | 0.5 day |
+| P1 Chunks and retrieval (extra) | Paragraph chunker with heading carry; BM25 in pure Python; `ChunkStore` interface with in-memory store; RRF; `HybridRetriever`; domain filter | `test_retrieval.py` passes, including BM25 top hit for "wash trade", the empty-filter error and the hybrid top hit | Okapi BM25, RRF, Protocol interfaces, ranking ties | 1 day |
+| P2 Naive baseline (extra) | Pattern 1 and the `Run` bookkeeping; citations; abstention detection | `test_patterns.py::test_pattern_returns_a_result_on_the_fixture[1-naive]` passes; `test_json_and_citations.py` passes | One search, one answer; counting calls; citation regex | 0.5 day |
+| P3 Routing and rewriting (extra) | Pattern 2 (domain routing with validated names); pattern 3 (up to 3 rewritten queries merged) | `test_routing_searches_only_the_chosen_domains` and `test_bad_router_output_falls_back_to_every_domain` pass | Metadata filters, validating model output, merging result lists | 1 day |
+| P4 Multi-hop and HyDE (extra) | Pattern 4 (decompose, one search per hop, synthesise, hop cap); pattern 7 (hypothetical passage as the query) | `test_multihop_stops_at_the_hop_limit` passes; both patterns pass the fixture test | Question decomposition, bounded loops, HyDE trade-offs | 1 day |
+| P5 Self-reflective and corrective (extra) | Pattern 5 (grader, query rewrite, `max_attempts` cap, abstain at cap); pattern 6 (per-chunk grades, web fallback gate, outage handling) | `test_self_reflective.py` and `test_corrective.py` pass, including the loop cap, the web gate and the outage case | Self-critique loops, weak-evidence gates, fail-closed web use | 1.5 days |
+| P6 Planner and checker (extra) | Pattern 8: planner, researcher, writer, checker, one revision, then abstain | `test_checker_sends_the_draft_back_once_then_abstains` passes | Multi-agent roles as plain functions, bounded revisions | 1 day |
+| P7 RAG triad and harness (extra) | Three judges with JSON verdicts; threshold aggregation; CLI table for all eight patterns; deterministic citation check (extra, closes the §8 gap) | `test_triad.py` passes; `test_citation_gate.py` rejects an id that is not in the contexts | LLM-as-judge, thresholds, fail-closed scoring, groundedness | 1 day |
+| P8 Live measurement, ship and retro (extra) | 20-question labelled set plus 5 unanswerable questions; per-pattern metrics (Recall@4, triad pass rate, abstention accuracy, key-fact hits, calls, latency); judge calibration on 20 hand-scored answers; README run steps; retro with measured numbers and ADR review | Metrics table filled in with measured values, not targets; judge agreement recorded; retro lists what changed in the design | Evaluation design, judge calibration, latency and cost measurement | 2 days |
+
+**Phase rule:** a phase is done when its tests pass in a fresh virtual environment with no network. Live metrics belong to P8 only.

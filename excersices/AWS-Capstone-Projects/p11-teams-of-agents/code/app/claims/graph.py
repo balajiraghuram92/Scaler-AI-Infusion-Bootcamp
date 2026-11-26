@@ -1,0 +1,79 @@
+"""Claims pipeline: seven agents plus two plain finish nodes. interrupt() is used only for rejections."""
+
+from typing import Any
+
+from langchain_core.language_models import BaseChatModel
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import END, START, StateGraph
+
+from app.claims.nodes_final import make_escalate, make_human_approval, make_settle
+from app.claims.nodes_intake import make_extract, make_intake
+from app.claims.nodes_money import make_calculate_payable, make_flag_fraud
+from app.claims.nodes_policy import make_check_coverage, make_match_policy
+from app.claims.schemas import Policy
+from app.claims.state import ClaimState
+from app.claims.store import HumanQueue, Ledger
+from app.core.resilience import guarded, route_unless_escalated
+
+
+def route_after_fraud(state: dict[str, Any]) -> str:
+    if state.get("status") == "escalated":
+        return "escalate"
+    return "human_approval" if state["proposal"]["outcome"] == "reject" else "settle"
+
+
+def route_after_review(state: dict[str, Any]) -> str:
+    return "escalate" if state.get("status") == "escalated" else "settle"
+
+
+def claim_config(claim_id: str, actor: str) -> dict[str, Any]:
+    return {"configurable": {"thread_id": claim_id, "user_id": actor}}
+
+
+def start_claim(graph: Any, claim: dict[str, Any], actor: str) -> dict[str, Any]:
+    """Run until the graph finishes or pauses at human_approval. Read the result with graph.get_state(config)."""
+    config = claim_config(claim["claim_id"], actor)
+    graph.invoke({"claim_id": claim["claim_id"], "claim": claim, "audit": []}, config)
+    return config
+
+
+def build_claims_graph(
+    llm: BaseChatModel,
+    policy: Policy,
+    ledger: Ledger,
+    queue: HumanQueue,
+    checkpointer: BaseCheckpointSaver | None = None,
+):
+    def agent(name: str, fn: Any):
+        return guarded(name, fn, key_field="claim_id")
+
+    b = StateGraph(ClaimState)
+    b.add_node("intake", agent("intake", make_intake(llm)))
+    b.add_node("extract", agent("extract", make_extract(llm)))
+    b.add_node("match_policy", agent("match_policy", make_match_policy(llm, policy)))
+    b.add_node("check_coverage", agent("check_coverage", make_check_coverage(policy)))
+    b.add_node("calculate_payable", agent("calculate_payable", make_calculate_payable(policy)))
+    b.add_node("flag_fraud", agent("flag_fraud", make_flag_fraud(llm, policy)))
+    b.add_node("human_approval", make_human_approval())
+    b.add_node("settle", agent("settle", make_settle(ledger)))
+    b.add_node("escalate", make_escalate(queue))
+
+    b.add_edge(START, "intake")
+    chain = [
+        ("intake", "extract"),
+        ("extract", "match_policy"),
+        ("match_policy", "check_coverage"),
+        ("check_coverage", "calculate_payable"),
+        ("calculate_payable", "flag_fraud"),
+    ]
+    for src, dst in chain:
+        b.add_conditional_edges(src, route_unless_escalated(dst), {dst: dst, "escalate": "escalate"})
+    b.add_conditional_edges(
+        "flag_fraud", route_after_fraud,
+        {"human_approval": "human_approval", "settle": "settle", "escalate": "escalate"},
+    )
+    b.add_conditional_edges("human_approval", route_after_review, {"settle": "settle", "escalate": "escalate"})
+    b.add_conditional_edges("settle", route_unless_escalated(END), {END: END, "escalate": "escalate"})
+    b.add_edge("escalate", END)
+    return b.compile(checkpointer=checkpointer if checkpointer is not None else InMemorySaver())

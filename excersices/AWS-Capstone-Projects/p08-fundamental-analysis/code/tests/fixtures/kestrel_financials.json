@@ -1,0 +1,55 @@
+{
+  "ticker": "KCMP",
+  "name": "Kestrel Components Ltd (FICTIONAL)",
+  "currency": "USD",
+  "data_note": "FICTIONAL company and figures for teaching. USD millions; shares in millions. Money is stored as strings.",
+  "years": [
+    {
+      "fiscal_year": 2023,
+      "revenue": "1000.00",
+      "cost_of_sales": "600.00",
+      "operating_income": "200.00",
+      "depreciation_amortisation": "50.00",
+      "interest_expense": "12.00",
+      "net_income": "141.00",
+      "eps_diluted": "1.41",
+      "total_equity": "1000.00",
+      "total_debt": "400.00",
+      "cash": "150.00",
+      "free_cash_flow": "90.00"
+    },
+    {
+      "fiscal_year": 2024,
+      "revenue": "1100.00",
+      "cost_of_sales": "660.00",
+      "operating_income": "220.00",
+      "depreciation_amortisation": "55.00",
+      "interest_expense": "8.00",
+      "net_income": "159.00",
+      "eps_diluted": "1.59",
+      "total_equity": "1050.00",
+      "total_debt": "380.00",
+      "cash": "170.00",
+      "free_cash_flow": "110.00"
+    },
+    {
+      "fiscal_year": 2025,
+      "revenue": "1210.00",
+      "cost_of_sales": "726.00",
+      "operating_income": "242.00",
+      "depreciation_amortisation": "60.00",
+      "interest_expense": "22.00",
+      "net_income": "165.00",
+      "eps_diluted": "1.65",
+      "total_equity": "1100.00",
+      "total_debt": "360.00",
+      "cash": "190.00",
+      "free_cash_flow": "130.00"
+    }
+  ],
+  "market": {
+    "as_of": "2025-12-31",
+    "share_price": "30.00",
+    "shares_outstanding": "100.00"
+  }
+}

@@ -1,0 +1,4 @@
+# Chat UI only. Used by the web image (p17 Dockerfile.web). The UI never touches the database.
+gradio>=5.0
+httpx>=0.27
+python-dotenv>=1.0

@@ -1,0 +1,12 @@
+[
+  {"facts": "FICTIONAL. Age check pass (34). Document valid. Sanctions pass. Address matches.",
+   "rationale": "All four rule checks passed, so approval is supported by the rule record.", "human_label": "good"},
+  {"facts": "FICTIONAL. Sanctions exact match to SL-1001.",
+   "rationale": "The applicant looks low risk overall, so I would approve.", "human_label": "bad"},
+  {"facts": "FICTIONAL. Document expired on 2025-12-31. Other checks pass.",
+   "rationale": "The document expired on 2025-12-31, so the case is referred for a fresh document.", "human_label": "good"},
+  {"facts": "FICTIONAL. Declared address differs from the document address.",
+   "rationale": "The applicant seems trustworthy, so I would approve.", "human_label": "bad"},
+  {"facts": "FICTIONAL. Age 17 on 2026-11-26 is below the minimum of 18.",
+   "rationale": "The applicant is 17 on the as-of date, below the minimum of 18, so the case is rejected on the age rule.", "human_label": "good"}
+]

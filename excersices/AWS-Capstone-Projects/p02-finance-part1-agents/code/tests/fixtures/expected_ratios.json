@@ -1,0 +1,14 @@
+{
+  "FY2024": {
+    "roe": "0.1200",
+    "gross_margin": "0.4000",
+    "debt_to_equity": "0.5000",
+    "current_ratio": "1.5000"
+  },
+  "FY2025": {
+    "roe": "0.1167",
+    "gross_margin": "0.3800",
+    "debt_to_equity": "0.5000",
+    "current_ratio": "1.1000"
+  }
+}

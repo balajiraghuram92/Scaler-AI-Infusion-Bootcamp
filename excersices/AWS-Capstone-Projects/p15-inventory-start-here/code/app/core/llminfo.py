@@ -1,0 +1,43 @@
+"""Provider-agnostic LLM helpers. The model is Claude Haiku on Azure AI Foundry, called through ChatAnthropic.
+
+Same env names as Trip Buddy's core/llminfo.py. If config is missing we raise ValueError (fail fast),
+never return a canned answer.
+"""
+
+from __future__ import annotations
+
+import os
+
+from langchain_anthropic import ChatAnthropic
+
+from app.core.config import load_env
+
+REQUEST_TIMEOUT_SECONDS = 30.0
+MAX_RETRIES = 2
+
+
+def _env(name: str) -> str:
+    return (os.getenv(name) or "").strip()
+
+
+def get_llm(max_tokens: int = 500) -> ChatAnthropic:
+    load_env()
+    endpoint = _env("AZURE_HAIKU_ENDPOINT").rstrip("/").removesuffix("/v1/messages")
+    model = _env("AZURE_HAIKU_MODEL_NAME")
+    api_key = _env("AZURE_API_KEY")
+    if not endpoint or not model or not api_key:
+        raise ValueError(
+            "LLM config is missing: set AZURE_HAIKU_ENDPOINT, AZURE_HAIKU_MODEL_NAME and AZURE_API_KEY in .env."
+        )
+    return ChatAnthropic(
+        model=model,
+        api_key=api_key,
+        base_url=endpoint,
+        max_tokens=max_tokens,
+        timeout=REQUEST_TIMEOUT_SECONDS,
+        max_retries=MAX_RETRIES,
+    )
+
+
+def enquire_llm(prompt: str, max_tokens: int = 250) -> str:
+    return str(get_llm(max_tokens=max_tokens).invoke(prompt).content).strip()

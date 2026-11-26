@@ -1,0 +1,55 @@
+"""Decision record: one JSON file per run, written last. Inputs are hashed so two runs can be compared."""
+
+import json
+import uuid
+from pathlib import Path
+from typing import Any
+
+from app.core.audit import audit_event, canonical_sha256
+from app.core.context import actor_from
+
+PROMPT_VERSION = "committee-v1"
+
+
+def write_record(root: Path, body: dict[str, Any]) -> Path:
+    root.mkdir(parents=True, exist_ok=True)
+    path = root / f"{body['decision_id']}.json"
+    path.write_text(json.dumps(body, indent=2, sort_keys=True, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def make_record(root: Path, model_name: str):
+    def write_record_node(state: dict[str, Any], config: Any) -> dict[str, Any]:
+        actor = actor_from(config)
+        decided = "verdict" in state  # the chair is the last step that can produce a verdict
+        status = "decided" if decided else "no_decision"
+        final = state["verdict"]["final_decision"] if decided else "NO_DECISION"
+        inputs = {
+            "company_id": state.get("company_id"),
+            "position_pct": state.get("position_pct"),
+            "company": state.get("company"),
+            "prompt_version": PROMPT_VERSION,
+        }
+        event = audit_event(len(state.get("audit", [])) + 1, "write_record", "node_done",
+                            state["case_id"], actor)
+        body = {
+            "decision_id": uuid.uuid4().hex,
+            "case_id": state["case_id"],
+            "company_id": state.get("company_id"),
+            "position_pct": state.get("position_pct"),
+            "status": status,
+            "final_decision": final,
+            "risk": state.get("risk"),
+            "transcript": state.get("transcript", []),
+            "verdict": state.get("verdict"),
+            "escalation": state.get("escalation"),
+            "inputs_sha256": canonical_sha256(inputs),
+            "model": model_name,
+            "prompt_version": PROMPT_VERSION,
+            "requested_by": actor,
+            "audit": [*state.get("audit", []), event],
+        }
+        path = write_record(root, body)
+        return {"record": body, "record_path": str(path), "audit": [event]}
+
+    return write_record_node

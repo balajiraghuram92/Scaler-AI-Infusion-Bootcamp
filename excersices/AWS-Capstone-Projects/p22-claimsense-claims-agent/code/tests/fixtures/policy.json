@@ -1,0 +1,24 @@
+{
+  "_fictional": "FICTIONAL motor policy for offline tests. Not a real insurer's wording. Amounts are in fictional currency units and are strings so Decimal stays exact.",
+  "policies": [
+    {"policy_id": "MP-1001", "start_date": "2026-01-01", "sum_insured": "800000.00", "deductible": "5000.00", "copay_percent": "10", "depreciation_per_year_percent": "10", "depreciation_cap_percent": "40"},
+    {"policy_id": "MP-1002", "start_date": "2026-10-01", "sum_insured": "800000.00", "deductible": "5000.00", "copay_percent": "10", "depreciation_per_year_percent": "10", "depreciation_cap_percent": "40"}
+  ],
+  "clauses": [
+    {"clause_id": "C-1.1", "core": true, "text": "Accidental damage to the insured vehicle caused by collision, fire or theft is covered up to the sum insured."},
+    {"clause_id": "C-2.1", "core": true, "text": "Repair invoices for covered damage are payable for parts and labour."},
+    {"clause_id": "C-2.2", "core": true, "text": "Replacement parts are depreciated by 10 percent for each full year of vehicle age, up to 40 percent."},
+    {"clause_id": "C-3.1", "core": true, "text": "A flat deductible of 5000 applies to each claim and is taken from the net loss."},
+    {"clause_id": "C-3.2", "core": true, "text": "The insured pays a co-pay of 10 percent of the amount remaining after the deductible."},
+    {"clause_id": "C-4.1", "core": false, "text": "Damage is covered only if it happens while the policy is in force on the incident date."},
+    {"clause_id": "C-4.2", "core": false, "text": "Mechanical breakdown, wear and tear and lack of maintenance are not covered."},
+    {"clause_id": "C-5.1", "core": false, "text": "Aftermarket accessories such as roof racks and bull bars are not covered."},
+    {"clause_id": "C-5.2", "core": false, "text": "Damage while driving under the influence of alcohol is not covered."},
+    {"clause_id": "C-6.1", "core": true, "text": "Total payable on a claim is limited to the sum insured shown in the schedule."},
+    {"clause_id": "C-7.1", "core": false, "text": "A claim may be referred to a claims reviewer where documents conflict or the claim is unusual."},
+    {"clause_id": "C-7.2", "core": false, "text": "Claims that are fraudulent are not payable and the policy may be cancelled."}
+  ],
+  "class_medians": {"hatchback": "30000.00"},
+  "fraud_rules": {"new_policy_days": 30, "median_multiple": "3"},
+  "auto_approve_limit": "50000.00"
+}

@@ -1,0 +1,64 @@
+# Deploys the inventory agent on every push to main: build two images, push them, point the apps at the new images, smoke-test /health.
+# To run it, copy this folder to the repo root: <repo root>/.github/workflows/deploy.yml. GitHub reads workflows from the repo root only.
+name: deploy-inventory
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write # lets the job request an OIDC token, which azure/login exchanges for an Azure token
+
+concurrency:
+  group: inventory-deploy
+  cancel-in-progress: false # never cancel a deploy half way through
+
+env:
+  AZ_RESOURCE_GROUP: ${{ vars.AZ_RESOURCE_GROUP }} # repository variables: names only, not secret
+  ACR_NAME: ${{ vars.ACR_NAME }}
+  API_APP: ${{ vars.API_APP_NAME }}
+  WEB_APP: ${{ vars.WEB_APP_NAME }}
+  APP_CONTEXT: excersices/AWS-Capstone-Projects/p15-inventory-start-here/code
+  DOCKER_DIR: excersices/AWS-Capstone-Projects/p17-inventory-deploy-by-hand/code/deploy/docker
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Log in to Azure with OIDC (no stored password)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build and push the api and web images, tagged with the commit SHA
+        run: |
+          az acr login --name "$ACR_NAME"
+          LOGIN_SERVER="$(az acr show --name "$ACR_NAME" --query loginServer -o tsv)"
+          API_IMAGE="$LOGIN_SERVER/inventory-api:$GITHUB_SHA"
+          WEB_IMAGE="$LOGIN_SERVER/inventory-web:$GITHUB_SHA"
+          docker build --platform linux/amd64 -f "$DOCKER_DIR/Dockerfile.api" -t "$API_IMAGE" "$APP_CONTEXT"
+          docker build --platform linux/amd64 -f "$DOCKER_DIR/Dockerfile.web" -t "$WEB_IMAGE" "$APP_CONTEXT"
+          docker push "$API_IMAGE"
+          docker push "$WEB_IMAGE"
+          echo "API_IMAGE=$API_IMAGE" >> "$GITHUB_ENV"
+          echo "WEB_IMAGE=$WEB_IMAGE" >> "$GITHUB_ENV"
+
+      - name: Point the api container app at the new image
+        run: |
+          az extension add --name containerapp --upgrade --yes
+          az containerapp update --name "$API_APP" --resource-group "$AZ_RESOURCE_GROUP" --image "$API_IMAGE"
+
+      - name: Point the web container app at the new image
+        run: az containerapp update --name "$WEB_APP" --resource-group "$AZ_RESOURCE_GROUP" --image "$WEB_IMAGE"
+
+      - name: Smoke test GET /health (retries cover a cold start)
+        run: |
+          API_FQDN="$(az containerapp show --name "$API_APP" --resource-group "$AZ_RESOURCE_GROUP" --query properties.configuration.ingress.fqdn -o tsv)"
+          curl --fail --silent --show-error --retry 5 --retry-delay 10 --retry-all-errors "https://${API_FQDN}/health"

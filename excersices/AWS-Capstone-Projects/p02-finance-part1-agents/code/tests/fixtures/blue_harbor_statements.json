@@ -1,0 +1,25 @@
+{
+  "company": "Blue Harbor Logistics Ltd (fictional)",
+  "ticker": "BHLX",
+  "currency": "USD millions",
+  "years": {
+    "FY2024": {
+      "revenue": "1200.00",
+      "cost_of_revenue": "720.00",
+      "net_income": "96.00",
+      "shareholders_equity": "800.00",
+      "total_debt": "400.00",
+      "current_assets": "300.00",
+      "current_liabilities": "200.00"
+    },
+    "FY2025": {
+      "revenue": "1500.00",
+      "cost_of_revenue": "930.00",
+      "net_income": "105.00",
+      "shareholders_equity": "900.00",
+      "total_debt": "450.00",
+      "current_assets": "330.00",
+      "current_liabilities": "300.00"
+    }
+  }
+}

@@ -1,0 +1,9 @@
+# Runtime and test dependencies. Ranges are minimums; pin exact versions on your machine.
+langchain-core>=0.3
+langchain-anthropic>=0.3
+langgraph>=0.2
+pydantic>=2.7
+python-dotenv>=1.0
+pytest>=8.0
+# Optional: only the live price adapter (app/market/yfinance_source.py) imports this. Tests never do.
+yfinance>=0.2

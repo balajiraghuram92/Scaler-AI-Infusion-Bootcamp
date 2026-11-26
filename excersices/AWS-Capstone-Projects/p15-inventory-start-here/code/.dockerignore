@@ -1,0 +1,8 @@
+# Keep secrets and test data out of every image. The build context is this code/ folder.
+.env
+.env.*
+tests/
+.pytest_cache/
+__pycache__/
+*.pyc
+.venv/

@@ -1,0 +1,65 @@
+{
+  "_note": "FICTIONAL companies (all names and numbers invented). Not securities. Not investment advice.",
+  "companies": [
+    {
+      "company_id": "LDG",
+      "name": "Ledgerline Systems Ltd (fictional)",
+      "sector": "software",
+      "volatility_pct": "28",
+      "avg_daily_value_cr": "42",
+      "facts": [
+        {"fact_id": "F-01", "text": "Revenue grew 24% year on year and net debt is zero."},
+        {"fact_id": "F-02", "text": "Customer churn fell to 3% over the last two quarters."},
+        {"fact_id": "F-03", "text": "Two new product lines launched on schedule."}
+      ]
+    },
+    {
+      "company_id": "KTX",
+      "name": "Kestrel Textiles Ltd (fictional)",
+      "sector": "textiles",
+      "volatility_pct": "52",
+      "avg_daily_value_cr": "6",
+      "facts": [
+        {"fact_id": "F-01", "text": "Revenue fell 11% year on year."},
+        {"fact_id": "F-02", "text": "Net debt is 3.4 times EBITDA."},
+        {"fact_id": "F-03", "text": "Two factories are under a fire-safety improvement order."}
+      ]
+    },
+    {
+      "company_id": "NGP",
+      "name": "Nimbus Grid Power Ltd (fictional)",
+      "sector": "utilities",
+      "volatility_pct": "19",
+      "avg_daily_value_cr": "25",
+      "facts": [
+        {"fact_id": "F-01", "text": "Regulated return on grid assets rose by one point."},
+        {"fact_id": "F-02", "text": "Net debt is 1.8 times EBITDA."},
+        {"fact_id": "F-03", "text": "Free cash flow covered the dividend 1.4 times."}
+      ]
+    },
+    {
+      "company_id": "PRM",
+      "name": "Prism Molecular Pharma Ltd (fictional)",
+      "sector": "pharma",
+      "volatility_pct": "47",
+      "avg_daily_value_cr": "12",
+      "facts": [
+        {"fact_id": "F-01", "text": "The lead compound met its primary endpoint in Phase III."},
+        {"fact_id": "F-02", "text": "Revenue grew 9% year on year."},
+        {"fact_id": "F-03", "text": "The main product patent expires in 18 months."}
+      ]
+    },
+    {
+      "company_id": "BLC",
+      "name": "Bluecrest Bakery Chain Ltd (fictional)",
+      "sector": "food",
+      "volatility_pct": "33",
+      "avg_daily_value_cr": "3",
+      "facts": [
+        {"fact_id": "F-01", "text": "Same-store sales fell 6% year on year."},
+        {"fact_id": "F-02", "text": "Two outlets closed during the year."},
+        {"fact_id": "F-03", "text": "Working capital improved after supplier renegotiation."}
+      ]
+    }
+  ]
+}

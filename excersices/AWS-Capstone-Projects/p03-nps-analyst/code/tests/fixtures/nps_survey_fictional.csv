@@ -1,0 +1,41 @@
+response_id,date,month,product,tenure,channel,score,comment,annual_revenue_inr
+R001,2026-07-02,2026-07,Savings,3y+,Mobile App,10,Quick and easy to use,250000
+R002,2026-07-03,2026-07,Credit Card,1-3y,Branch,9,Great branch staff,180000
+R003,2026-07-05,2026-07,Savings,3y+,Mobile App,10,Smooth transfers love it,320000
+R004,2026-07-06,2026-07,Wealth,3y+,Phone,9,Relationship manager is excellent,1200000
+R005,2026-07-08,2026-07,Home Loan,1-3y,Branch,10,Loan process was fast,900000
+R006,2026-07-09,2026-07,Savings,<1y,Mobile App,9,Happy with the account so far,90000
+R007,2026-07-11,2026-07,Credit Card,3y+,Phone,10,Helpful agent on the call,210000
+R008,2026-07-13,2026-07,Home Loan,3y+,Mobile App,10,Easy EMI payment,1100000
+R009,2026-07-15,2026-07,Savings,1-3y,Branch,9,Good service at the branch,150000
+R010,2026-07-17,2026-07,Savings,1-3y,Mobile App,8,It works fine,60000
+R011,2026-07-19,2026-07,Credit Card,<1y,Mobile App,7,Okay overall,120000
+R012,2026-07-21,2026-07,Wealth,3y+,Branch,8,Advice is fine nothing special,800000
+R013,2026-07-24,2026-07,Credit Card,1-3y,Mobile App,4,Login keeps failing and OTP never arrives,240000
+R014,2026-07-27,2026-07,Savings,3y+,Branch,6,Queue was long and I waited 40 minutes,400000
+R015,2026-07-29,2026-07,Home Loan,<1y,Phone,5,Fees were not explained,500000
+R016,2026-08-01,2026-08,Savings,3y+,Mobile App,9,Simple and quick,280000
+R017,2026-08-03,2026-08,Wealth,3y+,Phone,10,Good advice thanks,1500000
+R018,2026-08-05,2026-08,Credit Card,1-3y,Branch,9,Nice staff,190000
+R019,2026-08-08,2026-08,Home Loan,1-3y,Mobile App,10,Love the tracker,850000
+R020,2026-08-10,2026-08,Savings,<1y,Branch,9,Thanks for the help,70000
+R021,2026-08-12,2026-08,Savings,1-3y,Mobile App,7,Average experience,110000
+R022,2026-08-14,2026-08,Credit Card,3y+,Phone,8,Fine not great,260000
+R023,2026-08-17,2026-08,Home Loan,3y+,Branch,8,Process was ok,950000
+R024,2026-08-19,2026-08,Wealth,1-3y,Mobile App,3,App login fails every morning and OTP is slow,1000000
+R025,2026-08-22,2026-08,Credit Card,<1y,Mobile App,2,Hidden fees on every statement,130000
+R026,2026-08-25,2026-08,Savings,3y+,Phone,5,Waited on hold for an hour,330000
+R027,2026-08-28,2026-08,Home Loan,1-3y,Mobile App,1,Login loop again and I cannot see my loan,600000
+R028,2026-09-01,2026-09,Wealth,3y+,Phone,9,Good service,1800000
+R029,2026-09-03,2026-09,Savings,1-3y,Mobile App,9,Quick transfers,200000
+R030,2026-09-05,2026-09,Credit Card,3y+,Branch,10,Good rewards,320000
+R031,2026-09-07,2026-09,Home Loan,3y+,Branch,7,Okay nothing new,1000000
+R032,2026-09-09,2026-09,Savings,<1y,Mobile App,8,Fine so far,90000
+R033,2026-09-11,2026-09,Credit Card,1-3y,Phone,7,Okay,180000
+R034,2026-09-12,2026-09,Wealth,3y+,Mobile App,2,Cannot log in with OTP and wasted my morning,2200000
+R035,2026-09-14,2026-09,Home Loan,1-3y,Mobile App,0,Login fails and OTP not received,1400000
+R036,2026-09-16,2026-09,Credit Card,<1y,Mobile App,3,Fees went up without notice,150000
+R037,2026-09-18,2026-09,Savings,3y+,Branch,4,Queue again and slow service,500000
+R038,2026-09-20,2026-09,Wealth,1-3y,Phone,1,Terrible and no callback from RM,1300000
+R039,2026-09-22,2026-09,Savings,1-3y,Mobile App,5,OTP login issue again,110000
+R040,2026-09-25,2026-09,Credit Card,3y+,Mobile App,2,Great service love the team,260000

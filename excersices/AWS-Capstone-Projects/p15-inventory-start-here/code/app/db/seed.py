@@ -1,0 +1,72 @@
+"""Load the fictional seed fixture into PostgreSQL. Run from code/: python -m app.db.seed [path.csv]
+
+Idempotent: a re-run updates product details, and adds opening stock only for SKUs with no movements yet.
+Creates the tables first if they are missing (create_all). Alembic migrations are an extra phase.
+"""
+
+from __future__ import annotations
+
+import csv
+import sys
+from decimal import Decimal
+from pathlib import Path
+
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.core.config import load_env, require_env
+from app.db.models import Base, Product, StockMovement
+from app.db.session import make_engine, make_session_factory
+
+DEFAULT_CSV = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "inventory_seed.csv"
+
+
+class SeedRow(BaseModel):
+    sku: str = Field(min_length=3, max_length=32)
+    name: str = Field(min_length=1, max_length=120)
+    supplier: str = Field(min_length=1, max_length=120)
+    unit_cost: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    reorder_point: int = Field(ge=0)
+    order_quantity: int = Field(gt=0)
+    opening_qty: int = Field(ge=0)
+
+
+def read_seed_rows(path: Path) -> list[SeedRow]:
+    with path.open(newline="", encoding="utf-8") as handle:
+        return [SeedRow.model_validate(row) for row in csv.DictReader(handle)]
+
+
+def load_seed(session_factory: sessionmaker[Session], rows: list[SeedRow]) -> int:
+    with session_factory.begin() as session:
+        for row in rows:
+            product = session.get(Product, row.sku)
+            if product is None:
+                product = Product(sku=row.sku)
+                session.add(product)
+            product.name = row.name
+            product.supplier = row.supplier
+            product.unit_cost = row.unit_cost
+            product.reorder_point = row.reorder_point
+            product.order_quantity = row.order_quantity
+            first_movement_id = session.scalar(
+                select(StockMovement.id).where(StockMovement.sku == row.sku).limit(1)
+            )
+            if first_movement_id is None and row.opening_qty > 0:
+                session.add(StockMovement(sku=row.sku, qty_change=row.opening_qty, reason="opening"))
+    return len(rows)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    csv_path = Path(args[0]) if args else DEFAULT_CSV
+    load_env()
+    engine = make_engine(require_env("DATABASE_URL"))
+    Base.metadata.create_all(engine)
+    count = load_seed(make_session_factory(engine), read_seed_rows(csv_path))
+    print(f"Seeded {count} products from {csv_path.name}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

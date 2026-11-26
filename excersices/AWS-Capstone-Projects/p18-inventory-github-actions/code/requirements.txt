@@ -1,0 +1,3 @@
+# Offline workflow tests: PyYAML parses the two workflow files, pytest runs the checks.
+pyyaml>=6.0
+pytest>=8.0

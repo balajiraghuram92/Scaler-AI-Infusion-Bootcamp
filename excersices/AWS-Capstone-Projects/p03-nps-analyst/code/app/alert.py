@@ -1,0 +1,29 @@
+"""Alert level from numbers, in Python. The writer phrases the verdict; it never sets it."""
+
+from app import config
+from app.schemas import Alert
+
+
+def compute_alert(overall_nps: float | None, change_first_to_last: float | None,
+                  latest_month_nps: float | None) -> Alert:
+    if overall_nps is None or latest_month_nps is None:
+        return Alert(level="RED", reasons=["no survey answers to score"])
+
+    change = change_first_to_last if change_first_to_last is not None else 0.0
+    red: list[str] = []
+    amber: list[str] = []
+
+    if latest_month_nps < config.ALERT_LATEST_RED_BELOW:
+        red.append(f"latest month NPS is {latest_month_nps:+.1f}")
+    if change <= config.ALERT_DROP_RED:
+        red.append(f"NPS fell {abs(change):.1f} points from first to latest month")
+    elif change <= config.ALERT_DROP_AMBER:
+        amber.append(f"NPS fell {abs(change):.1f} points from first to latest month")
+    if overall_nps < config.ALERT_OVERALL_AMBER_BELOW:
+        amber.append(f"overall NPS {overall_nps:+.1f} is below +{config.ALERT_OVERALL_AMBER_BELOW:.0f}")
+
+    if red:
+        return Alert(level="RED", reasons=red + amber)
+    if amber:
+        return Alert(level="AMBER", reasons=amber)
+    return Alert(level="GREEN", reasons=["no alert rule fired"])

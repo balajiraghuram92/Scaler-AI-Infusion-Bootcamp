@@ -1,0 +1,7 @@
+{
+  "_label": "FICTIONAL. Hand-labelled verdicts for the Cobalt Remit fixture. Used by test_eval.py and test_verdicts.py.",
+  "c1": "verified",
+  "c2": "verified",
+  "c3": "contradicted",
+  "c4": "unknown"
+}

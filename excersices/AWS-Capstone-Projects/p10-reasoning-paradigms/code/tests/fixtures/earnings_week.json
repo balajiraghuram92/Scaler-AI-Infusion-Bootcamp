@@ -1,0 +1,58 @@
+{
+  "fictional": true,
+  "label": "FICTIONAL practice fixture. The companies, EPS figures, guidance, notes and calls are invented. They are not real listings and this is not investment advice.",
+  "question": "Five companies report this earnings week. Rank them by earnings surprise, highest first, then give each company a desk call under the policy. Use the facts provided.",
+  "policy": "Earnings surprise % = (eps_actual - eps_consensus) / |eps_consensus| x 100, rounded to 2 decimals. Rank by surprise %, highest first; equal surprise % shares a rank. Call rules, checked in this order: (1) Underweight if surprise % <= -5.0 or guidance is 'cut'. (2) Overweight if surprise % >= +5.0 AND guidance is 'raised'. (3) Otherwise Neutral.",
+  "companies": [
+    {
+      "company_id": "QBRX",
+      "name": "Brevox Analytics Ltd",
+      "eps_actual": "2.16",
+      "eps_consensus": "2.00",
+      "guidance": "maintained",
+      "note": "Cloud seat growth beat plan. Margin guidance unchanged."
+    },
+    {
+      "company_id": "ZHLF",
+      "name": "Halcyon Forge Ltd",
+      "eps_actual": "1.26",
+      "eps_consensus": "1.20",
+      "guidance": "raised",
+      "note": "Order book up. Full-year guidance raised."
+    },
+    {
+      "company_id": "TQNL",
+      "name": "Tallinque Foods plc",
+      "eps_actual": "2.94",
+      "eps_consensus": "3.00",
+      "guidance": "raised",
+      "note": "Missed on input costs. Volume guidance still raised."
+    },
+    {
+      "company_id": "MRDK",
+      "name": "Meridian Drylands Corp",
+      "eps_actual": "0.98",
+      "eps_consensus": "1.00",
+      "guidance": "cut",
+      "note": "Water-rights charge booked. Full-year guidance cut."
+    },
+    {
+      "company_id": "KSTQ",
+      "name": "Kestrel Terminal Systems",
+      "eps_actual": "0.46",
+      "eps_consensus": "0.50",
+      "guidance": "maintained",
+      "note": "Terminal throughput fell short. Guidance held."
+    }
+  ],
+  "answer_key": {
+    "ranking": [["QBRX"], ["ZHLF"], ["MRDK", "TQNL"], ["KSTQ"]],
+    "calls": {
+      "QBRX": "Neutral",
+      "ZHLF": "Overweight",
+      "TQNL": "Neutral",
+      "MRDK": "Underweight",
+      "KSTQ": "Underweight"
+    }
+  }
+}

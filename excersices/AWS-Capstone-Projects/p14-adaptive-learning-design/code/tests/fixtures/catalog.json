@@ -1,0 +1,11 @@
+{
+  "_note": "FICTIONAL fixture data for offline tests. Not real course content.",
+  "concepts": [
+    {"concept_id": "C-FRACTIONS", "name": "Fractions (fictional)", "position": 1}
+  ],
+  "lessons": [
+    {"lesson_id": "L-001", "concept_id": "C-FRACTIONS", "title": "Adding fractions", "objective": "Add two fractions with unlike denominators.", "position": 1},
+    {"lesson_id": "L-002", "concept_id": "C-FRACTIONS", "title": "Equivalent fractions", "objective": "Find an equivalent fraction with a given denominator.", "position": 2},
+    {"lesson_id": "L-003", "concept_id": "C-FRACTIONS", "title": "Comparing fractions", "objective": "Order two fractions by size.", "position": 3}
+  ]
+}

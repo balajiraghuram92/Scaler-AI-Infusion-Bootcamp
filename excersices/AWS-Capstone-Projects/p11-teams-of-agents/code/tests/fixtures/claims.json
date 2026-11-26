@@ -1,0 +1,45 @@
+{
+  "_note": "FICTIONAL claimants, invoices and dates. Invented for tests and the live check. 'expected' is for the live run only, never for the app logic.",
+  "claims": [
+    {
+      "claim_id": "C-1001",
+      "policy_id": "AB-HEALTH-GOLD-2026",
+      "incident_date": "2026-03-10",
+      "description": "Root canal and teeth whitening at a dental clinic.",
+      "document_text": "Clinic invoice DC-88\nL1 Root canal treatment 9000.00\nL2 Teeth whitening (cosmetic) 3000.00\nTotal 12000.00",
+      "prior_claims_12m": 0,
+      "deductible_met": "5000.00",
+      "expected": {"decision": "approve", "amount": "8100.00"}
+    },
+    {
+      "claim_id": "C-1002",
+      "policy_id": "AB-HEALTH-GOLD-2026",
+      "incident_date": "2026-06-02",
+      "description": "Admission for rhinoplasty at a private hospital.",
+      "document_text": "Hospital bill HB-412\nL1 Cosmetic rhinoplasty surgery 85000.00\nTotal 85000.00",
+      "prior_claims_12m": 0,
+      "deductible_met": "0.00",
+      "expected": {"decision": "reject", "amount": "0.00"}
+    },
+    {
+      "claim_id": "C-1003",
+      "policy_id": "AB-HEALTH-GOLD-2026",
+      "incident_date": "2026-01-12",
+      "description": "Day-care chemotherapy session eleven days after the policy began.",
+      "document_text": "Day-care invoice OC-07\nL1 Day-care chemotherapy session 25000.00\nTotal 25000.00",
+      "prior_claims_12m": 0,
+      "deductible_met": "0.00",
+      "expected": {"decision": "reject", "amount": "18000.00"}
+    },
+    {
+      "claim_id": "C-1004",
+      "policy_id": "AB-HEALTH-GOLD-2026",
+      "incident_date": "2026-08-19",
+      "description": "Three-night admission with a planned surgery.",
+      "document_text": "Hospital bill HB-530\nL1 Room and nursing charges 120000.00\nL2 Surgeon fees 200000.00\nTotal 320000.00",
+      "prior_claims_12m": 1,
+      "deductible_met": "5000.00",
+      "expected": {"decision": "approve", "amount": "150000.00"}
+    }
+  ]
+}

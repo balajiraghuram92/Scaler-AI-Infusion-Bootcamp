@@ -1,0 +1,21 @@
+{
+  "_label": "FICTIONAL. Maps each check description (the search query) to the fictional page URLs a search returns, in order.",
+  "Does Cobalt Remit Ltd hold a current payment licence?": [
+    "https://regulator-register.example.test/registers/cobalt-remit-ltd",
+    "https://trade-desk.example.test/news/cobalt-remit-trading-update",
+    "https://forum-chatter.example.invalid/threads/cobalt-remit-licence-2025"
+  ],
+  "Did Cobalt Remit Ltd report any payment incidents in 2026?": [
+    "https://regulator-register.example.test/registers/cobalt-remit-ltd",
+    "https://trade-desk.example.test/news/cobalt-remit-fee-change"
+  ],
+  "What is the current per-transaction fee charged by Cobalt Remit Ltd?": [
+    "https://payments-watch.example.test/reviews/fee-table-january-2026",
+    "https://trade-desk.example.test/news/cobalt-remit-fee-change",
+    "https://ledger-blog.example.invalid/notes/cobalt-remit-fees-september"
+  ],
+  "Who is the chief executive of Cobalt Remit Ltd?": [
+    "https://regulator-register.example.test/registers/cobalt-remit-ltd",
+    "https://trade-desk.example.test/news/cobalt-remit-trading-update"
+  ]
+}

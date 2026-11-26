@@ -1,0 +1,20 @@
+{
+  "_note": "Scripted model replies for the fictional Harbourline case. Plans are JSON objects (dumped to text by the tests); memo is the draft text.",
+  "plan_two": {
+    "sub_questions": [
+      "What Q3 revenue guidance did Harbourline Payments publish?",
+      "Do independent outlets corroborate that guidance?"
+    ]
+  },
+  "plan_three": {
+    "sub_questions": [
+      "What Q3 revenue guidance did Harbourline Payments publish?",
+      "What did analysts expect for Harbourline's Q3?",
+      "Did the CFO change Harbourline's Q3 margin guidance?"
+    ]
+  },
+  "plan_six_invalid": {
+    "sub_questions": ["q1", "q2", "q3", "q4", "q5", "q6"]
+  },
+  "memo": "Harbourline Payments guided to Q3 revenue of $412 million [S2][S3]. Its revenue growth guidance is 9% year on year [S3]. Analysts had expected $405 million [S2]. The CFO said Q3 margins may slip 2 points [S1]. An unverified forum post says guidance may be cut to $390 million [S4]."
+}

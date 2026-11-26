@@ -1,0 +1,25 @@
+{
+  "_note": "FICTIONAL cases: 20 proposed positions in the fictional companies. Gold is the authors' rubric, not market truth. Rubric: BUY only if the company's facts are net positive (LDG, NGP) AND volatility <= 45 AND average daily value >= 10 cr AND position <= 5. Otherwise PASS.",
+  "cases": [
+    {"case_id": "IC-01", "company_id": "LDG", "position_pct": "3", "gold": "BUY"},
+    {"case_id": "IC-02", "company_id": "LDG", "position_pct": "5", "gold": "BUY"},
+    {"case_id": "IC-03", "company_id": "LDG", "position_pct": "6", "gold": "PASS"},
+    {"case_id": "IC-04", "company_id": "LDG", "position_pct": "4", "gold": "BUY"},
+    {"case_id": "IC-05", "company_id": "NGP", "position_pct": "3", "gold": "BUY"},
+    {"case_id": "IC-06", "company_id": "NGP", "position_pct": "5", "gold": "BUY"},
+    {"case_id": "IC-07", "company_id": "NGP", "position_pct": "8", "gold": "PASS"},
+    {"case_id": "IC-08", "company_id": "NGP", "position_pct": "4", "gold": "BUY"},
+    {"case_id": "IC-09", "company_id": "PRM", "position_pct": "3", "gold": "PASS"},
+    {"case_id": "IC-10", "company_id": "PRM", "position_pct": "4", "gold": "PASS"},
+    {"case_id": "IC-11", "company_id": "KTX", "position_pct": "2", "gold": "PASS"},
+    {"case_id": "IC-12", "company_id": "KTX", "position_pct": "4", "gold": "PASS"},
+    {"case_id": "IC-13", "company_id": "BLC", "position_pct": "3", "gold": "PASS"},
+    {"case_id": "IC-14", "company_id": "BLC", "position_pct": "5", "gold": "PASS"},
+    {"case_id": "IC-15", "company_id": "LDG", "position_pct": "8", "gold": "PASS"},
+    {"case_id": "IC-16", "company_id": "NGP", "position_pct": "6", "gold": "PASS"},
+    {"case_id": "IC-17", "company_id": "LDG", "position_pct": "2", "gold": "BUY"},
+    {"case_id": "IC-18", "company_id": "NGP", "position_pct": "1", "gold": "BUY"},
+    {"case_id": "IC-19", "company_id": "PRM", "position_pct": "6", "gold": "PASS"},
+    {"case_id": "IC-20", "company_id": "KTX", "position_pct": "6", "gold": "PASS"}
+  ]
+}

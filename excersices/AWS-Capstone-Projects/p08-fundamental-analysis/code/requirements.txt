@@ -1,0 +1,7 @@
+# Lower bounds only. Check current releases before you install. The offline tests need no keys.
+langgraph>=0.4
+langchain-core>=0.3
+langchain-anthropic>=0.3
+pydantic>=2.7
+python-dotenv>=1.0
+pytest>=8.0
