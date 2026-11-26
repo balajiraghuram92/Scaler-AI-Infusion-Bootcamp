@@ -5,6 +5,9 @@ load_dotenv(override=True)
 from langchain_openai import AzureOpenAIEmbeddings
 from langchain_anthropic import ChatAnthropic
 
+from functools import lru_cache
+from typing import Any
+
 def _env(name: str) -> str:
     return (os.getenv(name) or "").strip()
 
@@ -29,18 +32,42 @@ def get_embeddings(dimensions: int = 768) -> AzureOpenAIEmbeddings:
         dimensions=dimensions,
     )
 
+def extract_text(content: Any) -> str:
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts: list[str] = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict) and block.get("type") == "text":
+                parts.append(str(block.get("text", "")))
+        return "".join(parts).strip()
+    return str(content).strip()
 
-def enquire_llm(prompt: str) -> str:
+@lru_cache(maxsize=8)
+def get_llm(
+    max_tokens: int = 500,
+    timeout: float = 30.0,
+    max_retries: int = 2,
+) -> ChatAnthropic:
     if not haiku_endpoint or not api_key or not haiku_deployment:
-        raise ValueError(
-            "LLM Base URL / API KEY / LLM Deployment name were provided incorrectly, please check .env."
+            raise ValueError(
+                "LLM Base URL / API KEY / LLM Deployment name were provided incorrectly, please check .env."
+            )
+        
+    return ChatAnthropic(
+            model=haiku_deployment,
+            api_key=api_key,
+            base_url=haiku_endpoint,
+            max_tokens=max_tokens,
+            default_request_timeout=timeout,
+            max_retries=max_retries,
         )
-    
-    llm = ChatAnthropic(
-        model=haiku_deployment,
-        api_key=api_key,
-        base_url=haiku_endpoint,
-        max_tokens=250,
-    )
 
-    return str(llm.invoke(prompt).content).strip()
+get_chat_model = get_llm
+
+def enquire_llm(prompt: str) -> str: 
+    llm = get_llm(max_tokens=250)
+    return extract_text(llm.invoke(prompt).content)
+

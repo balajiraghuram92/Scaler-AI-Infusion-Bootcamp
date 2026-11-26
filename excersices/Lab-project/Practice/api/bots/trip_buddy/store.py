@@ -29,7 +29,9 @@ class Place(Base):
     trip_type: Mapped[str] = mapped_column(nullable=False)
     state: Mapped[str] = mapped_column(nullable=False)
     best_months: Mapped[str] = mapped_column(nullable=False)
-
+    latitude: Mapped[float | None] = mapped_column(nullable=True)
+    longitude:Mapped[float | None] = mapped_column(nullable=True)
+    
 class Stay(Base):
     __tablename__ = "stays"
 
