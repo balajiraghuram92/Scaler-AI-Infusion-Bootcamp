@@ -72,6 +72,12 @@ P1 (Trip Buddy) is the reference in `excersices/Lab-project/Practice/`.
 | P7 capstone | The API's policy store is empty, so a live run gives `unknown` until a loader is wired. `max_pages` is not used yet. |
 | P21 tutor | Five unanswerable questions and the planned unit tests are not written. |
 
+### Tutoring guides (`docs/STAGES.md`)
+
+Every project has a `docs/STAGES.md` (format: [STAGES_TEMPLATE.md](STAGES_TEMPLATE.md)). It splits each phase into 2 or 3 micro-stages, each with reference line ranges, concept questions with answer keys, pseudocode, a review checklist, common mistakes, a verify command and recall questions. The tutor model follows it stage by stage (see "AWS capstone projects" in `AGENTS.md`). You write the code in `excersices/Capstone-Practice/pNN-<slug>/`.
+
+**The issue seen in most projects:** the reference tests import later-phase modules at the top of `conftest.py`, helpers or `app/run.py`. Early-phase tests then cannot be collected until the whole project exists. The guides tell you to keep each test's imports to the modules of its own phase. Where PHASES.md put a module later than its first use (for example P8, P16, P23), the guide moves it earlier and says so.
+
 ## How to read a project
 
 1. `docs/DESIGN.md`: the problem, the requirements, and the trade-offs. Try the design yourself before you read the code.
