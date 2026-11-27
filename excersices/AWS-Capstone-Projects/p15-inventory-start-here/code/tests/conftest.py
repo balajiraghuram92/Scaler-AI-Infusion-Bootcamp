@@ -59,6 +59,14 @@ class FakeRepo:
     def log_chat(self, message: str, reply: str, tools_called: list[str]) -> None:
         self.chats.append((message, reply, list(tools_called)))
 
+    def upsert_product(self, product: Any) -> None:
+        """Reference data only, as the SQL class does. The on-hand count is kept, because stock is never written here."""
+        from app.db.repository import StockLevel
+
+        previous = self._levels.get(product.sku)
+        on_hand = previous.on_hand if previous is not None else 0
+        self._levels[product.sku] = StockLevel(**product.model_dump(), on_hand=on_hand)
+
     def snapshot(self) -> list[tuple[str, int]]:
         """(sku, on_hand) pairs. Compare before and after a call to prove nothing was written."""
         return sorted((level.sku, level.on_hand) for level in self._levels.values())

@@ -30,13 +30,14 @@ def get_llm(max_tokens: int = 500) -> ChatAnthropic:
         raise ValueError(
             "LLM config is missing: set AZURE_HAIKU_ENDPOINT, AZURE_HAIKU_MODEL_NAME and AZURE_API_KEY in .env."
         )
+    # Field names, not aliases: the aliases (api_key, base_url, timeout) differ across langchain-anthropic versions.
     return ChatAnthropic(
         model=model,
-        api_key=api_key,
-        base_url=endpoint,
+        anthropic_api_key=api_key,
+        anthropic_api_url=endpoint,
         max_tokens=max_tokens,
         temperature=TEMPERATURE,
-        timeout=REQUEST_TIMEOUT_SECONDS,
+        default_request_timeout=REQUEST_TIMEOUT_SECONDS,
         max_retries=MAX_RETRIES,
     )
 

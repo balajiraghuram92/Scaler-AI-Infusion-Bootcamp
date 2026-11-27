@@ -1250,7 +1250,7 @@ Delivers the ratio functions, the fiscal calendar, the plan models and the depen
 
 **Files the learner creates or edits:** `app/fin/waves.py`, `app/fin/models.py`, `tests/test_fin_graph.py` (copy or type the cases).
 
-**Reference:** `code/app/fin/waves.py:4-18` (`waves_of`); `code/app/fin/models.py:11` (`MAX_TASKS`), `:14-21` (`TaskStatus`), `:24-31` (`SubTask`), `:34-55` (`PlanReply`, with the graph validator `_check_graph` at `:40-55`), `:57-58` (`FinancePlan`), `:61-75` (`CompanyMetrics`), `:78-83` (`ValidationResult`); `code/tests/test_fin_graph.py` (whole file).
+**Reference:** `code/app/fin/waves.py:4-18` (`waves_of`); `code/app/fin/models.py:11` (`MAX_TASKS`), `:14-21` (`TaskStatus`), `:24-32` (`SubTask`; the `ticker` field at `:31` comes in stage F3.3), `:35-56` (`PlanReply`, with the graph validator `_check_graph` at `:42-55`), `:58-59` (`FinancePlan`), `:62-76` (`CompanyMetrics`), `:79-85` (`ValidationResult`); `code/tests/test_fin_graph.py` (whole file).
 
 **Concepts to look up:** Kahn's algorithm (in-degree by sets), `set <=` subset test, `pydantic.BaseModel`, `ConfigDict(extra="forbid")`, `Field(ge=, min_length=, max_length=)`, `Literal`, `model_validator(mode="after")`, `ValidationError`.
 
@@ -1312,7 +1312,7 @@ Delivers the ratio functions, the fiscal calendar, the plan models and the depen
 
 ## Phase F2: Tools: parse, trim, format and live clients (extra)
 
-Delivers the planner reply parser, the offline payload parsers, and the live clients (reference code, not run). Done when: `test_fin_plan.py` gives `11 passed`, `test_fin_data.py` gives `11 passed` and `test_fin_live.py` gives `3 passed`, all offline.
+Delivers the planner reply parser, the offline payload parsers, and the live clients (reference code, not run). Done when: `test_fin_plan.py` gives `11 passed`, `test_fin_data.py` gives `12 passed` and `test_fin_live.py` gives `3 passed`, all offline.
 
 ### Stage F2.1: Payload parsers: metrics, amounts, filings and news
 
@@ -1320,7 +1320,7 @@ Delivers the planner reply parser, the offline payload parsers, and the live cli
 
 **Files the learner creates or edits:** `app/fin/data.py`, `tests/test_fin_data.py` (copy or type the cases).
 
-**Reference:** `code/app/fin/data.py:11-17` (`CELL_RE`, `UNIT_TO_MILLIONS`), `:19-23` (`_dec`), `:25-40` (`parse_amount`), `:43-66` (`parse_metrics`), `:69-80` (`trim_risk_section`), `:83-91` (`format_news`), `:94-98` (`edgar_user_agent`); `code/tests/test_fin_data.py` (whole file).
+**Reference:** `code/app/fin/data.py:11-12` (`CELL_RE`, `FOOTNOTE_SUFFIX_RE`), `:13-17` (`UNIT_TO_MILLIONS`), `:20-23` (`_dec`), `:26-45` (`parse_amount`; the marker drop at `:30-33` was added in the open-items pass), `:48-71` (`parse_metrics`), `:74-85` (`trim_risk_section`), `:88-96` (`format_news`), `:99-104` (`edgar_user_agent`); `code/tests/test_fin_data.py` (whole file).
 
 **Concepts to look up:** `re.compile` with `re.IGNORECASE`, `re.Match.groups`, `Decimal(str(value))`, `str.removesuffix` (not used here, but the same style), `dict.get` with `or` fallbacks, `ValueError` for missing payload fields.
 
@@ -1340,12 +1340,12 @@ Delivers the planner reply parser, the offline payload parsers, and the live cli
 
 **Learner writes:**
 - `app/fin/data.py` with the constants, `_dec`, `parse_amount`, `parse_metrics`, `trim_risk_section`, `format_news`, `edgar_user_agent`.
-- The test file (eleven cases, including the two amount tests).
+- The test file (twelve cases, including the three amount tests; the footnote case was added in the open-items pass).
 
 **Review checklist (tutor):**
 1. `parse_metrics` gives `None` for growth when there is no prior year, and `None` for P/E when EPS is zero or negative.
 2. `parse_metrics` raises `ValueError` for an empty statement list, and the message does not echo the payload.
-3. `parse_amount("(1)")` raises the footnote error; `parse_amount("(1,234)")` returns a negative value.
+3. `parse_amount("(1)")` raises the footnote error; `parse_amount("(1,234)")` returns a negative value; `parse_amount("24,631 (1)")` returns 24631.0 because the marker is dropped first.
 4. `trim_risk_section` raises `ValueError` when Item 1A is absent, and its message names Item 1A.
 5. `format_news` skips a result with no link or no text.
 6. `edgar_user_agent` raises for a blank address and includes no secret.
@@ -1355,7 +1355,7 @@ Delivers the planner reply parser, the offline payload parsers, and the live cli
 - Using `re.search` where the cell needs `re.match` on the whole text, so `12abc` passes. Check the anchors in `CELL_RE`.
 - A `trim_risk_section` that returns the table of contents line. Check the longest-match loop.
 
-**Verify:** `python -m pytest -q tests/test_fin_data.py` gives `11 passed`.
+**Verify:** `python -m pytest -q tests/test_fin_data.py` gives `12 passed`.
 
 **Known reference issues:** the field names `fiscal_year` and `period_end` are the parser's assumptions, not the site's. DESIGN section 14.6, item 1. Print one raw response on the first live run.
 
@@ -1363,11 +1363,11 @@ Delivers the planner reply parser, the offline payload parsers, and the live cli
 <details><summary>Answer key (tutor only): the three questions</summary>
 
 1. Why do unknown growth and zero growth need different values? Points: `None` versus `0`; the validator and the memo treat them differently.
-2. What does the parser do with a footnote marker in a table? Points: it refuses `(1)`; `(12)` is still read as a negative, which is an open item.
+2. What does the parser do with a footnote marker in a table? Points: a marker after an amount is dropped (`24,631 (1)` reads as 24,631); a bare `(1)` is refused; `(12)` alone is still read as a negative, which is an open item.
 3. Why trim the filing text in the tool and not in the prompt? Points: the token cap is set where the text is read, so no later step sees the full filing.
 </details>
 
-**Done when:** `test_fin_data.py` gives `11 passed`.
+**Done when:** `test_fin_data.py` gives `12 passed`.
 
 ### Stage F2.2: The planner reply and the live clients
 
@@ -1375,7 +1375,7 @@ Delivers the planner reply parser, the offline payload parsers, and the live cli
 
 **Files the learner creates or edits:** `app/fin/plan.py`, `app/fin/live.py`, `tests/test_fin_plan.py`, `tests/test_fin_live.py`.
 
-**Reference:** `code/app/fin/plan.py:9` (`FENCE_RE`), `:11-24` (`PLANNER_RULES`), `:26-27` (`PlanError`), `:30-35` (`reply_text`), `:38-42` (`build_finance_plan_prompt`), `:45-54` (`parse_finance_plan`), `:57-59` (`plan_finance`); `code/app/fin/live.py:12-16` (constants), `:19-23` (`_required_env`), `:26-40` (`FinancialDatasetsClient`), `:43-65` (`EdgarClient`), `:68-79` (`TavilyNews`); `code/tests/test_fin_plan.py`, `code/tests/test_fin_live.py` (whole files).
+**Reference:** `code/app/fin/plan.py:9` (`FENCE_RE`), `:11-24` (`PLANNER_RULES`; the ticker rule at `:16` and the `ticker` reply shape at `:23` come in stage F3.3), `:27-28` (`PlanError`), `:31-36` (`reply_text`), `:39-43` (`build_finance_plan_prompt`), `:46-55` (`parse_finance_plan`), `:58-60` (`plan_finance`); `code/app/fin/live.py:13-17` (constants), `:20-24` (`_required_env`), `:27-41` (`FinancialDatasetsClient`), `:44-66` (`EdgarClient`), `:69-80` (`TavilyNews`); `code/tests/test_fin_plan.py`, `code/tests/test_fin_live.py` (whole files).
 
 **Concepts to look up:** `re.sub` with a fence pattern, `PlanReply.model_validate_json`, `SubTask.model_copy(update=...)`, `httpx.Client(base_url=, headers=, timeout=)`, `response.raise_for_status()`, `langchain_tavily.TavilySearch` (lazy import), `monkeypatch.delenv`.
 
@@ -1427,7 +1427,7 @@ Delivers the planner reply parser, the offline payload parsers, and the live cli
 
 **Phase F2 end**
 
-- **Evidence Ledger prompt:** *Ran & Passed* (`test_fin_plan.py` 11, `test_fin_data.py` 11, `test_fin_live.py` 3, and the Phase F1 files); *Read statically* (`live.py` request shapes, the EDGAR walk, the Tavily call); *Untested* (every live call, the raw field names, and the Tavily result shape).
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_fin_plan.py` 11, `test_fin_data.py` 12, `test_fin_live.py` 3, and the Phase F1 files); *Read statically* (`live.py` request shapes, the EDGAR walk, the Tavily call); *Untested* (every live call, the raw field names, and the Tavily result shape).
 - **Four senior interview questions:**
   1. Why are the live clients thin, and the parsing separate? <details><summary>Answer hint</summary>The parsers run offline on saved payloads, so most of the logic is tested without keys. The clients only fetch (AGENTS.md: httpx for non-LLM REST).</details>
   2. The API renames a field. What breaks, and how early do you find out? <details><summary>Answer hint</summary>The parser raises `KeyError` or `ValueError`, which the wave records as a failed task, not a crash. The first live run shows it; print one raw response first.</details>
@@ -1436,7 +1436,7 @@ Delivers the planner reply parser, the offline payload parsers, and the live cli
 
 ## Phase F3: Rate gate, wave execution and validator (extra)
 
-Delivers the rate gate, the wave runner with its failure handling, and the validator. Done when: `test_fin_ratelimit.py` gives `5 passed`, `test_fin_execute.py` gives `5 passed` and `test_fin_validate.py` gives `7 passed`, all offline.
+Delivers the rate gate, the wave runner with its failure handling, and the validator. Done when: `test_fin_ratelimit.py` gives `7 passed`, `test_fin_execute.py` gives `11 passed` (nine tests, one of them three ways, and the stage F3.3 tests included) and `test_fin_validate.py` gives `7 passed`, all offline.
 
 ### Stage F3.1: Rate gate and wave execution
 
@@ -1444,7 +1444,7 @@ Delivers the rate gate, the wave runner with its failure handling, and the valid
 
 **Files the learner creates or edits:** `app/fin/ratelimit.py`, `app/fin/execute.py`, `tests/test_fin_ratelimit.py`, `tests/test_fin_execute.py`.
 
-**Reference:** `code/app/fin/ratelimit.py:9` (`WINDOW_S`), `:12-27` (`RateGate.__init__`), `:29-43` (`wait_turn`), `:44-52` (`slot`); `code/app/fin/execute.py:16-21` (protocols), `:25-36` (`ExecContext`), `:39-42` (`tickers_in`), `:45-67` (`run_task`), `:70-96` (`execute_plan`); `code/tests/test_fin_ratelimit.py`, `code/tests/test_fin_execute.py` (whole files).
+**Reference:** `code/app/fin/ratelimit.py:9` (`WINDOW_S`), `:12-27` (`RateGate.__init__`), `:29-42` (`wait_turn`), `:45-52` (`slot`; the cap classes at `:55-81` come in F3.3); `code/app/fin/execute.py:18-23` (protocols), `:26-39` (`ExecContext`; its `calls` field at `:39` comes in F3.3), `:42-45` (`tickers_in`), `:64-83` (`run_task`; the `tickers_for` and `_tool_call` calls come in F3.3), `:86-112` (`execute_plan`); `code/tests/test_fin_ratelimit.py`, `code/tests/test_fin_execute.py` (whole files).
 
 **Concepts to look up:** `threading.BoundedSemaphore`, `collections.deque`, `contextlib.contextmanager`, `concurrent.futures.ThreadPoolExecutor`, `Future.result`, `dataclasses.dataclass(frozen=True)`, `typing.Protocol`, `app.budget.expired`.
 
@@ -1463,7 +1463,7 @@ Delivers the rate gate, the wave runner with its failure handling, and the valid
 **Learner writes:**
 - `app/fin/ratelimit.py` with `WINDOW_S` and `RateGate`.
 - `app/fin/execute.py` with the two protocols, `ExecContext`, `tickers_in`, `run_task`, `execute_plan`.
-- The two test files (ten cases).
+- The two test files, first ten cases. The cap and ticker tests come in F3.3, in the same files.
 
 **Review checklist (tutor):**
 1. `RateGate.__init__` raises for limits below 1.
@@ -1478,7 +1478,7 @@ Delivers the rate gate, the wave runner with its failure handling, and the valid
 - Forgetting the `wait_turn()` inside `slot`, so the rate limit is not applied. Check the order.
 - Reading `results` from the main dict in the threads. Check that the snapshot is passed.
 
-**Verify:** `python -m pytest -q tests/test_fin_ratelimit.py tests/test_fin_execute.py` gives `10 passed`.
+**Verify:** `python -m pytest -q tests/test_fin_ratelimit.py tests/test_fin_execute.py -k "not cap and not ticker"` gives `10 passed`. The `-k` filter hides the F3.3 tests, which need the cap and the ticker field.
 
 **Known reference issues:** `execute.py` runs a thinking task's LLM call outside the rate gate. The model factory has its own limits; say so if the learner adds a gate for the model.
 
@@ -1490,7 +1490,7 @@ Delivers the rate gate, the wave runner with its failure handling, and the valid
 3. What does the `RateGate` protect against? Points: provider limits such as the EDGAR limit; it does not make calls faster.
 </details>
 
-**Done when:** `test_fin_ratelimit.py` gives `5 passed`, and `test_fin_execute.py` gives `5 passed`.
+**Done when:** with the F3.3 tests deselected (`-k "not cap and not ticker"`), `test_fin_ratelimit.py` gives `5 passed`, and `test_fin_execute.py` gives `5 passed`.
 
 ### Stage F3.2: The validator
 
@@ -1544,9 +1544,70 @@ Delivers the rate gate, the wave runner with its failure handling, and the valid
 
 **Done when:** `test_fin_validate.py` gives `7 passed`.
 
+### Stage F3.3: The tool-call cap and the ticker field
+
+**Goal:** every tool call of a run is counted against one cap, shared by the re-plan attempts, and refused before a request is sent. A task can name its company in a `ticker` field, which the run checks against its three companies. Done when: `test_fin_ratelimit.py`, `test_fin_execute.py` and `test_fin_plan.py` pass together, 31 items, offline (the open-items pass, DESIGN section 14.6, items 2 and 3).
+
+**Files the learner creates or edits:** `app/fin/ratelimit.py` (`MAX_TOOL_CALLS`, `ToolCapReached`, `CallCap`), `app/fin/models.py` (the `ticker` field on `SubTask`), `app/fin/execute.py` (the `calls` field, `tickers_for`, `_tool_call`, and the calls inside `run_task`), `app/fin/plan.py` (planner rule 2 and the reply shape), `tests/test_fin_ratelimit.py`, `tests/test_fin_execute.py`, `tests/test_fin_plan.py`.
+
+**Reference:** `code/app/fin/ratelimit.py:55-59` (`MAX_TOOL_CALLS`, `ToolCapReached`), `:62-81` (`CallCap`); `code/app/fin/models.py:31` (`ticker`); `code/app/fin/execute.py:39` (`calls`), `:48-54` (`tickers_for`), `:57-61` (`_tool_call`), `:64-83` (`run_task`); `code/app/fin/plan.py:16` (the ticker rule) and `:23` (the reply shape); `code/tests/test_fin_ratelimit.py` (the two cap tests), `code/tests/test_fin_execute.py` (the cap test, the planner ticker test, the outside-ticker test and the ticker-pattern test), `code/tests/test_fin_plan.py` (the prompt and kept-ticker tests).
+
+**Concepts to look up:** `threading.Lock` and a count read and written under it, `dataclasses.field(default_factory=...)` on a frozen dataclass, `dataclasses.replace` (the tests use it to swap one field), `pydantic.Field(pattern=...)` on an optional `str`, a custom exception that subclasses `RuntimeError`.
+
+**Concept questions before coding:**
+1. Why is the cap checked before the rate gate and not after it?
+<details><summary>Answer key (tutor only)</summary>A refused call must send nothing. Checked after the gate, a capped call would first wait for its window and take a concurrency slot it never uses. The cap is about spend, so the decision comes before any request.</details>
+2. Why does the cap live on `ExecContext` and not inside `execute_plan`?
+<details><summary>Answer key (tutor only)</summary>`execute_plan` runs once per re-plan attempt. A counter created there would reset on each attempt, and three attempts could spend three times the cap. One object per run, created with the context, is shared by every attempt.</details>
+
+**Pseudocode:**
+1. `MAX_TOOL_CALLS = 24`: three attempts of the seven-task plan make 21 calls; the spare three cover a re-plan that adds a call. It is a constant, not an environment variable, because it is a cost decision.
+2. `CallCap.take()`: under a lock, raise `ToolCapReached` when the count has reached the limit; otherwise add one to the count.
+3. `ExecContext.calls`: `field(default_factory=CallCap)`, so the test helper `make_ctx` builds one without any change.
+4. `tickers_for(task, ctx)`: when `task.ticker` is None, return `tickers_in(task.description, ctx)`; when it is set but not in `ctx.tickers`, raise `ValueError`; otherwise return `[task.ticker]`.
+5. `_tool_call(ctx, call, arg)`: `ctx.calls.take()` first, then inside `ctx.gate.slot()` return `call(arg)`.
+6. `run_task`: for `financial_api` and `sec_filing`, get the companies from `tickers_for`, and raise `ValueError("no ticker named in the task")` when the list is empty. Every tool call goes through `_tool_call`.
+7. `SubTask.ticker`: `str | None`, `Field(default=None, pattern=r"^[A-Z]{1,5}$")`.
+8. Planner: add the ticker rule to rule 2 and `"ticker": null` to the reply shape.
+
+**Learner writes:**
+- `app/fin/ratelimit.py` with `MAX_TOOL_CALLS`, `ToolCapReached` and `CallCap`.
+- `app/fin/models.py`: the `ticker` field on `SubTask`.
+- `app/fin/execute.py`: the `calls` field, `tickers_for`, `_tool_call`, and the calls in `run_task`.
+- `app/fin/plan.py`: the ticker rule and the reply shape.
+- The cap, ticker and planner tests (seven new cases in three files).
+
+**Review checklist (tutor):**
+1. `take` checks and adds under one lock, and a refused call is not added to the count.
+2. `_tool_call` takes the cap before it enters the gate's slot.
+3. `ExecContext.calls` has a default factory, so `make_ctx` in `tests/fin_fakes.py` still builds without a change.
+4. `SubTask(ticker="amd")` raises, and `ticker=None` keeps the name lookup.
+5. A ticker outside the run's list fails before any call (`metrics.calls == []`).
+6. `run_task` still never raises. The error text is `ERROR: <type name>`.
+
+**Common mistakes:**
+- Creating `CallCap()` inside `execute_plan`. Check that one cap exists per run, and that re-plans share it.
+- Taking the cap after the call. Check the order inside `_tool_call`.
+- Removing `tickers_in` when the ticker field arrives. Keep the name lookup as the fallback for tasks with a null ticker.
+- Setting `MAX_TOOL_CALLS` below 21. `test_the_default_cap_covers_three_attempts_of_the_seven_task_plan` fails, because a valid three-attempt run would be cut off.
+
+**Verify:** `python -m pytest -q tests/test_fin_ratelimit.py tests/test_fin_execute.py tests/test_fin_plan.py` gives `31 passed`.
+
+**Known reference issues:** the cap counts every call, including one that then fails with a 401 or 429, because the provider still charged for the attempt. A re-plan spends from the same budget. The number 24 is a choice; the learner sets it again after the live measurements in F5.1. The live path that would use it is out of scope for the offline reference.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): the three questions</summary>
+
+1. Why does a capped task fail and not the whole run? Points: only that task becomes FAILED with `ERROR: ToolCapReached`; the validator records a gap; the next plan is told about it, and the cap still applies to it.
+2. Why keep the name lookup when `ticker` exists? Points: a plan may leave the field null, and the name lookup still serves those tasks.
+3. Why is the cap a constant here and not an environment variable? Points: changing it is a cost decision, so it sits next to the plan size it was chosen for, and a change is reviewed in code.
+</details>
+
+**Done when:** `test_fin_ratelimit.py` gives `7 passed`, `test_fin_execute.py` gives `11 passed` and `test_fin_plan.py` gives `13 passed`.
+
 **Phase F3 end**
 
-- **Evidence Ledger prompt:** *Ran & Passed* (`test_fin_ratelimit.py` 5, `test_fin_execute.py` 5, `test_fin_validate.py` 7); *Read statically* (the wave loop's break conditions and the error text); *Untested* (the real provider's rate limits, and a live failure mode).
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_fin_ratelimit.py` 7, `test_fin_execute.py` 11 items, `test_fin_validate.py` 7); *Read statically* (the wave loop's break conditions and the error text); *Untested* (the real provider's rate limits, and a live failure mode).
 - **Four senior interview questions:**
   1. Why a thread pool per wave and not `asyncio`? <details><summary>Answer hint</summary>The tool calls are blocking HTTP clients. Threads fit them without an async rewrite. The cost is less control over cancellation (ADR-005).</details>
   2. A tool fails, and the memo still gets written. Is that honest? <details><summary>Answer hint</summary>Yes, if the memo says what is missing: the gap is in the checks list, and confidence falls by 25 points per gap (Phase F4).</details>
@@ -1682,7 +1743,7 @@ Delivers the live entry point, a measured live run, and the golden set of 20 to 
 
 **Files the learner creates or edits:** `app/fin/run.py`, a labelled question file the learner writes (for example `golden/finance_questions.json`, kept outside `tests/`), and the table in `docs/DESIGN.md` section 14.5.
 
-**Reference:** `code/app/fin/run.py:14-15` (tickers and names), `:18-33` (`build_live_context`), `:36-45` (`main`); `docs/DESIGN.md` section 14.5 (the estimates to replace); `code/app/fin/evalgate.py:23-28` (`score_metrics`, which scores a labelled answer).
+**Reference:** `code/app/fin/run.py:15-16` (tickers and names), `:19-34` (`build_live_context`), `:37-46` (`main`); `docs/DESIGN.md` section 14.5 (the estimates to replace); `code/app/fin/evalgate.py:23-28` (`score_metrics`, which scores a labelled answer).
 
 **Concepts to look up:** `time.monotonic`, `argparse` (optional), `json.loads` for the labelled set, `Decimal` comparisons, the Azure price sheet on the run day.
 

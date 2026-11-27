@@ -14,6 +14,7 @@ from app.core.schemas import CitationReport, Review, TrustedSource
 from app.core.tracing import NoopTracer, Tracer
 from app.fetch import PageFetcher
 from app.search.base import SearchClient
+from app.tools.media import RepoReader, TranscriptReader
 
 
 class BlogState(TypedDict, total=False):
@@ -43,4 +44,6 @@ class Deps:
     tracer: Tracer = field(default_factory=NoopTracer)
     fetcher: PageFetcher | None = None  # None means the scrape step is skipped
     today: date = field(default_factory=date.today)
-    article_dir: Path | None = None     # where research.md and article_NNN.md are written
+    article_dir: Path | None = None     # where research.md and article_NNN.md are written, and .nova/ lives
+    repos: RepoReader | None = None     # GitHub reader (27 Nov pass); None skips GitHub links
+    videos: TranscriptReader | None = None  # YouTube reader; None skips YouTube links

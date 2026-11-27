@@ -19,3 +19,10 @@ class ClaimState(TypedDict, total=False):
     reviewer: dict[str, Any]       # ReviewerAction dumped, set after resume
     status: str
     audit: list[dict[str, Any]]
+    ai_recommendation: str         # APPROVE | REJECT. A reviewer whose action differs must write a note (API 400)
+    motor: dict[str, Any]          # MotorFacts dumped (motor claims only)
+    policy_issues: list[dict[str, Any]]  # policy check failures, each {code, clause, detail} (motor only)
+    total_loss: bool               # OD-3 total loss (motor only)
+    fraud_score: int               # scored fraud points (motor only)
+    queue: str                     # AUTO_APPROVE | ADJUSTER_REVIEW | SIU_INVESTIGATION (motor only)
+    letter: str                    # customer letter from the template (motor only, set at finish)

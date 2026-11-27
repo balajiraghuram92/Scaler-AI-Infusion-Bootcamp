@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 
 from app.adapters.broker import BrokerMessage
 from app.db.models import ConsumedEvent
-from app.services.bidding import place_bid
+from app.services.bid_events import place_bid_with_outbox as place_bid
 from app.services.notifications import MalformedMessage, NotificationConsumer
 from app.services.relay import OutboxRelay
 from tests.helpers import fixed_clock

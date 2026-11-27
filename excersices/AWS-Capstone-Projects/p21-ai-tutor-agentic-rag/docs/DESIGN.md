@@ -146,7 +146,7 @@ flowchart LR
     end
 ```
 
-**Components:** `app/docs_config.py` (sources and limits); `app/pipeline/` (clean, chunking, corpus, kb, wiki, index); `app/search/` (doc_index, bm25, fusion, retrieve, pg_docs); `app/kbshell/` (guard, run); `app/agent/` (prompts, tools, agent, events, site); `app/site_api.py`; `ask.py`.
+**Components:** `app/docs_config.py` (sources and limits); `app/pipeline/` (clean, chunking, packing, corpus, kb, wiki, index); `app/search/` (doc_index, bm25, fusion, retrieve, pg_docs); `app/kbshell/` (options, guard, run); `app/agent/` (prompts, tools, agent, events, site); `app/site_api.py`; `ask.py`.
 
 ### A6. State and contracts
 
@@ -445,8 +445,8 @@ Latency estimate (to measure): embedding about 150 ms, database search about 20 
 5. **Ingest at scale.** Ingest on start is fine for 6 files, not for thousands. A separate ingest command is the next step.
 6. **Stay on pgvector or move to Azure AI Search?** Revisit if the corpus passes about 50,000 chunks or managed ingestion is required (ADR-001).
 7. **Does the Haiku judge agree with humans?** Settled by the 10 hand labels in phase 8.
-8. **Five unanswerable questions are not written.** Section 2 and PHASES phase 8 call for 5 unanswerable questions to test the refusal target. Only the 15 gold questions exist (`tests/fixtures/eval_questions.json`). Reason: the review brief asked for the 15. Add the 5 in phase 8.
-9. **Planned unit tests are not written.** The chunker, RRF and owner-filter, config and API tests named in sections 9 and 10 and in PHASES phases 1 to 6 do not exist yet. Reason: the build covered the six acceptance tests. Write the owner-filter test first, since it guards the isolation rule.
+8. **Five unanswerable questions (27 Nov: cases written, not run).** The five cases are in `code/tests/fixtures/unanswerable_questions.json`: U1 SageMaker autoscaling (site test 5), U2 GPU purchase advice, U3 OpenAI Agents SDK pricing, U4 Hugging Face Hub rate limits, U5 TRL with JAX and Flax. Each expects `not_covered`, no invented steps and no citation. Planned offline tests, not yet written as scripted-model tests: `test_unanswerable_case_gets_not_covered_and_no_citation` (parametrised over the five ids, scripted reply "not covered" from `helpers_docs.text`) and `test_unanswerable_case_makes_no_more_than_one_kb_command`. The file's shape is checked by `tests/test_module_split.py`.
+9. **Planned unit tests (partly written).** Written 27 Nov: the module-split checks (`tests/test_module_split.py`: guard and chunker public names, fenced units kept whole, long prose cut at lines). Still planned: the chunker token-budget tests, the RRF and owner-filter tests and the config and API tests named in sections 9 and 10 and in PHASES phases 1 to 6. Write the owner-filter test first, since it guards the isolation rule.
 10. **Re-upload keeps old chunks.** `ingest_text` upserts by `chunk_id`, so a note uploaded again with less text keeps the windows it no longer has, and search can return them. Fix: delete the owner's rows for that source in the same transaction as the insert.
 11. **Timeout does not stop the provider call.** `stream.py` stops waiting after `TUTOR_LLM_TIMEOUT_S`, but `rewrite` and `answer` call `llm.invoke`, which blocks in a worker thread, so the HTTP call can run on and spend tokens. Fix: `ainvoke` in async nodes, measured in phase 8.
 

@@ -13,7 +13,9 @@ from app.config import MAX_SCRAPES
 from app.core.schemas import SearchHit, TrustedSource
 from app.state import BlogState, Deps
 from app.tools import research as research_tools
-from app.tools.files import write_text
+from app.tools.files import record_round, write_text
+from app.tools.links import extract_links
+from app.tools.media import ingest_media
 from app.tools.relevance import select_for_scrape
 from app.tools.research_file import render_research
 from app.tools.scrape import scrape_sources
@@ -50,6 +52,8 @@ def nova_round_node(deps: Deps) -> Node:
             max_results=deps.settings.max_results,
         )
         sources = merge_sources(state.get("sources", []), result.kept, query)
+        if deps.article_dir is not None:  # the round's query and kept URLs go to .nova/round_NN.json (27 Nov pass)
+            record_round(deps.article_dir, round_no, query, [hit.url for hit in result.kept])
         deps.tracer.event(
             "nova.round",
             {"round": round_no, "kept": len(result.kept), "dropped": result.dropped, "total_sources": len(sources)},
@@ -73,10 +77,13 @@ def nova_compile_node(deps: Deps) -> Node:
                 else source
                 for source in sources
             ]
-        research = render_research(sources)
+        notes = []
+        if deps.repos is not None or deps.videos is not None:  # GitHub and YouTube links from the brief (27 Nov pass)
+            notes = await ingest_media(extract_links(state.get("brief", "")), deps.repos, deps.videos, deps.llm)
+        research = render_research(sources, notes)
         if deps.article_dir is not None and sources:
             write_text(deps.article_dir, "research.md", research)
-        deps.tracer.event("nova.compile", {"sources": len(sources), "scraped": scraped})
+        deps.tracer.event("nova.compile", {"sources": len(sources), "scraped": scraped, "media": len(notes)})
         return {"sources": sources, "research": research}
 
     return nova_compile

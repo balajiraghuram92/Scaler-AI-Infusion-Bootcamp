@@ -55,6 +55,21 @@ class OutboxEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
     published_at: Mapped[datetime | None] = mapped_column(DateTime, default=None)
     traceparent: Mapped[str | None] = mapped_column(String(55), default=None)  # W3C, see observability/traceparent.py
+    attempts: Mapped[int] = mapped_column(Integer, default=0)  # failed publish attempts (docs/adr/ADR-007)
+    last_error: Mapped[str | None] = mapped_column(String(500), default=None)
+    dead_lettered_at: Mapped[datetime | None] = mapped_column(DateTime, default=None)  # set when given up
+
+
+class DeadLetter(Base):
+    """Outbox rows the relay gave up on after its retry limit. Kept for an operator, never retried."""
+
+    __tablename__ = "outbox_dead_letters"
+
+    outbox_event_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    event_type: Mapped[str] = mapped_column(String(64))
+    attempts: Mapped[int] = mapped_column(Integer)
+    last_error: Mapped[str] = mapped_column(String(500))
+    dead_lettered_at: Mapped[datetime] = mapped_column(DateTime)
 
 
 class ConsumedEvent(Base):

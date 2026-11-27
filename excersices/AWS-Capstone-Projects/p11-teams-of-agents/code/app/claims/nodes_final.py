@@ -75,7 +75,7 @@ def make_settle(ledger: Ledger):
             "approval": approval,
             "settled_by": actor,
         }
-        return {"outcome": ledger.settle(claim.claim_id, record), "status": "settled"}
+        return {"outcome": ledger.settle(actor, claim.claim_id, record), "status": "settled"}
 
     return settle
 
@@ -84,7 +84,7 @@ def make_escalate(queue: HumanQueue):
     def escalate(state: dict[str, Any], config: Any) -> dict[str, Any]:
         actor = actor_from(config)
         claim_id = state["claim_id"]
-        path = queue.enqueue(claim_id, {
+        path = queue.enqueue(actor, claim_id, {
             "claim_id": claim_id,
             "escalation": state.get("escalation"),
             "proposal": state.get("proposal"),

@@ -28,7 +28,7 @@ sleep 60
 
 # 2. The API. Internal ingress on port 8000: reachable from apps in this environment only, never from the internet.
 #    Scale 0 to 1. Re-running this script on an existing app updates its image and two plain settings.
-#    An api created by an earlier version of this script keeps its old external ingress: delete it, then re-run.
+#    An api created before the ingress fix has external ingress. The update branch stops with a fix command (see stage 6.2).
 API_SECRETS=(
   "database-url=keyvaultref:${KV_URI}secrets/database-url,identityref:${IDENTITY_ID}"
   "azure-api-key=keyvaultref:${KV_URI}secrets/azure-api-key,identityref:${IDENTITY_ID}"
@@ -42,9 +42,22 @@ API_ENV=(
   "AZURE_HAIKU_MODEL_NAME=$AZURE_HAIKU_MODEL_NAME"
 )
 
+# A new revision suffix on every update forces a new revision, so the same image tag (v1 again) still rolls out.
+# Without it, Container Apps sees no template change and keeps the old revision.
+REVISION_SUFFIX="r$(date -u +%Y%m%d%H%M%S)"
+
 if az containerapp show --name "$API_APP" --resource-group "$RG_NAME" >/dev/null 2>&1; then
+  # Fix step for an api created before the ingress fix (external ingress). Its update would keep the public address.
+  EXTERNAL="$(az containerapp show --name "$API_APP" --resource-group "$RG_NAME" \
+    --query properties.configuration.ingress.external -o tsv)"
+  if [[ "$EXTERNAL" == "true" ]]; then
+    echo "ERROR: $API_APP has external ingress (created before the ingress fix). Make it internal first:" >&2
+    echo "  az containerapp ingress enable --name $API_APP --resource-group $RG_NAME --type internal --target-port 8000" >&2
+    echo "  (check the flags with --help first). Then re-run 06. Stage 6.2 has the check." >&2
+    exit 1
+  fi
   az containerapp update --name "$API_APP" --resource-group "$RG_NAME" \
-    --image "$LOGIN_SERVER/inventory-api:$IMAGE_TAG" \
+    --image "$LOGIN_SERVER/inventory-api:$IMAGE_TAG" --revision-suffix "$REVISION_SUFFIX" \
     --set-env-vars "AZURE_HAIKU_ENDPOINT=$AZURE_HAIKU_ENDPOINT" "AZURE_HAIKU_MODEL_NAME=$AZURE_HAIKU_MODEL_NAME" \
     --output none
 else
@@ -68,7 +81,7 @@ WEB_ENV=(
 
 if az containerapp show --name "$WEB_APP" --resource-group "$RG_NAME" >/dev/null 2>&1; then
   az containerapp update --name "$WEB_APP" --resource-group "$RG_NAME" \
-    --image "$LOGIN_SERVER/inventory-web:$IMAGE_TAG" --output none
+    --image "$LOGIN_SERVER/inventory-web:$IMAGE_TAG" --revision-suffix "$REVISION_SUFFIX" --output none
 else
   az containerapp create --name "$WEB_APP" --resource-group "$RG_NAME" --environment "$ACA_ENV" \
     --image "$LOGIN_SERVER/inventory-web:$IMAGE_TAG" \

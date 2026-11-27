@@ -34,6 +34,8 @@ class Chunk(BaseModel):
     text: str
     access: list[str] = Field(default_factory=lambda: ["public"])
     status: Status = "active"
+    # Set when the chunk held an instruction-like line at ingest. Kept for audit, never retrieved.
+    quarantined: bool = False
 
 
 class Hit(BaseModel):
@@ -67,6 +69,8 @@ class AnswerResult(BaseModel):
     token_source: Literal["provider", "estimate", "none"]
     cost_usd: Decimal
     stage_ms: dict[str, float]
+    # True when the answer came from the semantic cache: no LLM call, so tokens and cost are zero.
+    cache_hit: bool = False
 
     @field_serializer("cost_usd")
     def _cost_as_string(self, value: Decimal) -> str:

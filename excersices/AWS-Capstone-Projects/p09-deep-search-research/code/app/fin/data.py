@@ -9,6 +9,7 @@ from app.fin.ratios import growth_pct, pct, pe_ratio, to_millions
 ITEM_1A_RE = re.compile(r"item\s*1a\.?\s*[-:—]?\s*risk\s+factors", re.IGNORECASE)
 ITEM_1B_RE = re.compile(r"item\s*1b\b", re.IGNORECASE)
 CELL_RE = re.compile(r"^(\()?\s*\$?\s*(\d[\d,]*(?:\.\d+)?)\s*(\))?\s*(billion|million|thousand|[BbMmKk])?$")
+FOOTNOTE_SUFFIX_RE = re.compile(r"^(.*\S)\s*\(\d{1,2}\)$")  # an amount with a marker after it, such as '24,631 (1)'
 UNIT_TO_MILLIONS = {  # the table's unit (or the cell's own suffix) as a factor to $ millions
     "b": Decimal(1000), "billion": Decimal(1000),
     "m": Decimal(1), "million": Decimal(1),
@@ -24,8 +25,12 @@ def _dec(value) -> Decimal | None:
 
 def parse_amount(cell: str, table_unit: str = "million") -> Decimal:
     """A filing table cell to $ millions. Reads '$89,394', '(1,234)' as negative, '1.2B' and '1,234,500 thousand'.
-    A bare parenthesised small number such as '(1)' is a footnote marker, not a negative, so it is refused."""
+    A bare parenthesised small number such as '(1)' is a footnote marker, not a negative, so it is refused.
+    A marker after an amount, as in '24,631 (1)', is dropped first, so the amount is kept."""
     text = cell.strip()
+    marked = FOOTNOTE_SUFFIX_RE.match(text)
+    if marked:
+        text = marked.group(1)
     match = CELL_RE.match(text)
     if not match or bool(match.group(1)) != bool(match.group(3)):
         raise ValueError(f"not an amount: {text!r}")

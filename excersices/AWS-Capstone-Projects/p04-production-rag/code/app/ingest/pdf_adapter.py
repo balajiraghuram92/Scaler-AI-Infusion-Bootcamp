@@ -7,6 +7,7 @@ OcrNotConfiguredError instead of inventing text. With one, the provider reads ea
 from pathlib import Path
 from typing import Any
 
+from app.ingest.errors import PermanentIngestError
 from app.ingest.ocr import OcrNotConfiguredError, OcrProvider
 
 
@@ -16,10 +17,13 @@ def extract_pdf_text(path: Path, ocr: OcrProvider | None = None) -> str:
     except ImportError as exc:
         raise ValueError("PDF support needs the optional pypdf package: pip install pypdf") from exc
 
-    reader = PdfReader(str(path))
+    try:
+        reader = PdfReader(str(path))
+        texts = [(page.extract_text() or "").strip() for page in reader.pages]
+    except Exception as exc:  # pypdf raises several error types for a corrupt or encrypted file
+        raise PermanentIngestError(f"{path.name} is not a readable PDF: {type(exc).__name__}") from exc
     pages: list[str] = []
-    for number, page in enumerate(reader.pages, start=1):
-        text = (page.extract_text() or "").strip()
+    for number, (page, text) in enumerate(zip(reader.pages, texts), start=1):
         if not text:
             text = _ocr_page(path, number, page, ocr)
         pages.append(text)
@@ -34,7 +38,7 @@ def _ocr_page(path: Path, number: int, page: Any, ocr: OcrProvider | None) -> st
         )
     images = page.images
     if not images:
-        raise ValueError(f"{path.name} page {number} has no text layer and no images to OCR")
+        raise PermanentIngestError(f"{path.name} page {number} has no text layer and no images to OCR")
     text = "\n".join(ocr.extract_text(image.data).strip() for image in images).strip()
     if not text:
         raise ValueError(f"OCR returned no text for {path.name} page {number}")

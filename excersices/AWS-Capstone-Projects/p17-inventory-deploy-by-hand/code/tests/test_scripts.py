@@ -14,7 +14,8 @@ def numbered_scripts() -> list[Path]:
     return sorted(DEPLOY.glob("[0-9][0-9]-*.sh"))
 
 
-def test_eight_numbered_scripts_exist() -> None:
+def test_nine_numbered_scripts_exist() -> None:
+    # 10-rotate-secret.sh is the day-2 script for phase 10 (rotation). 99 is teardown.
     assert [s.name for s in numbered_scripts()] == [
         "01-env.sh",
         "02-resource-group-and-registry.sh",
@@ -23,6 +24,7 @@ def test_eight_numbered_scripts_exist() -> None:
         "05-build-and-push.sh",
         "06-deploy-apps.sh",
         "07-restart-test.sh",
+        "10-rotate-secret.sh",
         "99-teardown.sh",
     ]
 
@@ -91,6 +93,43 @@ def test_api_has_internal_ingress_and_web_stays_public() -> None:
 
 def test_api_update_branch_applies_model_settings() -> None:
     assert "--set-env-vars" in read("06-deploy-apps.sh")
+
+
+def test_updates_force_a_new_revision_even_with_the_same_tag() -> None:
+    # Same image tag (v1 again) is not a template change, so both update branches pass a revision suffix.
+    text = read("06-deploy-apps.sh")
+    assert text.count("--revision-suffix") == 2
+
+
+def test_pre_fix_api_with_external_ingress_stops_with_a_fix_command() -> None:
+    text = read("06-deploy-apps.sh")
+    assert "ingress.external" in text
+    assert "ingress enable" in text and "--type internal" in text
+
+
+def test_restart_test_checks_replicas_and_both_states() -> None:
+    text = read("07-restart-test.sh")
+    assert "replica list" in text
+    assert "runningState" in text and "healthState" in text
+    assert "properties.configuration.ingress.external" in text
+
+
+def test_restart_test_asserts_exactly_one_marker_row() -> None:
+    assert 'COUNT" != "1"' in read("07-restart-test.sh")
+
+
+def test_rotation_script_never_takes_a_key_from_the_command_line() -> None:
+    text = read("10-rotate-secret.sh")
+    assert "--file" in text
+    assert "--value" not in text
+    assert "openssl rand -hex 32" in text
+    assert "AZURE_API_KEY_NEW:?export" in text
+
+
+def test_rotation_restarts_both_apps_for_the_inventory_key() -> None:
+    text = read("10-rotate-secret.sh")
+    assert 'APPS=("$API_APP" "$WEB_APP")' in text
+    assert "set-attributes" in text and "--enabled false" in text
 
 
 def test_app_code_dir_can_be_overridden_and_is_checked() -> None:

@@ -147,7 +147,7 @@ def test_unknown_auction_is_not_found(session_factory, tracer, now):
 
 
 def test_minimum_boundary_is_exact(session_factory, tracer, make_auction, now):
-    """The SQL minimum (CASE in services/bidding.py) must match minimum_next_bid in core/money.py."""
+    """The SQL minimum (CASE in services/bid_rules.py) must match minimum_next_bid in core/money.py."""
     auction_id = make_auction(starting_price_minor=100_000, increment_minor=10_000)
     with pytest.raises(BidRejected) as first_low:
         place_bid(session_factory, tracer, auction_id=auction_id, bidder_id=MEERA,

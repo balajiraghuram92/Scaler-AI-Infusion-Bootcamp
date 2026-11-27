@@ -1126,11 +1126,11 @@ Teardown: the identity is free. End with `bash code/deploy/99-teardown.sh`.
 
 **Goal:** `$API_APP` runs the api image on **internal** ingress, port 8000, scaling between 0 and 1 replica, with secrets read by reference. The api has no public address, and the laptop cannot reach it.
 
-**Files the learner creates or edits:** `code/deploy/06-deploy-apps.sh` (lines 29 to 58 of the reference's shape).
+**Files the learner creates or edits:** `code/deploy/06-deploy-apps.sh` (lines 29 to 71 of the reference's shape, plus the revision suffix at line 47).
 
-**Reference:** `code/deploy/06-deploy-apps.sh:32-36` (secrets), `:37-43` (env), `:45-49` (update branch, with the model settings), `:50-56` (create, with `--ingress internal`), `:57-58` (FQDN).
+**Reference:** `code/deploy/06-deploy-apps.sh:32-36` (secrets), `:37-43` (env), `:47` (revision suffix), `:49-62` (update branch: the pre-fix check at `:51-58`, then the update with the model settings at `:59-62`), `:63-69` (create, with `--ingress internal` at `:67`), `:70-71` (FQDN).
 
-**Concepts to look up:** `keyvaultref:<vault URI>secrets/<name>,identityref:<identity ID>`, `az containerapp create --secrets --env-vars --ingress internal --target-port --min-replicas --max-replicas --registry-server --registry-identity --user-assigned`, `az containerapp update --set-env-vars`, `secretref:`, bash arrays and `"${ARRAY[@]}"`, `az containerapp show` as an existence test, `properties.configuration.ingress.external`.
+**Concepts to look up:** `keyvaultref:<vault URI>secrets/<name>,identityref:<identity ID>`, `az containerapp create --secrets --env-vars --ingress internal --target-port --min-replicas --max-replicas --registry-server --registry-identity --user-assigned`, `az containerapp update --set-env-vars --revision-suffix`, `secretref:`, bash arrays and `"${ARRAY[@]}"`, `az containerapp show` as an existence test, `properties.configuration.ingress.external`, `az containerapp ingress enable --type internal --target-port`.
 
 **Concept questions before coding:**
 1. Why does the revision hold a reference and not the value?
@@ -1162,26 +1162,29 @@ Teardown: the identity is free. End with `bash code/deploy/99-teardown.sh`.
 1. `identityref` is the user-assigned identity's ID, not its principal ID.
 2. The three secret names match stage 3.2 exactly.
 3. The env variable names match what p15 reads (`DATABASE_URL`, `AZURE_API_KEY`, `INVENTORY_API_KEY`, `AZURE_HAIKU_ENDPOINT`, `AZURE_HAIKU_MODEL_NAME`; see p15 `app/core/config.py:36` and `app/core/llminfo.py:27`).
-4. `--ingress internal --target-port 8000`, `--min-replicas 0`, `--max-replicas 1` (line 54). There is no `--ingress external` for the api.
-5. The update branch sets the two plain settings, so a model change takes effect (line 48).
+4. `--ingress internal --target-port 8000`, `--min-replicas 0`, `--max-replicas 1` (line 67). There is no `--ingress external` for the api.
+5. The update branch sets the two plain settings, so a model change takes effect (line 61), and it passes `--revision-suffix` (line 60), so the same image tag still rolls out.
+5a. The update branch stops on external ingress (lines 53 to 58). The learner should read the message and not work around it by hand-editing the script.
 6. No secret value is written in the file.
 
 **Common mistakes:**
 - A secret name typo. The revision fails with a Key Vault reference error.
 - `secretref:` names one that is not in `--secrets`.
 - Port 8080 in `--target-port`. The api listens on 8000.
-- An api left from an earlier version keeps `--ingress external`. Delete it, then re-run 06 (stage 6.2's verify below).
+- An api left from an earlier version keeps `--ingress external`. Script 06 stops with a message (line 53 to 58). The fix step is below in Verify.
 - Using `curl` on the api FQDN from the laptop and expecting an answer. It fails to resolve. That is the design working.
 
 **Verify:**
 - `az containerapp show --name "$API_APP" --resource-group "$RG_NAME" --query properties.configuration.ingress.external -o tsv` prints `false`.
 - `az containerapp show --name "$API_APP" --resource-group "$RG_NAME" --query properties.configuration.ingress.targetPort -o tsv` prints `8000`.
 - `curl -s -m 10 "https://$(az containerapp show --name "$API_APP" --resource-group "$RG_NAME" --query properties.configuration.ingress.fqdn -o tsv)/health"` fails with a DNS error or a timeout. That is the expected result. The check from inside the web container is in stage 9.2.
+- **Fix step, only if the first check printed `true`** (an api created before the ingress fix). Check the flags first with `az containerapp ingress enable --help` (not verified on the day). Then run `az containerapp ingress enable --name "$API_APP" --resource-group "$RG_NAME" --type internal --target-port 8000`, re-run the first check, and expect `false`. If the command refuses the change, delete the api (`az containerapp delete --name "$API_APP" --resource-group "$RG_NAME" --yes`), then re-run `bash code/deploy/06-deploy-apps.sh`.
+- **Same-tag check:** after a re-run of 06 with the same `IMAGE_TAG`, `az containerapp revision list --name "$API_APP" --resource-group "$RG_NAME" --query "[].name" -o tsv` shows a new revision name. No new name means the suffix was not applied.
 Teardown: the api bills only while awake. End with `bash code/deploy/99-teardown.sh`.
 
 **Known reference issues:**
 - Fixed in the 27 Nov fix pass: the api used to have external ingress, so the internet could call `/chat`. The reference now uses internal ingress (ADR-004).
-- An api created before the fix keeps its external ingress, because the update branch does not change ingress. Delete the container app, then re-run 06.
+- Fixed in the 27 Nov open-items pass: the update branch used to keep external ingress silently. It now stops at lines 53 to 58 and prints the fix command. The fix step is in Verify above, and it is not yet checked with a real `az` run.
 - The first request after a cold start waits for the database tables to be created at startup (p15 `app/api.py:47`).
 
 **Recall questions after the stage:**
@@ -1203,9 +1206,9 @@ Teardown: the api bills only while awake. End with `bash code/deploy/99-teardown
 
 **Goal:** `$WEB_APP` runs the web image on port 7860 with public ingress, calls the api over HTTPS inside the environment with the same key, and the chat box answers.
 
-**Files the learner creates or edits:** `code/deploy/06-deploy-apps.sh` (lines 60 to 83 of the reference's shape).
+**Files the learner creates or edits:** `code/deploy/06-deploy-apps.sh` (lines 73 to 96 of the reference's shape).
 
-**Reference:** `code/deploy/06-deploy-apps.sh:61-63` (secrets), `:64-67` (env), `:69-78` (create or update), `:79-80` (FQDN), `:82-83` (echo). p15 `app/ui.py:19-31` (sends `X-API-Key`), `:41` (reads the URL and key), `:50` (port).
+**Reference:** `code/deploy/06-deploy-apps.sh:74-76` (secrets), `:77-80` (env), `:82-91` (create or update, with the revision suffix at `:84`), `:92-93` (FQDN), `:95-96` (echo). p15 `app/ui.py:19-31` (sends `X-API-Key`), `:41` (reads the URL and key), `:50` (port).
 
 **Concepts to look up:** `INVENTORY_API_URL=https://<fqdn>`, `secretref:`, the `X-API-Key` header, `PORT` default 7860.
 
@@ -1292,13 +1295,13 @@ Delivers: a script that starts the api, writes a marker row with `psql`, restart
 
 ### Stage 7.1: Helpers, psql and the wake-up wait
 
-**Goal:** the script checks `psql`, reads the server FQDN and the password, creates a token, keeps one api replica for the test with an exit trap that restores it, defines `run_sql` and `wait_for_api`, and waits for the api's revision to be Healthy.
+**Goal:** the script checks `psql`, reads the server FQDN and the password, creates a token, checks the api has external ingress `false`, keeps one api replica for the test with an exit trap that restores it, defines `run_sql`, `active_revision`, `replica_names` and `wait_for_api`, and waits until the api's active revision is both Healthy and Running.
 
-**Files the learner creates or edits:** `code/deploy/07-restart-test.sh` (lines 1 to 51 of the reference's shape).
+**Files the learner creates or edits:** `code/deploy/07-restart-test.sh` (lines 1 to 80 of the reference's shape: the header, the checks, the trap, the helpers and step 0).
 
-**Reference:** `code/deploy/07-restart-test.sh:9-11` (strict mode, source, check), `:13-16` (the `psql` check), `:17` (extension), `:19-22` (server FQDN, password, token), `:24-27` (the trap and the `--min-replicas 1` call), `:29-33` (`run_sql`), `:35-48` (`wait_for_api`), `:50-51` (step 0).
+**Reference:** `code/deploy/07-restart-test.sh:13-15` (strict mode, source, check), `:17-20` (the `psql` check), `:21` (extension), `:23-26` (server FQDN, password, token), `:28-34` (check 0a: the api must be internal), `:36-39` (the trap and the `--min-replicas 1` call), `:41-45` (`run_sql`), `:47-50` (`active_revision`), `:52-55` (`replica_names`), `:57-72` (`wait_for_api`, now Healthy and Running), `:74-80` (step 0 and the table check).
 
-**Concepts to look up:** `command -v psql`, `psql "host=... port=... dbname=... user=..." --no-psqlrc --quiet --tuples-only --no-align --command`, `PGPASSWORD`, `PGSSLMODE=require`, `trap ... EXIT`, `az containerapp update --min-replicas`, `az containerapp revision list --query "[?properties.active].properties.healthState | [0]"`, `seq 1 12`, `local attempt state`.
+**Concepts to look up:** `command -v psql`, `psql "host=... port=... dbname=... user=..." --no-psqlrc --quiet --tuples-only --no-align --command`, `PGPASSWORD`, `PGSSLMODE=require`, `trap ... EXIT`, `az containerapp update --min-replicas`, `az containerapp revision list --query "[?properties.active].properties.healthState | [0]"` and `runningState`, `az containerapp replica list --revision ... --query "[].name"` (check the flags with `--help`), `information_schema.tables`, `seq 1 12`, `local attempt health running`.
 
 **Concept questions before coding:**
 1. Why does `run_sql` set `PGPASSWORD` in front of `psql` and not as an argument?
@@ -1319,10 +1322,11 @@ Delivers: a script that starts the api, writes a marker row with `psql`, restart
 3. Add the containerapp extension with `--upgrade --yes`.
 4. Read the server's FQDN with `az postgres flexible-server show --query fullyQualifiedDomainName -o tsv`. Read `pg-admin-password` into `PG_PASSWORD`.
 5. Build the token as `restart-` plus a UTC timestamp.
+5a. Read `properties.configuration.ingress.external`. If it is not `false`, print FAIL and `exit 1` before any change (lines 28 to 34).
 6. Set the exit trap to `az containerapp update ... --min-replicas 0`, with `|| true`. Then run `az containerapp update ... --min-replicas 1`.
-7. Define `run_sql`: set `PGPASSWORD` and `PGSSLMODE` for `psql`, pass the connection string and `--command "$1"`.
-8. Define `wait_for_api`: 12 attempts of reading `healthState` from the active revision, sleeping 10 seconds each. Return on `Healthy`. After the loop, print FAIL to stderr and `exit 1`.
-9. Print the step-0 line and call `wait_for_api`.
+7. Define `run_sql`: set `PGPASSWORD` and `PGSSLMODE` for `psql`, pass the connection string and `--command "$1"`. Define `active_revision` (the active revision's name) and `replica_names REVISION` (sorted replica names).
+8. Define `wait_for_api`: 12 attempts of reading `healthState` and `runningState` from the active revision, sleeping 10 seconds each. Return only when both say `Healthy` and `Running`. After the loop, print FAIL to stderr and `exit 1`.
+9. Print the step-0 line, call `wait_for_api`, and count the `products` and `stock_movements` tables with `information_schema.tables`. A count other than 2 is a FAIL.
 
 **Learner writes:**
 - Header, strict mode, source, `require_set`.
@@ -1336,11 +1340,13 @@ Delivers: a script that starts the api, writes a marker row with `psql`, restart
 1. The password is read into a variable only, and never echoed. `PGPASSWORD` is set only for the `psql` command.
 2. The trap runs on EXIT, and it uses `|| true` so a failed update does not hide the real error.
 3. `run_sql` takes the query from `$1` and passes it with `--command`.
-4. `wait_for_api` reads `healthState` from the active revision, and it exits 1 after the last attempt.
+4. `wait_for_api` reads `healthState` and `runningState` from the active revision (lines 57 to 72), and it exits 1 after the last attempt.
 5. There is no `az postgres flexible-server execute` and no `--admin-password` anywhere in the script.
+6. The external-ingress check (lines 28 to 34) comes before the trap, so a public api stops the run without touching `min-replicas`.
 
 **Common mistakes:**
 - `psql` not installed. Stage 0.2 showed the install.
+- Reading only `healthState`. A revision can be Healthy with no replica running, so both fields are checked.
 - The trap placed after the `--min-replicas 1` call. A failure in between would then leave one replica running.
 - Waiting on `curl` to the api FQDN. It does not resolve from a laptop, so the loop always fails.
 - `seq` bounds wrong, so the loop runs once.
@@ -1370,13 +1376,13 @@ Teardown: the api runs for the test (one replica). End with `bash code/deploy/99
 
 ### Stage 7.2: Marker row, restart, read back
 
-**Goal:** the script writes a marker product and movement with `psql`, reads it back before the restart, restarts the active revision, waits, reads it again, and prints PASS or FAIL.
+**Goal:** the script writes a marker product and movement with `psql`, reads it back before the restart, records the replica names, restarts the active revision, waits, checks that the replica names changed, reads the row back once more, and prints PASS or FAIL.
 
-**Files the learner creates or edits:** `code/deploy/07-restart-test.sh` (lines 53 to 81 of the reference's shape).
+**Files the learner creates or edits:** `code/deploy/07-restart-test.sh` (lines 82 to 124 of the reference's shape).
 
-**Reference:** `code/deploy/07-restart-test.sh:53-57` (the two inserts), `:59-63` (the check before), `:65-68` (revision read and restart), `:70-72` (the wait), `:74-81` (the check after). Models: p15 `app/db/models.py:19-27` (Product), `:30-37` (StockMovement).
+**Reference:** `code/deploy/07-restart-test.sh:82-86` (the two inserts), `:88-92` (the check before), `:94-101` (replica snapshot, revision read and restart), `:103-110` (sleep, wait, and the replica-name check), `:112-123` (the read-back, the count and product checks), `:124` (PASS). Models: p15 `app/db/models.py:19-27` (Product), `:30-37` (StockMovement).
 
-**Concepts to look up:** `INSERT ... ON CONFLICT (sku) DO NOTHING`, foreign key `stock_movements.sku` to `products.sku`, `az containerapp revision list --query "[?properties.active].name | [0]" -o tsv`, `az containerapp revision restart --revision`, `[[ "$x" == *"$TOKEN"* ]]`, `sleep`.
+**Concepts to look up:** `INSERT ... ON CONFLICT (sku) DO NOTHING`, foreign key `stock_movements.sku` to `products.sku`, `az containerapp revision list --query "[?properties.active].name | [0]" -o tsv`, `az containerapp replica list --revision ... --query "[].name" -o tsv | sort` (check the flags with `--help`), `az containerapp revision restart --revision`, `[[ "$x" == *"$TOKEN"* ]]`, `count(*)`, `[[ -z ... ]]`, `sleep`.
 
 **Concept questions before coding:**
 1. Why must the product row exist before the movement row?
@@ -1395,25 +1401,30 @@ Teardown: the api runs for the test (one replica). End with `bash code/deploy/99
 1. Insert the product `RST-001` with all six columns, `ON CONFLICT (sku) DO NOTHING`. Discard the output.
 2. Insert a movement for `RST-001` with `qty_change` 1 and `reason` set to the token.
 3. Query the movement by reason. If the token is not in the output, print FAIL with a firewall hint to stderr and `exit 1`.
-4. Read the active revision name. Restart it with `--revision`.
-5. Sleep 20 seconds, then call `wait_for_api`.
-6. Query again. If the token is there, print `PASS: <token> survived the restart.`. Otherwise print FAIL to stderr and `exit 1`.
+4. Read the active revision name. Record its replica names (`replica_names`). If there are none, FAIL.
+5. Restart the revision with `--revision`.
+6. Sleep 20 seconds, call `wait_for_api`, then read the replica names again. If they are the same as before, FAIL: the restart did not start a new replica.
+7. Read the marker row by reason, then count the movement rows and the product row. The token must appear, the movement count must be 1, and the product count must be 1. Otherwise FAIL.
+8. Print `PASS: <token> survived the restart.` and the rest of the line. Otherwise print FAIL to stderr and `exit 1`.
 
 **Learner writes:**
 - The two inserts, with output discarded.
 - The before check and its FAIL branch.
-- The revision read and the restart.
-- The sleep and the wait call.
-- The after check, with its PASS and FAIL branches.
+- The replica snapshot, the revision read and the restart.
+- The sleep, the wait call and the replica comparison.
+- The after check, the count check, with its PASS and FAIL branches.
 
 **Review checklist (tutor):**
 1. The product insert has six columns: `sku`, `name`, `supplier`, `unit_cost`, `reorder_point`, `order_quantity` (p15 `app/db/models.py:22-27`).
 2. The movement insert has `sku`, `qty_change`, `reason`.
-3. Both FAIL branches go to stderr and `exit 1`.
+3. Every FAIL branch goes to stderr and `exit 1`.
 4. The restart passes `--revision`, not only the app name.
-5. The PASS line contains the token.
+5. The replica comparison (lines 106 to 110) runs after the wait, not before it.
+6. The PASS line contains the token (line 124).
 
 **Common mistakes:**
+- A replica comparison that runs before the wait. It compares the old state with itself.
+- The count check using `=` in bash instead of `!=` inside `[[ ]]`, so the test always passes.
 - A missing column such as `name`. The insert fails.
 - The restart without the revision name. The command errors.
 - `reason` longer than 64 characters (p15 `models.py:36`). The token is 24, so this is only a risk if the learner changes the prefix.
@@ -1901,7 +1912,7 @@ Four senior interview questions:
 
 Critique every answer bluntly after the learner gives it. Name what is missing and what would fail first in production.
 
-## Phase 10: Extra. Pause, resume and update (manual)
+## Phase 10: Extra. Pause, resume, update and rotate (stages 10.1 to 10.3; 10.3 uses script 10)
 
 Delivers: a pause that stops the database compute, a resume that brings the chat back, a frontend-only and a backend-only rollout, a secret rotation done on both apps, and a second version beside the first. Done when: after a pause the database state reads `Stopped`, after resume it reads `Ready` and the chat answers, and a new image tag makes a new revision. **Reference code not written.**
 
@@ -1972,11 +1983,11 @@ Teardown: the stopped database still bills for storage. End with `bash code/depl
 
 ### Stage 10.2: Roll out a change, rotate a secret, run a second version
 
-**Goal:** the learner makes a visible change to the web app, rolls it out with a new image tag, rotates `inventory-api-key` on both apps, and (optionally) runs a second version beside the first.
+**Goal:** the learner makes a visible change to the web app, rolls it out with a new image tag, rotates `inventory-api-key` on both apps with script 10 (stage 10.3), and (optionally) runs a second version beside the first.
 
 **Files the learner creates or edits:** none in the repo. The learner changes one visible string in p15's `app/ui.py` in their own copy only, if they want a visible change. The reference is not edited.
 
-**Reference:** `code/deploy/05-build-and-push.sh:21-22` (the two builds), `code/deploy/06-deploy-apps.sh:45-49` (the update branch with `--set-env-vars`), `code/deploy/06-deploy-apps.sh:69-72` (the web update branch). `docs/adr/ADR-002-key-vault-references-not-env-values.md` (rotation). `docs/PHASES.md` quick reference (redeploy).
+**Reference:** `code/deploy/05-build-and-push.sh:22` (the web build), `code/deploy/06-deploy-apps.sh:47` (the revision suffix), `:59-62` (the API update branch with `--set-env-vars`), `:82-84` (the web update branch). `code/deploy/10-rotate-secret.sh:1-83` (rotation, stage 10.3). `docs/adr/ADR-002-key-vault-references-not-env-values.md` (rotation). `docs/PHASES.md` quick reference (redeploy and rotate).
 
 **Concepts to look up:** `docker build -f ... -t ...`, `docker push`, `az containerapp update --image`, `--set-env-vars`, `--revision-suffix` (check with `--help`), `az keyvault secret set --file`, the revision list, a new image tag versus the same tag.
 
@@ -1987,8 +1998,8 @@ Teardown: the stopped database still bills for storage. End with `bash code/depl
 
 <details><summary>Answer key (tutor only)</summary>
 
-1. The revision follows the template, which includes the image name. A new tag changes it, so a new revision starts. With the same tag and no other change, Azure may not make a new revision. Check with `az containerapp revision list` after the update (the same-tag behaviour is not verified here).
-2. Both read the same secret through their own copy of the value. A restart reads the new value. Restarting one app leaves the other with the old key, and the web app gets 401.
+1. The revision follows the template, which includes the image name. A new tag changes it, so a new revision starts. With the same tag and no other change, Azure makes no new revision. Script 06 adds `--revision-suffix` on every update, so the same tag still rolls out. Check with `az containerapp revision list` after the update.
+2. Both read the same secret through their own copy of the value. A restart reads the new value. Restarting one app leaves the other with the old key, and the calls between them fail with 401 (p15 `app/api.py:47`).
 3. Names must differ: resource group, registry, vault, server, environment, apps and identity (ADR-003 and 01-env.sh). They may share the same Azure subscription and the same region. The data is separate, because each version has its own server.
 
 </details>
@@ -1997,7 +2008,7 @@ Teardown: the stopped database still bills for storage. End with `bash code/depl
 1. Make one visible change in your copy of p15 (for example the page title in `app/ui.py`).
 2. Set a new `IMAGE_TAG` (for example `v2`) in your shell, then build and push only the web image: `docker build --platform linux/amd64 -f "$DOCKER_DIR/Dockerfile.web" -t "$ACR_LOGIN/inventory-web:$IMAGE_TAG" "$APP_CODE_DIR"`, then `docker push`.
 3. Roll it out with `az containerapp update --name "$WEB_APP" --resource-group "$RG_NAME" --image "$ACR_LOGIN/inventory-web:$IMAGE_TAG"`. Check the revision list for a new name.
-4. Rotate the key: write a new value to Key Vault with `az keyvault secret set` and a temporary file (not `--value`), then restart the active revision of `$API_APP` and of `$WEB_APP`.
+4. Rotate the key with `bash code/deploy/10-rotate-secret.sh inventory-api-key` (stage 10.3). Do not write the value by hand.
 5. Optional: repeat with a second set of names in `01-env.sh`, and run stages 2 to 7 for it. Delete the first with `99-teardown.sh` when done.
 
 **Learner writes:**
@@ -2006,21 +2017,21 @@ Teardown: the stopped database still bills for storage. End with `bash code/depl
 **Review checklist (tutor):**
 1. The learner used a new `IMAGE_TAG` and did not overwrite `v1`.
 2. Only the web image was rebuilt, and the update used `--image` with the new tag.
-3. The rotation restarted both apps, and the chat answers afterwards.
-4. The learner used a file for the new secret value, not `--value`.
+3. The rotation restarted both apps (script 10 output says `Rotation complete`), and the chat answers afterwards.
+4. The learner ran script 10, not a hand-written `az keyvault secret set`.
 5. For a second version, the learner changed every name in `01-env.sh`, not just one.
 
 **Common mistakes:**
-- Re-using `v1` for the new image. The old image loses its label, and the rollout may not change anything (Part 3 fixes this with git-SHA tags, which is p18).
-- Rotating the key on one app only. The web app gets 401.
+- Re-using `v1` for the new image. The old image loses its label, so a rollback needs the old tag to still exist (Part 3 fixes this with git-SHA tags, which is p18). The suffix makes the revision roll out, but it does not keep the old image.
+- Rotating the key on one app only. The calls between the apps fail with 401 until both match.
 - Second version with the same `KV_NAME` or `ACR_NAME`. Names are global, so the create fails.
 
 **Verify:** the new revision name appears in `az containerapp revision list --name "$WEB_APP" --resource-group "$RG_NAME" --query "[].name" -o tsv`. The visible change shows in the browser. The chat answers after the rotation.
 Teardown: a second version doubles the cost while both run. End with teardown for each version.
 
 **Known reference issues:**
-- The same-tag behaviour is not verified. Test it on the day, with one tag reused on purpose.
-- The secret rotation has not been run. The `az keyvault secret set --file` flag is to be checked with `--help`.
+- Fixed in the 27 Nov open-items pass: a same-tag redeploy now gets a new revision from `--revision-suffix`. The flag is not yet checked with a real `az` run. Test it on the day, with one tag reused on purpose.
+- Fixed in the 27 Nov open-items pass: the rotation is in `10-rotate-secret.sh`, not a manual step. It has not been run.
 
 **Recall questions after the stage:**
 1. Why a new tag for each release?
@@ -2036,6 +2047,82 @@ Teardown: a second version doubles the cost while both run. End with teardown fo
 </details>
 
 **Done when:** the new revision is listed, the rotation is done on both apps, the chat answers, and the learner has written down the names that must differ for a second version.
+
+### Stage 10.3: Day-2 secret rotation with script 10
+
+**Goal:** the learner rotates one secret in Key Vault with `10-rotate-secret.sh`, sees each app get a new revision, and knows which secrets the script does not cover.
+
+**Files the learner creates or edits:** `code/deploy/10-rotate-secret.sh` (the learner's copy, written from the reference only after the learner has tried it). No other file changes.
+
+**Reference:** `code/deploy/10-rotate-secret.sh:17-31` (the `case` that picks the secret and the apps), `:34-44` (`kv_set`, the 600-mode temporary file), `:47` (remember the old version id), `:50` (write the new version), `:52` (read the new id), `:56-59` (new revision per app), `:61-79` (wait until each app is Healthy and Running), `:82` (disable the old version). `docs/DESIGN.md` section 8 (rotation scope) and section 12 items 9 and 10.
+
+**Concepts to look up:** `case ... in ... ;; esac`, `openssl rand -hex 32`, `${VAR:?message}`, `az keyvault secret show --query id -o tsv` (a versioned id), `az keyvault secret set --file`, `az keyvault secret set-attributes --id ... --enabled false` (check with `--help`), `az containerapp update --revision-suffix` (check with `--help`), the Key Vault reference without a version (`keyvaultref:` with no version segment), `"${APPS[@]}"`.
+
+**Concept questions before coding:**
+1. Why does the Key Vault reference in the app have no version number, and what does that mean for rotation?
+2. Why is the old version disabled only after both apps are Healthy and Running?
+3. Why does rotating `inventory-api-key` touch two apps but `azure-api-key` touches one?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. Without a version, the reference follows the latest version, so a new revision or a restart reads the new value. A pinned version would keep the old value until someone edits the app (ADR-002).
+2. If a restart fails, the apps still need the old value. Disabling it too early would take down the running app. Disabling after success stops a leaked old value from working.
+3. The web app and the api both hold `inventory-api-key`, and they must match (p15 `app/api.py:47`). Only the api reads `azure-api-key`, because only the api calls the model (`AZURE_API_KEY` is in the api's environment, script 06 lines 37 to 43).
+
+</details>
+
+**Pseudocode:**
+1. Read the one argument. If it is not `inventory-api-key` or `azure-api-key`, print the usage line and exit 1.
+2. For `inventory-api-key`, make a random value with `openssl rand -hex 32`, and list both apps. For `azure-api-key`, require `AZURE_API_KEY_NEW` in the shell (`${VAR:?message}`), and list only the api.
+3. Read the current secret's version id into `OLD_ID`.
+4. Write the value through a 600-mode temporary file (`kv_set`). If it fails, stop before any restart.
+5. Read the new version id and print it. It contains no value.
+6. For each app, `az containerapp update --revision-suffix rot<timestamp>`. Each update starts a new revision that reads the current secret.
+7. For each app, poll the active revision's `healthState` and `runningState` up to 12 times, 10 seconds apart. If one never reaches Healthy and Running, print FAIL and exit 1. The old version stays enabled.
+8. Disable `OLD_ID` with `set-attributes --enabled false`, and print the apps that were rotated.
+
+**Learner writes:**
+- The `case` block with the two secrets.
+- The `kv_set` helper, copied from script 03, with its temporary file.
+- The old and new version reads.
+- The restart loop and the wait loop.
+- The final disable and the summary line.
+
+**Review checklist (tutor):**
+1. The value is never printed, never passed as `--value`, and never on a command line (`openssl` output goes into a variable).
+2. `inventory-api-key` restarts both `API_APP` and `WEB_APP` in the same run (lines 18 to 21).
+3. The old version is disabled only after the wait loop passes (line 82 comes after line 79).
+4. A failed write stops before any restart (line 50).
+5. The script never touches `database-url` or `pg-admin-password`.
+
+**Common mistakes:**
+- Running the script with `inventory-api-key` and then restarting only one app by hand.
+- Typing the Foundry key on the command line, so it is saved in shell history. Use `read -rs AZURE_API_KEY_NEW` and `export` it, then `unset` it after the run.
+- Expecting zero downtime. There is a short window between the two restarts where the api and the web app disagree (DESIGN section 12 item 10).
+- Expecting `database-url` to change. It holds the admin password, which this script does not rotate (DESIGN section 12 item 9).
+
+**Verify:** `bash -n code/deploy/10-rotate-secret.sh` prints nothing and exits 0 (syntax only, nothing runs). After a real run on the learner's own deployment: `az keyvault secret list-versions --vault-name "$KV_NAME" --name inventory-api-key --query "[].{enabled:attributes.enabled,created:attributes.created}" -o table` shows two versions, the older one disabled. Then the chat answers.
+Teardown: rotation does not add billable resources. End with `bash code/deploy/99-teardown.sh` when the project is finished.
+
+**Known reference issues:**
+- Not run. The `az keyvault secret set-attributes --enabled` and `az containerapp update --revision-suffix` flags are to be checked with `--help` before the first run.
+- `database-url` is not rotated. Rotating `pg-admin-password` needs `az postgres flexible-server update --admin-password`, which is a command-line flag (the same residual as script 03, DESIGN section 12 item 7). The steps are: change the password on the server, run `kv_set database-url` with the new URL built the same way as script 03 line 70, then restart the api. Not scripted.
+- A `kv_set` failure stops the script before the apps restart, so the old version stays live. That is intended.
+
+**Recall questions after the stage:**
+1. Which two apps need the same `inventory-api-key`, and what happens if only one changes?
+2. Why does the script print the new version id and not the value?
+3. What does disabling the old version protect against?
+
+<details><summary>Answer points (tutor only)</summary>
+
+1. Must say: the web app and the api. A mismatch makes the calls fail with HTTP 401.
+2. Must say: the id names the secret version and reveals nothing secret. The value is never printed in any run.
+3. Must say: a leaked old value stops working. It is safe to disable only after both apps have restarted on the new one.
+
+</details>
+
+**Done when:** the learner has run `bash -n` on the script, has written down which secrets it covers and which it does not (`database-url` and `pg-admin-password`), and has explained the 401 window in their own words.
 
 ### Phase 10 end: Evidence Ledger and senior questions
 

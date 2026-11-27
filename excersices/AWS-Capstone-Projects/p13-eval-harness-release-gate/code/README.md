@@ -41,7 +41,9 @@ Test files and what they prove:
 - `test_drift_stats.py`: PSI, noise floor, KS (including the D = 0 case), Mann-Whitney.
 - `test_severity.py`, `test_gate.py`: verdicts and exit codes 0, 1, 2, 3 with scripted scorecards.
 - `test_manifest.py`: fingerprints change only when their part changes.
-- `test_resilience.py`, `test_judge.py`, `test_masking.py`, `test_drift.py`, `test_config.py`: as before, with calibration kappa added.
+- `test_resilience.py`, `test_judge.py`, `test_masking.py`, `test_drift.py`, `test_config.py`: as before, with calibration kappa added. `test_config.py` now also checks the timeout reaches the client.
+- `test_checkpoint.py`: unknown checkpointer refused; a refer paused at `interrupt()` survives a restart with the sqlite checkpointer (needs `langgraph-checkpoint-sqlite`).
+- `test_labeller.py`: second-labeller kappa worked by hand on 10 cases; a blank or unknown label is refused; 50 cases is the gate-ready line.
 
 ## Release gate
 
@@ -78,6 +80,9 @@ Not run yet. After `pip install -r requirements.txt`, check these names:
 - `langgraph.types` exports `interrupt` and `Command`, and `langgraph.checkpoint.memory` exports `MemorySaver`.
 - `ChatAnthropic` in `app/core/llminfo.py` accepts `model`, `api_key`, `base_url`, `max_tokens`, `temperature` and `default_request_timeout` in the installed `langchain-anthropic` version. If `default_request_timeout` is rejected, use the version's timeout name and update ADR-005.
 - `unicodedata.normalize("NFKD", ...)` folds `Ángel Gutiérrez Ñúñez` to `Angel Gutierrez Nunez`. Run `pytest tests/test_rules.py -q`.
+- `langgraph.checkpoint.sqlite.SqliteSaver` exists in the installed `langgraph-checkpoint-sqlite`, and `SqliteSaver(sqlite3.connect(path, check_same_thread=False))` is accepted. Run `pytest tests/test_checkpoint.py -q`.
+- `anthropic` exception class names (`RateLimitError`, `APITimeoutError`, `APIConnectionError`, `InternalServerError`) match `SDK_TRANSIENT_NAMES` in `app/eval/resilience.py`.
+- `ChatAnthropic(default_request_timeout=...)` is accepted by the installed `langchain-anthropic`. Run `pytest tests/test_config.py -q` (the test uses a fake client, so it does not prove the real class accepts the kwarg).
 
 ## Fix pass (27 Nov 2026, static only, nothing run)
 
@@ -101,9 +106,24 @@ Not run yet. After `pip install -r requirements.txt`, check these names:
 ## Known limits
 
 - Applicant references use an unkeyed SHA-256 of a six-digit id. Production should use HMAC with a key from Key Vault.
-- The checkpointer is in-memory. Production needs a Postgres checkpointer and an authenticated resume.
+- The default checkpointer is in-memory. The `sqlite` option survives a restart on one machine. Production still needs a Postgres checkpointer and an authenticated resume.
 - The sanctions list is a five-entry FICTIONAL fixture.
-- Failed attempts are not metered, and live SDK exceptions are not on the retry list (DESIGN open questions 7 and 8).
-- Labels were written by the same author who read the rules. A blind second labeller is open (DESIGN open question 1).
-- Kappa is reported, not gated (five judge samples).
+- Failed attempts are not metered (DESIGN open question 7). SDK errors are retried by class name, so a renamed class stops being retried silently until the names are checked on install.
+- Labels were written by the same author who read the rules. The blind second-labeller sample is a template with no labels yet (DESIGN open question 1).
+- Kappa is reported, not gated: five judge samples, and the labeller sample needs 50 cases.
 - No UI and no deployment.
+
+## Closed in the 27 Nov open-items pass
+
+Static edits only. Nothing was run.
+
+- SDK exceptions retried by class name: `resilience.py` `is_transient` and `SDK_TRANSIENT_NAMES`; `runner.py` now re-raises anything that is not transient. Tests: `test_sdk_rate_limit_is_retried_by_class_name`, `test_sdk_auth_error_is_not_retried`.
+- Request timeout is wired and configurable: `llminfo.py` `get_llm(timeout_s)`; `thresholds.py` `request_timeout_s` (30.0); `gate.py` passes it. A zero timeout is refused. Test: `test_config.py::test_request_timeout_reaches_the_client`.
+- Durable checkpointer option: `app/eval/checkpoint.py` (`memory` or `sqlite`), config keys `checkpointer` and `checkpoint_path`, `helpers.build_test_graph(checkpointer=...)`. Test: `test_checkpoint.py`. Added `langgraph-checkpoint-sqlite` to `requirements.txt`.
+- Cohen's kappa on a second-labeller sample: `app/eval/labeller.py` (`load_second_labels`, `compare_labels`, `MIN_GATE_SAMPLE = 50`). Blind 10-case template: `tests/fixtures/second_labeller_sample.json`. Test: `test_labeller.py`.
+- Sign-off table for every threshold and price: DESIGN section 12a.
+- DESIGN scope totals corrected (102 rows, not 136). Failure-mode rows added for each change above.
+
+**Still open after this pass:** the second labeller has not labelled anything; the SDK class names and the `default_request_timeout` kwarg are unverified against the installed packages; Postgres checkpointer and authenticated resume; failed attempts not metered; thresholds and prices are placeholders until signed off.
+
+**Exit codes for the README row (27 Nov):** `0` SHIP, `1` CONDITIONAL, `3` BLOCK, `2` could not run. The site lists BLOCK as `2`; this project keeps `3` (DESIGN section 12).

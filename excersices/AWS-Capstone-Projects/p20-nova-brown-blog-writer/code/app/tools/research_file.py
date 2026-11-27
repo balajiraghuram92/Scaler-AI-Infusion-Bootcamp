@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-from app.core.schemas import TrustedSource
+from collections.abc import Sequence
+
+from app.core.schemas import MediaNote, TrustedSource
 
 
-def render_research(sources: list[TrustedSource]) -> str:
+def render_research(sources: list[TrustedSource], notes: Sequence[MediaNote] = ()) -> str:
+    """Web sources first, then one collapsible block per GitHub or YouTube note (27 Nov pass)."""
     groups: dict[str, list[TrustedSource]] = {}
     for source in sources:
         groups.setdefault(source.query or "(no query)", []).append(source)
@@ -24,4 +27,16 @@ def render_research(sources: list[TrustedSource]) -> str:
             if source.excerpt:
                 lines += [source.excerpt, ""]
         lines += ["</details>", ""]
+    if notes:
+        lines += ["## Media Notes", ""]
+    for note in notes:
+        lines += [
+            "<details>",
+            f"<summary>{note.kind}: {note.url}</summary>",
+            "",
+            note.text or f"Not read: {note.error}",
+            "",
+            "</details>",
+            "",
+        ]
     return "\n".join(lines)

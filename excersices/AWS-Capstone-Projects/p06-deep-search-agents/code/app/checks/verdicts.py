@@ -9,7 +9,7 @@ Rules, in order:
 Confidence is a noisy-OR over the distinct origins behind the verdict: 1 - product(1 - reliability) (ADR-002)."""
 from app.results import Verdict
 from app.schemas import CheckSpec, Claim
-from app.text import normalize_value
+from app.text import cluster_values, normalize_value, same_value
 
 MIN_ORIGINS = 2  # distinct tier 1 or 2 origins needed when no tier 1 origin states the value
 RELIABILITY = {1: 0.85, 2: 0.7, 3: 0.3}  # by tier; a starting point, reviewed in P7
@@ -40,7 +40,7 @@ def compute_verdict(check: CheckSpec, claims: list[Claim]) -> Verdict:
     if not current:
         return _unknown(check, "no fresh, current evidence", superseded=superseded)
 
-    values = {c.value for c in current}
+    values = cluster_values([c.value for c in current])  # 'ananya rao' and 'ananya rao ceo' are one value
     current_ids = sorted({c.source_id for c in current})
     if len(values) > 1:
         return _unknown(
@@ -50,17 +50,17 @@ def compute_verdict(check: CheckSpec, claims: list[Claim]) -> Verdict:
             superseded=superseded,
         )
 
-    value = values.pop()
+    value = values[0]
     if not corroborated(current):
         return _unknown(
             check,
             "the newest value comes from one origin below tier 1; needs a tier 1 source or two tier 1-2 origins",
             current_value=value,
-            conflicting=[] if value == asserted else current_ids,
+            conflicting=[] if same_value(value, asserted) else current_ids,
             superseded=superseded,
         )
 
-    verdict = "verified" if value == asserted else "contradicted"
+    verdict = "verified" if same_value(value, asserted) else "contradicted"
     reason = (
         "newest fresh value matches the asserted value and is corroborated"
         if verdict == "verified"

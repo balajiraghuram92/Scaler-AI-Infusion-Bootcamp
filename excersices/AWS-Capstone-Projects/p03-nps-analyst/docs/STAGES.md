@@ -382,8 +382,8 @@ Delivers: schemas, `core/llminfo.py` (`get_llm`, `enquire_text`, `enquire_llm`, 
 
 1. **Goal:** the narrative and report models exist. `get_llm` fails fast on missing config. `parse_model` turns a JSON reply into a Pydantic model or raises `ValueError`.
 2. **Files the learner creates or edits:** `app/schemas.py` (narratives and `ScoreReport`), `app/core/__init__.py`, `app/core/llminfo.py`.
-3. **Reference:** `code/app/schemas.py:15-16` (`ScoreNarrative`), `:35-44` (`ScoreReport`); `code/app/core/llminfo.py:12` (`TypeVar`), `:15-16` (`_env`), `:19-29` (`get_llm`), `:32-41` (`_as_text`), `:44-53` (`parse_model`), `:56-59` (`enquire_text`), `:62-64` (`enquire_llm`); `code/app/core/__init__.py:1`.
-4. **Concepts to look up:** `typing.TypeVar(bound=BaseModel)`, `pydantic.BaseModel`, `Field(description=...)`, `Model.model_validate`, `json.loads`, `json.JSONDecodeError`, `str.removesuffix`, `langchain_anthropic.ChatAnthropic`, `langchain_core.messages.SystemMessage`, `HumanMessage`, `model.invoke`, `raise ... from exc`.
+3. **Reference:** `code/app/schemas.py:15-16` (`ScoreNarrative`), `:35-44` (`ScoreReport`); `code/app/core/llminfo.py:12` (`TypeVar`), `:15-16` (`_env`), `:19-20` (`DEFAULT_TIMEOUT_SECONDS`, `DEFAULT_MAX_RETRIES`), `:23-33` (`_timeout_seconds`), `:36-47` (`get_llm`), `:50-59` (`_as_text`), `:62-71` (`parse_model`), `:74-77` (`enquire_text`), `:80-82` (`enquire_llm`); `code/app/core/__init__.py:1`.
+4. **Concepts to look up:** `typing.TypeVar(bound=BaseModel)`, `pydantic.BaseModel`, `Field(description=...)`, `Model.model_validate`, `json.loads`, `json.JSONDecodeError`, `str.removesuffix`, `langchain_anthropic.ChatAnthropic` (`timeout` is an alias of `default_request_timeout`; `max_retries`), `langchain_core.messages.SystemMessage`, `HumanMessage`, `model.invoke`, `raise ... from exc`.
 5. **Concept questions before coding:**
    - Q: Why does the code use `ChatAnthropic` and not `httpx`?
      <details><summary>Answer key (tutor only)</summary>AGENTS.md rule: LLM calls go through LangChain integrations. Plain HTTP is allowed only for non-LLM services.</details>
@@ -392,13 +392,15 @@ Delivers: schemas, `core/llminfo.py` (`get_llm`, `enquire_text`, `enquire_llm`, 
 6. **Pseudocode:**
    1. In `schemas.py`, write `ScoreNarrative(summary: str)` with a `Field(description=...)` that tells the model what to write. Write `ScoreReport` with the number and list fields from the reference.
    2. `_env(name)`: return the env value stripped, or an empty string.
-   3. `get_llm(max_tokens=500)`: read endpoint, key and model name; strip the trailing slash, then remove `/v1/messages`; if any of the three is empty, raise one `ValueError` that names all three variables and never prints values; return `ChatAnthropic(model=..., api_key=..., base_url=..., max_tokens=...)`.
-   4. `parse_model(text, schema)`: find the first `{` and the last `}`; if missing, raise `ValueError` naming the schema; `json.loads` the slice and `schema.model_validate` it; catch `JSONDecodeError` and `ValueError` and re-raise as `ValueError` with `from exc`.
-   5. `enquire_text(model, system, user)`: invoke with a SystemMessage and a HumanMessage; return the text, handling a string or a list of blocks.
-   6. `enquire_llm(model, system, user, schema)`: `parse_model(enquire_text(...), schema)`.
-7. **Learner writes:** `ScoreNarrative` and `ScoreReport` in `schemas.py`; `_env`, `get_llm`, `_as_text`, `parse_model`, `enquire_text`, `enquire_llm` in `core/llminfo.py`; an empty `core/__init__.py` docstring.
+   3. `_timeout_seconds()`: read `LLM_TIMEOUT_SECONDS`; if empty, return the default 60.0; otherwise `float(...)`, and raise `ValueError` on a bad number or a value of zero or less.
+   4. `get_llm(max_tokens=500)`: read endpoint, key and model name; strip the trailing slash, then remove `/v1/messages`; if any of the three is empty, raise one `ValueError` that names all three variables and never prints values; return `ChatAnthropic(model=..., api_key=..., base_url=..., max_tokens=..., timeout=_timeout_seconds(), max_retries=2)`.
+   5. `parse_model(text, schema)`: find the first `{` and the last `}`; if missing, raise `ValueError` naming the schema; `json.loads` the slice and `schema.model_validate` it; catch `JSONDecodeError` and `ValueError` and re-raise as `ValueError` with `from exc`.
+   6. `enquire_text(model, system, user)`: invoke with a SystemMessage and a HumanMessage; return the text, handling a string or a list of blocks.
+   7. `enquire_llm(model, system, user, schema)`: `parse_model(enquire_text(...), schema)`.
+7. **Learner writes:** `ScoreNarrative` and `ScoreReport` in `schemas.py`; `_env`, `_timeout_seconds`, `get_llm`, `_as_text`, `parse_model`, `enquire_text`, `enquire_llm` in `core/llminfo.py`; the two `DEFAULT_` constants; an empty `core/__init__.py` docstring.
 8. **Review checklist (tutor):**
    - `get_llm`'s error names the three variables and never prints a value.
+   - `_timeout_seconds` rejects a non-number and a value of zero or less, and its message names `LLM_TIMEOUT_SECONDS` only.
    - One check covers all three variables.
    - `removesuffix("/v1/messages")` runs after `rstrip("/")`.
    - `parse_model` uses `rfind("}")`, not `find`.
@@ -408,8 +410,8 @@ Delivers: schemas, `core/llminfo.py` (`get_llm`, `enquire_text`, `enquire_llm`, 
    - `text.find("}")` instead of `rfind`, which cuts a nested object short. Spot it in the slice.
    - Returning `schema()` on a bad reply. Spot it in the except branch.
    - Missing `from exc`, which hides the cause. Spot it on the raise.
-10. **Verify:** from the learner folder, run `python -c "from app.core.llminfo import parse_model; from app.schemas import ScoreNarrative; print(parse_model('x {\"summary\": \"ok\"} y', ScoreNarrative))"`. Pass: prints `summary='ok'`. Then run `python -c "from app.core.llminfo import parse_model; from app.schemas import ScoreNarrative; parse_model('no json', ScoreNarrative)"`. Pass: `ValueError` mentioning "no JSON object". Then with the env cleared, `python -c "from app.core.llminfo import get_llm; get_llm()"` raises `ValueError`.
-11. **Known reference issues:** the `ChatAnthropic` keyword names (`api_key`, `base_url`, `max_tokens`) and the `langchain_anthropic` import path are listed in `code/README.md` "Verify on first install". Check them against the installed version before you trust a live call.
+10. **Verify:** from the learner folder, run `python -c "from app.core.llminfo import parse_model; from app.schemas import ScoreNarrative; print(parse_model('x {\"summary\": \"ok\"} y', ScoreNarrative))"`. Pass: prints `summary='ok'`. Then run `python -c "from app.core.llminfo import parse_model; from app.schemas import ScoreNarrative; parse_model('no json', ScoreNarrative)"`. Pass: `ValueError` mentioning "no JSON object". Then with the env cleared, `python -c "from app.core.llminfo import get_llm; get_llm()"` raises `ValueError`. Then run `python -m pytest -q tests/test_llminfo.py`. Pass: 6 test cases (missing config; default timeout 60 and 2 retries; env override 12.5; and the bad timeouts `abc`, `0` and `-3` each rejected).
+11. **Known reference issues:** the `ChatAnthropic` keyword names (`api_key`, `base_url`, `max_tokens`, `timeout`, `max_retries`) and the `langchain_anthropic` import path are listed in `code/README.md` "Verify on first install". The test reads `llm.default_request_timeout`; if the installed version names it differently, fix the test and the README together. Check them against the installed version before you trust a live call.
 12. **Recall questions after the stage:**
     <details><summary>Answer key (tutor only)</summary>
     1. What does `Field(description=...)` do in a narrative model? Points: it is a hint for the model's output; validation still checks the shape.
@@ -809,7 +811,7 @@ Delivers: `callback_approval` (interrupt bound to `payload_hash`), `save_run`, a
    - Comparing hashes with `==`. Spot it in the approval check.
    - Persisting before the interrupt. Spot it in `callback_approval` (the write belongs in `save_run`).
    - Reading the callback list from the resume body. Spot it in `save_run`'s callback comprehension.
-10. **Verify:** `python -m pytest -q tests/test_graph_flow.py`. Expected: all tests in the file pass (10 tests, reference `code/tests/test_graph_flow.py`). This is the Phase 6 done-when check. Note that this is the expected result; the reference has not been run.
+10. **Verify:** `python -m pytest -q tests/test_graph_flow.py`. Expected: all tests in the file pass (10 tests, reference `code/tests/test_graph_flow.py`). This is the Phase 6 done-when check. Then `python -m pytest -q tests/test_provider_failure.py` (reference, 27 Nov): a `TimeoutError` from the analyst model reaches the caller and `nps_runs` stays at 0 rows. Note that these are the expected results; the reference has not been run.
 11. **Known reference issues:** a double click on approve is not idempotent. The second resume has no open interrupt and fails (DESIGN section 9; open question 5). The approval card does not show a survey version or checksum (ADR-003 gap). The saved brief can quote up to 120 characters of comment text (DESIGN open question 9).
 12. **Recall questions after the stage:**
     <details><summary>Answer key (tutor only)</summary>
@@ -1114,4 +1116,55 @@ Delivers: `README.md` (learner's own), `docs/` (ADRs for real trade-offs), a liv
 2. How would you measure the fact check pass rate and set a target? Hint: three runs with the same settings; DESIGN section 10 target 3 of 3; report the failures, not only the pass rate.
 3. Which open failure modes remain, and how would you test each? Hint: DESIGN section 9 (restart, double click, provider timeout, quotes in the saved brief).
 4. Which number in the brief would you least trust, and why? Hint: the what-if NPS that the fact check does not cover (Stage 2.2), or the MOE on a 40-row sample.
+</details>
+
+## Phase 10: Durability (extra; needs live Postgres; reference code not written)
+
+One line: a Postgres checkpointer, so a restart keeps an open approval. Done when: a live restart keeps the approval card open and the resume saves exactly one run (DESIGN open question 1). Not run and not written in this build.
+
+### Stage 10.1: Postgres checkpointer behind `build_graph` (reference code not written)
+
+1. **Goal:** `build_graph(checkpointer=...)` accepts a Postgres saver. The offline suite keeps using `MemorySaver`.
+2. **Files the learner creates or edits:** `app/core/checkpoint.py` (new), `app/main.py` (create the saver at startup), `tests/test_durability.py` (new, marked live).
+3. **Reference:** `code/app/graph.py:26-28` (the `checkpointer` parameter of `build_graph`) and `code/app/graph.py:57` (the `MemorySaver` default). The Postgres saver is not in `code/`: reference code not written.
+4. **Concepts to look up:** `langgraph.checkpoint.postgres.PostgresSaver` (package `langgraph-checkpoint-postgres`), `saver.setup()`, `config["configurable"]["thread_id"]`, `Command(resume=...)`, `app/config.py:database_url`.
+5. **Concept questions before coding:**
+   - Q: Why does a restart lose an open approval today?
+     <details><summary>Answer key (tutor only)</summary>`MemorySaver` keeps checkpoints in process memory. A restart clears them, so the paused thread cannot resume (DESIGN section 9).</details>
+   - Q: Why must the thread key still start with the user id?
+     <details><summary>Answer key (tutor only)</summary>Decision C5: a durable store makes the thread key easier to reuse across users, so `user:thread` keeps one user from resuming another's run.</details>
+6. **Pseudocode:**
+   1. `make_checkpointer(url)`: if the URL does not start with `postgresql`, raise `ValueError` naming the expected form and never printing the URL.
+   2. Open a connection pool for the URL; create `PostgresSaver(pool)`; call `setup()` once at startup, not per request.
+   3. In `main.py`, pass the saver to `build_graph(..., checkpointer=saver)` and keep the pool open for the app's lifetime.
+   4. Live test: start a run to the approval card, drop the graph object, build a new graph on the same database, resume with the card's `payload_hash`, and check one `nps_runs` row.
+7. **Learner writes:** `make_checkpointer` in `app/core/checkpoint.py`; the startup wiring in `app/main.py`; `tests/test_durability.py` with one live test that skips unless `DATABASE_URL` is a Postgres URL.
+8. **Review checklist (tutor):**
+   - `setup()` runs once, not in each request.
+   - The URL is never printed in an error or a log.
+   - The live test is skipped by default, so `python -m pytest` stays offline.
+   - The resume uses the thread key from the request, not a value the LLM chose.
+   - No write happens above the approval interrupt (DESIGN section 8).
+9. **Common mistakes:**
+   - Passing a SQLite URL to the Postgres saver. Spot it in `make_checkpointer` (the prefix check).
+   - Calling `setup()` on every request. Spot it in the route code.
+   - Resuming with a different thread key. Spot it in the test: the second graph must use the same key.
+10. **Verify:** `python -m pytest -q -m live tests/test_durability.py` against a local Postgres. **Not run in this build.** Without Postgres the test must skip, not fail.
+11. **Known reference issues:** no reference code exists for this stage. The `langgraph-checkpoint-postgres` version and its `setup()` call are unverified (DESIGN open question 1; `code/README.md` "Not built").
+12. **Recall questions after the stage:**
+    <details><summary>Answer key (tutor only)</summary>
+    1. Where is the approval state kept after the change, and what survives a restart? Points: the checkpoint in Postgres; the paused thread and its card.
+    2. Why does the restart test rebuild the graph? Points: proves the state lives in the database, not in the process.
+    3. What does a live test prove that an offline test cannot? Points: real persistence across a process restart.
+    </details>
+13. **Done when:** the live restart test passes on a local Postgres. Until then, the stage is "reference code not written" and the README says so.
+
+**Phase 10 end**
+- **Evidence Ledger prompt:** ask for *Ran & Passed* (the offline suite, and the skip of the live test), *Read statically* (`make_checkpointer`, `main.py` wiring), and *Untested* (the live restart, which needs Postgres).
+<details><summary>Senior interview questions (tutor only; ask four)</summary>
+
+1. Why is a restart test the right test for durable approvals? Hint: the approval is only real if the state survives a new process; DESIGN section 9.
+2. What happens to a second resume after the first one saved? Hint: double click, DESIGN open question 5; say what breaks and what to add.
+3. What is the cost of a Postgres checkpointer per run? Hint: one checkpoint per step; the card's size; retention (DESIGN open question 4).
+4. Who may resume a paused run, and how do you prove it? Hint: the thread key from the request, the user id, and the identity gap (DESIGN open question 3).
 </details>

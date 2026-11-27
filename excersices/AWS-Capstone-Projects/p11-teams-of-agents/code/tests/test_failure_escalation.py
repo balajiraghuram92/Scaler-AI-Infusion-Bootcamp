@@ -23,7 +23,7 @@ def test_extractor_escalates_after_two_retries(policy, claims, tmp_path):
     failures = [e for e in final.values["audit"] if e["node"] == "extract" and e["kind"] == "attempt_failed"]
     assert len(failures) == 3
     assert any(e["kind"] == "queued" for e in final.values["audit"])
-    assert (tmp_path / "queue" / "C-1001.json").exists()
+    assert (tmp_path / "queue" / "adjuster-07" / "C-1001.json").exists()
     assert "outcome" not in final.values
     assert not (tmp_path / "ledger").exists()
 

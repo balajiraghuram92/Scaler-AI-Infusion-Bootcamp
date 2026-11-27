@@ -7,8 +7,9 @@ from langchain_core.runnables import Runnable
 
 from app.core.llm_calls import InvalidReply, ask_json, ask_text
 from app.finance.decision import stance_from_ratios, watchlist
-from app.finance.guards import unsupported_numbers
+from app.finance.guards import account_like_numbers, risks_without_ratio, unsupported_numbers
 from app.finance.prompts import analyst_prompt, format_ratios, pm_prompt
+from app.finance.ratios import RATIO_FUNCS
 from app.finance.retriever import latest_year, ratios_for_year
 from app.finance.schemas import PMNotes, TradeCall
 from app.state import CallState
@@ -53,9 +54,18 @@ def portfolio_manager(state: CallState, *, llm: Runnable) -> dict:
         )
         return {"trade_call": call.model_dump(), "warnings": [f"PM rationale skipped: {exc}"]}
     facts = format_ratios(state["ratios"]) + state.get("bull_case", "") + state.get("bear_case", "")
-    unsupported = unsupported_numbers(f"{notes.rationale} {notes.key_risk}", facts)
+    text = f"{notes.rationale} {notes.key_risk}"
+    warnings = []
+    unsupported = unsupported_numbers(text, facts)
+    if unsupported:
+        warnings.append(f"PM text has numbers not found in the facts: {', '.join(unsupported)}")
+    if risks_without_ratio([notes.key_risk], RATIO_FUNCS):  # Lab 2F "spot the leak": a risk needs a ratio behind it
+        warnings.append(f"PM key risk names no ratio, so no fact backs it: {notes.key_risk}")
+    accounts = account_like_numbers(text)
+    if accounts:
+        warnings.append(f"PM text has account-like numbers, which do not belong in a memo: {', '.join(accounts)}")
     call = TradeCall(stance=stance, rationale=notes.rationale, key_risk=notes.key_risk, watchlist=watch)
     update: dict = {"trade_call": call.model_dump()}
-    if unsupported:
-        update["warnings"] = [f"PM text has numbers not found in the facts: {', '.join(unsupported)}"]
+    if warnings:
+        update["warnings"] = warnings
     return update

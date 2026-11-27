@@ -33,6 +33,12 @@ class PolicyStore:
     new_policy_days: int
     median_multiple: Decimal
     auto_approve_limit: Decimal
+    depreciation: dict  # DEP-1 table: category -> percent, metal_by_age_months -> [[max_months, percent], ...]
+    garage_watchlist: frozenset[str]
+
+    def policy_row(self, policy_id: str) -> dict[str, str]:
+        """The raw policy row (motor fields included). Public so the motor nodes read it without a private call."""
+        return self._row(policy_id)
 
     def terms_for(self, policy_id: str) -> PolicyTerms:
         row = self._row(policy_id)
@@ -78,4 +84,6 @@ def load_policy(path: Path) -> PolicyStore:
         new_policy_days=int(rules["new_policy_days"]),
         median_multiple=Decimal(rules["median_multiple"]),
         auto_approve_limit=Decimal(data["auto_approve_limit"]),
+        depreciation=data["depreciation"],
+        garage_watchlist=frozenset(data["garage_watchlist"]),
     )

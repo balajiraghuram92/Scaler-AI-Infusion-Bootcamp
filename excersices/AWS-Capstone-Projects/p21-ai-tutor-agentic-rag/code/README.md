@@ -13,7 +13,8 @@ Both use Azure AI Foundry (Claude Haiku for chat, Azure OpenAI for embeddings) t
 |---|---|
 | `app/docs_config.py` | SOURCES (three docs sources), paths, chunk size, retrieval and shell limits. The only place a source is listed. |
 | `app/pipeline/clean.py` | Cleaning (licence comments, doc tags, noise lines outside fences), page title, public URL |
-| `app/pipeline/chunking.py` | Heading-aware chunks with token packing; code blocks never cut; `search_text` header |
+| `app/pipeline/chunking.py` | Heading-aware chunks; code blocks never cut; `search_text` header |
+| `app/pipeline/packing.py` | Units (code fences, prose paragraphs), line-cut of big prose, token packing |
 | `app/pipeline/corpus.py` | Step 2: documents.jsonl and chunks.jsonl (rerunnable) |
 | `app/pipeline/kb.py` | Step 3: `raw/` (frontmatter), `generated/` (manifest, headings, symbols) |
 | `app/pipeline/wiki.py` | Step 3: `wiki/` index, one LLM overview per source, topic pages |
@@ -23,7 +24,8 @@ Both use Azure AI Foundry (Claude Haiku for chat, Azure OpenAI for embeddings) t
 | `app/search/bm25.py` | BM25 keyword scores, source filter before ranking |
 | `app/search/fusion.py` | RRF (k = 60) and the token budget |
 | `app/search/retrieve.py` | `DocRetriever.search(query, sources)` |
-| `app/kbshell/guard.py` | Allow-list, options, path jail, `-m` and `-maxdepth` rules (ADR-005) |
+| `app/kbshell/options.py` | `GuardError`, usage text, option parsing, path jail (ADR-005) |
+| `app/kbshell/guard.py` | Allow-list, per-program handlers, `-m` and `-maxdepth` rules, `validate` (ADR-005) |
 | `app/kbshell/run.py` | `execute_command`: `shell=False`, 8 s timeout, 12,000-character cap |
 | `app/agent/prompts.py` | System prompt: six sections, sources listed per turn |
 | `app/agent/tools.py` | `retrieve_tutor_context` and `run_kb_command` (`content_and_artifact`) |
@@ -112,7 +114,7 @@ Nothing has been run. These names were written from memory or from the site's co
 - **No citation check on the docs tutor.** Citations come from tool artifacts; the wording of an answer is not compared with them. Open item A12.1 in DESIGN.
 - **Thread ids are not owned.** The server issues ids with uuid4; a client that sends its own id can read that thread.
 - **Token streaming** is per model turn, not per token, in the offline fake; the live model streams tokens.
-- **Module size.** `app/kbshell/guard.py` (188 lines) and `app/pipeline/chunking.py` (161 lines) are above the 150-line guideline. Next pass: move the option parsing into `kbshell/options.py`, and the unit-by-unit packing into `pipeline/packing.py`.
+- **Module size.** Closed 27 Nov (see below): `guard.py` and `chunking.py` are split.
 - **Extension (lesson tutor):** the planned unit tests for the chunker, RRF, config and API are still not written (DESIGN Part B, section 12 item 9). Re-upload keeps old chunks (section 12 item 10). The timeout does not stop a running provider call (section 12 item 11). Five unanswerable questions not written (section 12 item 8).
 - **Latency and cost** are not measured. Stage S9 measures them.
 - **BM25 on the real corpus** is in memory; about 1,100 chunks is fine, more needs a search service (ADR-006).
@@ -120,4 +122,22 @@ Nothing has been run. These names were written from memory or from the site's co
 ## Open items for the lead
 
 - Stage S8 (live pipeline) and S9 (live gate) need the learner's Azure and PostgreSQL. Nothing live has run.
-- `data/` is generated output; add it to `.gitignore` at the repo level (not created here; the lead decides the ignore rules).
+- `data/` is generated output. Closed 27 Nov: `code/.gitignore` ignores `data/`, `chroma/`, `.env` (the `.env.example` stays), `.venv/` and caches.
+
+## Closed in the 27 Nov open-items pass
+
+- Module size: `app/kbshell/guard.py` split into `options.py` (66 lines: error, usage, option parsing, path jail) and `guard.py` (137 lines: handlers and `validate`). `guard.py` re-exports `GuardError` and `validate`, so `run.py` and the tests import as before.
+- Module size: `app/pipeline/chunking.py` split into `packing.py` (77 lines: units, big-prose cut, packing) and `chunking.py` (96 lines). `count_tokens` is re-exported from `chunking.py` for `app/search/retrieve.py`.
+- `code/.gitignore` added (`data/`, `chroma/`, `.env` with `.env.example` kept, `.venv/`, caches).
+- Five unanswerable questions written as data: `tests/fixtures/unanswerable_questions.json` (U1 to U5). Their scripted tests are planned, not written (DESIGN section 12, item 8).
+- Regression test for the split: `tests/test_module_split.py` (public names still resolve; fenced units stay whole; a long prose unit is cut at lines). It fails before the split because the new modules do not exist.
+- STAGES re-checked for the files that changed: S2.2 (chunking and packing pointers, review checklist, recall points) and S5.1 (options and guard pointers, real test file name). Other stage pointers were not re-checked line by line.
+- Audit bugs for the lesson chunker and the `<retrieved>` escape were already fixed in an earlier pass with tests in `tests/test_extension_fixes.py`. Re-read in this pass; no change.
+
+## Still open after the 27 Nov pass
+
+- Not run: everything (no pytest, no live pipeline, no Azure).
+- The scripted tests for the five unanswerable cases and the chunker token-budget tests are planned, not written.
+- Stage pointers in the other stages are unchecked line by line.
+- Scope table in `docs/DESIGN.md` was not extended in this pass.
+

@@ -2,15 +2,17 @@
 Tasks in one wave run in threads, and every tool call passes the rate gate. A failed task is recorded, never raised (ADR-005)."""
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
-from typing import Protocol
+from dataclasses import dataclass, field
+from typing import Protocol, TypeVar
 
 from langchain_core.language_models import BaseChatModel
 
 from app.budget import expired
 from app.fin.models import CompanyMetrics, FinancePlan, SubTask, TaskStatus
 from app.fin.plan import reply_text
-from app.fin.ratelimit import RateGate
+from app.fin.ratelimit import CallCap, RateGate
+
+T = TypeVar("T")
 
 
 class MetricsSource(Protocol):
@@ -34,12 +36,29 @@ class ExecContext:
     timeout_s: float
     clock: Callable[[], float]
     max_workers: int = 4
+    calls: CallCap = field(default_factory=CallCap)  # one cap per run, shared by every re-plan attempt
 
 
 def tickers_in(text: str, ctx: ExecContext) -> list[str]:
     """Tickers named in a task description, by ticker or by company name, in the order of ctx.tickers."""
     upper = text.upper()
     return [ticker for ticker in ctx.tickers if ticker in upper or ctx.names.get(ticker, ticker).upper() in upper]
+
+
+def tickers_for(task: SubTask, ctx: ExecContext) -> list[str]:
+    """The company a task is about: the planner's ticker field when it is set, otherwise a name found in the text."""
+    if task.ticker is None:
+        return tickers_in(task.description, ctx)
+    if task.ticker not in ctx.tickers:
+        raise ValueError(f"ticker {task.ticker} is not one of this run's companies")
+    return [task.ticker]
+
+
+def _tool_call(ctx: ExecContext, call: Callable[[str], T], arg: str) -> T:
+    """Every tool call: count it against the run's cap first, then take a rate-gate slot. A refused call sends nothing."""
+    ctx.calls.take()
+    with ctx.gate.slot():
+        return call(arg)
 
 
 def run_task(task: SubTask, results: dict[int, str], ctx: ExecContext) -> tuple[int, str, TaskStatus]:
@@ -49,20 +68,17 @@ def run_task(task: SubTask, results: dict[int, str], ctx: ExecContext) -> tuple[
             prompt = f"{task.description}\n\nUse ONLY the data below. Quote numbers exactly.\n\nDATA:\n{context}"
             return task.id, reply_text(ctx.llm.invoke(prompt)), TaskStatus.COMPLETED
         if "financial_api" in task.data_sources:
-            ticker = tickers_in(task.description, ctx)[0]
-            with ctx.gate.slot():
-                metrics = ctx.metrics.get_metrics(ticker)
+            tickers = tickers_for(task, ctx)
+            if not tickers:
+                raise ValueError("no ticker named in the task")
+            metrics = _tool_call(ctx, ctx.metrics.get_metrics, tickers[0])
             return task.id, metrics.model_dump_json(), TaskStatus.COMPLETED
         if "sec_filing" in task.data_sources:
-            blocks = []
-            for ticker in tickers_in(task.description, ctx):
-                with ctx.gate.slot():
-                    blocks.append(f"[{ticker}] {ctx.filings.get_risk_factors(ticker)}")
+            blocks = [f"[{t}] {_tool_call(ctx, ctx.filings.get_risk_factors, t)}" for t in tickers_for(task, ctx)]
             if not blocks:
                 raise ValueError("no ticker named in the task")
             return task.id, "\n\n".join(blocks), TaskStatus.COMPLETED
-        with ctx.gate.slot():
-            return task.id, ctx.news(task.description), TaskStatus.COMPLETED
+        return task.id, _tool_call(ctx, ctx.news, task.description), TaskStatus.COMPLETED
     except Exception as exc:  # one broken tool never crashes the wave; only the exception type is recorded
         return task.id, f"ERROR: {type(exc).__name__}", TaskStatus.FAILED
 

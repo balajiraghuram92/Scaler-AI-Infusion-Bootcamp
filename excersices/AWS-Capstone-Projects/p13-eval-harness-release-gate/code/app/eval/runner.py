@@ -6,7 +6,7 @@ from typing import Any
 
 from app.eval.cost import CostMeter
 from app.eval.models import CaseResult, KycCase
-from app.eval.resilience import RetryPolicy, call_with_retries
+from app.eval.resilience import RetryPolicy, call_with_retries, is_transient
 from app.observability.masking import mask_applicant_id
 from app.observability.tracer import NoOpTracer, Tracer
 
@@ -33,7 +33,9 @@ def run_cases(
             started = time.perf_counter()
             try:
                 state = call_with_retries(lambda: graph.invoke(payload, config), retry, sleep)
-            except retry.retry_on as exc:
+            except Exception as exc:
+                if not is_transient(exc, retry):
+                    raise  # bad input or a bug: stop the run, do not record it as a retried error row
                 logger.warning("case %s failed after retries: %s", case.case_id, type(exc).__name__)
                 results.append(CaseResult(
                     case_id=case.case_id, case_ref=case_ref, expected=case.expected_decision,

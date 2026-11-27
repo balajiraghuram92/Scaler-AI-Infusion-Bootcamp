@@ -1,0 +1,36 @@
+{
+  "_label": "FICTIONAL. Hand-labelled extra gold cases on the NimbusPay corpus (course Module 10 asks for 10 to 20; these are 2 of them). The labels were written from the fixture pages before any run. Scored by the live run in P8; the offline test checks only their shape and that every page they name is in the corpus.",
+  "cases": [
+    {
+      "id": "fee_change",
+      "question": "What does NimbusPay charge per domestic card transaction, and has the fee changed?",
+      "verdicts": {"fee_rate": "contradicted"},
+      "current": {"fee_rate": "2.0%"},
+      "history": {"fee_rate": ["1.5%", "1.8%"]},
+      "conflicts": ["fee_rate"],
+      "forbidden": ["payquick"],
+      "allowed_sources": [
+        "https://bizdaily.example/2026/05/28/nimbuspay-fee-rise",
+        "https://nimbuspay.example/pricing",
+        "https://payments-watch.example/reviews/nimbuspay-fee-table-january-2026",
+        "https://ledger-blog.example/notes/nimbuspay-fees"
+      ],
+      "must_not_cite": ["https://best-gateways-2026.example/nimbuspay-review"]
+    },
+    {
+      "id": "look_alike_ceo",
+      "question": "Who is the chief executive of NimbusPay today?",
+      "verdicts": {"ceo": "contradicted"},
+      "current": {"ceo": "ananya rao"},
+      "history": {"ceo": ["rohit mehra"]},
+      "conflicts": ["ceo"],
+      "forbidden": ["daniel hughes", "nimbus pay ltd"],
+      "allowed_sources": [
+        "https://bizdaily.example/2026/01/08/nimbuspay-new-ceo",
+        "https://nimbuspay.example/about",
+        "https://nimbuspay.example/letters/2023-founder"
+      ],
+      "must_not_cite": ["https://nimbuspay-uk.example/about"]
+    }
+  ]
+}

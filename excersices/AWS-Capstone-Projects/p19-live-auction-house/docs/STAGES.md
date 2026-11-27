@@ -8,7 +8,7 @@
 ## Harness setup (do this first, before Phase 0)
 
 - Copy the acceptance harness into the learner folder: `code/pytest.ini`, `code/requirements.txt`, and all of `code/tests/` (including `fixtures/auctions.json`). These are tests, not the answer. Do not copy `code/app/`.
-- `tests/conftest.py` imports only Phase 0 and 1 modules at the top: `app/core/config.py`, `app/db/session.py`, `app/services/auctions.py`. The broker, pub/sub, payment, tracer and fake-provider fixtures import their module inside the fixture (fix pass, 27 Nov 2026). So Phase 0 and 1 test modules collect before the later phases exist. `tests/test_money.py` and `tests/test_api.py` also import later modules inside the test or fixture, not at the top. `tests/test_bidding_race.py` does not import the tracer. Before Stage 2.1 you still cannot run the race tests, because `app/services/bidding.py` imports the Phase 3 outbox helper and the Phase 7 tracer. Use the `python -c` checks in each stage until then.
+- `tests/conftest.py` imports only Phase 0 and 1 modules at the top: `app/core/config.py`, `app/db/session.py`, `app/services/auctions.py`. The broker, pub/sub, payment, tracer and fake-provider fixtures import their module inside the fixture (fix pass, 27 Nov 2026). So Phase 0 and 1 test modules collect before the later phases exist. `tests/test_money.py` and `tests/test_api.py` also import later modules inside the test or fixture, not at the top. `tests/test_bidding_race.py` does not import the tracer. Since the 27 Nov pass, `app/services/bidding.py` imports neither the outbox nor the tracer: the outbox write arrives as the `on_accepted` hook, which `app/services/bid_events.py` supplies (Stage 3.1). So the race tests run from Stage 2.1, and `tests/test_import_order.py` checks the rule.
 - `pytest.ini` sets `-q`, so a pass looks like `N passed in Xs`. A failure names the test and the assertion.
 - Create empty `__init__.py` files where the reference has them (`app/`, `app/core/`, `app/db/`, `app/services/`, `app/api/`, `app/adapters/`, `app/observability/`).
 
@@ -17,8 +17,8 @@
 Each one is repeated in the stage where it applies.
 
 - **Closing bug (Stage 5.1): fixed in the fix pass.** `code/app/services/closing.py:46-55` now writes NULL for a no-bid auction. `code/tests/test_closing.py:46-53` expects `None` and passes.
-- **Bid deadline read before the lock (Stage 2.1): fixed in the fix pass.** `code/app/services/bidding.py:47-53` takes the lock, then reads the clock. `code/tests/test_bid_deadline.py` proves a bid that waits past the end is rejected.
-- **Scheduler is dead across processes (Stage 5.2):** `code/app/api/routes.py:48` schedules a close in the API process. Nothing calls `run_due` on that scheduler. The sweep is the only close path that runs.
+- **Bid deadline read before the lock (Stage 2.1): fixed in the fix pass.** `code/app/services/bidding.py:62-66` takes the lock (line 64), then reads the clock (line 66). `code/tests/test_bid_deadline.py` proves a bid that waits past the end is rejected.
+- **Scheduler is dead across processes (Stage 5.2):** `code/app/api/routes.py:53` schedules a close in the API process. Nothing calls `run_due` on that scheduler. The sweep is the only close path that runs.
 - **Harness import chain (above; Stages 0.1, 2.1):** pytest cannot collect until several modules exist.
 - **Span gap (Stage 7.1):** only `bid.place` is asserted (`code/tests/test_api.py::test_bid_flow_and_reason_codes`). The other span names are never checked.
 - **No "Verify on first install" section (Stage 8.3): fixed.** `code/README.md` now has "Fix pass" and "Verify on first install" sections.
@@ -102,7 +102,7 @@ Delivers settings, money helpers, the payments port, models, session, app factor
 
 1. **Goal:** the SQLAlchemy models create their tables in a SQLite file, and `create_app` returns a FastAPI app whose `GET /api/health` returns 200 `{"status": "ok"}`.
 2. **Files:** `app/db/models.py`, `app/db/session.py`, `app/api/main.py` (`create_app` only), `app/api/routes.py` (health route only, for now).
-3. **Reference:** `code/app/db/models.py:15-70` (Auction, Bid with the unique constraint at 35-36, OutboxEvent, Order; `OutboxEvent.traceparent` at line 57 is added in Stage 12.2, so skip it here); `code/app/db/session.py:18-52` (make_engine, the SQLite listeners at 31-44, make_session_factory, create_schema); `code/app/api/main.py:16-20`; health route only: `code/app/api/routes.py:26-27`. The reference health now also runs `SELECT 1` and returns 503 (lines 28-35). Do that in Stage 1.2, once the container exists.
+3. **Reference:** `code/app/db/models.py:15-70` (Auction, Bid with the unique constraint at 35-36, OutboxEvent, Order; `OutboxEvent.traceparent` at line 57 is added in Stage 12.2, so skip it here); `code/app/db/session.py:18-52` (make_engine, the SQLite listeners at 31-44, make_session_factory, create_schema); `code/app/api/main.py:16-20`; health route only: `code/app/api/routes.py:23-24`. The reference health now also runs `SELECT 1` and returns 503 (lines 25-31). Do that in Stage 1.2, once the container exists.
 4. **Concepts to look up:** `sqlalchemy.orm.DeclarativeBase`, `Mapped[...]`, `mapped_column`, `UniqueConstraint`, `Index`, `create_engine(connect_args=...)`, `sqlalchemy.event.listens_for`, `sessionmaker(expire_on_commit=False, autoflush=False)`, `FastAPI(title=...)`, `app.state`, `APIRouter(prefix=...)`, `fastapi.testclient.TestClient`.
 5. **Concept questions before coding:**
    1. Why does `make_session_factory` set `expire_on_commit=False`?
@@ -209,7 +209,7 @@ Delivers create and read auctions, with the seller id taken from the header only
 
 1. **Goal:** `POST /api/auctions` returns 201 and `GET /api/auctions/{id}` returns 200. A missing `X-User-Id` returns 401.
 2. **Files:** `app/api/deps.py`, `app/container.py` (minimal: only `settings`, `session_factory`, `tracer`, `clock`), `app/api/routes.py` (add create, read, `_load`, `_auction_out`), `app/api/main.py` (`build_app`).
-3. **Reference:** `code/app/api/deps.py:11-18`; `code/app/container.py:28-39` (Container, for the fields you keep), `51-53` and `54` (engine, session factory, tracer); `code/app/api/routes.py:28-35` (health with `SELECT 1`, the version to write now), `37-58` (create; skip line 56, the scheduler call, until Stage 5.2), `60-62` (read), `135-144` (`_load`, `_auction_out`); `code/app/api/main.py:23-25` (`build_app`).
+3. **Reference:** `code/app/api/deps.py:11-18`; `code/app/container.py:28-39` (Container, for the fields you keep), `51-53` and `54` (engine, session factory, tracer); `code/app/api/routes.py:23-31` (health with `SELECT 1`, the version to write now), `34-54` (create; skip line 53, the scheduler call, until Stage 5.2), `57-59` (read), `62-70` (`load_or_404`, `_auction_out`); `code/app/api/main.py:27-29` (`build_app`).
 4. **Concepts to look up:** `fastapi.Header(default=None)`, `Depends`, `Request.app.state`, `HTTPException(status_code, detail)`, `APIRouter(prefix=...)`, `response_model`, `status_code=201`, `dataclasses.dataclass`.
 5. **Concept questions before coding:**
    1. Why does the seller id come from a dependency and never from the body?
@@ -243,7 +243,7 @@ Delivers create and read auctions, with the seller id taken from the header only
     - The same request with no `X-User-Id` header. Pass: 401.
     - The same body plus `"seller_id":"someone-else"`. Pass: `seller_id` is still `seller-fictional-ada`.
     - Stop the server and delete `p1.db`.
-11. **Known reference issues:** `code/app/api/routes.py:56` calls the scheduler, which the minimal container does not have until Stage 5.2. `code/tests/test_api.py` cannot run until Stage 5.3 and the bid and checkout routes exist, because the reference imports the full chain. Stage 2.2 adds the bid history route. Stage 0.2's health change is above.
+11. **Known reference issues:** `code/app/api/routes.py:53` calls the scheduler, which the minimal container does not have until Stage 5.2. `code/tests/test_api.py` cannot run until Stage 5.3 and the bid and checkout routes exist, because the reference imports the full chain. Stage 2.2 adds the bid history route. Stage 0.2's health change is above.
 12. **Recall questions after the stage:**
     1. Why is the 401 raised in a dependency and not inside the route body?
     2. What happens to the request if the body fails Pydantic validation and the header is missing?
@@ -269,8 +269,8 @@ Delivers `place_bid` as one conditional UPDATE, a rowcount check, reason codes, 
 ### Stage 2.1: The CAS write path and the harness ports
 
 1. **Goal:** `place_bid` takes the auction row lock, reads an injected clock while it holds the lock, and then runs one conditional UPDATE that returns version + 1. The tracer, broker and pub/sub in-memory ports exist, so pytest can collect.
-2. **Files:** `app/services/bidding.py` (`BidResult`, `place_bid` without the outbox, `_compare_and_set`), `app/services/errors.py` (add `BidRejected`), `app/observability/tracing.py` (`Tracer`, `NoopTracer`, `ListTracer` without `current_traceparent`, which Stage 12.1 adds), `app/adapters/broker.py` (Protocol and InMemoryBroker with `publish` only), `app/adapters/pubsub.py` (Protocol and InMemoryPubSub only). Phase 13 changes this stage: the clock is read after the lock (ADR-004).
-3. **Reference:** `code/app/services/bidding.py:29-33` (BidResult), `35-89` (place_bid: the lock at 50-52, the clock at 53, the CAS at 54-56; skip 68-81, the outbox call, until Stage 3.1, and line 80, `traceparent=`, until Stage 12.2; the rejection raise is at 83-87, Stage 2.2), `91-115` (`_compare_and_set`); `code/app/services/errors.py:10-19` (BidRejected, with `minimum_minor` from Stage 2.2); `code/app/observability/tracing.py:17-20` (Tracer; the `current_traceparent` line 20 is Stage 12.1), `23-25` (NoopTracer.span), `31-37` (ListTracer start; `_record` and `_stack` at 39-56 are Stage 12.1); `code/app/adapters/broker.py:15-19` (BrokerMessage; the `headers` field is Stage 10.1), `22-30` (Broker Protocol, publish only), `36-44` (InMemoryBroker, publish only; `fail_confirm_next` and `wait_for_confirms` are Stage 10.1); `code/app/adapters/pubsub.py:9-27`.
+2. **Files:** `app/services/bidding.py` (`BidResult`, `place_bid` with the `on_accepted` hook and no outbox), `app/services/bid_rules.py` (`compare_and_set`), `app/services/errors.py` (add `BidRejected`), `app/observability/tracing.py` (`Tracer`, `NoopTracer`, `ListTracer` without `current_traceparent`, which Stage 12.1 adds), `app/adapters/broker.py` (Protocol and InMemoryBroker with `publish` only), `app/adapters/pubsub.py` (Protocol and InMemoryPubSub only). Phase 13 changes this stage: the clock is read after the lock (ADR-004).
+3. **Reference:** `code/app/services/bidding.py:36-40` (BidResult), `47-93` (place_bid: the lock at 64, the clock at 66, the CAS at 68-69; skip 80-87, the `on_accepted` call, until Stage 3.1; the rejection raise is at 88-92, Stage 2.2); `code/app/services/bid_rules.py:19-42` (`compare_and_set`); `code/app/services/errors.py:10-19` (BidRejected, with `minimum_minor` from Stage 2.2); `code/app/observability/tracing.py:17-20` (Tracer; the `current_traceparent` line 20 is Stage 12.1), `23-25` (NoopTracer.span), `31-37` (ListTracer start; `_record` and `_stack` at 39-56 are Stage 12.1); `code/app/adapters/broker.py:15-19` (BrokerMessage; the `headers` field is Stage 10.1), `22-30` (Broker Protocol, publish only), `36-44` (InMemoryBroker, publish only; `fail_confirm_next` and `wait_for_confirms` are Stage 10.1); `code/app/adapters/pubsub.py:9-27`.
 4. **Concepts to look up:** `sqlalchemy.update(Model).where(...).values(...)`, `sqlalchemy.case`, `.execution_options(synchronize_session=False)`, `Result.rowcount`, `Session.begin()`, `threading.Barrier`, `contextlib.nullcontext`, `contextlib.contextmanager`, `typing.Protocol`, `dataclasses.dataclass(frozen=True)`.
 5. **Concept questions before coding:**
    1. Why is `rowcount == 1` the winner test, and not a SELECT before the UPDATE?
@@ -327,8 +327,8 @@ Delivers `place_bid` as one conditional UPDATE, a rowcount check, reason codes, 
 ### Stage 2.2: Rejection reasons and the bid endpoint
 
 1. **Goal:** a rejected bid returns one reason code from DESIGN section 6. `POST /api/auctions/{id}/bids` returns 201 on success and the mapped 403, 404 or 409 otherwise. A `below_minimum` 409 carries `minimum_minor`. `GET /api/auctions/{id}/bids` lists accepted bids, newest first.
-2. **Files:** `app/services/bidding.py` (`_explain_rejection`, the raise after the span, `list_bids`), `app/services/errors.py` (`BidRejected` takes `minimum_minor`), `app/api/schemas.py` (`BidIn`, `BidOut`, `BidHistoryOut`), `app/api/routes.py` (the bid route, `bid_history`, `BID_REASON_STATUS`, `DEFAULT_BID_REJECTION_STATUS`).
-3. **Reference:** `code/app/services/bidding.py:83-87` (raise after the span) and `117-149` (`_explain_rejection`, returns a tuple); `code/app/services/bidding.py:152-163` (`list_bids`); `code/app/services/errors.py:10-19`; `code/app/api/schemas.py:40-55` (BidIn, BidOut, BidHistoryOut at 51-55); `code/app/api/routes.py:22-23` (constants) and `65-93` (bid route, with the 409 detail at 84-88) and `95-102` (`bid_history`).
+2. **Files:** `app/services/bid_rules.py` (`explain_rejection`), `app/services/bidding.py` (the raise after the span, `list_bids`), `app/services/errors.py` (`BidRejected` takes `minimum_minor`), `app/api/schemas.py` (`BidIn`, `BidOut`, `BidHistoryOut`), `app/api/bid_routes.py` (the bid route, `bid_history`, `BID_REASON_STATUS`, `DEFAULT_BID_REJECTION_STATUS`).
+3. **Reference:** `code/app/services/bidding.py:88-92` (raise after the span) and `code/app/services/bid_rules.py:45-77` (`explain_rejection`, returns a tuple); `code/app/services/bidding.py:96-105` (`list_bids`); `code/app/services/errors.py:10-19`; `code/app/api/schemas.py:40-55` (BidIn, BidOut, BidHistoryOut at 51-55); `code/app/api/bid_routes.py:20-21` (constants) and `24-46` (bid route, with the 409 detail at 43-46) and `50-56` (`bid_history`).
 4. **Concepts to look up:** `HTTPException(detail={...})`, `dict.get(key, default)`, `Field(ge=0)`, a fresh session for a read after a failed transaction.
 5. **Concept questions before coding:**
    1. Why does `_explain_rejection` open a new session instead of reusing the failed one?
@@ -388,8 +388,8 @@ Delivers the outbox helper, a bid row and an outbox row in one transaction, and 
 ### Stage 3.1: The outbox helper and the atomic bid
 
 1. **Goal:** an accepted bid writes the `bids` row, the auction update and one `bid.placed` outbox row in one transaction.
-2. **Files:** `app/services/outbox.py` (new), `app/services/bidding.py` (the outbox call inside `if accepted:`).
-3. **Reference:** `code/app/services/outbox.py:14-38` (the `traceparent` parameter at line 19 and its assignment at line 36 are Stage 12.2; skip them now); `code/app/services/bidding.py:68-79` (the outbox call; line 80, `traceparent=`, is Stage 12.2); `docs/adr/ADR-001-transactional-outbox.md:14-20` (the decision).
+2. **Files:** `app/services/outbox.py` (new), `app/services/bid_events.py` (new: the `on_accepted` hook that writes the outbox row), `app/services/bidding.py` (the `on_accepted` call inside `if accepted:`).
+3. **Reference:** `code/app/services/outbox.py:14-38` (the `traceparent` parameter at line 19 and its assignment at line 36 are Stage 12.2; skip them now); `code/app/services/bid_events.py:20-38` (the hook; line 34, `traceparent=`, is Stage 12.2); `docs/adr/ADR-001-transactional-outbox.md:14-20` (the decision).
 4. **Concepts to look up:** `json.dumps(..., sort_keys=True)`, `Session.add` without commit, `session.begin()` commit or rollback, naive UTC datetimes.
 5. **Concept questions before coding:**
    1. Why does `add_outbox_event` call `session.add` and not `commit`?
@@ -432,7 +432,7 @@ Delivers the outbox helper, a bid row and an outbox row in one transaction, and 
    1. Why patch `app.services.bidding.add_outbox_event` and not `app.services.outbox.add_outbox_event`?
    2. Why assert `version == 0` after the failure, when the CAS already ran?
    3. Why assert zero outbox rows after a rejected bid?
-   <details><summary>Answer key (tutor only)</summary>1. `bidding.py` binds the name at import, so only the bidding module's reference is replaced. 2. The CAS ran inside the same transaction; the rollback must undo it. 3. The outbox must follow only accepted state changes.</details>
+   <details><summary>Answer key (tutor only)</summary>1. `bid_events.py` binds the name at import, so only that module's reference is replaced. 2. The CAS ran inside the same transaction; the rollback must undo it. 3. The outbox must follow only accepted state changes.</details>
 6. **Pseudocode:**
    - Test 1: make an auction; monkeypatch the bidding module's outbox helper to raise RuntimeError; `pytest.raises(RuntimeError)` around `place_bid`.
    - Then assert: auction version 0, current price is the starting price, no highest bidder, `bid_count` 0, `outbox_count` 0.
@@ -441,7 +441,7 @@ Delivers the outbox helper, a bid row and an outbox row in one transaction, and 
    - [ ] `test_outbox_failure_rolls_back_bid`.
    - [ ] `test_rejected_bid_writes_no_outbox_row`.
 8. **Review checklist (tutor):**
-   - The monkeypatch target is the name as imported in `services/bidding.py`.
+   - The monkeypatch target is the name as imported in `services/bid_events.py` (the outbox write moved there on 27 Nov).
    - The test asserts all three: version, bid count, outbox count.
    - The test uses the conftest fixtures, not its own engine.
    - `pytest.raises` wraps the call, so a test that never raises fails.
@@ -478,7 +478,7 @@ Delivers the relay that publishes unpublished rows to the broker and pub/sub, th
 
 1. **Goal:** `OutboxRelay.run_once(now)` publishes unpublished rows in id order, then marks each one.
 2. **Files:** `app/services/relay.py`.
-3. **Reference:** `code/app/services/relay.py:22-36` (class and constructor), `38-60` (`run_once`, final version: the Phase 4 learner loop publishes and marks each row inside the loop, so skip the `headers` lines 47 and 52 (Stage 12.2), and the batch confirm at lines 56-57 and the separate mark loop at lines 58-59 (Stage 10.1)), `62-70` (`_load_batch`), `72-80` (`_mark_published`), `82-90` (`_envelope`; the `traceparent` key at line 89 is Stage 12.2). Phase 10 changes the order to publish all rows, confirm the batch, then mark.
+3. **Reference:** `code/app/services/relay.py:28-44` (class and constructor), `46-65` (`run_once`, final version: the Phase 4 learner loop publishes and marks each row inside the loop, so skip the `headers` line 68 (Stage 12.2), and the batch confirm at lines 61-62 and the separate mark loop at lines 63-65 (Stage 10.1)), `78-86` (`_load_batch`), `107-115` (`_mark_published`), `127-137` (`_envelope`; the `traceparent` key at line 134 is Stage 12.2). The 27 Nov pass adds the failure path (`_record_failure`, 88-105) and the doorbell (`_doorbell`, 117-125): Stages 15.1 and 16.1. Phase 10 changes the order to publish all rows, confirm the batch, then mark.
 4. **Concepts to look up:** `select(...).where(...).order_by(...).limit(...)`, `session.scalars(...).all()`, `update(...).where(published_at.is_(None))`, `json.loads`, at-least-once delivery.
 5. **Concept questions before coding:**
    1. Why read the batch in one session and publish after that session closes?
@@ -637,7 +637,7 @@ Delivers the idempotent close, the due-auction sweep, the scheduler port, the wo
 10. **Verify:** `pytest tests/test_closing.py -q`. Pass: all closing tests pass, including the scheduler tests and the no-bid test (after your Stage 5.1 fix).
 11. **Known reference issues:**
     - The in-memory scheduler forgets its jobs on restart. The sweep covers closes (`docs/DESIGN.md` section 12 item 9).
-    - **Dead path in a live run (read statically):** `code/app/api/routes.py:56` schedules a close into the API process's scheduler. Nothing calls `run_due` on that scheduler. The worker has its own container with an empty scheduler (`code/app/worker.py:40`). So scheduled closes never fire. The sweep is the only close path that runs. The in-memory job list also grows in the API process. Decide with the learner: keep the port and document it as not used in production, or remove the call.
+    - **Dead path in a live run (read statically):** `code/app/api/routes.py:53` schedules a close into the API process's scheduler. Nothing calls `run_due` on that scheduler. The worker has its own container with an empty scheduler (`code/app/worker.py:40`). So scheduled closes never fire. The sweep is the only close path that runs. The in-memory job list also grows in the API process. Decide with the learner: keep the port and document it as not used in production, or remove the call.
 12. **Recall questions after the stage:**
     1. Which close path runs in a real deployment, and why?
     2. What does `run_due` return, and what do the tests check with it?
@@ -694,7 +694,7 @@ Delivers the idempotent close, the due-auction sweep, the scheduler port, the wo
 
 ### Phase 5 end
 
-- **Evidence Ledger prompt:** list *Ran & Passed* (`test_closing.py`, `test_worker.py`), *Read statically* (the scheduler path in `routes.py:56`), and *Untested* (`main()` run as a process beyond the one live check, and real adapters).
+- **Evidence Ledger prompt:** list *Ran & Passed* (`test_closing.py`, `test_worker.py`), *Read statically* (the scheduler path in `routes.py:53`), and *Untested* (`main()` run as a process beyond the one live check, and real adapters).
 - **Four senior interview questions:**
   1. Why is a conditional UPDATE a better close guard than a scheduler lock? <details><summary>Hint</summary>The guard is in the data, so it holds across any number of schedulers, restarts and retries.</details>
   2. What breaks if two schedulers run close at the same time? <details><summary>Hint</summary>Nothing, if only the rowcount-1 caller writes the event. Name the one thing that breaks it: writing before checking rowcount.</details>
@@ -790,8 +790,8 @@ Delivers winner checkout with one order and one charge, and the provider port. *
 ### Stage 6.3: The checkout route and the winner-only API
 
 1. **Goal:** `POST /api/auctions/{id}/checkout` returns 200 with an `OrderOut`. Unknown auction 404; non-winner 403; provider failure 502.
-2. **Files:** `app/api/schemas.py` (`OrderOut`), `app/api/routes.py` (the checkout route).
-3. **Reference:** `code/app/api/schemas.py:57-62` (OrderOut); `code/app/api/routes.py:104-132` (checkout route) and the 502 mapping at line 125.
+2. **Files:** `app/api/schemas.py` (`OrderOut`), `app/api/checkout_routes.py` (the checkout route; the webhook and the payment view come in Stage 16.1).
+3. **Reference:** `code/app/api/schemas.py:57-62` (OrderOut); `code/app/api/checkout_routes.py:25-49` (checkout route) and the 502 mapping at line 46.
 4. **Concepts to look up:** several `except` clauses mapped to HTTP status, `raise HTTPException(...) from exc`, `response_model=`.
 5. **Concept questions before coding:**
    1. Why 403 for CheckoutDenied and 404 for AuctionNotFound?
@@ -817,7 +817,7 @@ Delivers winner checkout with one order and one charge, and the provider port. *
    - `detail=str(exc)` on the 502, which leaks provider text. Spot: the 502 detail.
    - Missing `response_model=OrderOut`, so extra fields can leak. Spot: the decorator.
 10. **Verify:** `pytest tests/test_api.py::test_checkout_only_for_winner_and_charges_once -q`. Pass: 1 pass. This is the first API test that can run, because it needs the full import chain (Stages 1.2, 2.2, 3.1, 5.3, 6.3).
-11. **Known reference issues:** `code/app/api/routes.py:125` maps every provider failure to 502. That is correct for now, but document it in the learner's README.
+11. **Known reference issues:** `code/app/api/checkout_routes.py:46` maps every provider failure to 502. That is correct for now, but document it in the learner's README.
 12. **Recall questions after the stage:**
     1. Why does a non-winner get 403 even though the auction is closed?
     2. Which status should a retry get after a successful checkout?
@@ -844,7 +844,7 @@ Delivers spans on the four main paths and a traceable map from every DESIGN sect
 
 1. **Goal:** the four span names are recorded, and a test asserts all four in one run.
 2. **Files:** the span calls already exist in `app/services/bidding.py`, `closing.py`, `checkout.py`, `relay.py` (check them); learner writes `tests/test_tracing.py`.
-3. **Reference:** `code/app/observability/tracing.py:17-20` (Tracer; `current_traceparent` at line 20 is Stage 12.1), `23-29` (NoopTracer), `31-37` (ListTracer start; the thread-local stack and `_record` at 39-56 are Stage 12.1); spans at `code/app/services/bidding.py:47` (`bid.place`), `code/app/services/closing.py:36` (`auction.close`), `code/app/services/checkout.py:42` (`checkout.winner`), `code/app/services/relay.py:44` (`outbox.relay`).
+3. **Reference:** `code/app/observability/tracing.py:17-20` (Tracer; `current_traceparent` at line 20 is Stage 12.1), `23-29` (NoopTracer), `31-37` (ListTracer start; the thread-local stack and `_record` at 39-56 are Stage 12.1); spans at `code/app/services/bidding.py:60` (`bid.place`), `code/app/services/closing.py:36` (`auction.close`), `code/app/services/checkout.py:42` (`checkout.winner`), `code/app/services/relay.py:44` (`outbox.relay`).
 4. **Concepts to look up:** context managers around a block, `ListTracer.names`, `**attributes`, `contextlib.contextmanager`.
 5. **Concept questions before coding:**
    1. Why does the core depend on a `Tracer` Protocol and not on OpenTelemetry?
@@ -1066,7 +1066,7 @@ The reference has no live script and no load script. The learner writes both.
 
 ---
 
-## Phases 9 to 14: extras and fix-pass changes (build after Phase 7; none needs the live run)
+## Phases 9 to 16: extras and fix-pass changes (build after Phase 7; none needs the live run)
 
 These phases match the (extra) rows in `docs/PHASES.md`. Phase 13 changes Stages 2.1 and 2.2. Phase 14 is the scope discipline check. Phases 9 to 12 can be built in any order, but 12.2 edits `bidding.py` and `relay.py`, so do 10.2 before 12.2.
 
@@ -1203,7 +1203,7 @@ Delivers the rule that an outbox row is marked published only after the broker c
 
 1. **Goal:** `OutboxRelay.run_once` publishes the whole batch, waits for the confirm, and only then marks each row.
 2. **Files:** `app/services/relay.py` (`run_once`).
-3. **Reference:** `code/app/services/relay.py:38-60` (`run_once`: publish loop 46-55, `wait_for_confirms` at 56-57, mark loop at 58-59). The headers argument (line 47 and the `headers=` argument in the publish call) is Stage 12.2.
+3. **Reference:** `code/app/services/relay.py:46-65` (`run_once`: publish loop 55-60 with the failure path, `wait_for_confirms` at 61-62, mark loop at 63-65). The headers argument (line 68, in `_publish`) is Stage 12.2.
 4. **Concepts to look up:** `if batch:` guard (an empty batch must not wait for confirms), the docstring of `run_once` as the statement of the ordering rule.
 5. **Concept questions before coding:**
    1. Why keep the `if batch:` guard before `wait_for_confirms`?
@@ -1369,8 +1369,8 @@ Delivers the W3C traceparent helpers, the per-thread span stack in `ListTracer`,
 ### Stage 12.2: The context on the outbox row and the broker header
 
 1. **Goal:** an accepted bid stores the active traceparent on its outbox row. The relay sends it as the `traceparent` header.
-2. **Files:** `app/db/models.py` (`OutboxEvent.traceparent`), `app/services/outbox.py` (the `traceparent` parameter), `app/services/bidding.py` (the `traceparent=` argument), `app/adapters/broker.py` (the `headers` field and the `headers` parameter), `app/services/relay.py` (the header and the envelope key).
-3. **Reference:** `code/app/db/models.py:57` (the column); `code/app/services/outbox.py:22` (parameter), `26` (docstring), `36` (assignment); `code/app/services/bidding.py:80` (the argument); `code/app/adapters/broker.py:19` (headers field), `29` and `47` (the parameters); `code/app/services/relay.py:47` (the header dict), `89` (the envelope key).
+2. **Files:** `app/db/models.py` (`OutboxEvent.traceparent`), `app/services/outbox.py` (the `traceparent` parameter), `app/services/bid_events.py` (the `traceparent=` argument in the hook), `app/adapters/broker.py` (the `headers` field and the `headers` parameter), `app/services/relay.py` (the header and the envelope key).
+3. **Reference:** `code/app/db/models.py:57` (the column); `code/app/services/outbox.py:22` (parameter), `26` (docstring), `36` (assignment); `code/app/services/bid_events.py:34` (the argument); `code/app/adapters/broker.py:19` (headers field), `29` and `47` (the parameters); `code/app/services/relay.py:68` (the header dict), `134` (the envelope key).
 4. **Concepts to look up:** nullable column with `default=None`, keyword-only arguments with defaults, `dict(headers or {})` (copy, never a shared default), `BrokerMessage` frozen dataclass with `field(default_factory=dict)`.
 5. **Concept questions before coding:**
    1. Why is `traceparent` nullable?
@@ -1436,7 +1436,7 @@ Delivers the scope table against the site page, and one ADR per stack swap. **Do
 
 1. **Goal:** you can take any row of the site page and find where it is covered, or why it is out of scope.
 2. **Files:** `docs/DESIGN.md` (the section "Scope from the site page"). The learner's copy of this file, in the learner folder.
-3. **Reference:** `code/` has no scope file. Use `docs/DESIGN.md` section "Scope from the site page" (78 rows: 33 covered, 12 added, 33 out of scope) as the answer key. Read the three site pages in `balajiraghuram92.github.io/AWS-Capstone/live-auction-setup/`, `live-auction-build/` and `live-auction-ship/` first.
+3. **Reference:** `code/` has no scope file. Use `docs/DESIGN.md` section "Scope from the site page" (78 rows: 33 covered, 15 added, 30 out of scope, counted 27 Nov) as the answer key. Read the three site pages in `balajiraghuram92.github.io/AWS-Capstone/live-auction-setup/`, `live-auction-build/` and `live-auction-ship/` first.
 4. **Concepts to look up:** traceability matrix, "out of scope" with a reason, the difference between "covered" and "tested".
 5. **Concept questions before coding:**
    1. Which three reasons justify an out-of-scope row in this repo?
@@ -1506,3 +1506,161 @@ Delivers the scope table against the site page, and one ADR per stack swap. **Do
   2. When is out of scope the right answer? <details><summary>Hint</summary>UI work, a paid third-party surface, live infrastructure, or a decision recorded in an ADR, with the reason on the row.</details>
   3. What is the risk of a scope table that nobody checks? <details><summary>Hint</summary>It drifts from the code. Each "added" row needs a file and a test that a reviewer can run.</details>
   4. Why write a separate ADR for each swap? <details><summary>Hint</summary>A future reader can see what was rejected and why, without reopening the whole design.</details>
+
+## Phase 15: Retry limit and dead letters (extra, open-items pass, 27 Nov)
+
+Delivers a bounded retry for the outbox relay and a parked table for rows that never publish (ADR-007). **Done when (PHASES.md P15):** a row that fails `max_attempts` times is parked, and the healthy rows behind it still publish.
+
+### Stage 15.1: Count the failures and park the poison row
+
+1. **Goal:** a message that always fails stops being retried, and the operator can see it, with its attempt count and last error.
+2. **Files:** `app/db/models.py` (`OutboxEvent.attempts`, `last_error`, `dead_lettered_at`; the new `DeadLetter`), `app/services/relay.py` (`max_attempts`, `_record_failure`, the skip in `_load_batch`).
+3. **Reference:** `code/app/db/models.py:58-60` (the three new columns), `63-72` (`DeadLetter`); `code/app/services/relay.py:37` (`max_attempts` default), `55-59` (the failure path in `run_once`), `78-86` (`_load_batch`, which skips parked rows), `88-105` (`_record_failure`). Tests: `code/tests/test_relay.py:100-121` (poison row) and `124-138` (below the limit).
+4. **Concepts to look up:** bounded retry, poison message, dead-letter queue, head-of-line blocking, `session.begin()` around a counter update.
+5. **Concept questions before coding:**
+   1. Why does one failing row block the rows behind it in this relay?
+   2. Why store `attempts` on the outbox row and not only in the `DeadLetter` table?
+   3. Why is a parked row still counted by `unpublished_count`?
+   <details><summary>Answer key (tutor only)</summary>1. Rows go out in id order and the first failed publish raises, so the batch stops there. 2. The counter has to survive between runs, and a row is parked only after it reaches the limit. 3. It is still unpublished, so an operator sees it in the backlog count.</details>
+6. **Pseudocode:**
+   - In the publish loop, wrap one row's publish. On an exception, record the failure for that row, then re-raise.
+   - In `_record_failure`, in one transaction: add one to `attempts`, store the error text, and if `attempts` is at the limit, set `dead_lettered_at` and insert a `DeadLetter` row.
+   - In `_load_batch`, add `dead_lettered_at IS NULL` to the filter.
+7. **Learner writes:**
+   - [ ] The three columns and `DeadLetter` in `app/db/models.py`.
+   - [ ] The failure path and the filter in `app/services/relay.py`.
+   - [ ] One test that parks a poison row and one that counts an attempt below the limit.
+8. **Review checklist (tutor):**
+   - The counter and the parking are in one transaction.
+   - Parked rows are skipped by the batch query, not by a Python `if`.
+   - The exception is still raised, so the worker tick logs it.
+9. **Common mistakes:**
+   - Counting attempts in memory: a restart resets the count. Spot: no column write.
+   - Parking on the first failure: a single broker blip parks a good event. Spot: the limit is 1.
+10. **Verify:** `pytest tests/test_relay.py -q`. Pass: the two new tests and the three older relay tests pass.
+11. **Known reference issues:** a broker outage counts against every row in the batch, so five failed ticks can park a whole batch. ADR-007 records this and names the live fix. Nothing re-drives a parked row yet.
+12. **Recall questions after the stage:**
+    1. What happens to the healthy rows after a poison row is parked?
+    2. Who reads `outbox_dead_letters`, and what would they do?
+    3. Why is there no backoff timer here?
+    <details><summary>Answer points (tutor only)</summary>1. They publish on the next run, because the parked row is excluded from the batch. 2. An operator, who resets the row or fixes the payload. No re-drive command exists yet. 3. Worker ticks already run about once a second, and a broker-side backoff belongs to the live phase.</details>
+13. **Done when:** `test_relay.py` passes, and a parked row shows an attempt count and a last error.
+
+### Phase 15 end
+
+- **Evidence Ledger prompt:** list *Ran & Passed* (`test_relay.py`, after a learner run), *Read statically* (the failure path and the filter), and *Untested* (a real broker outage and the re-drive).
+- **Four senior interview questions:**
+  1. How do you stop one bad message from blocking the queue? <details><summary>Hint</summary>Bound the attempts per row and park the row. Keep the counter in the same transaction as the row.</details>
+  2. What is the cost of a broker outage under a per-row limit? <details><summary>Hint</summary>Every row in the batch takes an attempt, so a long outage parks rows that were fine. The fix is to count only row-level errors.</details>
+  3. How would you re-drive a parked row safely? <details><summary>Hint</summary>Reset the parked flag and the counter in one transaction, and rely on the consumer's dedupe by event_id.</details>
+  4. Why is a dead-letter table better than a log line? <details><summary>Hint</summary>It is queryable, it keeps the payload and the error, and it survives log rotation.</details>
+
+## Phase 16: Doorbell, webhook route and role-based payment view (extra, open-items pass, 27 Nov)
+
+Delivers three backend pieces from the site scope: pub/sub sends a doorbell, not the payload (Part 4); the signed webhook is an HTTP route (Part 7); the payment view shows each role only what it should see (Part 7). **Done when (PHASES.md P16):** `test_relay.py`, `test_webhook_route.py` and `test_payment_view.py` pass.
+
+### Stage 16.1: The doorbell
+
+1. **Goal:** a subscriber learns that an auction changed, but does not receive the price. It re-reads the state over HTTP.
+2. **Files:** `app/services/relay.py` (`_doorbell`, called from `_publish`).
+3. **Reference:** `code/app/services/relay.py:117-125` (`_doorbell`: ids and type only), `67-76` (`_publish`: the broker gets the full envelope, pub/sub gets the doorbell). Test: `code/tests/test_relay.py` (`test_pubsub_receives_live_update_through_subscription`, which asserts there is no `data` key).
+4. **Concepts to look up:** doorbell (invalidation signal) versus payload, a single source of truth, re-fetch on event.
+5. **Concept questions before coding:**
+   1. Why should a live event carry no price?
+   2. Why does the broker still get the full envelope?
+   3. What does a page do if it misses one doorbell?
+   <details><summary>Answer key (tutor only)</summary>1. A missed or duplicated event could then show a wrong price. The database stays the only truth. 2. The notification consumer needs `data` to write the notification. 3. Nothing is lost if the next event or a reload re-reads the state.</details>
+6. **Pseudocode:**
+   - Build a dict with `event_id`, `event_type`, `aggregate_type`, `aggregate_id`, and nothing else.
+   - Publish that dict to pub/sub. Publish the full envelope to the broker, as before.
+7. **Learner writes:**
+   - [ ] `_doorbell` and the change in `_publish`.
+   - [ ] The assertion that the pub/sub body has no `data` key.
+8. **Review checklist (tutor):**
+   - The pub/sub body has no price, no bidder and no amount.
+   - The broker message is unchanged, so the notification consumer still works.
+9. **Common mistakes:**
+   - Publishing `envelope` to pub/sub and calling it a doorbell. Spot: a `data` key in the body.
+10. **Verify:** `pytest tests/test_relay.py::test_pubsub_receives_live_update_through_subscription -q`. Pass: 1 pass.
+11. **Known reference issues:** the React page and Socket.IO transport are not built (ADR-006). The doorbell is tested at the pub/sub port only.
+12. **Recall questions after the stage:**
+    1. Which message does the notification consumer read, and why does it need the full one?
+    2. What would break if the doorbell carried the amount?
+    3. How would a page recover from a dropped socket?
+    <details><summary>Answer points (tutor only)</summary>1. The broker message, since it has `data`. 2. A stale or duplicated event could show a wrong price. 3. It re-reads the auction over HTTP on reconnect (site Part 4).</details>
+13. **Done when:** the doorbell test passes and the broker test still reads `data`.
+
+### Stage 16.2: The signed webhook HTTP route
+
+1. **Goal:** the provider can POST a signed event to the API, and the route applies it only when the signature and the order match.
+2. **Files:** `app/api/checkout_routes.py` (`payment_webhook`), `app/core/config.py` (`payment_webhook_secret`).
+3. **Reference:** `code/app/api/checkout_routes.py:56-69` (the route: missing secret is 503, the raw body, the signature header, `WebhookRejected` is 400); `code/app/core/config.py:20` and `41` (`PAYMENT_WEBHOOK_SECRET`). Tests: `code/tests/test_webhook_route.py` (four tests).
+4. **Concepts to look up:** raw-body signing, constant-time comparison, fail closed (503 without a secret), `run_in_threadpool` in an async route.
+5. **Concept questions before coding:**
+   1. Why read `request.body()` and not the parsed JSON?
+   2. Why answer 503 when the secret is missing, and not 200 with nothing done?
+   3. Why does a duplicate answer 200?
+   <details><summary>Answer key (tutor only)</summary>1. Re-serialising changes the bytes, so the HMAC no longer matches. 2. Fail closed: a missing secret means the route cannot prove anything. 3. The provider stops retrying on 200, and the event is already applied.</details>
+6. **Pseudocode:**
+   - If the secret is not set, answer 503.
+   - Read the raw body and the signature header.
+   - Run `apply_paid_webhook` in a thread. Map `WebhookRejected` to 400, and return the outcome.
+7. **Learner writes:**
+   - [ ] The route and the 503 check.
+   - [ ] One test for a signed replay and one for a bad signature.
+8. **Review checklist (tutor):**
+   - The signature is checked before any database work.
+   - The route never returns 200 for a bad signature.
+9. **Common mistakes:**
+   - Using `request.json()`. Spot: the signature check fails on valid events.
+   - Blocking the event loop with the database call. Spot: no `run_in_threadpool`.
+10. **Verify:** `pytest tests/test_webhook_route.py -q`. Pass: 4 pass.
+11. **Known reference issues:** timestamped signatures (DESIGN section 12, item 16) are not checked. The provider session is not created in this code.
+12. **Recall questions after the stage:**
+    1. What does a valid replay return, and why is that safe?
+    2. Which header carries the signature in this code?
+    3. Where would timestamp checking go?
+    <details><summary>Answer points (tutor only)</summary>1. `duplicate`, which changes nothing and answers 200. 2. `x-payment-signature`. 3. Before `apply_paid_webhook`, against the signed timestamp and the current clock.</details>
+13. **Done when:** the four route tests pass.
+
+### Stage 16.3: The role-based payment view
+
+1. **Goal:** the winner sees the amount and the status; the seller sees only the status; anyone else sees that there is nothing for them.
+2. **Files:** `app/services/payment_view.py` (new), `app/api/checkout_routes.py` (`payment`).
+3. **Reference:** `code/app/services/payment_view.py:18-36` (`payment_view`); `code/app/api/checkout_routes.py:72-81` (the route). Tests: `code/tests/test_payment_view.py`.
+4. **Concepts to look up:** least information per role, a read model, authorisation by identity from the request only.
+5. **Concept questions before coding:**
+   1. Why must the seller not see the amount?
+   2. Where does the user identity come from, and why not from the body?
+   3. What should a stranger get back?
+   <details><summary>Answer key (tutor only)</summary>1. The site asks for status only, so the seller learns when the buyer has paid, and nothing about money. 2. From `X-User-Id` (the stand-in for real auth). A body field could be forged. 3. `{"role": "none"}`, with no status and no amount.</details>
+6. **Pseudocode:**
+   - Load the auction and its order.
+   - If the user is the winner, return status, amount and `can_pay`.
+   - If the user is the seller, return status only (`awaiting_payment` or `paid`).
+   - Otherwise return `{"role": "none"}`.
+7. **Learner writes:**
+   - [ ] `payment_view` with the three branches.
+   - [ ] Tests for the winner, the seller and a stranger.
+8. **Review checklist (tutor):**
+   - The seller's dict has no `amount_minor` key.
+   - A stranger's dict has no status key.
+9. **Common mistakes:**
+   - Returning the whole order row to every role. Spot: `amount_minor` in the seller's answer.
+10. **Verify:** `pytest tests/test_payment_view.py -q`. Pass: 3 pass.
+11. **Known reference issues:** the React page that reads this view is not built (ADR-006).
+12. **Recall questions after the stage:**
+    1. What does the winner see before any payment?
+    2. What changes for the seller after the webhook marks the order paid?
+    3. Why is the view a read model and not a write?
+    <details><summary>Answer points (tutor only)</summary>1. `not_started`, the amount, and `can_pay: true`. 2. Status changes from `awaiting_payment` to `paid`, and nothing else is added. 3. The order is written by the checkout and webhook services only.</details>
+13. **Done when:** the three role tests pass.
+
+### Phase 16 end
+
+- **Evidence Ledger prompt:** list *Ran & Passed* (`test_relay.py`, `test_webhook_route.py`, `test_payment_view.py`, after a learner run), *Read statically* (the doorbell and the route), and *Untested* (a real provider webhook, and the React page).
+- **Four senior interview questions:**
+  1. Why should a realtime event carry no data? <details><summary>Hint</summary>A doorbell cannot show a stale or wrong value. The page re-reads the database.</details>
+  2. How do you make a webhook endpoint safe to replay? <details><summary>Hint</summary>Check the signature on the raw bytes, record the event id once, and make the state change conditional on the current status.</details>
+  3. What does a role-based view protect against? <details><summary>Hint</summary>Over-sharing: a seller learning the buyer's amount or card details.</details>
+  4. What would you add before using the webhook in production? <details><summary>Hint</summary>A signed timestamp with a window, a real secret store, and a metric for rejected signatures.</details>

@@ -1,5 +1,6 @@
 """FastAPI app. POST /chat runs the agent once and logs the turn. GET /inventory/{sku} reads one SKU.
-GET /health is for liveness and needs no key. Every other route needs the X-API-Key header.
+POST /inventory adds or updates one product's reference data (never its stock). GET /health needs no key.
+Every route except /health needs the X-API-Key header.
 
 Start locally from code/: uvicorn app.api:create_app --factory --port 8000
 The agent, repository and settings are built in the lifespan, not at import, so importing this module has no side effects.
@@ -23,8 +24,7 @@ from app.agent import tools as inventory
 from app.agent.graph import ask_agent, build_agent
 from app.core.config import Settings, load_settings
 from app.core.llminfo import get_llm
-from app.db.models import Base
-from app.db.repository import SqlInventoryRepository
+from app.db.repository import ProductIn, SqlInventoryRepository
 from app.db.session import make_engine, make_session_factory
 
 log = logging.getLogger(__name__)
@@ -48,8 +48,8 @@ def require_api_key(request: Request, x_api_key: str | None = Header(default=Non
 
 
 def build_default_repo(settings: Settings) -> SqlInventoryRepository:
+    # No create_all here. The app role cannot create tables; the admin seed script does (app/db/seed.py).
     engine = make_engine(settings.database_url)
-    Base.metadata.create_all(engine)  # creates tables if missing; see the seed script and Alembic extra phase
     return SqlInventoryRepository(make_session_factory(engine))
 
 
@@ -90,5 +90,11 @@ def create_app(settings: Settings | None = None, agent: Any | None = None, repo:
             error = result["error"]
             raise HTTPException(status_code=TOOL_ERROR_STATUS[error["code"]], detail=error["message"])
         return result
+
+    @app.post("/inventory", dependencies=[Depends(require_api_key)])
+    async def upsert_inventory(body: ProductIn, request: Request) -> dict[str, Any]:
+        # Reference data only. The stock ledger (stock_movements) is not touched by this route.
+        await run_in_threadpool(request.app.state.repo.upsert_product, body)
+        return {"ok": True, "sku": body.sku}
 
     return app

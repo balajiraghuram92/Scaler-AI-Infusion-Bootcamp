@@ -18,6 +18,7 @@ DATA_ACCESS: dict[str, frozenset[str]] = {
     "check_coverage": frozenset({"claim", "findings", "doc", "category"}),
     "calculate_payable": frozenset({"claim", "coverage", "doc"}),
     "flag_fraud": frozenset({"claim", "doc", "category", "proposal"}),
+    "fraud_debate": frozenset({"claim", "fraud", "category", "proposal"}),
     "human_approval": frozenset({"proposal"}),
     "settle": frozenset({"claim", "proposal", "approval", "payable", "audit"}),
 }
@@ -30,6 +31,7 @@ OWNED_FIELDS: dict[str, frozenset[str]] = {
     "check_coverage": frozenset({"coverage"}),
     "calculate_payable": frozenset({"payable", "proposal"}),
     "flag_fraud": frozenset({"fraud", "proposal"}),
+    "fraud_debate": frozenset({"fraud"}),  # adds the referral under fraud["debate"]; never touches proposal
     "human_approval": frozenset({"approval"}),
     "settle": frozenset({"outcome"}),
 }

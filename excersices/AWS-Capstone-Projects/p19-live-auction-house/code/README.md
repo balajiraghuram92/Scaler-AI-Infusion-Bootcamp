@@ -50,12 +50,16 @@ Every test uses a SQLite file in `tmp_path`, a fake payment provider (`tests/fak
 | `tests/test_webhooks.py` | Signed webhook marks paid once. Replay is a duplicate. A second event is a no-op. Bad, missing or tampered signatures change nothing. Mismatched order fields are refused. Malformed or unexpected events are refused |
 | `tests/test_notifications.py` | Redelivery is a duplicate. A failed notification rolls back so the redelivery is handled once. A resend after a lost confirm is notified once. Malformed messages are refused |
 | `tests/test_traceparent.py` | W3C format and parse. Nested spans share a trace id. The bid's traceparent reaches the broker header. No tracing, no header |
+| `tests/test_api_phase1.py` | Phase 1 only: health, create, read, 401 without the header, the body cannot set the seller. Runs `app/api/routes.py` alone |
+| `tests/test_import_order.py` | In a fresh interpreter: Phase 1 routes and Phase 2 bidding load no later-phase module |
+| `tests/test_webhook_route.py` | `POST /api/webhooks/payments`: signed body marks paid, replay is `duplicate`, bad signature and mismatched amount are 400 with no change, missing secret is 503 |
+| `tests/test_payment_view.py` | Role view: winner sees status and amount, seller sees status only, others see `{"role": "none"}` |
 
 Fixtures: `tests/fixtures/auctions.json` (fictional sellers and bidders only).
 
-## Fix pass (27 Nov 2026, static: read and edited, nothing run)
+## Fix pass (27 Nov)
 
-One line per change. Scope table: `docs/DESIGN.md` "Scope from the site page". Decisions: ADR-004, ADR-005, ADR-006.
+Static: read and edited, nothing run. One line per change. Scope table: `docs/DESIGN.md` "Scope from the site page". Decisions: ADR-004, ADR-005, ADR-006, ADR-007.
 
 - Bug 1, fixed: `app/services/closing.py` writes `winning_amount_minor` as NULL when there is no highest bidder. A no-bid auction closes with no winner and no amount. Test: `tests/test_closing.py::test_auction_without_bids_closes_with_no_winner`.
 - Bug 2, fixed: `app/services/bidding.py` takes `SELECT ... FOR UPDATE`, then calls `clock()`, inside the transaction. `place_bid` takes `clock=` instead of `now=`. `app/api/routes.py` passes `container.clock`. Test: `tests/test_bid_deadline.py`.
@@ -78,17 +82,26 @@ One line per change. Scope table: `docs/DESIGN.md` "Scope from the site page". D
 4. `pytest tests/test_bidding_race.py` (200 rounds, plus the three-bid test).
 5. `pytest` (everything). Then `pytest -q --co` to confirm the collection count changed.
 6. Read `docs/DESIGN.md` scope table once and check that every "Added" row points at a file that exists (`ls app/services app/observability tests`).
+7. The 27 Nov open-items tests, in this order: `pytest tests/test_import_order.py tests/test_api_phase1.py` (import order), `pytest tests/test_relay.py` (doorbell and dead letters), `pytest tests/test_webhook_route.py tests/test_payment_view.py` (webhook route and role view). On the code as it was before this pass, the import-order, doorbell, dead-letter, webhook-route and payment-view tests fail. `tests/test_api_phase1.py` is a regression check and passes on both.
 
-**Remaining open items (not built here)**
+**Closed in the 27 Nov open-items pass** (static, nothing run)
 
-- The Phase 1 API test needs the container, and `app/api/routes.py` and `app/container.py` import later phases. A Phase 1 learner needs a thin container first.
-- `app/services/bidding.py` imports the Phase 3 outbox helper and the Phase 7 tracer at the top (see `docs/PHASES.md` build-order note).
-- Trace context is on the outbox row only (DESIGN section 12, item 12).
-- The `PubSub` envelope carries the full payload, not a doorbell (DESIGN section 12, item 13).
-- No dead-letter queue, no retry limit (item 14). No role-based payment view (item 15). No timestamped webhook signatures (item 16).
-- Hosted checkout session creation and the provider's webhook endpoint are not wired to HTTP. `apply_paid_webhook` is tested as a function.
-- `RabbitMQBroker` publishing, durable exchange and persistent messages are stubs (live phase).
-- `FOR UPDATE SKIP LOCKED` for the close claim is live-only. Offline the close uses a conditional update.
+- Import order: `app/services/bidding.py` no longer imports the outbox or the tracer. The outbox write is the `on_accepted` hook (`app/services/bid_events.py`). Test: `tests/test_import_order.py`, plus `tests/test_outbox_atomic.py` (its monkeypatch target moved to `bid_events`).
+- Import order: `app/api/routes.py` is Phase 1 only. Bids moved to `app/api/bid_routes.py`, checkout, webhook and payment view to `app/api/checkout_routes.py`. `app/api/deps.py` no longer imports `app.container`. Test: `tests/test_api_phase1.py`.
+- `bidding.py` rules moved to `app/services/bid_rules.py` (the SQL and the rejection reasons). `place_bid` returns `bidder_id` too, so the outbox hook can name the bidder.
+- Doorbell: pub/sub gets `event_id`, `event_type`, `aggregate_type`, `aggregate_id` only (`relay.py::_doorbell`). The broker message keeps the full envelope. Test: `tests/test_relay.py::test_pubsub_receives_live_update_through_subscription` (asserts there is no `data` key; fails without the change).
+- Retry limit and dead letters: `OutboxRelay(max_attempts=5)`; `attempts`, `last_error`, `dead_lettered_at` on the outbox row; `outbox_dead_letters` table (`DeadLetter`). ADR-007. Tests: `test_poison_row_is_dead_lettered_and_the_rest_still_publish`, `test_a_failure_below_the_limit_only_counts_an_attempt`.
+- Webhook HTTP route: `POST /api/webhooks/payments` reads the raw body, checks the HMAC with `PAYMENT_WEBHOOK_SECRET` (new setting) before any database work, answers 200 (`paid`, `noop`, `duplicate`), 400 (`bad_signature`, `does_not_match_order`, `malformed`) or 503 (no secret). Tests: `tests/test_webhook_route.py`.
+- Role-based payment view: `GET /api/auctions/{id}/payment` (`app/services/payment_view.py`). Winner: status and amount. Seller: status only. Others: `{"role": "none"}`. Tests: `tests/test_payment_view.py`.
+
+**Still open, with the reason**
+
+- `FOR UPDATE SKIP LOCKED` for the close claim, and the 50-thread PostgreSQL race: live only (Phase 8). Offline tests use SQLite and the conditional update. Documented in ADR-002 and DESIGN section 12 item 17.
+- Trace context is on the outbox row only, not on the auction, close or session rows (DESIGN section 12, item 12). Needs the live tracer.
+- Timestamped webhook signatures (DESIGN item 16). The route exists; the timestamp check does not.
+- Dead-letter backoff, and a re-drive command for a parked row (ADR-007). A broker outage also counts against each row; the fix needs the live broker's error classes.
+- `RabbitMQBroker` publishing, durable exchange and persistent messages: stubs (live phase).
+- Socket.IO, Jaeger, the React UI, and the hosted checkout session (create and recover) are not built. ADR-006.
 - Nothing has been run. The first run may show errors in the new code.
 
 ## Environment variable names

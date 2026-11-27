@@ -8,7 +8,7 @@ from datetime import timedelta
 import pytest
 
 from app.adapters.scheduler import InMemoryScheduler
-from app.services.bidding import place_bid
+from app.services.bid_events import place_bid_with_outbox as place_bid
 from app.services.closing import close_auction
 from app.services.errors import CloseTooEarly
 from tests.helpers import auction_row, fixed_clock, outbox_count

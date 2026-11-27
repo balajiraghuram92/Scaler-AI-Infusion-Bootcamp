@@ -13,13 +13,16 @@ from langchain_core.language_models import BaseChatModel
 
 from app.metrics import growth_metrics, news_lens, ratio_metrics, risk_metrics, valuation_metrics
 from app.narrative import LLMAnalystJSON, ask_json
+from app.numbercheck import allowed_values, unmatched
 from app.prompts import ANALYST_JSON_SHAPE, analyst_user_prompt, system_prompt
 from app.reports import AnalystReport
+from app.risk import STRESS_REVENUE_FALL
 from app.schemas import CompanyFinancials
 from app.stance import growth_stance, ratio_stance, risk_stance, sentiment_stance, valuation_stance
 from app.state import AnalysisState
 
 Metrics = dict[str, Decimal]
+MAX_ATTEMPTS = 2  # first call plus one retry (27 Nov open-items pass; DESIGN section 12, item 4)
 
 
 @dataclass(frozen=True)
@@ -74,24 +77,32 @@ async def analyst_report(spec: AnalystSpec, state: AnalysisState, llm: BaseChatM
     except (ValueError, ArithmeticError) as exc:
         return AnalystReport.failed(spec.role, spec.title, f"cannot compute: {exc}")
     user = analyst_user_prompt(financials.name, metrics, stance)
-    try:
-        narrative = await ask_json(
-            llm,
-            system_prompt(spec.role, spec.instructions, ANALYST_JSON_SHAPE),
-            user,
-            LLMAnalystJSON,
-        )
-    except Exception as exc:  # one provider or parse failure must not stop the other analysts
-        return AnalystReport.failed(spec.role, spec.title, f"narrative failed: {type(exc).__name__}: {exc}")
-    return AnalystReport(
-        role=spec.role,
-        title=spec.title,
-        status="ok",
-        stance=stance,
-        metrics=metrics,
-        narrative=narrative.narrative,
-        key_points=narrative.key_points,
-    )
+    allowed = allowed_values(metrics, [y.fiscal_year for y in financials.years], [STRESS_REVENUE_FALL * 100])
+    problem = "narrative not requested"
+    for _ in range(MAX_ATTEMPTS):  # one retry: a provider error, a bad JSON reply, or a number the metrics do not hold
+        try:
+            narrative = await ask_json(
+                llm,
+                system_prompt(spec.role, spec.instructions, ANALYST_JSON_SHAPE),
+                user,
+                LLMAnalystJSON,
+            )
+        except Exception as exc:  # one provider or parse failure must not stop the other analysts
+            problem = f"narrative failed: {type(exc).__name__}: {exc}"
+            continue
+        missed = unmatched(" ".join([narrative.narrative, *narrative.key_points]), allowed)
+        if not missed:
+            return AnalystReport(
+                role=spec.role,
+                title=spec.title,
+                status="ok",
+                stance=stance,
+                metrics=metrics,
+                narrative=narrative.narrative,
+                key_points=narrative.key_points,
+            )
+        problem = f"narrative number not in the metrics: {', '.join(missed)}"
+    return AnalystReport.failed(spec.role, spec.title, problem)
 
 
 def analyst_node(spec: AnalystSpec, llm: BaseChatModel) -> Callable[[AnalysisState], Awaitable[dict[str, Any]]]:

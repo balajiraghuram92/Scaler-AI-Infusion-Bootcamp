@@ -1,19 +1,21 @@
 """Question answering: retrieve, rerank, generate, cite, then measure tokens, cost and time.
 
 Every call carries the caller's access groups. The default is public only, which fails closed.
+A grounded answer is cached under (tenant, groups, index version). The index version hashes the chunks the
+caller can see, so deleting or editing a document makes every answer built from it unreachable.
 """
-
-import uuid
 
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
 
 from app.access import PUBLIC, check_groups
+from app.answer.cache import CacheScope, SemanticCache, index_version
 from app.answer.citations import extract_citations
 from app.answer.prompt import REFUSAL, build_answer_prompt
+from app.answer.result import build_result, from_cache, new_trace_id
 from app.answer.sanitize import sanitize_chunks
-from app.cost import Pricing, Usage, add_usage, invoke_with_usage, query_cost_usd
-from app.obs import StageTimer, log_event
+from app.cost import Pricing, Usage, add_usage, invoke_with_usage
+from app.obs import StageTimer
 from app.retrieval.bm25 import Bm25Index
 from app.retrieval.hybrid import fuse_hits
 from app.retrieval.reranker import Reranker
@@ -35,6 +37,7 @@ class RagService:
         pricing: Pricing,
         candidate_k: int = 10,
         rrf_k: int = 60,
+        cache: SemanticCache[AnswerResult] | None = None,
     ) -> None:
         if not embedding_model.strip():
             raise ValueError("embedding_model must name the model that makes the query vectors")
@@ -46,6 +49,7 @@ class RagService:
         self._pricing = pricing
         self._candidate_k = candidate_k
         self._rrf_k = rrf_k
+        self._cache = cache
 
     def retrieve(
         self,
@@ -60,16 +64,10 @@ class RagService:
         check_tenant_id(tenant_id)
         check_groups(groups)
         timer = timer or StageTimer()
-        depth = max(k, self._candidate_k)
         with timer.stage("embed_query"):
             vector = self._embeddings.embed_query(question)
-        with timer.stage("retrieve_vector"):
-            vector_hits = self._store.vector_search(tenant_id, vector, depth, groups, self._model, include_archived)
-        with timer.stage("retrieve_keyword"):
-            visible = self._store.list_chunks(tenant_id, groups, include_archived)
-            keyword_hits = Bm25Index(visible).search(question, depth)
-        with timer.stage("fuse_rrf"):
-            return fuse_hits(vector_hits, keyword_hits, limit=k, rrf_k=self._rrf_k)
+        visible = self._visible(tenant_id, groups, include_archived, timer)
+        return self._rank(tenant_id, question, vector, visible, k, groups, include_archived, timer)
 
     def ask(
         self,
@@ -80,10 +78,20 @@ class RagService:
         include_archived: bool = False,
     ) -> AnswerResult:
         check_tenant_id(tenant_id)
-        trace_id = uuid.uuid4().hex
+        check_groups(groups)
+        trace_id = new_trace_id()
         timer = StageTimer()
         usage = Usage()
-        candidates = self.retrieve(tenant_id, question, self._candidate_k, groups, include_archived, timer)
+        with timer.stage("embed_query"):
+            vector = self._embeddings.embed_query(question)
+        visible = self._visible(tenant_id, groups, include_archived, timer)
+        version = f"{int(include_archived)}-{index_version(c.chunk_id for c in visible)}"
+        scope = CacheScope(tenant_id, groups, version)
+        if self._cache is not None:
+            cached = self._cache.get(scope, vector)
+            if cached is not None:
+                return from_cache(cached, trace_id, tenant_id, question, timer.ms)
+        candidates = self._rank(tenant_id, question, vector, visible, self._candidate_k, groups, include_archived, timer)
         if not candidates:
             return self._finish(trace_id, tenant_id, question, REFUSAL, [], 0, 0, False, usage, timer)
 
@@ -100,8 +108,36 @@ class RagService:
 
         answer, citations = extract_citations(raw, dict(sources))
         if not citations:
-            return self._finish(trace_id, tenant_id, question, REFUSAL, [], len(candidates), stripped, outcome.fallback, usage, timer)
-        return self._finish(trace_id, tenant_id, question, answer, citations, len(candidates), stripped, outcome.fallback, usage, timer)
+            answer, citations = REFUSAL, []
+        result = self._finish(
+            trace_id, tenant_id, question, answer, citations, len(candidates), stripped, outcome.fallback, usage, timer
+        )
+        if self._cache is not None and result.grounded:
+            self._cache.put(scope, vector, result)  # refusals are not cached: they can be retried later
+        return result
+
+    def _visible(self, tenant_id: str, groups: frozenset[str], include_archived: bool, timer: StageTimer) -> list[Chunk]:
+        with timer.stage("list_visible"):
+            return self._store.list_chunks(tenant_id, groups, include_archived)
+
+    def _rank(
+        self,
+        tenant_id: str,
+        question: str,
+        vector: list[float],
+        visible: list[Chunk],
+        k: int,
+        groups: frozenset[str],
+        include_archived: bool,
+        timer: StageTimer,
+    ) -> list[Chunk]:
+        depth = max(k, self._candidate_k)
+        with timer.stage("retrieve_vector"):
+            vector_hits = self._store.vector_search(tenant_id, vector, depth, groups, self._model, include_archived)
+        with timer.stage("retrieve_keyword"):
+            keyword_hits = Bm25Index(visible).search(question, depth)
+        with timer.stage("fuse_rrf"):
+            return fuse_hits(vector_hits, keyword_hits, limit=k, rrf_k=self._rrf_k)
 
     def _finish(
         self,
@@ -116,35 +152,7 @@ class RagService:
         usage: Usage,
         timer: StageTimer,
     ) -> AnswerResult:
-        cost = query_cost_usd(usage, self._pricing)
-        result = AnswerResult(
-            trace_id=trace_id,
-            answer=answer,
-            grounded=bool(citations),
-            citations=citations,
-            candidates=candidates,
-            injection_lines_stripped=stripped,
-            reranker_fallback=fallback,
-            tokens_in=usage.tokens_in,
-            tokens_out=usage.tokens_out,
-            token_source=usage.source,
-            cost_usd=cost,
-            stage_ms=dict(timer.ms),
+        return build_result(
+            self._pricing, trace_id, tenant_id, question, answer, citations,
+            candidates, stripped, fallback, usage, timer.ms,
         )
-        log_event(
-            "ask_completed",
-            trace_id=trace_id,
-            tenant_id=tenant_id,
-            question_chars=len(question),
-            grounded=result.grounded,
-            citations=len(citations),
-            candidates=candidates,
-            reranker_fallback=fallback,
-            injection_lines_stripped=stripped,
-            tokens_in=usage.tokens_in,
-            tokens_out=usage.tokens_out,
-            token_source=usage.source,
-            cost_usd=str(cost),
-            stage_ms=result.stage_ms,
-        )
-        return result

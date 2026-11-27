@@ -5,12 +5,12 @@ How to use: one stage per tutoring turn group. Do the stages in order. Never ski
 Learner folder: `excersices/Capstone-Practice/p16-inventory-understand-system/`. Reference: `excersices/AWS-Capstone-Projects/p16-inventory-understand-system/code/`.
 
 Path rules:
-- Reference paths below are relative to `excersices/AWS-Capstone-Projects/`. Example: `p16-inventory-understand-system/code/reorder/maths.py:59-81`. Paths without a prefix (for example `code/reorder/maths.py:140-147`) are relative to the p16 folder.
-- Learner paths are relative to the learner folder and drop the `code/` prefix. Reference `code/reorder/maths.py` becomes `reorder/maths.py`.
+- Reference paths below are relative to `excersices/AWS-Capstone-Projects/`. Example: `p16-inventory-understand-system/code/reorder/maths.py:15-37` (reorder_point). Paths without a prefix (for example `code/reorder/decision.py:26-65`) are relative to the p16 folder. Line numbers were read after the 27 Nov open-items pass, which split the package into three modules.
+- Learner paths are relative to the learner folder and drop the `code/` prefix. Reference `code/reorder/maths.py` becomes `reorder/maths.py`. The helpers and `Result` live in `reorder/common.py`, and the site decision lives in `reorder/decision.py`.
 - Run every `pytest` command from the learner folder, where `pytest.ini` lives.
 - The reference was never run. Its known issues are listed in each stage.
 - This project needs no secrets. Never create a `.env` here.
-- Test counts: `tests/test_reorder_maths.py` has 14 tests (Phases 0 to 4). `tests/test_site_decision.py` has 9 tests (Phase 5). With Stage 4.2 done, the learner has 16 + 9 = 25 passing tests in total. Without it, 23.
+- Test counts: `tests/test_reorder_maths.py` has 15 tests (Phases 0 to 4: 14 formula and edge-case tests, and the 150-line guard). Stage 4.2 adds two, so 17. `tests/test_site_decision.py` has 9 tests (Phase 5). The learner has 17 + 9 = 26 passing tests after Stage 4.2, and 15 + 9 = 24 before it.
 
 ## Module warm-up (once, before Phase 1)
 
@@ -23,34 +23,34 @@ Path rules:
 2. Why `Decimal` and not `float` for these inputs?
    <details><summary>Answer key (tutor only)</summary>
 
-   Binary floats cannot hold 0.1 exactly, so results drift. `Decimal` keeps the arithmetic exact at the input precision. Reference: `code/reorder/maths.py:6`, `:28-29`.
+   Binary floats cannot hold 0.1 exactly, so results drift. `Decimal` keeps the arithmetic exact at the input precision. Reference: `code/reorder/common.py:6`, `:28-29`.
    </details>
 
 3. Why return `Result(error=...)` instead of raising?
    <details><summary>Answer key (tutor only)</summary>
 
-   An agent calling this as a tool gets a value it can explain, not a stack trace. Reference: `code/reorder/maths.py:7`; `docs/adr/ADR-001-round-up-reorder-quantities.md:20`.
+   An agent calling this as a tool gets a value it can explain, not a stack trace. Reference: `code/reorder/common.py:7`; `docs/adr/ADR-001-round-up-reorder-quantities.md:20`.
    </details>
 
 4. If `draft_reorder` in p15 used these formulas, which lines would change?
    <details><summary>Answer key (tutor only)</summary>
 
-   `p15-inventory-start-here/code/app/agent/tools.py:81` (reads the stored reorder point), `:83` and `:89` (order quantity and total). The formulas also need inputs p15 does not store. Reference: `docs/DESIGN.md:200-203`.
+   p15 already computes the reorder point: `calculate` in `p15-inventory-start-here/code/app/agent/reorder.py:26-39`, called by `draft_reorder` at `tools.py:90`. The change is the choice of source for the formulas, not new maths. Reference: `docs/DESIGN.md` section 12, item 1.
    </details>
 
 ## Phase 0: Scaffold
 
-Delivers: the reorder package, pytest config, requirements, and the 14-test file. Done when (PHASES.md:7): `pytest` collects 14 tests. They fail until the functions exist.
+Delivers: the reorder package, pytest config, requirements, and the 15-test file. Done when (PHASES.md:7): `pytest` collects 15 tests from `test_reorder_maths.py`. They fail until the functions exist.
 
 **Tutor note on order:** `docs/PHASES.md` puts `_prepare` in Phase 4, but Phases 1 to 3 all call it. This guide moves the input helpers into Stage 0.2 so the order works. Phase 4 becomes a check plus a gap-fill. The site-decision tests are not in Phase 0. They are created in Phase 5, so Phase 0 to 4 tests collect without them.
 
-### Stage 0.1: Project files and the 14 tests
+### Stage 0.1: Project files and the 15 tests
 
-**Goal:** `pytest.ini`, `requirements.txt`, `.env.example`, the package marker and the 14-test file exist. Pytest starts.
+**Goal:** `pytest.ini`, `requirements.txt`, `.env.example`, the package marker and the 15-test file exist. Pytest starts.
 
 **Files the learner creates or edits:** `pytest.ini`, `requirements.txt`, `.env.example`, `reorder/__init__.py`, `tests/test_reorder_maths.py`.
 
-**Reference:** `p16-inventory-understand-system/code/pytest.ini:1-3`; `code/requirements.txt:1-2`; `code/.env.example:1-2`; `code/reorder/__init__.py:1`; `code/tests/test_reorder_maths.py:10-13` (ROP worked), `:16-19` (SS worked), `:22-25` (EOQ worked), `:28-30` (rounds up), `:33-36`, `:39-42` (zero cases), `:45-48` (zero sigma), `:51-55`, `:58-61`, `:64-67`, `:70-73`, `:76-79`, `:82-85`, `:88-91` (error cases).
+**Reference:** `p16-inventory-understand-system/code/pytest.ini:1-3`; `code/requirements.txt:1-2`; `code/.env.example:1-2`; `code/reorder/__init__.py:1`; `code/tests/test_reorder_maths.py:10-19` (the line-count guard, which skips modules that do not exist yet), `:22-26` (ROP worked), `:28-32` (SS worked), `:34-38` (EOQ worked), `:40-43` (rounds up), `:45-55` (zero cases), `:57-61` (zero sigma), `:63-68`, `:70-74`, `:76-80`, `:82-86`, `:88-92`, `:94-98`, `:100-103` (error cases).
 
 **Concepts to look up:** pytest `pythonpath` and `testpaths`; pip version floor `pytest>=8.0`; `from __future__ import annotations`; `Decimal("...")` string literals.
 
@@ -70,7 +70,7 @@ Delivers: the reorder package, pytest config, requirements, and the 14-test file
 3. Why compare Decimals with exact `==` and not `approx`?
    <details><summary>Answer key (tutor only)</summary>
 
-   An approximate check would hide a one-unit error, such as 30 instead of 31 (`code/tests/test_reorder_maths.py:28-30`).
+   An approximate check would hide a one-unit error, such as 30 instead of 31 (`code/tests/test_reorder_maths.py:40-43`).
    </details>
 
 **Pseudocode:**
@@ -79,20 +79,20 @@ Delivers: the reorder package, pytest config, requirements, and the 14-test file
 3. `requirements.txt`: one line, `pytest` with a floor.
 4. `.env.example`: a comment saying the project has no variables.
 5. `reorder/__init__.py`: a one-line docstring.
-6. `tests/test_reorder_maths.py`: import `reorder_point`, `safety_stock`, `economic_order_quantity` from `reorder.maths` and `Decimal`. Write 14 test functions with the reference names and expected values.
+6. `tests/test_reorder_maths.py`: import `reorder_point`, `safety_stock`, `economic_order_quantity` from `reorder.maths` and `Decimal`. Write the 14 formula and edge-case test functions with the reference names and expected values, and the line-count guard, which skips `common.py` and `decision.py` until they exist.
 
 **Learner writes:**
 - [ ] `pytest.ini` with `pythonpath` and `testpaths`
 - [ ] `requirements.txt` with `pytest>=8.0`
 - [ ] `.env.example` with a comment and no variables
 - [ ] `reorder/__init__.py` with a docstring
-- [ ] `tests/test_reorder_maths.py` with the 14 tests
+- [ ] `tests/test_reorder_maths.py` with the 14 tests and the guard (15 in total)
 
 **Review checklist (tutor):**
-1. There are 14 test functions with reference names (`grep -c "^def test_"` gives 14).
-2. The worked examples use the docstring numbers: ROP 12, 5, 20 gives 80; SS 1.65, 4, 9 gives 20; EOQ 1200, 50, 6 gives 142 (`code/tests/test_reorder_maths.py:11`, `:17`, `:23`).
-3. The rounding test uses 10.1 times 3 = 30.3 and expects 31 (`:29`).
-4. Error tests check a substring of the message, such as "not float" (`:67`).
+1. There are 15 test functions with reference names (`grep -c "^def test_"` gives 15, the guard included).
+2. The worked examples use the docstring numbers: ROP 12, 5, 20 gives 80; SS 1.65, 4, 9 gives 20; EOQ 1200, 50, 6 gives 142 (`code/tests/test_reorder_maths.py:25`, `:31`, `:37`).
+3. The rounding test uses 10.1 times 3 = 30.3 and expects 31 (`:42`).
+4. Error tests check a substring of the message, such as "not float" (`:79`).
 5. `pytest.ini` sets `pythonpath = .` (`code/pytest.ini:2`).
 
 **Common mistakes:**
@@ -100,9 +100,9 @@ Delivers: the reorder package, pytest config, requirements, and the 14-test file
 - Tests that assert only `ok`. Spot: no `value ==` line.
 - Only 13 tests written. Spot: the `grep` count.
 
-**Verify:** `pytest --collect-only -q`. Pass: the 14 tests are collected. Until Stage 0.2 adds the names, this fails with ImportError. That is expected.
+**Verify:** `pytest --collect-only -q`. Pass: the 15 tests are collected. Until Stage 0.2 adds the names, this fails with ImportError. That is expected.
 
-**Known reference issues:** none in these files. Review pass: the suite has 14 tests, after `test_non_numeric_text_is_refused` was added (`code/README.md:48`; `docs/DESIGN.md:136`).
+**Known reference issues:** none in these files. Review pass: the suite had 14 tests after `test_non_numeric_text_is_refused` was added (`code/README.md:51`; `docs/DESIGN.md:138`). The 27 Nov pass adds the guard (15).
 
 **Recall questions after the stage:**
 1. Why is `pythonpath` set in `pytest.ini`?
@@ -116,15 +116,15 @@ Check each point against the learner's answer.
 3. Points: bad input must return an error value, not a crash.
 </details>
 
-**Done when:** the file holds 14 test functions and the collection error is only the missing names.
+**Done when:** the file holds 15 test functions and the collection error is only the missing names.
 
 ### Stage 0.2: Result type and input helpers
 
-**Goal:** `Result`, `_to_decimal`, `_prepare` and `_round_up` exist. The three public functions exist as stubs that raise `NotImplementedError`. The tests import, and all 14 fail.
+**Goal:** `Result`, `_to_decimal`, `_prepare` and `_round_up` exist in `reorder/common.py`. The three public functions exist as stubs in `reorder/maths.py` that raise `NotImplementedError`. The tests import, and all 14 formula tests fail.
 
-**Files the learner creates or edits:** `reorder/maths.py`.
+**Files the learner creates or edits:** `reorder/common.py` (new: Result and the helpers) and `reorder/maths.py` (the three stubs).
 
-**Reference:** `p16-inventory-understand-system/code/reorder/maths.py:1-8` (module docstring), `:17-24` (Result), `:27-33` (_to_decimal), `:36-52` (_prepare), `:55-56` (_round_up); signatures at `:59`, `:84`, `:108`.
+**Reference:** `p16-inventory-understand-system/code/reorder/common.py:1-8` (module docstring), `:17-24` (Result), `:27-33` (_to_decimal), `:36-52` (_prepare), `:55-56` (_round_up); the three signatures in `code/reorder/maths.py` at `:15`, `:40` and `:64`.
 
 **Concepts to look up:** `dataclasses.dataclass(frozen=True)`, `property`, `Decimal(str_or_int)`, `Decimal.is_finite`, `decimal.ROUND_CEILING`, `Decimal.to_integral_value(rounding=...)`, `NotImplementedError`.
 
@@ -132,19 +132,19 @@ Check each point against the learner's answer.
 1. Why check `bool` and `float` before calling `Decimal(raw)`?
    <details><summary>Answer key (tutor only)</summary>
 
-   `bool` is a subclass of `int`, so `True` would pass silently. A float would bring binary rounding in. Reference: `code/reorder/maths.py:28-29`.
+   `bool` is a subclass of `int`, so `True` would pass silently. A float would bring binary rounding in. Reference: `code/reorder/common.py:28-29`.
    </details>
 
 2. Why a `Result` object and not a tuple?
    <details><summary>Answer key (tutor only)</summary>
 
-   Callers check the named `ok` property (`code/reorder/maths.py:22-24`; `code/README.md:44`).
+   Callers check the named `ok` property (`code/reorder/common.py:22-24`; `code/README.md:47`).
    </details>
 
 3. Why `to_integral_value` and not `math.ceil`?
    <details><summary>Answer key (tutor only)</summary>
 
-   `math.ceil` returns an int and drops the Decimal type. `to_integral_value` keeps a Decimal with the named rounding mode (`code/reorder/maths.py:55-56`).
+   `math.ceil` returns an int and drops the Decimal type. `to_integral_value` keeps a Decimal with the named rounding mode (`code/reorder/common.py:55-56`).
    </details>
 
 **Pseudocode:**
@@ -162,23 +162,23 @@ Check each point against the learner's answer.
 - [ ] three stubs with the reference signatures
 
 **Review checklist (tutor):**
-1. `_to_decimal` refuses bool and float before `Decimal(raw)` (`maths.py:28-29`).
-2. The float message contains "not float" (`maths.py:29`).
-3. `_prepare` checks finite before negative (`maths.py:45-48`). A quiet NaN raises `InvalidOperation` if it is compared with `<` first.
-4. `_prepare` returns on the first error (`maths.py:43-44`).
-5. `_round_up` uses `ROUND_CEILING` (`maths.py:56`).
-6. `Result` is frozen (`maths.py:17`).
+1. `_to_decimal` refuses bool and float before `Decimal(raw)` (`common.py:28-29`).
+2. The float message contains "not float" (`common.py:29`).
+3. `_prepare` checks finite before negative (`common.py:45-48`). A quiet NaN raises `InvalidOperation` if it is compared with `<` first.
+4. `_prepare` returns on the first error (`common.py:43-44`).
+5. `_round_up` uses `ROUND_CEILING` (`common.py:56`).
+6. `Result` is frozen (`common.py:17`).
 
 **Common mistakes:**
 - `Decimal(float)` with no refusal. Spot: `Decimal(0.1)` gives a long binary-looking value.
 - Checking `< 0` before `is_finite()`. Spot: `InvalidOperation` on NaN.
 - `math.ceil` in `_round_up`. Spot: the result is an int, not a Decimal.
 
-**Verify:** `pytest --collect-only -q` gives 14 tests collected. `pytest -q` gives 14 failures, all `NotImplementedError`, and none `ImportError`.
+**Verify:** `pytest --collect-only -q` gives 15 tests collected. `pytest -q` gives 14 failures, all `NotImplementedError`, and 1 pass (the guard), and none `ImportError`.
 
 **Known reference issues:**
 - `docs/PHASES.md:8-10` needs `_prepare` before Phase 4. Moved here (see the tutor note above).
-- Review pass: the module used to say two private helpers. There are three (`_to_decimal`, `_prepare`, `_round_up`) (`code/README.md:50`; `docs/DESIGN.md:135`).
+- Review pass: the module used to say two private helpers. There are three (`_to_decimal`, `_prepare`, `_round_up`) (`code/README.md:53`; `docs/DESIGN.md:135`).
 
 **Recall questions after the stage:**
 1. Which inputs does `_to_decimal` refuse, and why?
@@ -192,7 +192,7 @@ Check each point against the learner's answer.
 3. Points: True when `error` is None.
 </details>
 
-**Done when:** 14 tests fail with `NotImplementedError`, none with `ImportError`.
+**Done when:** 14 formula tests fail with `NotImplementedError`, none with `ImportError`, and the guard passes.
 
 ### Phase 0 end
 
@@ -201,12 +201,12 @@ Check each point against the learner's answer.
   1. Why keep tests and docstrings both?
      <details><summary>Answer hint</summary>
 
-     Docstrings can drift from the code. A failing test catches the drift. Reference: `code/tests/test_reorder_maths.py:10-13`.
+     Docstrings can drift from the code. A failing test catches the drift. Reference: `code/tests/test_reorder_maths.py:22-26`.
      </details>
   2. Why does this project need no environment file?
      <details><summary>Answer hint</summary>
 
-     No secrets, no network, no model. Reference: `docs/DESIGN.md:160-164` (sections 7 and 8).
+     No secrets, no network, no model. Reference: `docs/DESIGN.md` sections 7 and 8.
      </details>
   3. Why write a stub that raises first?
      <details><summary>Answer hint</summary>
@@ -229,7 +229,7 @@ Delivers: `reorder_point(d, L, SS)` returns demand times lead time plus safety s
 
 **Files the learner creates or edits:** `reorder/maths.py` (replace the `reorder_point` stub).
 
-**Reference:** `p16-inventory-understand-system/code/reorder/maths.py:59-81` (docstring 60-74; body 75-81). Tests: `code/tests/test_reorder_maths.py:10-13`, `:33-36`.
+**Reference:** `p16-inventory-understand-system/code/reorder/maths.py:15-37` (docstring 16-30; body 31-37). Tests: `code/tests/test_reorder_maths.py:22-26`, `:45-49`.
 
 **Concepts to look up:** `Decimal` multiplication and addition, `_prepare` with a dict of named inputs, `_round_up`, the docstring formula.
 
@@ -237,19 +237,19 @@ Delivers: `reorder_point(d, L, SS)` returns demand times lead time plus safety s
 1. What does a reorder point measure?
    <details><summary>Answer key (tutor only)</summary>
 
-   The stock level that triggers a new order. Stock falls to this level while the delivery is still on its way (`code/reorder/maths.py:60-65`).
+   The stock level that triggers a new order. Stock falls to this level while the delivery is still on its way (`code/reorder/maths.py:16-21`).
    </details>
 
 2. What does lead time multiply?
    <details><summary>Answer key (tutor only)</summary>
 
-   Average daily demand, giving the demand during the delivery wait (`code/reorder/maths.py:63-64`).
+   Average daily demand, giving the demand during the delivery wait (`code/reorder/maths.py:19-20`).
    </details>
 
 3. Why does zero demand give zero?
    <details><summary>Answer key (tutor only)</summary>
 
-   Nothing sells, so nothing should trigger an order (`code/reorder/maths.py:73`).
+   Nothing sells, so nothing should trigger an order (`code/reorder/maths.py:29`).
    </details>
 
 **Pseudocode:**
@@ -261,11 +261,11 @@ Delivers: `reorder_point(d, L, SS)` returns demand times lead time plus safety s
 - [ ] the body of `reorder_point` with the `_prepare` call, the formula, and `_round_up`
 
 **Review checklist (tutor):**
-1. All three inputs go through `_prepare` before any arithmetic (`maths.py:75-77`).
-2. The error return comes before the formula (`maths.py:78-79`).
-3. The formula is demand times lead time plus safety stock (`maths.py:80`).
-4. The result is rounded up (`maths.py:81`).
-5. The function returns `Result`, not a bare number (`maths.py:81`).
+1. All three inputs go through `_prepare` before any arithmetic (`maths.py:31-33`).
+2. The error return comes before the formula (`maths.py:34-35`).
+3. The formula is demand times lead time plus safety stock (`maths.py:36`).
+4. The result is rounded up (`maths.py:37`).
+5. The function returns `Result`, not a bare number (`maths.py:37`).
 
 **Common mistakes:**
 - `d + L` instead of `d * L`. Spot: the worked example gives 37, not 80.
@@ -274,7 +274,7 @@ Delivers: `reorder_point(d, L, SS)` returns demand times lead time plus safety s
 
 **Verify:** `pytest -q -k reorder_point`. Pass: `2 passed`.
 
-**Known reference issues:** Review pass: the worked examples were rechecked by hand, and no number was wrong (`code/README.md:49`; `docs/DESIGN.md:140`).
+**Known reference issues:** Review pass: the worked examples were rechecked by hand, and no number was wrong (`code/README.md:52`; `docs/DESIGN.md:143`).
 
 **Recall questions after the stage:**
 1. What does the reorder point trigger?
@@ -296,7 +296,7 @@ Check each point against the learner's answer.
 
 **Files the learner creates or edits:** none in code. `reorder/maths.py` stays as it is. The learner writes a short note in their own notes.
 
-**Reference:** `p16-inventory-understand-system/docs/adr/ADR-001-round-up-reorder-quantities.md:11` (decision), `:15-20` (alternatives), `:24-25` (consequences), `:26` (review-pass note). Test: `code/tests/test_reorder_maths.py:28-30`.
+**Reference:** `p16-inventory-understand-system/docs/adr/ADR-001-round-up-reorder-quantities.md:11` (decision), `:15-20` (alternatives), `:24-25` (consequences), `:26` (review-pass note). Test: `code/tests/test_reorder_maths.py:40-43`.
 
 **Concepts to look up:** `ROUND_CEILING`, `ROUND_HALF_UP`, `ROUND_FLOOR`, `Decimal("10.1") * 3`.
 
@@ -328,7 +328,7 @@ Check each point against the learner's answer.
 - [ ] a note with the three rounding results and the three-sentence trade-off
 
 **Review checklist (tutor):**
-1. The learner names 30.3 and 141.42 as the inputs that prove the rule (`code/tests/test_reorder_maths.py:29`, `:23`).
+1. The learner names 30.3 and 141.42 as the inputs that prove the rule (`code/tests/test_reorder_maths.py:42`, `:37`).
 2. The learner does not name 19.8 as proof (`docs/adr/ADR-001-round-up-reorder-quantities.md:26`).
 3. The trade-off names both costs: holding and stockout.
 4. The note does not claim that rounding up is always right.
@@ -362,7 +362,7 @@ Check each point against the learner's answer.
   1. Why round up to a whole unit, and what does that choice cost?
      <details><summary>Answer hint</summary>
 
-     An under-order causes a stockout and lost sales. An over-order costs holding money. Rounding up biases toward a small, known holding cost. Reference: `docs/DESIGN.md:208-209`.
+     An under-order causes a stockout and lost sales. An over-order costs holding money. Rounding up biases toward a small, known holding cost. Reference: `docs/DESIGN.md` section 13, question 1.
      </details>
   2. Why must demand and lead time share a time unit?
      <details><summary>Answer hint</summary>
@@ -372,7 +372,7 @@ Check each point against the learner's answer.
   3. What would you test first in the reorder point?
      <details><summary>Answer hint</summary>
 
-     A bad input that looks right, such as a negative lead time or a float demand. Reference: `code/tests/test_reorder_maths.py:58-61`, `:64-67`.
+     A bad input that looks right, such as a negative lead time or a float demand. Reference: `code/tests/test_reorder_maths.py:63-68`, `:70-74`.
      </details>
   4. Why is the reorder point not the order size?
      <details><summary>Answer hint</summary>
@@ -390,7 +390,7 @@ Delivers: `safety_stock(z, sigma, L)` returns z times sigma times the square roo
 
 **Files the learner creates or edits:** `reorder/maths.py` (replace the `safety_stock` stub).
 
-**Reference:** `p16-inventory-understand-system/code/reorder/maths.py:84-105` (docstring 85-100; body 101-105). Tests: `code/tests/test_reorder_maths.py:16-19`, `:45-48`.
+**Reference:** `p16-inventory-understand-system/code/reorder/maths.py:40-61` (docstring 41-56; body 57-61). Tests: `code/tests/test_reorder_maths.py:28-31`, `:57-60`.
 
 **Concepts to look up:** `Decimal.sqrt()`, the 28-digit default precision, z-score, service level.
 
@@ -398,19 +398,19 @@ Delivers: `safety_stock(z, sigma, L)` returns z times sigma times the square roo
 1. What does z = 1.65 mean?
    <details><summary>Answer key (tutor only)</summary>
 
-   About a 95% cycle service level. The docstring notes that 1.645 is the more exact value (`code/reorder/maths.py:88`).
+   About a 95% cycle service level. The docstring notes that 1.645 is the more exact value (`code/reorder/maths.py:44`).
    </details>
 
 2. Why is the lead time inside the square root?
    <details><summary>Answer key (tutor only)</summary>
 
-   Independent daily variation adds up as a variance, so the spread over L days scales with the square root of L (`code/reorder/maths.py:94-95`).
+   Independent daily variation adds up as a variance, so the spread over L days scales with the square root of L (`code/reorder/maths.py:50-51`).
    </details>
 
 3. Why does zero sigma give zero safety stock?
    <details><summary>Answer key (tutor only)</summary>
 
-   No variation means no buffer is needed (`code/reorder/maths.py:99`).
+   No variation means no buffer is needed (`code/reorder/maths.py:55`).
    </details>
 
 **Pseudocode:**
@@ -423,11 +423,11 @@ Delivers: `safety_stock(z, sigma, L)` returns z times sigma times the square roo
 - [ ] the body of `safety_stock`
 
 **Review checklist (tutor):**
-1. All three inputs go through `_prepare` (`maths.py:101-103`).
-2. The square root applies to the lead time only (`maths.py:104`).
-3. The result is rounded up (`maths.py:105`).
-4. Tests pass `Decimal("1.65")` for z (`test_reorder_maths.py:17`).
-5. Zero sigma returns 0 (`test_reorder_maths.py:45-48`).
+1. All three inputs go through `_prepare` (`maths.py:57-59`).
+2. The square root applies to the lead time only (`maths.py:60`).
+3. The result is rounded up (`maths.py:61`).
+4. Tests pass `Decimal("1.65")` for z (`test_reorder_maths.py:29`).
+5. Zero sigma returns 0 (`test_reorder_maths.py:57-60`).
 
 **Common mistakes:**
 - The square root of z or sigma instead of L. Spot: the worked example gives the wrong number.
@@ -436,7 +436,7 @@ Delivers: `safety_stock(z, sigma, L)` returns z times sigma times the square roo
 
 **Verify:** `pytest -q -k safety`. Pass: `2 passed`.
 
-**Known reference issues:** `docs/DESIGN.md:119` lists the z-score choice as a decision, with quantiles as a later refinement. The docstring's z value is approximate (`code/reorder/maths.py:88`).
+**Known reference issues:** `docs/DESIGN.md:119` lists the z-score choice as a decision, with quantiles as a later refinement. The docstring's z value is approximate (`code/reorder/maths.py:44`).
 
 **Recall questions after the stage:**
 1. What does the square root apply to?
@@ -458,7 +458,7 @@ Check each point against the learner's answer.
 
 **Files the learner creates or edits:** none required. The learner keeps a note. Optionally, an extra test in `tests/test_reorder_maths.py`.
 
-**Reference:** `p16-inventory-understand-system/code/reorder/maths.py:88-97` (z comment and worked example); `docs/DESIGN.md:119` (D4), `:200-204` (open question 3).
+**Reference:** `p16-inventory-understand-system/code/reorder/maths.py:44-53` (z comment and worked example); `docs/DESIGN.md:119` (D4), section 12, item 3 (open question 3).
 
 **Concepts to look up:** z-score for a service level, daily sigma, square root of L, rounding up.
 
@@ -478,7 +478,7 @@ Check each point against the learner's answer.
 3. Which assumption breaks first?
    <details><summary>Answer key (tutor only)</summary>
 
-   Stable daily sigma. Open question 3 proposes an empirical quantile of sales (`docs/DESIGN.md:204`).
+   Stable daily sigma. Open question 3 proposes an empirical quantile of sales (`docs/DESIGN.md` section 12, item 3).
    </details>
 
 **Pseudocode:**
@@ -493,7 +493,7 @@ Check each point against the learner's answer.
 **Review checklist (tutor):**
 1. The prediction is 28, or the learner explains a different result.
 2. The learner names sigma stability as the assumption.
-3. The learner names one open question from `docs/DESIGN.md:200-204`.
+3. The learner names one open question from `docs/DESIGN.md` section 12.
 
 **Common mistakes:**
 - Forgetting to round 27.96 up to 28.
@@ -524,7 +524,7 @@ Check each point against the learner's answer.
   1. Why does time appear as a square root in safety stock and linearly in the reorder point?
      <details><summary>Answer hint</summary>
 
-     Variance of independent daily demand adds up over the lead time. The expected demand adds linearly. Reference: `code/reorder/maths.py:63-64`, `:94-95`.
+     Variance of independent daily demand adds up over the lead time. The expected demand adds linearly. Reference: `code/reorder/maths.py:19-20`, `:50-51`.
      </details>
   2. Who should choose the z value?
      <details><summary>Answer hint</summary>
@@ -534,12 +534,12 @@ Check each point against the learner's answer.
   3. Does 28-digit Decimal precision matter here?
      <details><summary>Answer hint</summary>
 
-     Not for unit counts. The reference says to note it, not change it (`docs/DESIGN.md:183`).
+     Not for unit counts. The reference says to note it, not change it (`docs/DESIGN.md` section 9, the very-large-input row).
      </details>
   4. How would you test the formula against real behaviour?
      <details><summary>Answer hint</summary>
 
-     Simulate demand over the lead time and measure the stockout rate. Reference: `docs/DESIGN.md:204`.
+     Simulate demand over the lead time and measure the stockout rate. Reference: `docs/DESIGN.md` section 12, item 3.
      </details>
 
 ## Phase 3: Economic order quantity
@@ -552,7 +552,7 @@ Delivers: `economic_order_quantity(D, S, H)` returns the ceiling of the square r
 
 **Files the learner creates or edits:** `reorder/maths.py` (replace the EOQ stub).
 
-**Reference:** `p16-inventory-understand-system/code/reorder/maths.py:108-137` (docstring 109-125; body 126-137). Tests: `code/tests/test_reorder_maths.py:22-25`, `:39-42`.
+**Reference:** `p16-inventory-understand-system/code/reorder/maths.py:64-93` (docstring 65-81; body 82-93). Tests: `code/tests/test_reorder_maths.py:34-37`, `:51-55`.
 
 **Concepts to look up:** `Decimal` multiplication and division, `Decimal.sqrt()`, `_prepare` with the `positive` argument, `frozenset`, `_round_up`.
 
@@ -560,19 +560,19 @@ Delivers: `economic_order_quantity(D, S, H)` returns the ceiling of the square r
 1. What trade-off does EOQ balance?
    <details><summary>Answer key (tutor only)</summary>
 
-   Ordering cost falls as the order grows, and holding cost rises. The square root balances them (`code/reorder/maths.py:109-114`).
+   Ordering cost falls as the order grows, and holding cost rises. The square root balances them (`code/reorder/maths.py:65-70`).
    </details>
 
 2. Why must H be above zero, but D may be zero?
    <details><summary>Answer key (tutor only)</summary>
 
-   H is a divisor. Zero demand is valid and gives zero (`code/reorder/maths.py:123-124`).
+   H is a divisor. Zero demand is valid and gives zero (`code/reorder/maths.py:79-80`).
    </details>
 
 3. What does `positive=frozenset({...})` do?
    <details><summary>Answer key (tutor only)</summary>
 
-   It makes zero an error for the named inputs only (`code/reorder/maths.py:132`).
+   It makes zero an error for the named inputs only (`code/reorder/maths.py:88`).
    </details>
 
 **Pseudocode:**
@@ -584,10 +584,10 @@ Delivers: `economic_order_quantity(D, S, H)` returns the ceiling of the square r
 - [ ] the body of `economic_order_quantity`
 
 **Review checklist (tutor):**
-1. `positive` names only S and H (`maths.py:132`).
-2. The formula is 2 times D times S, divided by H (`maths.py:136`).
-3. `.sqrt()` runs before `_round_up` (`maths.py:137`).
-4. The error return comes before the arithmetic (`maths.py:134-135`).
+1. `positive` names only S and H (`maths.py:88`).
+2. The formula is 2 times D times S, divided by H (`maths.py:92`).
+3. `.sqrt()` runs before `_round_up` (`maths.py:93`).
+4. The error return comes before the arithmetic (`maths.py:90-91`).
 
 **Common mistakes:**
 - No `positive` entry for H. Spot: a zero H raises a division error.
@@ -596,7 +596,7 @@ Delivers: `economic_order_quantity(D, S, H)` returns the ceiling of the square r
 
 **Verify:** `pytest -q -k eoq`. Pass: `2 passed`.
 
-**Known reference issues:** review pass hand check gave 142 (`code/README.md:49`; `docs/DESIGN.md:140`). The rounded EOQ can be one unit larger than the exact optimum (`docs/adr/ADR-001-round-up-reorder-quantities.md:25`).
+**Known reference issues:** review pass hand check gave 142 (`code/README.md:52`; `docs/DESIGN.md:143`). The rounded EOQ can be one unit larger than the exact optimum (`docs/adr/ADR-001-round-up-reorder-quantities.md:25`).
 
 **Recall questions after the stage:**
 1. Why is EOQ a square root?
@@ -618,7 +618,7 @@ Check each point against the learner's answer.
 
 **Files the learner creates or edits:** none required. Optionally, one extra test in `tests/test_reorder_maths.py`.
 
-**Reference:** `p16-inventory-understand-system/code/reorder/maths.py:116-121` (worked example); `docs/DESIGN.md:203` (open question 2, pack sizes); `:212-213` (interview question 3).
+**Reference:** `p16-inventory-understand-system/code/reorder/maths.py:72-77` (worked example); `docs/DESIGN.md` section 12, item 2 (pack sizes); section 13, question 3.
 
 **Concepts to look up:** square-root scaling, sensitivity analysis, supplier pack sizes.
 
@@ -632,13 +632,13 @@ Check each point against the learner's answer.
 2. Why does rounding to a pack size differ from rounding up to a unit?
    <details><summary>Answer key (tutor only)</summary>
 
-   A pack size is a supplier constraint. The reference has no data for it (`docs/DESIGN.md:203`).
+   A pack size is a supplier constraint. The reference has no data for it (`docs/DESIGN.md` section 12, item 2).
    </details>
 
 3. Which input is the assumption that breaks first in a seasonal business?
    <details><summary>Answer key (tutor only)</summary>
 
-   Constant demand D (`docs/DESIGN.md:212-213`).
+   Constant demand D (`docs/DESIGN.md` section 13, question 3).
    </details>
 
 **Pseudocode:**
@@ -653,7 +653,7 @@ Check each point against the learner's answer.
 **Review checklist (tutor):**
 1. The prediction is 100.
 2. The learner does not claim EOQ halves. It falls by about 0.71.
-3. The learner names one open question (`docs/DESIGN.md:200-204`).
+3. The learner names one open question (`docs/DESIGN.md` section 12).
 
 **Common mistakes:**
 - Predicting 71 by halving 142 instead of scaling by one over the square root of two.
@@ -683,7 +683,7 @@ Check each point against the learner's answer.
   1. Which EOQ assumption breaks first in a real warehouse?
      <details><summary>Answer hint</summary>
 
-     Seasonal demand, or volume discounts. Name one and say how to test it. Reference: `docs/DESIGN.md:212-213`.
+     Seasonal demand, or volume discounts. Name one and say how to test it. Reference: `docs/DESIGN.md` section 13, question 3.
      </details>
   2. Why do doubling D and doubling H both change EOQ by a square root?
      <details><summary>Answer hint</summary>
@@ -703,7 +703,7 @@ Check each point against the learner's answer.
 
 ## Phase 4: Input rules
 
-Delivers: the input rules that return error values. Done when (PHASES.md:11): the 7 error tests pass, and `grep -n "raise" reorder/maths.py` shows no raised exceptions.
+Delivers: the input rules that return error values. Done when (PHASES.md:11): the 7 error tests pass, and `grep -rn "raise" reorder/` shows no raised exceptions.
 
 ### Stage 4.1: Trace the seven error branches
 
@@ -711,7 +711,7 @@ Delivers: the input rules that return error values. Done when (PHASES.md:11): th
 
 **Files the learner creates or edits:** none. The learner reads `reorder/maths.py` and `tests/test_reorder_maths.py`.
 
-**Reference:** `p16-inventory-understand-system/code/reorder/maths.py:27-52` (`_to_decimal` and `_prepare`). Error tests: `code/tests/test_reorder_maths.py:51-55` (negative demand), `:58-61` (negative lead time), `:64-67` (float), `:70-73` (NaN), `:76-79` (zero holding), `:82-85` (zero order), `:88-91` (non-numeric).
+**Reference:** `p16-inventory-understand-system/code/reorder/common.py:27-52` (`_to_decimal` and `_prepare`). Error tests: `code/tests/test_reorder_maths.py:63-68` (negative demand), `:70-74` (negative lead time), `:76-80` (float), `:82-86` (NaN), `:88-92` (zero holding), `:94-98` (zero order), `:100-103` (non-numeric).
 
 **Concepts to look up:** `isinstance`, `Decimal.is_finite`, `InvalidOperation`, the `Result` error path, pytest substring assertions.
 
@@ -719,19 +719,19 @@ Delivers: the input rules that return error values. Done when (PHASES.md:11): th
 1. Why check finite before `< 0`?
    <details><summary>Answer key (tutor only)</summary>
 
-   A comparison with NaN raises `InvalidOperation`, so the finite check must come first (`code/reorder/maths.py:45-48`).
+   A comparison with NaN raises `InvalidOperation`, so the finite check must come first (`code/reorder/common.py:45-48`).
    </details>
 
 2. Which branch catches the string "twelve"?
    <details><summary>Answer key (tutor only)</summary>
 
-   `Decimal("twelve")` raises `InvalidOperation`, an `ArithmeticError`, which `_to_decimal` catches (`code/reorder/maths.py:30-33`).
+   `Decimal("twelve")` raises `InvalidOperation`, an `ArithmeticError`, which `_to_decimal` catches (`code/reorder/common.py:30-33`).
    </details>
 
 3. Why does zero holding need `positive`, but zero demand does not?
    <details><summary>Answer key (tutor only)</summary>
 
-   H is a divisor. Zero demand is a valid input (`code/reorder/maths.py:123-124`).
+   H is a divisor. Zero demand is a valid input (`code/reorder/maths.py:79-80`).
    </details>
 
 **Pseudocode:**
@@ -746,16 +746,16 @@ Delivers: the input rules that return error values. Done when (PHASES.md:11): th
 **Review checklist (tutor):**
 1. Each error test maps to a line in `_to_decimal` or `_prepare`.
 2. The learner states the substring each test checks.
-3. The learner explains why NaN gives "finite" (`maths.py:46`).
+3. The learner explains why NaN gives "finite" (`common.py:46`).
 4. The table has seven rows.
 
 **Common mistakes:**
 - Thinking NaN fails the `< 0` branch. Spot: the table says "zero or more" for NaN.
-- Expecting "not float" for a bool. Spot: the bool message says "not bool" (`maths.py:29`).
+- Expecting "not float" for a bool. Spot: the bool message says "not bool" (`common.py:29`).
 
 **Verify:** `pytest -q -k "negative_demand or negative_lead or float_input or nan_input or zero_holding or zero_order_cost or non_numeric"`. Pass: `7 passed`.
 
-**Known reference issues:** non-numeric test added at review (`code/README.md:48`).
+**Known reference issues:** non-numeric test added at review (`code/README.md:51`).
 
 **Recall questions after the stage:**
 1. Which function returns the "not float" message?
@@ -777,7 +777,7 @@ Check each point against the learner's answer.
 
 **Files the learner creates or edits:** `tests/test_reorder_maths.py` (two new tests).
 
-**Reference:** `p16-inventory-understand-system/code/reorder/maths.py:28-29` (bool branch), `:30-33` (TypeError for None). Claim: `docs/DESIGN.md:86` (N5). Non-numeric row: `docs/DESIGN.md:178`.
+**Reference:** `p16-inventory-understand-system/code/reorder/common.py:28-29` (bool branch), `:30-33` (TypeError for None). Claim: `docs/DESIGN.md:86` (N5). Non-numeric row: `docs/DESIGN.md:181`.
 
 **Concepts to look up:** `bool` is a subclass of `int`; `Decimal(None)` raises `TypeError`; `grep -n "raise"`.
 
@@ -785,44 +785,44 @@ Check each point against the learner's answer.
 1. Why is `True` a problem as an input?
    <details><summary>Answer key (tutor only)</summary>
 
-   `bool` is an `int` subclass, so it would pass as 1 without a message (`code/reorder/maths.py:28`).
+   `bool` is an `int` subclass, so it would pass as 1 without a message (`code/reorder/common.py:28`).
    </details>
 
 2. What does `Decimal(None)` raise?
    <details><summary>Answer key (tutor only)</summary>
 
-   `TypeError`, caught at `code/reorder/maths.py:32`.
+   `TypeError`, caught at `code/reorder/common.py:32`.
    </details>
 
 3. Why must the module have no `raise` statements?
    <details><summary>Answer key (tutor only)</summary>
 
-   An exception breaks the agent's loop. The contract is a value (`code/reorder/maths.py:7`; `docs/PHASES.md:11`).
+   An exception breaks the agent's loop. The contract is a value (`code/reorder/common.py:7`; `docs/PHASES.md:11`).
    </details>
 
 **Pseudocode:**
 1. Write `test_bool_input_is_refused`: pass `True` and expect "not bool".
 2. Write `test_none_input_is_refused`: pass `None` and expect "must be a number".
 3. Run both.
-4. Run `grep -n "raise" reorder/maths.py`.
+4. Run `grep -rn "raise" reorder/`.
 
 **Learner writes:**
 - [ ] the two new tests
 - [ ] a note with the grep result
 
 **Review checklist (tutor):**
-1. The bool test expects "not bool" (`maths.py:29`).
-2. The None test expects "must be a number" (`maths.py:33`).
-3. The grep prints nothing (`maths.py` has no `raise`).
+1. The bool test expects "not bool" (`common.py:29`).
+2. The None test expects "must be a number" (`common.py:33`).
+3. The grep prints nothing (no module in `reorder/` has a `raise`).
 4. The tests check a returned value, not `pytest.raises`.
 
 **Common mistakes:**
 - `pytest.raises` for these inputs. Spot: the contract is an error value.
 - Expecting "not float" for True. Spot: the message says "not bool".
 
-**Verify:** `pytest -q tests/test_reorder_maths.py` gives `16 passed`. `grep -n "raise" reorder/maths.py` prints nothing.
+**Verify:** `pytest -q tests/test_reorder_maths.py` gives `17 passed`. `grep -rn "raise" reorder/` prints nothing.
 
-**Known reference issues:** `docs/DESIGN.md:86` (N5) says every error branch is tested. The bool branch (`maths.py:28-29`) and the None path (`maths.py:32-33`) have no test in `code/tests/test_reorder_maths.py`. The review pass said the set was complete (`code/README.md:48`). That was partly wrong.
+**Known reference issues:** `docs/DESIGN.md:86` (N5) says every error branch is tested. The bool branch (`common.py:28-29`) and the None path (`common.py:30-33`) have no test in `code/tests/test_reorder_maths.py`. The review pass said the set was complete (`code/README.md:51`). That was partly wrong.
 
 **Recall questions after the stage:**
 1. Why is a bool refused?
@@ -836,7 +836,7 @@ Check each point against the learner's answer.
 3. Points: no raised exceptions in the module.
 </details>
 
-**Done when:** 16 tests pass and grep is empty.
+**Done when:** 17 tests in `test_reorder_maths.py` pass (the guard included) and grep is empty.
 
 ### Phase 4 end
 
@@ -845,7 +845,7 @@ Check each point against the learner's answer.
   1. Who reads the error string?
      <details><summary>Answer hint</summary>
 
-     An agent reporting to a user, or a person checking a CSV row. Reference: `docs/DESIGN.md:210-211`.
+     An agent reporting to a user, or a person checking a CSV row. Reference: `docs/DESIGN.md` section 13, question 2.
      </details>
   2. Why return `Result` and not `None` for errors?
      <details><summary>Answer hint</summary>
@@ -855,7 +855,7 @@ Check each point against the learner's answer.
   3. What is the risk of error values?
      <details><summary>Answer hint</summary>
 
-     A caller ignores `.ok` and uses `.value`, which is `None`, and fails later. Check `.ok` first, as the README says (`code/README.md:44`).
+     A caller ignores `.ok` and uses `.value`, which is `None`, and fails later. Check `.ok` first, as the README says (`code/README.md:47`).
      </details>
   4. Which input is most likely to be wrong in real data?
      <details><summary>Answer hint</summary>
@@ -873,9 +873,9 @@ Delivers: `Decision` and `reorder_decision(current_stock, d, L, SS)`. The functi
 
 **Goal:** `Decision` exists, and `reorder_decision` handles the stock-above-reorder-point branch. SKU001 gives 1.0 day left, SKU003 gives 28.0 days, and the inline example gives 1.25 days. The at-or-below branch is still a placeholder.
 
-**Files the learner creates or edits:** `reorder/maths.py` (add the `Decision` dataclass and `reorder_decision`), `tests/test_site_decision.py` (new file, three tests).
+**Files the learner creates or edits:** `reorder/decision.py` (new: the `Decision` dataclass and `reorder_decision`; `reorder/maths.py` is not changed in this phase), `tests/test_site_decision.py` (new file, three tests).
 
-**Reference:** `p16-inventory-understand-system/code/reorder/maths.py:140-147` (`Decision`), `:150-188` (`reorder_decision`: docstring 151-168; body 169-188; the above-ROP branch is 186-188). Tests: `code/tests/test_site_decision.py:14-20` (SKU001), `:32-37` (SKU003), `:40-46` (inline example).
+**Reference:** `p16-inventory-understand-system/code/reorder/decision.py:16-23` (`Decision`), `:26-65` (`reorder_decision`: docstring 27-44; body 46-65; the above-ROP branch is 63-65). Tests: `code/tests/test_site_decision.py:14-20` (SKU001), `:32-37` (SKU003), `:40-46` (inline example).
 
 **Concepts to look up:** `@dataclass(frozen=True)` with typed fields, `Decimal(0)`, `Decimal` division with `/`, `_prepare` with a dict of four names, reusing `reorder_point` inside another function, `Result(value=Decision(...))`.
 
@@ -883,7 +883,7 @@ Delivers: `Decision` and `reorder_decision(current_stock, d, L, SS)`. The functi
 1. Why does the `Decision` hold the reorder point too, not only the yes or no?
    <details><summary>Answer key (tutor only)</summary>
 
-   The caller explains the trigger to a person or an agent, so it needs the number behind the answer (`code/reorder/maths.py:141-147`).
+   The caller explains the trigger to a person or an agent, so it needs the number behind the answer (`code/reorder/decision.py:17-23`).
    </details>
 
 2. Why is days left exact at 1.25 when the site says "about 1.2"?
@@ -895,7 +895,7 @@ Delivers: `Decision` and `reorder_decision(current_stock, d, L, SS)`. The functi
 3. Why days left = (stock - reorder point) / demand, and not stock / demand?
    <details><summary>Answer key (tutor only)</summary>
 
-   The stock above the trigger is the buffer. Dividing it by demand gives the days until the trigger is reached. Stock divided by demand gives the days until the stock runs out, which is a different number (`code/reorder/maths.py:186-188`).
+   The stock above the trigger is the buffer. Dividing it by demand gives the days until the trigger is reached. Stock divided by demand gives the days until the stock runs out, which is a different number (`code/reorder/decision.py:63-65`).
    </details>
 
 **Pseudocode:**
@@ -914,11 +914,11 @@ Delivers: `Decision` and `reorder_decision(current_stock, d, L, SS)`. The functi
 - [ ] `tests/test_site_decision.py` with the imports and three tests: SKU001, SKU003, the inline example
 
 **Review checklist (tutor):**
-1. `Decision` is a frozen dataclass with four fields (`maths.py:140-147`).
-2. `_prepare` names all four inputs, and its error return comes before the `reorder_point` call (`maths.py:169-178`).
-3. The `reorder_point` error is returned unchanged (`maths.py:180-181`).
-4. The zero-demand check comes before the division (`maths.py:186-187`).
-5. Days left is `(stock - rop) / demand`, not `stock / demand` (`maths.py:188`).
+1. `Decision` is a frozen dataclass with four fields (`decision.py:16-23`).
+2. `_prepare` names all four inputs, and its error return comes before the `reorder_point` call (`decision.py:46-55`).
+3. The `reorder_point` error is returned unchanged (`decision.py:57-58`).
+4. The zero-demand check comes before the division (`decision.py:63-64`).
+5. Days left is `(stock - rop) / demand`, not `stock / demand` (`decision.py:65`).
 6. The tests check exact values: `Decimal("1.0")` (`test_site_decision.py:19`), `Decimal("28.0")` (`:37`), `Decimal("1.25")` (`:46`).
 
 **Common mistakes:**
@@ -930,7 +930,7 @@ Delivers: `Decision` and `reorder_decision(current_stock, d, L, SS)`. The functi
 
 **Known reference issues:**
 - The site says "about 1.2 days" for the inline example. The reference keeps the exact 1.25 (`docs/DESIGN.md:122`, D7).
-- `reorder/maths.py` is about 190 lines, above the 150-line guide (`docs/DESIGN.md:123`, D8). Split it when it grows.
+- The module split is done (27 Nov): this phase's code is in `reorder/decision.py`, and `reorder/maths.py` holds only the three formulas (`docs/DESIGN.md:123`, D8).
 
 **Recall questions after the stage:**
 1. Which four fields does `Decision` hold?
@@ -950,9 +950,9 @@ Check each point against the learner's answer.
 
 **Goal:** the at-or-below branch gives `quantity = ROP + d x L - stock`, rounded up. SKU002 gives 55. Stock equal to the ROP triggers an order. The rounding case gives 62. The error cases return error values.
 
-**Files the learner creates or edits:** `reorder/maths.py` (replace the at-or-below placeholder), `tests/test_site_decision.py` (add six tests).
+**Files the learner creates or edits:** `reorder/decision.py` (replace the at-or-below placeholder), `tests/test_site_decision.py` (add six tests).
 
-**Reference:** `p16-inventory-understand-system/code/reorder/maths.py:183-185` (at-or-below branch). Tests: `code/tests/test_site_decision.py:23-30` (SKU002), `:49-53` (stock equal to ROP), `:56-60` (rounding to 62), `:63-66` (zero demand), `:69-72` (negative stock), `:75-78` (float stock).
+**Reference:** `p16-inventory-understand-system/code/reorder/decision.py:60-62` (at-or-below branch). Tests: `code/tests/test_site_decision.py:23-30` (SKU002), `:49-53` (stock equal to ROP), `:56-60` (rounding to 62), `:63-66` (zero demand), `:69-72` (negative stock), `:75-78` (float stock).
 
 **Concepts to look up:** `<=` for the trigger, `_round_up` on a whole sum, `Decimal(0)` for a quantity that is not needed, `Decimal("10.1") * 3`.
 
@@ -960,13 +960,13 @@ Check each point against the learner's answer.
 1. Why is the quantity ROP + d x L - stock, and not ROP - stock?
    <details><summary>Answer key (tutor only)</summary>
 
-   ROP - stock only refills to the trigger. The extra d x L covers the wait for the next delivery and one more cycle. The site says so: "enough to cover the waiting period, the cushion, and one more delivery cycle" (`code/reorder/maths.py:183-184`).
+   ROP - stock only refills to the trigger. The extra d x L covers the wait for the next delivery and one more cycle. The site says so: "enough to cover the waiting period, the cushion, and one more delivery cycle" (`code/reorder/decision.py:61-62`).
    </details>
 
 2. Why `<=` and not `<` for the trigger?
    <details><summary>Answer key (tutor only)</summary>
 
-   The site's rule is "stock at or below the reorder point means reorder". At exactly the ROP the wait has already started (`code/reorder/maths.py:183`; `code/tests/test_site_decision.py:49-53`).
+   The site's rule is "stock at or below the reorder point means reorder". At exactly the ROP the wait has already started (`code/reorder/decision.py:60`; `code/tests/test_site_decision.py:49-53`).
    </details>
 
 3. Why does the quantity use the rounded ROP, not the raw value?
@@ -987,10 +987,10 @@ Check each point against the learner's answer.
 - [ ] six tests in `tests/test_site_decision.py`
 
 **Review checklist (tutor):**
-1. The at-or-below branch uses `<=` (`maths.py:183`).
-2. The quantity adds demand times lead time, subtracts stock, and rounds up (`maths.py:184`).
-3. `days_left` is `Decimal(0)` when an order is placed (`maths.py:185`).
-4. The zero-demand error is only in the above-ROP branch (`maths.py:186-187`).
+1. The at-or-below branch uses `<=` (`decision.py:60`).
+2. The quantity adds demand times lead time, subtracts stock, and rounds up (`decision.py:61`).
+3. `days_left` is `Decimal(0)` when an order is placed (`decision.py:62`).
+4. The zero-demand error is only in the above-ROP branch (`decision.py:63-64`).
 5. The rounding test expects 62, not 61 (`test_site_decision.py:60`).
 6. The error tests check substrings: "must be above zero to count days left" (`:66`), "current_stock" (`:72`), "not float" (`:78`).
 
@@ -999,9 +999,9 @@ Check each point against the learner's answer.
 - Using `<` for the trigger. Spot: the stock-equal test (70) fails with `reorder_now` False.
 - Truncating with `int()` or `round()`. Spot: 61.3 becomes 61, and the rounding test fails.
 
-**Verify:** `pytest -q tests/test_site_decision.py`. Pass: `9 passed`. Then `pytest -q`: `23 passed` without Stage 4.2, or `25 passed` with it.
+**Verify:** `pytest -q tests/test_site_decision.py`. Pass: `9 passed`. Then `pytest -q`: `24 passed` without Stage 4.2, or `26 passed` with it.
 
-**Known reference issues:** the zero-demand error is our choice. The site does not say what to show when demand is zero and stock is above the trigger (`docs/DESIGN.md:185`).
+**Known reference issues:** the zero-demand error is our choice, stated in `docs/DESIGN.md` section 12, item 4. The site does not say what to show when demand is zero and stock is above the trigger.
 
 **Teaching-tip exercise (after the tests pass):** the site asks for inputs where the answer looks wrong. Find one input with a long lead time where the reorder says yes even though stock looks high. Then find one with a short lead time and low demand where it says no. Write down one real event the formula misses (a festival demand spike, a supplier strike, a minimum order of 500 units). Keep it in your notes.
 
@@ -1026,7 +1026,7 @@ Check each point against the learner's answer.
   1. Why return a dataclass from `reorder_decision` instead of a tuple?
      <details><summary>Answer hint</summary>
 
-     Named fields are hard to misorder. The agent reads `.reorder_now` and `.quantity` by name. Reference: `code/reorder/maths.py:140-147`.
+     Named fields are hard to misorder. The agent reads `.reorder_now` and `.quantity` by name. Reference: `code/reorder/decision.py:16-23`.
      </details>
   2. Who decides between "1.25" and "about 1.2"?
      <details><summary>Answer hint</summary>
@@ -1050,11 +1050,11 @@ Delivers: `docs/TOUR.md` with one line per file in p15's app, a traced request, 
 
 ### Stage 6.1: Part 1, one line per file
 
-**Goal:** the learner's `docs/TOUR.md` has 14 rows for p15's app files and 7 rows for the root files of p15's code folder.
+**Goal:** the learner's `docs/TOUR.md` has 16 rows for p15's app files and 8 rows for the root files of p15's code folder (the seven files and the `scripts/` folder).
 
 **Files the learner creates or edits:** `docs/TOUR.md` (Part 1 and Part 1b).
 
-**Reference:** `p16-inventory-understand-system/docs/TOUR.md:7-22` (Part 1 table), `:28-36` (Part 1b). The 14 app files are `app/__init__.py`, `app/api.py`, `app/ui.py`, `app/core/__init__.py`, `app/core/config.py`, `app/core/llminfo.py`, `app/agent/__init__.py`, `app/agent/tools.py`, `app/agent/graph.py`, `app/db/__init__.py`, `app/db/models.py`, `app/db/session.py`, `app/db/repository.py`, `app/db/seed.py` (all under `p15-inventory-start-here/code/`).
+**Reference:** `p16-inventory-understand-system/docs/TOUR.md:7-24` (Part 1 table), `:30-39` (Part 1b). The 16 app files are `app/__init__.py`, `app/api.py`, `app/ui.py`, `app/core/__init__.py`, `app/core/config.py`, `app/core/llminfo.py`, `app/agent/__init__.py`, `app/agent/tools.py`, `app/agent/reorder.py`, `app/agent/graph.py`, `app/db/__init__.py`, `app/db/models.py`, `app/db/session.py`, `app/db/repository.py`, `app/db/seed.py`, `app/db/retention.py` (all under `p15-inventory-start-here/code/`). The last two were added in p15's 27 Nov pass, and so was the reorder row.
 
 **Concepts to look up:** Markdown relative links, reading a codebase by its module docstring and public names, `find . -name "*.py"`.
 
@@ -1080,17 +1080,17 @@ Delivers: `docs/TOUR.md` with one line per file in p15's app, a traced request, 
 **Pseudocode:**
 1. List the p15 `app/` files with `find`.
 2. Write one row per file: a link and a one-sentence job.
-3. Write a second table with the seven root files of p15's `code/` folder.
+3. Write a second table with the root files of p15's `code/` folder: the seven files and the `scripts/` folder.
 
 **Learner writes:**
-- [ ] 14 app rows
-- [ ] 7 root-file rows
+- [ ] 16 app rows
+- [ ] 8 root rows
 
 **Review checklist (tutor):**
-1. 14 app rows, one per file, no duplicates (reference `docs/TOUR.md:9-22`).
+1. 16 app rows, one per file, no duplicates (reference `docs/TOUR.md:9-24`).
 2. Each job says what the file does, not what it imports.
-3. Part 1b lists 7 root files (`docs/TOUR.md:30-36`).
-4. The `db/seed.py` row says it validates the fixture and loads it (`docs/TOUR.md:22`).
+3. Part 1b lists 8 root rows (`docs/TOUR.md:32-39`).
+4. The `db/seed.py` row says it validates the fixture and loads it, as the admin login (`docs/TOUR.md:23`).
 5. The learner's links go to `../../p15-inventory-start-here/app/...`, with no `code/` segment.
 
 **Common mistakes:**
@@ -1100,7 +1100,7 @@ Delivers: `docs/TOUR.md` with one line per file in p15's app, a traced request, 
 
 **Verify:** `grep -o "../../p15" docs/TOUR.md | wc -l` gives at least 21. Open each link in the editor; each one resolves.
 
-**Known reference issues:** the reference links point at `code/app/...`. In the learner's copy they must drop `code/`. Review pass added Part 1b (`code/README.md:52`; `docs/TOUR.md:24-36`).
+**Known reference issues:** the reference links point at `code/app/...`. In the learner's copy they must drop `code/`. Review pass added Part 1b, and the 27 Nov pass corrected the Part 1 rows for the four-tool file, the chat log and the routes (`code/README.md`, review-pass notes; `docs/TOUR.md:26-39`).
 
 **Recall questions after the stage:**
 1. How many app files are there?
@@ -1114,7 +1114,7 @@ Check each point against the learner's answer.
 3. Points: it does not resolve in the learner copy.
 </details>
 
-**Done when:** 14 app rows and 7 root rows exist, and every link resolves.
+**Done when:** 16 app rows and 8 root rows exist, and every link resolves.
 
 ### Stage 6.2: Part 2, one request end to end
 
@@ -1122,7 +1122,7 @@ Check each point against the learner's answer.
 
 **Files the learner creates or edits:** `docs/TOUR.md` (Part 2).
 
-**Reference:** `p16-inventory-understand-system/docs/TOUR.md:40-59` (Part 2 steps 1-12 at lines 44-55; timing at 57; write note at 59). Code: `p15-inventory-start-here/code/app/api.py:39-42`, `:65-72`; `code/app/agent/graph.py:64-66`, `:70`; `code/app/agent/tools.py:64-70`; `code/app/db/repository.py:28-31`, `:63-66`.
+**Reference:** `p16-inventory-understand-system/docs/TOUR.md:43-62` (Part 2 steps 1-12 at lines 47-58; timing at line 60; write note at line 62). Code: `p15-inventory-start-here/code/app/api.py:44-47` (require_api_key), `:76-84` (chat); `code/app/agent/graph.py:72-74` (route); `code/app/agent/tools.py:73-79` (low_stock_items); `code/app/db/repository.py:88-91` (list_stock_levels), `:53` and `:55` (the two write methods in the protocol).
 
 **Concepts to look up:** request path across layers, LangGraph conditional routing, `ToolNode`, `ToolMessage`, `GraphRecursionError` mapped to 503.
 
@@ -1130,19 +1130,19 @@ Check each point against the learner's answer.
 1. Which step first rejects a bad request?
    <details><summary>Answer key (tutor only)</summary>
 
-   Step 3, the key check in `require_api_key` (`api.py:39-42`).
+   Step 3, the key check in `require_api_key` (`api.py:44-47`).
    </details>
 
 2. Where does the model's tool choice become code?
    <details><summary>Answer key (tutor only)</summary>
 
-   In `route`, which sends a tool call to the `tools` node (`graph.py:64-66`, `:70`).
+   In `route`, which sends a tool call to the `tools` node (`graph.py:72-74`).
    </details>
 
 3. Where would a write happen if one existed?
    <details><summary>Answer key (tutor only)</summary>
 
-   In a tool at step 7, or a repository method at step 8. There is none (`repository.py:28-31`).
+   In a tool at step 7, or a repository method at step 8. The tools call only read methods. The two writes, `log_chat` and `upsert_product`, are called from `chat` and `POST /inventory`, not from a tool (`repository.py:53`, `:55`; `api.py:94-98`).
    </details>
 
 **Pseudocode:**
@@ -1155,20 +1155,20 @@ Check each point against the learner's answer.
 - [ ] 12 steps, each with a file and a function name
 
 **Review checklist (tutor):**
-1. Each step names a file and function (`docs/TOUR.md:44-55`).
-2. Step 6 says the model picks the tool, not the identity (`docs/TOUR.md:49`).
-3. Step 11 maps `GraphRecursionError` to 503 (`docs/TOUR.md:54`).
-4. The closing note says no tool writes (`docs/TOUR.md:59`).
+1. Each step names a file and function (`docs/TOUR.md:47-58`).
+2. Step 6 says the model picks the tool, not the identity (`docs/TOUR.md:52`).
+3. Step 11 maps `GraphRecursionError` to 503 (`docs/TOUR.md:57`).
+4. The closing note says no tool writes (`docs/TOUR.md:62`).
 5. The learner's line numbers match the files when opened.
 
 **Common mistakes:**
 - A step with no file. Spot: "the app does the thing".
-- Claiming TLS without `sslmode`. Spot: step 8 must say TLS only applies if the URL carries `sslmode=require`, and the code does not enforce it (`docs/TOUR.md:51`).
-- No error path. Spot: `tool_failed` is missing (`docs/TOUR.md:52`).
+- Claiming TLS without `sslmode`. Spot: step 8 must say `make_engine` refuses a URL without `sslmode=require` (`code/app/db/session.py:19-20`).
+- No error path. Spot: `tool_failed` is missing (`docs/TOUR.md:55`).
 
 **Verify:** open each step's file. Every step has one file and one function.
 
-**Known reference issues:** none listed in the README for the tour. Step 8's TLS statement is correct: the code does not enforce `sslmode` (`docs/TOUR.md:51`; p15 `docs/adr/ADR-001-sqlite-efs-to-postgresql.md:13`).
+**Known reference issues:** none listed in the README for the tour. Step 8's TLS statement is checked against the code: `make_engine` enforces `sslmode` (`code/app/db/session.py:19-20`; `docs/TOUR.md:54`), and ADR-001 records the change.
 
 **Recall questions after the stage:**
 1. What is step 3?
@@ -1190,7 +1190,7 @@ Check each point against the learner's answer.
 
 **Files the learner creates or edits:** `docs/TOUR.md` (Part 3 and Part 4).
 
-**Reference:** `p16-inventory-understand-system/docs/TOUR.md:61-85` (Part 3: table at 65-79, concept notes at 81-85), `:87-145` (Part 4: eight questions, each with its `<details>` block). Decision: `docs/adr/ADR-002-azure-and-claude-instead-of-aws-and-openai.md`. The course mapping: `p15-inventory-start-here/docs/DESIGN.md#course-aws-to-azure-mapping`.
+**Reference:** `p16-inventory-understand-system/docs/TOUR.md:64-88` (Part 3: table at 68-82, concept notes at 84-88), `:90-146` (Part 4: eight questions, each with its `<details>` block). Decision: `docs/adr/ADR-002-azure-and-claude-instead-of-aws-and-openai.md`. The course mapping: `p15-inventory-start-here/docs/DESIGN.md#course-aws-to-azure-mapping`.
 
 **Concepts to look up:** Azure Container Apps, external and internal ingress, Azure Files, Container Apps secrets and Key Vault, managed identity, Log Analytics, ARM and Bicep, `<details><summary>` in Markdown.
 
@@ -1198,7 +1198,7 @@ Check each point against the learner's answer.
 1. What replaces the Application Load Balancer on Container Apps?
    <details><summary>Answer key (tutor only)</summary>
 
-   The external ingress of the Container App (`docs/TOUR.md:72`, the ALB row; the site's "Azure calls it" line).
+   The external ingress of the Container App (`docs/TOUR.md:75`, the ALB row; the site's "Azure calls it" line).
    </details>
 
 2. Why does p15 have no EFS-style row for the database?
@@ -1226,10 +1226,10 @@ Check each point against the learner's answer.
 - [ ] eight Part 4 questions, each answer inside a `<details>` block
 
 **Review checklist (tutor):**
-1. Part 3 has 13 rows, one per service on the site, no duplicates (`docs/TOUR.md:67-79`).
+1. Part 3 has 13 rows, one per service on the site, no duplicates (`docs/TOUR.md:70-82`).
 2. Each Azure name matches the site's "Azure calls it" line where one exists.
-3. The EFS row (`docs/TOUR.md:74`) says p15 uses PostgreSQL (p15 ADR-001).
-4. Every Part 4 answer sits inside a `<details>` block (`docs/TOUR.md:93-145`).
+3. The EFS row (`docs/TOUR.md:77`) says p15 uses PostgreSQL (p15 ADR-001), and Azure Files is the equivalent it does not use.
+4. Every Part 4 answer sits inside a `<details>` block (`docs/TOUR.md:96-146`).
 5. The answer to question 4 says three by the site's count, names `graph.py`, and says p15 can differ.
 6. Nothing in Part 3 or Part 4 tells the learner to deploy (deploys are p17 and p18).
 
@@ -1240,7 +1240,7 @@ Check each point against the learner's answer.
 
 **Verify:** `grep -c "<details>" docs/TOUR.md` gives 8. Part 3 has 13 table rows (count the rows between the header and the concept notes).
 
-**Known reference issues:** the site's guard-rail numbers (6 rounds, 45 s timeout) are OpenAI settings. p15 uses Claude, so the numbers do not carry over (ADR-002, Consequences). Review pass: none in these lines.
+**Known reference issues:** the site's guard-rail numbers (6 rounds, 45 s timeout) are OpenAI settings. p15 uses Claude, so the numbers do not carry over (ADR-002, Consequences). The 27 Nov pass checked the Part 3 rows against p15's code and corrected four of them: Cloud Map (p15 has no internal ingress), EFS (Azure Files is not used), SSM (Key Vault is used) and CloudFormation (p17 Azure CLI scripts, no template).
 
 **Recall questions after the stage:**
 1. What replaces the ALB on Container Apps?
@@ -1268,12 +1268,12 @@ Check each point against the learner's answer.
   2. Which layer would you change first to add a tool?
      <details><summary>Answer hint</summary>
 
-     `tools.py` for the logic, then `make_tools` in `graph.py` (`code/app/agent/graph.py:35-53`).
+     `tools.py` for the logic, then `make_tools` in `graph.py` (`p15-inventory-start-here/code/app/agent/graph.py:38-61`).
      </details>
   3. Which step is most likely to be slow?
      <details><summary>Answer hint</summary>
 
-     Steps 5 and 10, the model calls (`docs/TOUR.md:57`).
+     Steps 5 and 10, the model calls (`docs/TOUR.md:60`).
      </details>
   4. How would you keep the tour true after p15 changes?
      <details><summary>Answer hint</summary>
@@ -1291,63 +1291,63 @@ Delivers: a one-page wire-in plan and a retro. Done when (PHASES.md:14): the pla
 
 **Files the learner creates or edits:** none in the repo. The plan lives in the learner's own notes.
 
-**Reference:** `p15-inventory-start-here/code/app/agent/tools.py:73-94` (draft_reorder), with `:81` (stored reorder point check), `:83` (total), `:89` (order quantity). Stored columns: `p15-inventory-start-here/code/app/db/models.py:22-27`. Decision: `p16-inventory-understand-system/docs/DESIGN.md:121` (D6). Open question: `docs/DESIGN.md:202-203`. Migrations: `p15-inventory-start-here/docs/DESIGN.md:226`.
+**Reference (current p15, after its 27 Nov pass):** p15 no longer stores a reorder point. It stores the inputs (`p15-inventory-start-here/code/app/db/models.py:20-29`: `avg_daily_demand`, `lead_time_days`, `safety_stock`) and computes the point in `p15-inventory-start-here/code/app/agent/reorder.py:26-39` (`calculate`, the same formulas as this package). `code/app/agent/tools.py:82-104` (`draft_reorder`) calls it at `:90`. Decision: `p16-inventory-understand-system/docs/DESIGN.md:121` (D6). Open question: `docs/DESIGN.md` section 12, item 1. Migrations: p15 DESIGN open question 5 (Alembic).
 
 **Concepts to look up:** change planning, blast radius, tests as the contract, when a change needs an ADR.
 
 **Concept questions before coding:**
-1. Which p15 function would call `reorder_point`?
+1. Which p15 code already does the reorder point, and who calls it?
    <details><summary>Answer key (tutor only)</summary>
 
-   `draft_reorder` in `tools.py:73-94`.
+   `calculate` in `app/agent/reorder.py` (line 26). `check_stock` and `draft_reorder` in `tools.py` call it. So the question is which copy the tools use, not whether to add the maths.
    </details>
 
 2. Which inputs does the maths need that p15 does not store?
    <details><summary>Answer key (tutor only)</summary>
 
-   Demand, lead time, sigma, order cost and holding cost. The products table has only the reorder point and order quantity (`models.py:22-27`). The site decision also needs the current stock, which p15 has as a ledger sum, not a column.
+   None of the reorder-point inputs: p15 stores demand, lead time and safety stock (`models.py:27-29`). Sigma (for safety stock) and the order and holding costs (for EOQ) are not stored, and EOQ is not used by p15 yet. The site decision needs the current stock, which p15 has as a ledger sum, not a column.
    </details>
 
 3. Why is this a design change and not a refactor?
    <details><summary>Answer key (tutor only)</summary>
 
-   It changes where the numbers come from, so it needs its own tests and an ADR (`docs/DESIGN.md:200`).
+   Two copies of the formulas would drift apart unless one is named the source of truth. Choosing the source, and the tests that keep the copies equal, is a design decision with an ADR (`docs/DESIGN.md` section 12, item 1).
    </details>
 
 **Pseudocode:**
-1. List the p15 lines that read stored values: `tools.py:81`, `:83`, `:89`.
-2. List the inputs the maths needs, and mark each one stored or missing in `models.py:22-27`.
-3. Name the new columns or tables, and the migration step. p15 uses `create_all`, not Alembic (`p15-inventory-start-here/docs/DESIGN.md:226`).
-4. Write the test plan: which draft tests change (`code/tests/test_tools.py:41-54` in p15), and one new test.
-5. State why p15 is unchanged in this project (`docs/DESIGN.md:121`).
+1. List the p15 lines that call the maths: `tools.py:87-90` (`check_stock` and `draft_reorder` through `reorder.calculate`), and the `calculate` body at `reorder.py:26-39`.
+2. Compare the two copies on the same inputs: SKU001 to SKU003 from the site, and the zero-demand case. Write each result in your notes.
+3. Name the source of truth (`docs/DESIGN.md` section 12, item 1), and why. Name the migration step if any: p15 stores the inputs already, and it runs `create_all`, not Alembic (p15 DESIGN open question 5).
+4. Write the test plan: a cross-check test that runs both copies on the same inputs, and the p15 draft tests that would need a change, if any.
+5. State why p15 is unchanged in this project (`docs/DESIGN.md:121`, D6).
 
 **Learner writes:**
-- [ ] a one-page note with the lines, the missing inputs, the migration step, the test plan and the reason p15 is unchanged
+- [ ] a one-page note with the lines, the two results, the source-of-truth choice, the test plan and the reason p15 is unchanged
 
 **Review checklist (tutor):**
-1. The plan names `tools.py:81`, `:83` and `:89`, and `models.py:26-27`.
-2. It lists the missing inputs and says p15 does not store them.
+1. The plan names `tools.py:87-90` and `reorder.py:26-39`, and `models.py:27-29` for the stored inputs.
+2. It records the zero-demand difference: p15 refuses it, this package returns 0.
 3. It explains that p15 stays unchanged here (`docs/DESIGN.md:121`).
-4. It names the draft tests that would change and one new test.
-5. It mentions `create_all` or Alembic (`p15-inventory-start-here/docs/DESIGN.md:226`).
+4. It names one cross-check test and says which copy is the source of truth.
+5. It mentions `create_all` or Alembic (p15 DESIGN open question 5).
 
 **Common mistakes:**
 - Planning edits to `reorder/maths.py` as the wire-in. Spot: the plan changes this project, not p15.
-- Using demand with no source. Spot: no data plan.
+- Saying p15 stores a reorder point. Spot: p15 computes it (`reorder.py:26-39`, p15 DESIGN D14).
 - No line numbers. Spot: "the draft function".
 
 **Verify:** open each named line in p15. Each one matches the description.
 
-**Known reference issues:** p15 stores no demand, lead time, sigma, order cost or holding cost. The wire-in needs a data design first (`docs/DESIGN.md:200-203`).
+**Known reference issues:** the two copies of the formulas differ on zero demand and on the rounding of days (`code/README.md`, Still open). Pick one source of truth before any wire-in (`docs/DESIGN.md` section 12, item 1).
 
 **Recall questions after the stage:**
-1. Which p15 line reads the stored reorder point?
+1. Which p15 line computes the reorder point, and which tool calls it?
 2. Why not change p15 in this project?
 3. What does a wire-in need before code?
 <details><summary>Answer key (tutor only)</summary>
 
 Check each point against the learner's answer.
-1. Points: `tools.py:81`.
+1. Points: `reorder.py:26-39` (`calculate`), called by `draft_reorder` at `tools.py:90`.
 2. Points: `docs/DESIGN.md:121` (D6).
 3. Points: a data design and an ADR.
 </details>
@@ -1360,7 +1360,7 @@ Check each point against the learner's answer.
 
 **Files the learner creates or edits:** the learner's own retro notes.
 
-**Reference:** `p16-inventory-understand-system/docs/PHASES.md:18-23` (retro questions); `docs/DESIGN.md:206-215` (interview questions and hints). Numbers: `code/reorder/maths.py:59-188` (80, 20, 142, and the decision), `code/tests/test_reorder_maths.py:11`, `:17`, `:23` (80, 20, 142); `code/tests/test_site_decision.py:19`, `:37`, `:46` (1.0, 28.0, 1.25).
+**Reference:** `p16-inventory-understand-system/docs/PHASES.md:18-23` (retro questions); `docs/DESIGN.md` section 13 (interview questions and hints). Numbers: `code/reorder/maths.py:15-93` (the formulas: 80, 20, 142), `code/reorder/decision.py:26-65` (the decision), `code/tests/test_reorder_maths.py:25`, `:31`, `:37` (80, 20, 142); `code/tests/test_site_decision.py:19`, `:37`, `:46` (1.0, 28.0, 1.25).
 
 **Concepts to look up:** critique, trade-off, separating measured numbers from hand-checked numbers.
 
@@ -1380,7 +1380,7 @@ Check each point against the learner's answer.
 3. Which question would an interviewer push hardest?
    <details><summary>Answer key (tutor only)</summary>
 
-   The EOQ assumption and the proof of no write path (`docs/DESIGN.md:212-215`).
+   The EOQ assumption and the proof of no write path (`docs/DESIGN.md` section 13, questions 3 and 4).
    </details>
 
 **Pseudocode:**
@@ -1393,7 +1393,7 @@ Check each point against the learner's answer.
 - [ ] four answers, four critiques, and an Evidence Ledger line
 
 **Review checklist (tutor):**
-1. Q1 covers rounding up and holding cost (`docs/PHASES.md:20`; `docs/DESIGN.md:208`).
+1. Q1 covers rounding up and holding cost (`docs/PHASES.md:20`; `docs/DESIGN.md` section 13, question 1).
 2. Q2 covers error values and who reads them (`docs/PHASES.md:21`).
 3. Q3 names the first input to change for seasonal demand (`docs/PHASES.md:22`).
 4. Q4 picks one of the three options and gives a reason (`docs/PHASES.md:23`).
@@ -1404,9 +1404,9 @@ Check each point against the learner's answer.
 - "All tests pass" with no run. Spot: the ledger says Read statically.
 - Q4 without a reason. Spot: an option chosen without a trade-off.
 
-**Verify:** `pytest -q` shows `23 passed`, or `25 passed` if Stage 4.2 is done. The retro has four answers and four critiques.
+**Verify:** `pytest -q` shows `24 passed`, or `26 passed` if Stage 4.2 is done. The retro has four answers and four critiques.
 
-**Known reference issues:** the reference was never run. Anything the learner did not run must say so (`code/README.md:55`).
+**Known reference issues:** the reference was never run. Anything the learner did not run must say so (`code/README.md`, Still open).
 
 **Recall questions after the stage:**
 1. Which answer names the seasonal input?
@@ -1434,7 +1434,7 @@ Check each point against the learner's answer.
   2. What would a stored demand column risk?
      <details><summary>Answer hint</summary>
 
-     Drift from the real sales history, the same risk the stock ledger avoids. Reference: p15 `docs/DESIGN.md:238-239`.
+     Drift from the real sales history, the same risk the stock ledger avoids. Reference: p15 `docs/DESIGN.md` D4 (the ledger sum) and D14 (computed, not stored).
      </details>
   3. How would you version the rounding rule if the business changes it?
      <details><summary>Answer hint</summary>
@@ -1444,6 +1444,6 @@ Check each point against the learner's answer.
   4. What would make you stop trusting these formulas?
      <details><summary>Answer hint</summary>
 
-     No measured stockouts to check them against. Reference: `docs/DESIGN.md:204`.
+     No measured stockouts to check them against. Reference: `docs/DESIGN.md` section 12, item 3.
      </details>
 

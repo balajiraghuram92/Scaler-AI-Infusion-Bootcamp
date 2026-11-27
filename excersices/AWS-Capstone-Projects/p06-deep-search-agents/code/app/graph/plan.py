@@ -8,16 +8,17 @@ from langgraph.types import Send
 from pydantic import ValidationError
 
 from app.budget import MAX_CHECKS, STOP_SEARCH_CAP, STOP_WALL_CLOCK, expired, page_quota, token_quota
+from app.graph.repair import ask_structured
 from app.graph.state import DiligenceState, WorkerInput
 from app.prompts import build_planner_prompt
 from app.schemas import CheckSpec, DiligencePlan
 from app.text import normalize_value
-from app.usage import total_tokens
 
 if TYPE_CHECKING:
     from app.graph.deps import Deps
 
 FENCE_RE = re.compile(r"^\s*```(?:json)?\s*|\s*```\s*$")
+PRIORITY_RANK = {"high": 0, "medium": 1, "low": 2}
 
 
 class PlanError(ValueError):
@@ -51,11 +52,12 @@ def ground_checks(checks: list[CheckSpec], brief: str) -> tuple[list[CheckSpec],
 
 
 def cap_checks(checks: list[CheckSpec], limit: int) -> tuple[list[CheckSpec], list[str]]:
-    """Keep the first `limit` checks. Returns the kept checks and a note when anything was cut."""
-    kept = checks[:limit]
+    """Keep the `limit` checks with the highest priority. Ties keep the model's order. Returns a note when anything was cut."""
+    ranked = sorted(checks, key=lambda c: PRIORITY_RANK[c.priority])
+    kept = ranked[:limit]
     if len(kept) == len(checks):
         return kept, []
-    return kept, [f"planner proposed {len(checks)} checks; kept the first {len(kept)}"]
+    return kept, [f"planner proposed {len(checks)} checks; kept the {len(kept)} with the highest priority"]
 
 
 def renumber(checks: list[CheckSpec]) -> list[CheckSpec]:
@@ -73,14 +75,11 @@ def make_plan_node(deps: "Deps"):
             }
         checks_cap = min(deps.budget.max_searches, MAX_CHECKS)
         try:
-            reply = await deps.llm.ainvoke(build_planner_prompt(state["brief"], checks_cap))
+            parsed, tokens, error = await ask_structured(deps.llm, build_planner_prompt(state["brief"], checks_cap), parse_plan)
         except Exception as exc:  # provider error: fail cleanly, record the type name only
             return {"plan_error": f"planner call failed ({type(exc).__name__})", "round": 1}
-        tokens = [total_tokens(reply)]
-        try:
-            parsed = parse_plan(str(reply.content))
-        except PlanError as exc:
-            return {"plan_error": str(exc), "tokens": tokens, "round": 1}
+        if parsed is None:
+            return {"plan_error": error, "tokens": tokens, "round": 1}
         grounded, notes = ground_checks(parsed.checks, state["brief"])
         if not grounded:
             return {

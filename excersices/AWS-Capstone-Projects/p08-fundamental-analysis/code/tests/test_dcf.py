@@ -50,8 +50,9 @@ def test_high_leverage_with_falling_fcf_raises_the_discount_rate(company_payload
 
 
 def test_fixture_dcf_value_is_hand_worked(company_payload):
-    # FCF 130, growth 12%, discount 9%, terminal 3%. Explicit PV about 705.67, terminal PV about 2556.15.
+    # FCF 130, growth 12%, discount 9%, terminal 3%. Explicit PV about 705.68 (705.681), terminal PV about 2556.15.
     # Enterprise value about 3261.83. Net debt 360 - 190 = 170. Equity 3091.83 over 100 shares = 30.92.
+    # Hand check (27 Nov): DESIGN.md section 12, "Hand check of the golden values", shows every step.
     result = dcf.dcf_value(Decimal("130"), Decimal("170"), Decimal("100"),
                            Decimal("0.12"), Decimal("0.09"), Decimal("0.03"))
     assert result.per_share == Decimal("30.92")

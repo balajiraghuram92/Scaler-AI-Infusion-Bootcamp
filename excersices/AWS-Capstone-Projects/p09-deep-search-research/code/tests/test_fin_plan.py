@@ -58,6 +58,18 @@ def test_prompt_carries_the_rules_and_the_problems_from_an_earlier_attempt():
     assert "Fetch AMD revenue" in prompt
 
 
+def test_prompt_asks_for_a_ticker_on_company_tasks():
+    assert "ticker" in build_finance_plan_prompt(QUESTION, [])
+
+
+def test_a_ticker_on_a_task_is_kept_by_the_parser():
+    data = load_fixture("fin_plan.json")
+    data["sub_tasks"][1]["ticker"] = "AMD"
+    plan = parse_finance_plan(json.dumps(data), QUESTION)
+    assert plan.sub_tasks[1].ticker == "AMD"
+    assert plan.sub_tasks[0].ticker is None
+
+
 def test_plan_finance_uses_the_injected_model():
     llm = FakeListChatModel(responses=[_reply()])
     plan = plan_finance(llm, QUESTION)

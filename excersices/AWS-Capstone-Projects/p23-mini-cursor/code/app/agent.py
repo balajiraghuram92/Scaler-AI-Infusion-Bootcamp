@@ -21,6 +21,7 @@ from app.tools.dispatch import execute
 
 StopReason = Literal["finished", "step_limit", "model_error"]
 Emitter = Callable[[str], None]
+INTERRUPTED_NOTE = "(The previous question stopped before I finished: step limit or model error.)"
 
 
 def _silent(_line: str) -> None:
@@ -61,6 +62,10 @@ class ChatSession:
 
     def ask(self, question: str) -> RunOutcome:
         ctx = ToolContext(ws=self.ws, log=RunLog(), limits=self.limits, approve=self.approve)
+        if isinstance(self.messages[-1], HumanMessage):
+            # The last question ended on an observation (step limit) or an outage, with no model reply.
+            # Two human turns in a row break some providers, so a short note closes that turn first.
+            self.messages.append(AIMessage(content=INTERRUPTED_NOTE))
         self.messages.append(HumanMessage(content=question))
         for step in range(1, self.limits.max_steps + 1):
             try:

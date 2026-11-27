@@ -44,6 +44,7 @@ def test_get_llm_is_deterministic_and_bounded(monkeypatch):
     assert llm.temperature == 0  # the same question gets nearly the same answer
     assert llm.max_retries == 2
     assert llm.default_request_timeout == 45.0
+    assert llm.anthropic_api_url == "https://example.invalid/anthropic"  # the field name, not the base_url alias
 
 
 def test_engine_refuses_a_non_postgresql_url():
@@ -51,3 +52,19 @@ def test_engine_refuses_a_non_postgresql_url():
 
     with pytest.raises(ValueError, match="PostgreSQL"):
         make_engine("sqlite:///inventory.db")
+
+
+def test_engine_refuses_a_postgresql_url_without_tls():
+    from app.db.session import make_engine
+
+    with pytest.raises(ValueError, match="sslmode=require"):
+        make_engine("postgresql+psycopg://user:pass@localhost:5432/inventory")
+
+
+def test_engine_accepts_a_postgresql_url_with_sslmode_require():
+    from app.db.session import make_engine
+
+    engine = make_engine("postgresql+psycopg://user:pass@localhost:5432/inventory?sslmode=require")  # no connection yet
+
+    assert engine.dialect.name == "postgresql"
+    engine.dispose()

@@ -106,9 +106,9 @@ Evidence Ledger prompt: at the end of Phase 0, ask the tutor to report *Ran & Pa
 - `code/app/core/llminfo.py:24-47` (`get_llm`, raise at 34-36, deployment variable parameter)
 - `code/app/core/llminfo.py:50-57` (`parse_json_model`)
 - `code/app/core/llminfo.py:60-62` (`ainvoke_json`)
-- `code/app/config.py:64-78` (`profiles_path` and `load_profiles`, raises at 71, 74, 77)
-- `code/app/config.py:81-85` (`profiles_block`)
-- `code/app/config.py:88-95` (`load_examples`)
+- `code/app/config.py:64-66` (`profiles_path`), `:68-86` (`load_profiles`, raises at 71, 74, 77; the optional `style_guide.md` at 83-85, added 27 Nov)
+- `code/app/config.py:89-94` (`profiles_block`)
+- `code/app/config.py:96-103` (`load_examples`)
 - `code/app/core/schemas.py:11-81` (all contracts; `Review` at 58-64 with the `passed` property)
 
 **Concepts to look up:** `langchain_openai.AzureChatOpenAI` (`azure_endpoint`, `azure_deployment`, `api_version`, `max_tokens`, `timeout`, `max_retries`), `pydantic.BaseModel.model_validate_json`, `pydantic.ValidationError` (a subclass of `ValueError`), `str.removeprefix`, `@property` on a Pydantic model, `langchain_core.messages.HumanMessage`.
@@ -152,7 +152,7 @@ Evidence Ledger prompt: at the end of Phase 0, ask the tutor to report *Ran & Pa
 **Verify:** from the learner folder run `pytest tests/test_config.py -q`. Pass: `8 passed` (the Tavily shape test moved to `test_tavily_shapes.py` in Phase 6).
 
 **Known reference issues:**
-- `code/tests/fixtures/style_guide.md` is an unused leftover from the old single-file style guide. The profiles folder replaces it. Delete it when the learner's folder is set up.
+- On 27 Nov the style guide moved to `code/tests/fixtures/profiles/style_guide.md`, and `load_profiles` reads it as an optional seventh profile (`tests/test_style_guide_profile.py`). The learner's folder keeps it in `PROFILES_DIR`.
 - `ADR-006` still describes the old reviewer shape (`passed` and `issues`). The fix pass changed it to `reviews`. Update the ADR when the learner reads it.
 
 **Recall questions after the stage:**
@@ -254,7 +254,7 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the filter and s
 
 **Reference:**
 - `code/app/tools/injection.py:11-16` (`PATTERNS`), `:19-21` (`flag_instruction_text`)
-- `code/app/tools/relevance.py:10-12` (`STOPWORDS`), `:17-18` (`terms`), `:21-26` (`relevance`), `:29-42` (`select_for_scrape`)
+- `code/app/tools/relevance.py:17-19` (`STOPWORDS`), `:21-23` (`LEXICON`, `WORD_RE`, `PHRASE_WEIGHT`), `:26-31` (`canon`), `:33-35` (`tokens`), `:38-39` (`terms`), `:42-52` (`relevance`, version 2), `:55-67` (`select_for_scrape`)
 - `code/app/tools/trusted.py:33-40` (freshness and instruction branches; the instruction check is at 39)
 
 **Concepts to look up:** `re.compile` with `re.IGNORECASE`, `set` intersection, `sorted(..., reverse=True)` stability, `dict` versus `set` for seen domains.
@@ -265,12 +265,12 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the filter and s
 2. Why is the instruction check a heuristic and not a fix?
 <details><summary>Answer key (tutor only)</summary>Patterns catch obvious wording. An injection written differently passes. The check is one of three layers in DESIGN section 9.</details>
 3. Why does the relevance threshold sit at 0.15 and not at 0.5?
-<details><summary>Answer key (tutor only)</summary>Round 3's query has five terms, and the basin report shares only one, which is 0.2. A higher threshold drops a source that is still relevant. The number is a known weak point (open item).</details>
+<details><summary>Answer key (tutor only)</summary>Round 3's query has five words, and the basin report shares only one. Under version 2 that is 1/7 (about 0.14), below 0.15, so round 3 drops it. Version 1 scored 0.2. A higher threshold drops a source that is still relevant. The number is a known weak point (open item).</details>
 
 **Pseudocode:**
 1. `flag_instruction_text(text)`: return the pattern strings that match.
 2. `terms(text)`: lowercase, find words of length 2 or more, drop stopwords, return a set.
-3. `relevance(query, hit)`: zero if the query has no terms, else the share of query terms found in `title + snippet`.
+3. `relevance(query, hit)`: zero if the query has no terms, else `(matched words + 0.5 * matched two-word phrases) / (query words + 0.5 * query phrases)` over `title + snippet` (version 2, ADR-009).
 4. `select_for_scrape(hits, query, max_sources)`: sort by relevance, pick the first hit per domain, then add the rest, and cut to `max_sources`.
 
 **Learner writes:**
@@ -283,7 +283,7 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the filter and s
 2. `relevance` returns 0.0 for an empty query, not a division error.
 3. `select_for_scrape` never returns more than `max_sources`.
 4. The instruction branch comes after the freshness branch, so the reason text matches the order.
-5. Hand-check one number: `relevance("basin rainfall reports 2026", fixture hit 0)` is 0.75.
+5. Hand-check one number: `relevance("basin rainfall reports 2026", fixture hit 0)` is 1.0 under version 2 (4 of 4 words and 3 of 3 phrases). Version 1 gave 0.75.
 
 **Common mistakes:**
 1. Division by `len(query_terms)` before checking for zero. A crash on an empty query.
@@ -293,7 +293,7 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the filter and s
 **Verify:** from the learner folder run `pytest tests/test_scoring.py tests/test_trusted_filter.py -q`. Pass: `10 passed`.
 
 **Known reference issues:**
-- The relevance rule is term overlap. Synonyms and word forms do not match ("reports" and "report"). The LLM relevance judgement the site describes is out of scope (ADR-009). Note it as an open item.
+- The relevance rule is weighted word and phrase overlap with a small lexicon (version 2, 27 Nov). Word forms and the lexicon's synonyms match. Version 1 did not match them. Word forms and synonyms outside the lexicon still do not match ("reports" and "report"). The LLM relevance judgement the site describes is out of scope (ADR-009). Note it as an open item.
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
@@ -337,9 +337,9 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (links, files and
 **Reference:**
 - `code/app/tools/research.py:14-30` (`research_round`; no `fetcher` parameter; relevance filter at 25-28)
 - `code/app/search/base.py:1-11` (`SearchClient` protocol)
-- `code/app/fetch.py:13-14` (`PageFetcher`), `:17-35` (`HttpxPageFetcher`, used in Phase 6)
+- `code/app/fetch.py:13-14` (`PageFetcher`), `:17-35` (`HttpxPageFetcher`, used in Phase 6), `:38-44` (`close_fetcher`, called from `run_blog`'s `finally`, added 27 Nov)
 - `code/app/tools/links.py:11-13` (regex constants), `:26-42` (`extract_links`)
-- `code/app/tools/files.py:10-16` (`safe_child`), `:19-23` (`write_text`), `:30-34` (`version_name`)
+- `code/app/tools/files.py:11-17` (`safe_child`), `:20-24` (`write_text`), `:31-35` (`version_name`), `:38-42` (`nova_folder`), `:45-51` (`record_round`, added 27 Nov)
 - `code/app/tools/local.py:13-28` (`read_local_file`, notebook cells)
 
 **Concepts to look up:** `re.compile` with a lookbehind `(?<!...)`, `re.finditer`, `Path.resolve()`, `Path.parents`, `json.loads`, `typing.Protocol`, `model_copy(update=...)`.
@@ -382,7 +382,7 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (links, files and
 
 **Known reference issues:**
 - `LOCAL_RE` finds only `.py`, `.ipynb` and `.md`. The site also copies other local files; not built.
-- GitHub and YouTube links are sorted but not ingested (Phase 6b, not written).
+- GitHub and YouTube links are sorted but ingested with fakes since 27 Nov (Phase 6b). The YouTube reader is not wired yet.
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
@@ -491,7 +491,7 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the three loop t
 - `code/app/agents/nova.py:11-33` (`ROUND_ANGLES`, `plan_query`)
 - `code/app/state.py:19-33` (`BlogState`), `:36-46` (`Deps`, with `planner_llm` and `article_dir`)
 - `code/app/core/tracing.py:18-24` (`Tracer`, `NoopTracer`)
-- `code/app/nodes.py:24-35` (`merge_sources`), `:38-59` (`nova_round_node`)
+- `code/app/nodes.py:26-37` (`merge_sources`), `:40-58` (`nova_round_node`; `record_round` at 55-56, added 27 Nov)
 
 **Concepts to look up:** `TypedDict` with `total=False`, `dataclasses.dataclass` with `field(default_factory=...)`, `Protocol`, `model_dump()`, `**` unpacking into a constructor, `asyncio`.
 
@@ -552,9 +552,9 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the three loop t
 
 **Reference:**
 - `code/app/graph.py:25-26` (`route_after_nova`), `:29-30` (`route_after_compile`)
-- `code/app/graph.py:45-65` (`build_blog_graph`; the Nova edges are at the top)
-- `code/app/tools/research_file.py:8-27` (`render_research`)
-- `code/app/nodes.py:62-82` (`nova_compile_node`; the write is guarded by `article_dir` and `sources`)
+- `code/app/graph.py:47-67` (`build_blog_graph`; the Nova edges are at the top). `run_blog` (70-76) closes the fetcher and the GitHub reader in a `finally` (27 Nov)
+- `code/app/tools/research_file.py:10-40` (`render_research`, with the media blocks at the end, added 27 Nov)
+- `code/app/nodes.py:66-85` (`nova_compile_node`; the write is guarded by `article_dir` and `sources`)
 
 **Concepts to look up:** `StateGraph`, `add_node`, `add_edge`, `add_conditional_edges(source, router, path_map)`, `START`, `END`, `dict.setdefault`.
 
@@ -1029,7 +1029,7 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the citation and
 **Reference:**
 - `code/app/nodes_check.py:16-36` (`citation_check_node`; the write is guarded at line 30)
 - `code/app/nodes_brown.py:20-22` (`_save_version`)
-- `code/app/tools/files.py:30-34` (`version_name`)
+- `code/app/tools/files.py:31-35` (`version_name`)
 
 **Concepts to look up:** `CitationReport(ok=False)`, `status` literals, `str.format` or f-strings with `:03d`.
 
@@ -1063,7 +1063,7 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the citation and
 **Verify:** `pytest tests/test_article_files.py -q`. Pass: `2 passed`.
 
 **Known reference issues:**
-- The `.nova/` intermediate folder that the site describes is not written (open item). Only `research.md` is in the article folder.
+- The `.nova/` folder is written per round since 27 Nov (`record_round` in `code/app/tools/files.py:45-51`). Only `research.md` is in the article folder.
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
@@ -1232,7 +1232,7 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the offline Brow
 **Reference:**
 - `code/app/core/errors.py:6-7` (`ResearchStepFailed`), `:10-13` (`require_some`)
 - `code/app/tools/scrape.py:16-18` (`ScrapeReport`), `:21-46` (`scrape_sources`; the semaphore, the timeout, `require_some` at the end)
-- `code/app/nodes.py:62-82` (`nova_compile_node`; the scrape block at 66-70 runs only when `fetcher` is set)
+- `code/app/nodes.py:66-85` (`nova_compile_node`; the scrape block runs only when `fetcher` is set; the media step is at 80-83, added 27 Nov)
 - `code/tests/test_scrape.py:57-89` (success, partial, all-failed, timeout, concurrency, no fetch in `research_round`)
 
 **Concepts to look up:** `asyncio.Semaphore`, `asyncio.wait_for`, `asyncio.gather`, `httpx.HTTPError`, `dataclasses.field(default_factory=dict)`, `model_copy(update=...)`.
@@ -1299,18 +1299,18 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the offline Brow
 
 ---
 
-## Phase 6b: Ingest GitHub and YouTube (extra, not written)
-Delivers, as a design only: a GitHub summary for each GitHub link and a transcript for each YouTube link, both written into `.nova/`. Done when: the design rows in `docs/DESIGN.md` (S4, S5) and these two stages are read and agreed. There is no reference code: both steps need live tools and network.
+## Phase 6b: Ingest GitHub and YouTube (extra; written with fakes, 27 Nov)
+Delivers: a GitHub summary for each GitHub link and a transcript for each YouTube link, both written into the notes in `research.md`. Code: `code/app/tools/media.py` and `code/app/tools/media_clients.py`. Done when: `pytest tests/test_media.py -q` passes. The GitHub reader is wired. YouTube fails until a transcript client is chosen (open item).
 
-Evidence Ledger prompt: ask the tutor to report *Read statically* (the design only), and *Untested* (everything, since no code exists).
+Evidence Ledger prompt: ask the tutor to report *Read statically* (the two modules), and *Untested* (the GitHub API call, and any live reader).
 
-### Stage 6b.1: GitHub summaries (design only)
+### Stage 6b.1: GitHub summaries (written with fakes, 27 Nov)
 
 **Goal:** the learner can explain how a GitHub link becomes a summary file, and what fails.
 
 **Files the learner creates or edits:** none in this stage. A design note in `docs/` is optional.
 
-**Reference:** none. The reference code is not written. `code/app/tools/links.py:26-42` gives the GitHub list that this step reads.
+**Reference:** `code/app/tools/media.py:32-40` (`summarise_repo`), `code/app/tools/media_clients.py:17-25` (`repo_parts`), `:28-44` (`HttpxRepoReader`), and `code/app/tools/links.py:26-42` (the GitHub list this step reads). Tests: `code/tests/test_media.py`.
 
 **Concepts to look up:** the GitHub REST API or `gitingest` (a library that summarises a repository), file size limits, token budgets, rate limits.
 
@@ -1348,7 +1348,7 @@ Evidence Ledger prompt: ask the tutor to report *Read statically* (the design on
 
 **Done when:** the design note exists and the tutor has reviewed the two concept answers.
 
-### Stage 6b.2: YouTube transcripts (design only)
+### Stage 6b.2: YouTube transcripts (fake reader; no client yet)
 
 **Goal:** the learner can explain how a YouTube link becomes a transcript file, and what fails.
 
@@ -1608,15 +1608,15 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the four eval te
 
 ### Stage 8.2: Judge metrics and the pass rate
 
-**Goal:** `judge_one` returns a `Verdict` for one metric; `pass_rate` gives the share of passed verdicts. The live report (not run) uses the same functions.
+**Goal:** `judge_one` returns a `Verdict` for one metric; `pass_rate` gives the share of passed verdicts over sections (27 Nov). The live report (not run) uses the same functions.
 
 **Files the learner creates or edits:** `app/evals/judge.py`.
 
 **Reference:**
-- `code/app/evals/judge.py:14-23` (`METRICS`, the two criteria)
-- `code/app/evals/judge.py:26-28` (`Verdict`)
-- `code/app/evals/judge.py:31-41` (`judge_one`; the reference block only for `follows_gt`; the unknown-metric raise at 32-33)
-- `code/app/evals/judge.py:44-48` (`pass_rate`)
+- `code/app/evals/judge.py:18-26` (`METRICS`, the two criteria; `SECTION_START` at 28)
+- `code/app/evals/judge.py:31-33` (`Verdict`), `:36-39` (`split_sections`, the per-section cut)
+- `code/app/evals/judge.py:42-53` (`judge_one`; the reference block only for `follows_gt`; the unknown-metric raise at 43-44), `:55-58` (`section_verdicts`)
+- `code/app/evals/judge.py:60-67` (`pass_rate`, over sections)
 - `code/tests/test_evals.py:27-40` (pass rate and unknown metric)
 
 **Concepts to look up:** `ainvoke_json` (ADR-006), `sum` over booleans, dict lookup, a judge prompt with labelled data blocks.
@@ -1649,7 +1649,7 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the four eval te
 **Verify:** `pytest tests/test_evals.py -q`. Pass: `4 passed`.
 
 **Known reference issues:**
-- Judgements are per article, not per section (DESIGN S33, S34). The per-section version needs an outline parser (open item).
+- Judgements are per section since 27 Nov (DESIGN S33, S34, S65), with a heading-based outline parser (`split_sections`).
 - The live judge model is not set. Use the planner or writer deployment for the first run and record which one.
 
 **Recall questions after the stage:**
@@ -1786,7 +1786,7 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the final offlin
 1. Name one thing the offline suite cannot show.
    Points: real model quality, real search results, real latency.
 2. What is the open item with the largest effect on quality?
-   Points: the relevance rule (term overlap) and the judge's per-article scoring.
+   Points: the relevance rule (version 2: word forms, lexicon, phrases) and the judge's per-section scoring (both changed 27 Nov).
 3. What would you change first?
    Points: a live run of Phase 6, then the Tavily shape, then the metrics.
 </details>
@@ -1808,12 +1808,12 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the final offlin
 
 ---
 
-## Phase 9b: Terminal client and composed server (extra, not written)
-Delivers, as a design only: a terminal client that lists tools, loads prompts and lets a model call them, and a composed server that mounts Nova and Brown behind one endpoint with one end-to-end prompt. Done when: the design rows S24 and S25 in `docs/DESIGN.md` are read and the two stages below are explained. No code exists for either.
+## Phase 9b: Terminal client and composed server (extra; client written 27 Nov, composed server not written)
+Delivers: a terminal client that lists tools, loads prompts and runs commands (`code/app/client.py`, tested over a fake session), and a composed server that mounts Nova and Brown behind one endpoint with one end-to-end prompt (not written). Done when: `pytest tests/test_client.py -q` passes. The LLM that calls the tools from the client is not built.
 
-Evidence Ledger prompt: ask the tutor to report *Read statically* (the design only), and *Untested* (everything, since no code exists).
+Evidence Ledger prompt: ask the tutor to report *Read statically* (`app/client.py` and the MCP adapter), and *Untested* (the MCP SDK calls, and the composed server, which is not written).
 
-### Stage 9b.1: The terminal client (design only)
+### Stage 9b.1: The terminal client (written 27 Nov, offline tests)
 
 **Goal:** the learner can describe the client loop: list tools, load a prompt, let the model pick a tool, call it, and repeat until done.
 

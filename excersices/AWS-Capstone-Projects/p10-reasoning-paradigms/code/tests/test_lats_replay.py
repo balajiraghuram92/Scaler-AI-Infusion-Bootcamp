@@ -29,6 +29,8 @@ def test_replay_reproduces_the_site_tree_and_best_leaf() -> None:
     assert nodes["root/c1/c2"].value == 0.4
     assert nodes["root/c2/c1"].value == 0.4 and nodes["root/c2/c2"].value == 0.2
     assert name_of(run.best) == "root/c1/c1"  # the best leaf has the highest V
+    assert run.tree[0] == "root: N=6 V=0.40 exposure=40.0%"  # the print_tree lines come from the search itself
+    assert run.tree[1].startswith("  root/c1: N=3 V=0.43")  # indented one level, with the visits and value from above
 
 
 def test_lessons_are_stored_one_per_round() -> None:

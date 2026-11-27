@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import select
 
-from app.services.bidding import place_bid
+from app.db.models import DeadLetter
+from app.services.bid_events import place_bid_with_outbox as place_bid
 from app.services.relay import OutboxRelay
 from tests.helpers import fixed_clock, unpublished_count
 
@@ -69,8 +71,9 @@ def test_pubsub_receives_live_update_through_subscription(
     OutboxRelay(session_factory, broker, pubsub, tracer).run_once(now)
 
     assert len(received) == 1
-    assert received[0]["data"]["amount_minor"] == 110_000
     assert received[0]["event_type"] == "bid.placed"
+    assert "data" not in received[0], "pub/sub gets a doorbell, not the payload (ADR-006)"
+    assert "amount_minor" not in received[0]
 
 
 def test_missing_confirm_sends_again_and_consumers_see_the_same_id(
@@ -92,3 +95,44 @@ def test_missing_confirm_sends_again_and_consumers_see_the_same_id(
     assert unpublished_count(session_factory) == 0
     assert len(broker.messages) == 2
     assert broker.messages[0].message_id == broker.messages[1].message_id  # consumers dedupe on this
+
+
+def test_poison_row_is_dead_lettered_and_the_rest_still_publish(
+    session_factory, tracer, make_auction, now, broker, pubsub
+):
+    """A row that always fails is retried max_attempts times, then parked (ADR-007). Later rows still go out."""
+    auction_id = make_auction()
+    _place_five_bids(session_factory, tracer, auction_id, now)  # the first row is the poison row
+    relay = OutboxRelay(session_factory, broker, pubsub, tracer, max_attempts=3)
+
+    for _ in range(3):
+        broker.fail_next = True
+        with pytest.raises(ConnectionError):
+            relay.run_once(now)
+
+    with session_factory() as session:
+        parked = session.scalars(select(DeadLetter)).all()
+    assert len(parked) == 1
+    assert parked[0].attempts == 3
+    assert "ConnectionError" in parked[0].last_error
+
+    assert relay.run_once(now) == 4, "the four healthy rows publish; the parked row is never retried"
+    assert len(broker.messages) == 4
+    assert unpublished_count(session_factory) == 1, "the parked row stays unpublished, for an operator"
+
+
+def test_a_failure_below_the_limit_only_counts_an_attempt(
+    session_factory, tracer, make_auction, now, broker, pubsub
+):
+    auction_id = make_auction()
+    place_bid(session_factory, tracer, auction_id=auction_id, bidder_id=BIDDERS[0],
+              amount_minor=110_000, expected_version=0, clock=fixed_clock(now))
+    relay = OutboxRelay(session_factory, broker, pubsub, tracer, max_attempts=3)
+
+    broker.fail_next = True
+    with pytest.raises(ConnectionError):
+        relay.run_once(now)
+
+    with session_factory() as session:
+        assert session.scalars(select(DeadLetter)).all() == []
+    assert relay.run_once(now) == 1

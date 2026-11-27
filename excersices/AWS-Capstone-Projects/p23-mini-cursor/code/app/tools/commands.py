@@ -9,7 +9,7 @@ from app.errors import GuardError, ToolError
 from app.guards import Workspace, is_hidden
 from app.state import ToolContext
 from app.tools.common import cap
-from app.tools.runner import clean_env, run_tests
+from app.tools.runner import run_captured, run_tests
 
 READ_ONLY = ("ls", "cat", "head", "tail", "wc", "grep", "find", "pwd")  # run freely
 PYTEST_FLAGS = ("-q", "-v", "-x", "--tb=short")  # pytest runs only with approval, and only these flags
@@ -65,24 +65,14 @@ def _pytest(ctx: ToolContext, args: list[str]) -> str:
 
 def _execute(ctx: ToolContext, argv: list[str], program: str) -> str:
     try:
-        proc = subprocess.run(
-            argv,
-            cwd=ctx.ws.root,
-            env=clean_env(),
-            shell=False,
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=ctx.limits.command_timeout_s,
-            check=False,
-        )
+        output, code = run_captured(argv, ctx.ws.root, ctx.limits.command_timeout_s)  # tree kill on timeout (27 Nov)
     except subprocess.TimeoutExpired as exc:
         raise ToolError(f"command timed out after {ctx.limits.command_timeout_s} s") from exc
     except OSError as exc:
         raise ToolError(f"could not run {program}: {type(exc).__name__}") from exc
-    lines = [line for line in (proc.stdout + proc.stderr).splitlines() if not _hides_line(program, line)]
+    lines = [line for line in output.splitlines() if not _hides_line(program, line)]
     text = "\n".join(lines) or "(no output)"
-    return f"exit code {proc.returncode}\n" + cap(text, ctx.limits.max_output_chars)
+    return f"exit code {code}\n" + cap(text, ctx.limits.max_output_chars)
 
 
 def _hides_line(program: str, line: str) -> bool:

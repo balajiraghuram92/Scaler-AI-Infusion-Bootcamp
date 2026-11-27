@@ -3,14 +3,14 @@ then extract grounded claims. Writes only to the worker's update dict. It never 
 from typing import TYPE_CHECKING
 
 from app.checks.identity import IDENTITY_GATE, identity_score
-from app.graph.extract import ReplyError, build_claims, parse_claims
+from app.graph.extract import build_claims, parse_claims
+from app.graph.repair import ask_structured
 from app.prompts import build_extract_prompt
 from app.schemas import CheckSpec, FetchedPage, PageRecord, SearchHit
 from app.security.injection import sanitize
 from app.security.spotlight import spotlight
 from app.sources.copies import shingles
 from app.sources.freshness import claim_freshness
-from app.usage import total_tokens
 
 if TYPE_CHECKING:
     from app.graph.deps import Deps
@@ -62,17 +62,18 @@ def _status_and_identity(deps: "Deps", page: FetchedPage, text: str, has_strips:
 async def _extract(deps: "Deps", check: CheckSpec, page: FetchedPage, text: str, update: dict) -> None:
     prompt = build_extract_prompt(check, page.url, spotlight(text, deps.nonce()))
     try:
-        raw = await deps.llm.ainvoke(prompt)
+        reply, tokens, _ = await ask_structured(deps.llm, prompt, parse_claims)
     except Exception as exc:
         update["errors"].append(f"{check.id} extraction: {type(exc).__name__}")
         return
-    update["tokens"].append(total_tokens(raw))
-    try:
-        reply = parse_claims(str(raw.content))
-    except ReplyError:
+    update["tokens"].extend(tokens)
+    if reply is None:
         update["errors"].append(f"{check.id} extraction: invalid reply")
         return
-    status, score = claim_freshness(page.published, deps.as_of, deps.half_life_for(check.key))
-    claims, dropped = build_claims(reply, text, check.id, page, deps.tier_of(page.domain), status, score)
+
+    def freshness_of(basis):
+        return claim_freshness(basis, deps.as_of, deps.half_life_for(check.key))
+
+    claims, dropped = build_claims(reply, text, check.id, page, deps.tier_of(page.domain), freshness_of)
     update["claims"].extend(claims)
     update["drops"].extend(["ungrounded"] * dropped)

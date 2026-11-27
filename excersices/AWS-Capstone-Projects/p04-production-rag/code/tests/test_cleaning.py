@@ -23,7 +23,7 @@ def test_page_footer_line_is_removed() -> None:
 
 
 def test_repeated_footer_is_removed_and_body_is_kept() -> None:
-    # Body lines differ in words (not only in digits), because digits are ignored when comparing lines.
+    # Body lines differ in words. Only page counters ("Page 2 of 3") are blanked when comparing lines.
     pages = [
         f"Travel policy\nClaims need {word}.\nInternal - FIN-007\nPage {n} of 3"
         for n, word in ((1, "receipts"), (2, "approval"), (3, "photos"))
@@ -31,6 +31,14 @@ def test_repeated_footer_is_removed_and_body_is_kept() -> None:
     cleaned = strip_repeated_lines(pages)
     assert all("FIN-007" not in page and "Page" not in page for page in cleaned)
     assert "Claims need approval." in cleaned[1]
+
+
+def test_numbered_lines_that_differ_only_in_a_digit_are_kept() -> None:
+    # Before the fix, digits were blanked, so "Rule 1" to "Rule 4" looked like one repeated footer and were removed.
+    pages = [f"Rule {n} applies here.\nClause text {n}." for n in (1, 2, 3, 4)]
+    cleaned = strip_repeated_lines(pages)
+    assert cleaned[0] == "Rule 1 applies here.\nClause text 1."
+    assert cleaned[3] == "Rule 4 applies here.\nClause text 4."
 
 
 def test_single_page_is_left_alone() -> None:

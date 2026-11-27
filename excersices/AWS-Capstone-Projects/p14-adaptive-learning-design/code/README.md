@@ -97,9 +97,9 @@ Set `DATABASE_URL` (PostgreSQL with `psycopg`), `LLM_PROVIDER`, `LLM_BASE_URL`, 
 - Cross-replica invalidation is untested. Two replicas that miss the same key can each generate once, so reviewers may see two pending variants. The shared daily cap still bounds spend. See `../docs/DESIGN.md` section 12, item 7.
 - The threading lock in the cost cap covers one process. PostgreSQL row locks should cover several processes, but that is untested.
 - A crash between reserve and settle is not tested. The stuck reservation counts against the day's cap, so the cap fails closed.
-- A batch stuck in `running` after a crash stays there (DESIGN open item 11).
-- The breaker counts 5 failures in a row; the site's 20%-in-60-s rule is not built (DESIGN open item 9).
-- No per-call timeout is set on provider clients. Add one before a live run.
+- A batch stuck in `running` after a worker process crashes stays there (DESIGN open item 11). A cancelled batch is handed back (27 Nov).
+- The breaker opens at 20% failures within 60 s, with at least 5 calls in the window (`min_calls` is our choice). The window lives in process memory (27 Nov).
+- Each provider call has a 30 s timeout (`LLM_CALL_TIMEOUT_SECONDS`). It is tested with a fake that never answers, not with a real provider (27 Nov).
 - Quiz grading is exact after normalisation. It is only right for choice and fill-in-the-blank items.
 - The `REVIEWER_IDS` allow-list stands in for admin roles, and it also guards `/metrics` and job control.
 - The hit ratio counts content-cache lookups only. Pointer misses still query PostgreSQL. See DESIGN section 12, item 8.
@@ -126,7 +126,7 @@ These need live infrastructure or a UI. Each has a row in `../docs/DESIGN.md` (s
 1. `pytest tests/test_config.py tests/test_models.py tests/test_cache.py` should pass before anything else (phases 0 to 2).
 2. `pytest tests/test_generator.py tests/test_cost_cap.py` (phase 3), then `tests/test_review.py` (phase 4).
 3. `pytest tests/test_lessons_api.py tests/test_app.py tests/test_progress_api.py` (phases 5 and 6).
-4. `pytest tests/test_jobs.py` (phase 7), `tests/test_resilience.py tests/test_model_router.py` (phase 8), `tests/test_playlist.py tests/test_adaptive.py tests/test_sessions_api.py` (phase 9), `tests/test_grading.py` (phase 10), `tests/test_metrics.py` (phase 11).
+4. `pytest tests/test_jobs.py tests/test_jobs_cancel.py` (phase 7), `tests/test_resilience.py tests/test_model_router.py tests/test_gateway_faults.py` (phase 8), `tests/test_playlist.py tests/test_adaptive.py tests/test_sessions_api.py` (phase 9), `tests/test_grading.py` (phase 10), `tests/test_metrics.py` (phase 11).
 5. Watch for: `ImportError` from `langchain_core.language_models.fake_chat_models` (GenericFakeChatModel path), `ScriptedToolLLM` not returning from `bind_tools`, and SQLite `random()` ordering in `repository_learning.cold_candidates`.
 6. Delete `app.db` or the SQLite test files after a model change: there are no migrations yet, so `create_all` does not add new columns to an existing table (for example `lesson_variants.job_id`).
 
@@ -152,6 +152,19 @@ These need live infrastructure or a UI. Each has a row in `../docs/DESIGN.md` (s
 - Fixtures: `tests/fixtures/quiz.json` (fictional).
 - `.env.example`: new names for the small model, backup, retries, breaker, jobs and playlists.
 - Docs: `DESIGN.md` (scope table, site scale restored, sequencing cost, new sections), `PHASES.md` (reordered, phases 7 to 13), ADR-004 (stack swaps), ADR-005 (retries, breakers, charging), ADR-006 (playlists and grading).
+
+## Closed in the 27 Nov open-items pass
+
+Static edits and tests written. Nothing was run.
+
+- Stuck `running` batch on cancellation: `jobs.py` `run_claimed` now hands a cancelled batch back to `queued` (and the queue), or marks it `dead` at the attempt cap, before the cancellation continues. Test: `tests/test_jobs_cancel.py`.
+- Half-open probe on cancellation: `llm_gateway.py` calls `CircuitBreaker.release_probe()` on `CancelledError`, so the next caller may probe. Test: `tests/test_gateway_faults.py::test_a_cancelled_probe_frees_the_half_open_slot`.
+- Per-call provider timeout: `llm_gateway.py` wraps each `ainvoke` in `asyncio.wait_for(..., call_timeout_s)`; `is_transient` counts `asyncio.TimeoutError`. Config `LLM_CALL_TIMEOUT_SECONDS` (30). Test: `test_a_call_that_never_answers_times_out_and_counts_as_a_failure`.
+- Breaker rule changed to the site's 20% in 60 s: `resilience.py` `CircuitBreaker(failure_rate, window_seconds, min_calls, cooldown_seconds)`; config `BREAKER_FAILURE_RATE`, `BREAKER_WINDOW_SECONDS`, `BREAKER_MIN_CALLS` replace `BREAKER_FAILURE_THRESHOLD`. Tests: `tests/test_resilience.py` (five in a row, 20% opens, 10% does not, old failures leave the window).
+- Scale path and sequencing cost: DESIGN section 11 has a six-step scale path table and the sampled-share arithmetic (10% of refills is about 0.25 million INR a day; 1% about 25,000 INR a day, on the same placeholder prices).
+- `.env.example` names updated to the new breaker and timeout variables.
+
+**Still open after this pass:** a crashed worker leaves a batch `running` (lease and sweeper, DESIGN open item 11); `min_calls` and the timeout value are our choices to confirm against real traffic; the sequencing sample rate is a learner decision (DESIGN open item 12); a cancelled non-probe call in half-open can clear a real probe's flag (rare, noted in `release_probe`); nothing has been run.
 
 ## Review pass (26 Nov 2026, static read only; nothing run)
 

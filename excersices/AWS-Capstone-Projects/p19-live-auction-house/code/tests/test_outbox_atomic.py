@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select
 
 from app.db.models import OutboxEvent
-from app.services.bidding import place_bid
+from app.services.bid_events import place_bid_with_outbox as place_bid
 from app.services.errors import BidRejected
 from tests.helpers import auction_row, bid_count, fixed_clock, outbox_count
 
@@ -41,7 +41,7 @@ def test_outbox_failure_rolls_back_bid(session_factory, tracer, make_auction, no
     def broken_outbox(*args, **kwargs):
         raise RuntimeError("simulated outbox insert failure")
 
-    monkeypatch.setattr("app.services.bidding.add_outbox_event", broken_outbox)
+    monkeypatch.setattr("app.services.bid_events.add_outbox_event", broken_outbox)
     with pytest.raises(RuntimeError, match="simulated outbox"):
         place_bid(session_factory, tracer, auction_id=auction_id, bidder_id=MEERA,
                   amount_minor=110_000, expected_version=0, clock=fixed_clock(now))

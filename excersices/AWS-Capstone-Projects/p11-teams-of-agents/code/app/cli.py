@@ -9,10 +9,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from langgraph.types import Command
-
 from app.claims.data import load_claims, load_policy
-from app.claims.graph import build_claims_graph, start_claim
+from app.claims.graph import build_claims_graph, resume_claim, start_claim
 from app.claims.store import HumanQueue, Ledger
 from app.committee.data import load_cases, load_companies
 from app.committee.graph import build_committee_graph, run_committee
@@ -41,7 +39,7 @@ def claim(claim_id: str, actor: str, review: str | None) -> None:
     config = start_claim(graph, row, actor)
     snapshot = graph.get_state(config)
     if snapshot.next == ("human_approval",) and review:  # stands in for a reviewer in the CLI only
-        graph.invoke(Command(resume={"action": review, "payload_hash": snapshot.values["proposal"]["hash"]}), config)
+        resume_claim(graph, claim_id, actor, {"action": review, "payload_hash": snapshot.values["proposal"]["hash"]})
         snapshot = graph.get_state(config)
     values: dict[str, Any] = snapshot.values
     print(json.dumps({

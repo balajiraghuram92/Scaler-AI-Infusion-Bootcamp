@@ -22,7 +22,7 @@ Invalid limits fail at config time, before any paid call. An invalid `Budget` ca
 
 **W2.** Why are check ids renumbered by position in code, instead of kept from the model?
 <details><summary>Answer key (tutor only)</summary>
-The model never chooses ids (AGENTS.md invariant; DESIGN section 4). Verdicts and sources key on ids, so the ids must be stable and code-owned. See `code/app/graph/plan.py` line 61 (`renumber`).
+The model never chooses ids (AGENTS.md invariant; DESIGN section 4). Verdicts and sources key on ids, so the ids must be stable and code-owned. See `code/app/graph/plan.py` line 63 (`renumber`).
 </details>
 
 **W3.** Why do parallel workers return dicts that the graph merges with `operator.add`, instead of writing one shared dict?
@@ -48,8 +48,8 @@ One line: settings, budget, the model factory, contracts, trust tiers, half-live
 **Files the learner creates or edits:** `app/budget.py`, `app/config.py`, `app/core/llminfo.py` (plus the `app/core/__init__.py` package file).
 
 **Reference:**
-- `code/app/budget.py` lines 6 to 11 (constants), 14 to 31 (`Budget` with four limits and `__post_init__`), 35 to 37 (`expired`), 40 to 43 (`_share`), 46 to 48 (`page_quota`), 51 to 53 (`token_quota`)
-- `code/app/config.py` line 12 (`CONFIG_DIR`), 18 to 20 (`_raw`), 22 to 29 (`_int_env`), 42 to 49 (`budget_from_env`), 52 to 54 (`usd_per_mtok_from_env`), 57 to 64 (`as_of_from_env`), 72 to 82 (the path readers)
+- `code/app/budget.py` lines 6 to 11 (constants), 14 to 44 (`Budget` with five limits, `__post_init__` and, from Stage 11.2, `with_usd_cap`), 47 to 49 (`expired`), 52 to 55 (`_share`), 58 to 60 (`page_quota`), 63 to 65 (`token_quota`)
+- `code/app/config.py` line 12 (`CONFIG_DIR`), 18 to 20 (`_raw`), 22 to 29 (`_int_env`), 42 to 50 (`budget_from_env`, with the `DILIGENCE_MAX_USD` line 49 from Stage 11.2), 53 to 55 (`usd_per_mtok_from_env`), 58 to 65 (`as_of_from_env`), 73 to 82 (the path readers)
 - `code/app/core/llminfo.py` lines 11 to 13 (`_env`), 15 to 26 (`get_llm`)
 
 **Concepts to look up:** `dataclasses.dataclass(frozen=True)`, `__post_init__`, `os.getenv`, `str.strip`, `str.removesuffix`, `pathlib.Path`, `date.fromisoformat`, `dotenv.load_dotenv`, `langchain_anthropic.ChatAnthropic`, `time.monotonic`, `pytest.raises`.
@@ -116,8 +116,8 @@ One line: settings, budget, the model factory, contracts, trust tiers, half-live
 **Files the learner creates or edits:** `app/schemas.py`, `app/results.py`, `app/text.py`, `app/usage.py`, `app/sources/domains.py`, `config/domain_tiers.json`.
 
 **Reference:**
-- `code/app/schemas.py` lines 8 (`CheckSpec`), 19 (`DiligencePlan`), 35 (`EntityAnchor`), 48 (`SearchHit`), 56 (`FetchedPage`), 66 (`ClaimDraft`), 75 (`ClaimReply`), 83 (`PageRecord`), 98 (`Claim`)
-- `code/app/results.py` lines 10 (`Verdict`), 25 (`SourceRecord`), 41 (`RunResult`)
+- `code/app/schemas.py` lines 8 (`CheckSpec`), 21 (`DiligencePlan`), 37 (`EntityAnchor`), 50 (`SearchHit`), 58 (`FetchedPage`), 69 (`ClaimDraft`), 84 (`ClaimReply`), 92 (`PageRecord`), 107 (`Claim`). The reference adds fields later: `CheckSpec.lens` and `priority` (lines 17 to 18, Stage 10.1), `FetchedPage.last_updated` (line 65, Stage 11.1), and `ClaimDraft.event_date` and `Claim.event_date` and `last_updated` (Stage 10.2). Phase 0 may leave them out and add them in those stages.
+- `code/app/results.py` lines 10 (`Verdict`), 25 (`SourceRecord`), 42 (`RunResult`). `SourceRecord.reliability` (line 36, Stage 10.2) is added later.
 - `code/app/text.py` lines 7 (`normalize_value`), 12 (`squash`), 17 (`squash_all`)
 - `code/app/usage.py` line 4 (`total_tokens`)
 - `code/app/sources/domains.py` lines 11 (`TrustConfig`), 23 (`registrable_domain`), 38 (`load_trust_config`)
@@ -193,7 +193,7 @@ One line: settings, budget, the model factory, contracts, trust tiers, half-live
 
 **Reference:**
 - `code/app/sources/freshness.py` lines 9 (`WINDOW_HALF_LIVES`), 12 (`load_half_lives`), 26 (`freshness_status`)
-- `code/app/config.py` line 84 (`load_entity`)
+- `code/app/config.py` line 85 (`load_entity`)
 - `code/config/fields.json`, `code/config/entity.json`
 
 **Concepts to look up:** `json.loads`, `dict.get`, `isinstance`, `pydantic.BaseModel.model_validate`, `Path.read_text`, `typing.Literal`.
@@ -271,7 +271,7 @@ One line: the planner's reply is parsed, checked against the brief, capped at fi
 **Files the learner creates or edits:** `app/graph/plan.py` (the pure functions only), `app/graph/__init__.py` (existing), `app/graph/state.py` (the `WorkerInput` and `DiligenceState` types, copied from the reference, with their docstrings).
 
 **Reference:**
-- `code/app/graph/plan.py` lines 20 (`FENCE_RE`), 23 (`PlanError`), 27 (`parse_plan`), 35 (`value_in_brief`), 41 (`ground_checks`), 53 (`cap_checks`), 61 (`renumber`)
+- `code/app/graph/plan.py` lines 20 (`FENCE_RE`), 21 (`PRIORITY_RANK`, Stage 10.1), 24 (`PlanError`), 28 (`parse_plan`), 36 (`value_in_brief`), 42 (`ground_checks`), 54 (`cap_checks`), 63 (`renumber`)
 - `code/app/graph/state.py` lines 9 (`WorkerInput`), 20 (`DiligenceState`)
 
 **Concepts to look up:** `re.compile`, `re.escape`, `re.search` with `(?<!\w)` and `(?!\w)` lookarounds, `DiligencePlan.model_validate_json`, `ValidationError.error_count`, `CheckSpec.model_copy(update=...)`, `TypedDict`.
@@ -289,7 +289,7 @@ One line: the planner's reply is parsed, checked against the brief, capped at fi
 1. Write `parse_plan(raw)`: strip Markdown fences with `FENCE_RE`, then `DiligencePlan.model_validate_json`. On `ValidationError`, raise `PlanError` with the error count only.
 2. Write `value_in_brief(value, brief)`: normalise both, build the pattern `(?<!\w)` + escaped value + `(?!\w)`, and search.
 3. Write `ground_checks(checks, brief)`: keep checks whose value is in the brief. For each dropped check, add a note with its id.
-4. Write `cap_checks(checks, limit)`: keep the first `limit`. If anything was cut, add "planner proposed N checks; kept the first M".
+4. Write `cap_checks(checks, limit)`: keep the first `limit` (from Stage 10.1 on, sort by priority first: high, then medium, then low, with ties in the model's order). If anything was cut, add "planner proposed N checks; kept the M with the highest priority" (the Phase 1 wording was "kept the first M"; the test now checks the new wording).
 5. Write `renumber(checks)`: `c1`, `c2`, ... by position, using `model_copy`.
 6. Copy `WorkerInput` and `DiligenceState` from the reference. Check that each `Annotated[...]` list uses `operator.add`.
 
@@ -298,7 +298,7 @@ One line: the planner's reply is parsed, checked against the brief, capped at fi
 2. `app/graph/state.py`: `WorkerInput` and `DiligenceState`.
 
 **Review checklist (tutor):**
-1. `parse_plan` raises `PlanError`, not a raw `ValidationError` (reference `plan.py` lines 27 to 32).
+1. `parse_plan` raises `PlanError`, not a raw `ValidationError` (reference `plan.py` lines 28 to 33).
 2. `value_in_brief` escapes the value before building the pattern (reference line 36).
 3. `ground_checks` notes the id of each dropped check (reference lines 41 to 51).
 4. `renumber` uses `model_copy`, not a mutation of the input list (reference lines 61 to 63).
@@ -334,8 +334,8 @@ One line: the planner's reply is parsed, checked against the brief, capped at fi
 **Files the learner creates or edits:** `app/prompts.py` (the planner prompt and the markers), `app/graph/plan.py` (`make_plan_node`).
 
 **Reference:**
-- `code/app/prompts.py` lines 7 to 10 (markers), 13 to 22 (`build_planner_prompt`)
-- `code/app/graph/plan.py` lines 66 to 106 (`make_plan_node`)
+- `code/app/prompts.py` lines 7 to 10 (markers), 13 to 24 (`build_planner_prompt`, which asks for `lens` and `priority` from Stage 10.1)
+- `code/app/graph/plan.py` lines 68 to 105 (`make_plan_node`; from Stage 10.1 the model call goes through `ask_structured` in `code/app/graph/repair.py`, lines 1 to 37)
 
 **Concepts to look up:** `langchain_core` `BaseChatModel.ainvoke`, `AIMessage.content`, `usage_metadata`, `TYPE_CHECKING` for the `Deps` import, `langgraph` state dicts.
 
@@ -351,7 +351,7 @@ One line: the planner's reply is parsed, checked against the brief, capped at fi
 **Pseudocode:**
 1. Write `build_planner_prompt(brief, max_checks)` with the marker first, the JSON shape, the key names, and the brief last.
 2. In `make_plan_node(deps)`, return an async node. First check the wall clock. Then call the model. On an exception, return `plan_error` with the exception type name only.
-3. Record `tokens = [total_tokens(reply)]`. Parse; on `PlanError`, return the error with tokens.
+3. Record the tokens of each model call (`total_tokens(reply)`). Parse; on `PlanError`, return the error with tokens. (The reference wraps this in `ask_structured` from `graph/repair.py`, added in Stage 10.1. Write this version first.)
 4. Ground, then cap at `min(max_searches, MAX_CHECKS)`, then renumber. Return `checks`, `round` 1, notes and the trace event.
 
 **Learner writes:**
@@ -394,7 +394,7 @@ One line: the planner's reply is parsed, checked against the brief, capped at fi
   1. Why ground the asserted value against the brief rather than trust the model?
   <details><summary>Answer hint</summary>The brief is the only source of the value under test. A model can invent a plausible value to check, which would test nothing the user asked.</details>
   2. A paraphrased value ("one and a half percent") fails grounding. What do you do?
-  <details><summary>Answer hint</summary>Dropping it is the safe default, and the note says so. A better fix is a number-aware match, measured in P8 (DESIGN section 12, item 4 is the same trade-off).</details>
+  <details><summary>Answer hint</summary>Dropping it is the safe default, and the note says so. A better fix is a number-aware match, measured in P8 (DESIGN section 12, item 6 is the same trade-off).</details>
   3. Why renumber check ids in code?
   <details><summary>Answer hint</summary>Verdicts, sources and the narrator all key on ids. A model-chosen id can collide or be empty.</details>
   4. What would an LLM reviewer of the plan add, and why is it not built?
@@ -414,7 +414,7 @@ One line: the fan-out sends one worker per check, the tools sit behind interface
 
 **Reference:**
 - `code/app/graph/deps.py` lines 20 (`Deps`), 39 (`half_life_for`), 36 (`tier_of`)
-- `code/app/graph/plan.py` line 108 (`make_fanout`)
+- `code/app/graph/plan.py` line 107 (`make_fanout`)
 - `code/app/security/tool_gate.py` lines 6 (`ALLOWED_TOOLS`), 9 (`ToolGate`), 14 (`run`)
 
 **Concepts to look up:** `langgraph.types.Send`, `dataclasses.dataclass(frozen=True)`, `field(default_factory=...)`, `Callable`, `time.monotonic`.
@@ -476,7 +476,8 @@ One line: the fan-out sends one worker per check, the tools sit behind interface
 
 **Reference:**
 - `code/app/tools/search.py` lines 10 (`SearchTool`), 14 (`parse_date`), 29 (`parse_results`), 45 (`TavilySearchTool`)
-- `code/app/tools/fetch.py` lines 13 to 15 (limits and regexes), 18 (`html_to_text`), 24 (`FetchTool`), 28 (`_guard_request`), 32 (`HttpxFetchTool`)
+- `code/app/tools/fetch.py` (final version, after the 27 Nov pass): lines 21 to 25 (limits and regexes), 28 (`TooManyHops`), 32 (`html_to_text`), 38 (`FetchTool`), 42 (`HttpxFetchTool`), 61 (`fetch`), 75 (`_follow`), 93 (`_pinned_get`). The Phase 2 version used an httpx request hook (`_guard_request`), which the final file no longer has. Write the hook version as this stage says, then replace it in Stage 11.1 (the one-line change is described there).
+- `code/app/security/ssrf.py` lines 14 (`UnsafeURL`), 18 (`is_ip_literal`), 26 (`is_public`), 36 (`resolve_host`), 41 (`check_url`, which now returns the checked address and refuses credentials; Stage 11.1)
 - `code/app/security/ssrf.py` lines 13 (`UnsafeURL`), 17 (`is_public`), 27 (`resolve_host`), 32 (`check_url`)
 
 **Concepts to look up:** `typing.Protocol`, `httpx.AsyncClient(event_hooks=...)`, `asyncio.to_thread`, `socket.getaddrinfo`, `ipaddress.ip_address`, `ipv4_mapped`, `urllib.parse.urlsplit`.
@@ -503,7 +504,7 @@ One line: the fan-out sends one worker per check, the tools sit behind interface
 
 **Review checklist (tutor):**
 1. `check_url` runs before the client is created (reference `fetch.py` line 34).
-2. `event_hooks={"request": [_guard_request]}` is set, so every redirect hop is checked (reference lines 39 to 41).
+2. `event_hooks={"request": [_guard_request]}` is set, so every redirect hop is checked (Phase 2 version only; the final file checks each hop by hand in `_follow`, lines 75 to 85, and Stage 11.1 explains why).
 3. `is_public` raises `UnsafeURL` for a string that is not an IP literal, rather than returning True (reference lines 18 to 21).
 4. `TavilySearchTool` does not import `langchain_tavily` at module load (reference `search.py` line 51 in the file).
 5. Errors are recorded by type name later, never by message.
@@ -516,7 +517,7 @@ One line: the fan-out sends one worker per check, the tools sit behind interface
 **Verify:** `python -m pytest tests/test_ssrf.py tests/test_search.py -q`. Expect 7 and 2 passes (the SSRF test has seven parametrised cases).
 
 **Known reference issues:**
-1. DNS rebinding is not closed: the host is resolved once for the check and again for the connection (DESIGN section 12, item 1; ADR-008).
+1. DNS rebinding is not closed by the Phase 2 version: the host is resolved once for the check and again for the connection. The final file closes it by pinning the connection to the checked address (Stage 11.1; ADR-011).
 2. The fetch timeout is 10 seconds per call; the run's wall-clock limit is checked between calls, so a slow call can overrun it.
 
 **Recall questions after the stage:**
@@ -702,7 +703,7 @@ One line: each page gets a domain tier, an origin, an identity score and a fresh
 **Verify:** `python -m pytest tests/test_copies.py -q`. Expect four passes.
 
 **Known reference issues:**
-1. Paraphrased copies (rewritten wire stories) are not detected. Jaccard on five-word shingles catches verbatim and near-verbatim text only (DESIGN section 12, item 9).
+1. Paraphrased copies (rewritten wire stories) are not detected. Jaccard on five-word shingles catches verbatim and near-verbatim text only (a known limit of shingles; ADR-006).
 
 **Recall questions after the stage:**
 1. Why five-word shingles?
@@ -804,8 +805,8 @@ One line: a page with hidden or instruction items is quarantined and never read;
 
 **Reference:**
 - `code/app/graph/page.py` lines 18 to 19 (limits), 22 (`read_page`), 53 (`_status_and_identity`), 62 (`_extract`)
-- `code/app/prompts.py` lines 25 to 34 (`build_extract_prompt`)
-- `code/app/graph/extract.py` lines 13 (`ReplyError`), 17 (`parse_claims`), 25 (`quote_is_grounded`), 30 (`build_claims`)
+- `code/app/prompts.py` lines 27 to 37 (`build_extract_prompt`; from Stage 10.2 it also asks for `event_date`)
+- `code/app/graph/extract.py` lines 18 (`ReplyError`), 22 (`parse_claims`), 30 (`quote_is_grounded`), 35 (`grounded_event_date`, Stage 10.2), 42 (`build_claims`; from Stage 10.2 its last argument is `freshness_of`, a function from a date to a freshness status and score, not a fixed pair)
 
 **Concepts to look up:** `pydantic.ValidationError`, `ClaimReply.model_validate_json`, `model_copy(update=...)`, `async` functions, `dict.append` on the update dict.
 
@@ -841,7 +842,7 @@ One line: a page with hidden or instruction items is quarantined and never read;
 
 **Known reference issues:**
 1. `_status_and_identity` returns identity 1.0 for a quarantined page, because the gate never ran. The report shows a 1.0 for that page. That is cosmetic, but a reader may think it passed the gate.
-2. Quote grounding is strict: a correct paraphrase is dropped (DESIGN section 12, item 4).
+2. Quote grounding is strict: a correct paraphrase is dropped (DESIGN section 12, item 6).
 
 **Recall questions after the stage:**
 1. What does the model see that the planner does not?
@@ -882,7 +883,7 @@ One line: claims are merged, conflicts resolved inside a 30-day window, and one 
 **Files the learner creates or edits:** `app/checks/conflicts.py`, `app/checks/__init__.py` (existing).
 
 **Reference:**
-- `code/app/checks/conflicts.py` lines 9 (`CONFLICT_WINDOW_DAYS`), 12 (`resolve_conflicts`), 22 (`_supersede`); the winner choice is line 28, the close check is lines 29 to 33, and the supersession loop is lines 36 to 44
+- `code/app/checks/conflicts.py` lines 10 (`CONFLICT_WINDOW_DAYS`), 13 (`resolve_conflicts`), 23 (`_supersede`); the winner choice is line 29, the close check is lines 30 to 34, and the supersession loop is lines 37 to 46. From Stage 10.2 the "different value" tests use `same_value` from `code/app/text.py` (lines 22 to 44), so containment is not a conflict
 
 **Concepts to look up:** `collections.defaultdict`, `datetime.timedelta`, `min` with a key, `model_copy(update=...)`.
 
@@ -1015,7 +1016,7 @@ One line: the run is a graph with a second round for unknown checks, budgets sto
 **Files the learner creates or edits:** `app/graph/merge.py`, `app/graph/route.py`.
 
 **Reference:**
-- `code/app/graph/merge.py` lines 13 (`assign_sources`), 46 (`make_merge_node`)
+- `code/app/graph/merge.py` lines 14 (`assign_sources`; from Stage 10.2 it takes `claim_scores` and sets `SourceRecord.reliability`), 57 (`make_merge_node`)
 - `code/app/graph/route.py` lines 15 (`make_evaluate_node`), 49 (`make_round_router`)
 
 **Concepts to look up:** `dict.setdefault`, `sorted` for stable ids, `model_copy`, `set` comprehension, `LangGraph Send`, conditional edges.
@@ -1049,7 +1050,7 @@ One line: the run is a graph with a second round for unknown checks, budgets sto
 **Verify:** `python -m pytest tests/test_run.py -q -k round_two`. The test needs the whole graph, so it runs after Stage 6.3.
 
 **Known reference issues:**
-1. The second-round query angle is a fixed suffix ("official statement"). It works for the fixture; a real run may need per-check angles (DESIGN section 12, item 9).
+1. The second-round query angle is a fixed suffix ("official statement"). It works for the fixture; a real run may need per-check angles (not yet in DESIGN section 12; add it if a live run shows the problem).
 
 **Recall questions after the stage:**
 1. What does the evaluator read that the router does not?
@@ -1391,7 +1392,7 @@ One line: the offline suite runs in a fresh venv with the same result, the live 
 
 **Reference:**
 - `docs/PHASES.md` "Live plan for P8"
-- `code/app/security/ssrf.py` line 32 (`check_url`), `code/app/tools/fetch.py` line 39 (the request hook)
+- `code/app/security/ssrf.py` line 41 (`check_url`), `code/app/tools/fetch.py` line 93 (`_pinned_get`, the one request that every hop goes through)
 
 **Concepts to look up:** `.env` loading, `python -m app.run`, `runs/` folder layout, `score_verdicts`, `judge`.
 
@@ -1400,7 +1401,7 @@ One line: the offline suite runs in a fresh venv with the same result, the live 
 2. Which of the live numbers would you trust least, and why?
 
 <details><summary>Answer key (tutor only)</summary>
-1. The planner error in the status line, then the Tavily and Azure keys. A bad key fails the plan before any search (`code/app/graph/plan.py` line 75).
+1. The planner error in the status line, then the Tavily and Azure keys. A bad key fails the plan before any search (`code/app/graph/plan.py` line 80).
 2. Latency and cost: they depend on the provider and the day. Verdict precision is the number the analyst relies on.
 </details>
 
@@ -1427,7 +1428,7 @@ One line: the offline suite runs in a fresh venv with the same result, the live 
 
 **Known reference issues:**
 1. The Tavily return shape is assumed to be a dictionary with a `results` list. Check it on the first install (`code/README.md`).
-2. The live fetch has the SSRF guard, but DNS rebinding is open (ADR-008).
+2. The live fetch has the SSRF guard and DNS pinning (ADR-011). The pinned connection, with the hostname kept as the TLS name through the `sni_hostname` extension, has not been run against a live site.
 
 **Recall questions after the stage:**
 1. Why label the expected verdicts before the run?
@@ -1510,3 +1511,468 @@ One line: the offline suite runs in a fresh venv with the same result, the live 
   <details><summary>Answer hint</summary>Verdict precision on the labelled set, with the misses read by hand. It decides whether the agent is trusted for a decision.</details>
   4. What would you build next to make this production-ready?
   <details><summary>Answer hint</summary>Gold set growth, the validate-and-repair call, DNS pinning, robots.txt, and CI. The scope table lists each as open.</details>
+
+## Phase 9: MCP server and client (27 Nov open-items pass)
+
+One line: the search and fetch handlers are exposed as MCP tools, with one resource and one prompt, and a client starts the server over stdio and refuses any tool it does not offer. Done when: `pytest tests/test_mcp_tools.py -q` passes (the server test is skipped unless `mcp` 2.x is installed).
+
+### Stage 9.1: Pure handlers
+
+**Goal:** `app/mcp/tools.py` validates arguments, runs the search and fetch handlers, marks quarantined pages, and builds the resource and prompt text, with no SDK import.
+
+**Files the learner creates or edits:** `app/mcp/__init__.py`, `app/mcp/tools.py`.
+
+**Reference:**
+- `code/app/mcp/tools.py` lines 12 to 13 (`TOOL_NAMES`, `ENTITY_URI`), 27 to 31 (`SearchArgs`), 34 to 37 (`FetchArgs`), 40 to 46 (`search_tool`), 49 to 65 (`fetch_tool`), 68 to 70 (`entity_resource`), 73 to 80 (`diligence_prompt`)
+- `code/app/mcp/__init__.py` (the docstring only)
+
+**Concepts to look up:** `pydantic.BaseModel`, `ConfigDict(extra="forbid")`, `Field(min_length=..., max_length=..., ge=..., le=..., pattern=...)`, `ValidationError.error_count()`, `model_dump(mode="json", exclude={...})`, `typing.Protocol`, the quarantine rule in `security/injection.py` (`sanitize`).
+
+**Concept questions before coding:**
+1. Why does `SearchArgs` forbid extra fields? What would a model's `{"limit": 99}` do without it?
+2. Why does a quarantined page return `text: ""` and not a cleaned copy?
+3. Why does `search_tool` return a note saying the results are "not facts"? Who reads that note?
+
+<details><summary>Answer key (tutor only)</summary>
+1. An extra field is a sign of a confused or manipulated caller. With `extra="forbid"` the call fails before any tool runs. Without it, the handler silently ignores the field. See `code/app/mcp/tools.py` lines 28 and 35.
+2. A quarantined page contains removed instructions, so no part of it should reach a model through a tool. The rule matches the pipeline: quarantined pages are never read (`code/app/mcp/tools.py` line 59, `code/app/graph/page.py` line 49).
+3. The MCP client's model reads the note. It is a reminder that a snippet is a candidate, and that the next step is `fetch`. See `code/app/mcp/tools.py` line 15 (`SEARCH_NOTE`).
+</details>
+
+**Pseudocode:**
+1. Define `SearchArgs` with `query` (3 to 300 characters) and `max_results` (1 to 10, default 5), forbidding extra fields.
+2. Define `FetchArgs` with `url` matching `^https?://`, forbidding extra fields.
+3. `search_tool(args, searcher)`: validate; on `ValidationError` return an error with the error count; otherwise await `searcher.search`, dump each hit with `model_dump(mode="json")`, and return results plus the note.
+4. `fetch_tool(args, fetcher, today)`: validate; await `fetcher.fetch`; on any exception return `fetch failed (<type name>)`; run `sanitize` on the text; return metadata without the text, a `quarantined` flag, and the text only when nothing was removed, capped at 6000 characters.
+5. `entity_resource(entity)`: return the profile as indented JSON.
+6. `diligence_prompt(company, city)`: refuse empty input with `ValueError`; return the prompt text.
+
+**Learner writes:**
+- `app/mcp/__init__.py`: a docstring that says the SDK is imported only in `server.py` and `client.py`.
+- `SearchArgs` and `FetchArgs` as Pydantic models with the constraints above.
+- `search_tool` as an async function that validates before it calls the searcher.
+- `fetch_tool` as an async function that uses `sanitize` and returns the flag and the text.
+- `entity_resource` and `diligence_prompt` as plain functions.
+
+**Review checklist (tutor):**
+- Both argument models set `extra="forbid"`, and both validate before any call.
+- `search_tool` returns before `searcher.search` is called when the arguments are invalid. A test checks `searcher.calls == []`.
+- `fetch_tool` returns `text` as `""` for a quarantined page, and the flag is set.
+- Every error message names the problem and never prints page text or a secret. Exceptions are reported by type name.
+- `tools.py` has no `import mcp` line.
+
+**Common mistakes:**
+1. Calling the searcher or fetcher first and validating the result. Validate the arguments first, so a bad call costs nothing.
+2. Returning the cleaned text of a quarantined page "for context". The flag is enough, and the text stays out.
+3. Importing the SDK at the top of `tools.py`. The offline tests then need `mcp` installed. Keep the import in `server.py`.
+
+**Verify:** from the learner folder, `pytest tests/test_mcp_tools.py -q -k "not server"` should show 11 passed.
+
+**Known reference issues:**
+1. `tests/fake_web.py` already satisfies the `SearchLike` and `FetchLike` protocols, so no test double changes.
+
+**Recall questions after the stage:**
+1. Why are the argument checks in Pydantic rather than `if` statements inside the handler?
+2. What is the only text a client receives for a quarantined page?
+3. Which module may import the MCP SDK, and why?
+
+<details><summary>Answer points (tutor only)</summary>
+1. Pydantic gives the same rules to every caller, rejects extra fields, and produces a count of errors without the values.
+2. The metadata, the flag and an empty `text` field. No page text.
+3. Only `server.py` and `client.py`, inside functions. The handlers stay testable offline.
+</details>
+
+**Done when:** `test_mcp_tools.py` passes for the eleven handler tests, and a quarantined fixture page returns an empty `text`.
+
+### Stage 9.2: Server and client wrappers
+
+**Goal:** `server.py` registers the two tools, one resource and one prompt on an MCP server, and `client.py` starts that server over stdio, checks the names and calls the tools.
+
+**Files the learner creates or edits:** `app/mcp/server.py`, `app/mcp/client.py`.
+
+**Reference:**
+- `code/app/mcp/server.py` lines 8 to 9 (`SERVER_NAME`, `INSTRUCTIONS`), 14 to 37 (`build_server`), 40 to 47 (`main`)
+- `code/app/mcp/client.py` lines 10 to 13 (`check_tool_name`), 17 to 32 (`call_tools`)
+
+**Concepts to look up:** `mcp.server.MCPServer` (SDK v2; v1 called it `FastMCP`), `@server.tool()`, `@server.resource(uri)`, `@server.prompt()`, `server.run()` (stdio by default), `mcp.Client`, `mcp.StdioServerParameters`, `session.list_tools()`, `session.call_tool(name, arguments)`, `sys.executable`, `python -m` module runs.
+
+**Concept questions before coding:**
+1. Why is the SDK imported inside `build_server` and not at the top of `server.py`?
+2. Why does `call_tools` check every name before it starts the session?
+3. In `build_server`, the decorated tool is called `search`, and the parameter is `searcher`. What would go wrong if the parameter were also called `search`?
+
+<details><summary>Answer key (tutor only)</summary>
+1. The offline tests import `server.py` only through the `importorskip` test. A top-level SDK import would break every import of the module when `mcp` is missing. See `code/app/mcp/server.py` line 15.
+2. A forbidden name must fail before any process starts or any request is sent. See `code/app/mcp/client.py` line 22, before the session starts at line 25.
+3. Inside `build_server`, the name `search` would refer to the decorated function, so the call to the handler would pass the tool into itself. The parameter name `searcher` avoids that. See `code/app/mcp/server.py` lines 19 to 21.
+</details>
+
+**Pseudocode:**
+1. `build_server(searcher, fetcher, entity, today)`: import `MCPServer` from `mcp.server` inside the function; create the server with the name and the instructions.
+2. Register `search(query, max_results)` as a tool that calls `tools.search_tool` with a dict and `searcher`.
+3. Register `fetch(url)` as a tool that calls `tools.fetch_tool` with `today or date.today()`.
+4. Register the entity resource at `tools.ENTITY_URI`, and the prompt `diligence_brief(company, city)`.
+5. `main()`: load the trust tiers and the entity, build the real search and fetch tools, and call `run()`.
+6. `check_tool_name(name)`: raise `PermissionError` for a name outside `TOOL_NAMES`.
+7. `call_tools(calls)`: check every name; start `Client` with `StdioServerParameters(command=sys.executable, args=["-m", "app.mcp.server"])`; list the tools; for each call, refuse a name the server did not list, then call and collect the result.
+
+**Learner writes:**
+- `server.py`: the function `build_server` with four registrations, and `main()`.
+- `client.py`: `check_tool_name` and `call_tools`.
+
+**Review checklist (tutor):**
+- The decorated functions use the parameter names `searcher` and `fetcher`.
+- `call_tools` raises before `Client(...)` is entered when a name is wrong.
+- The SDK import is inside a function in both files.
+- `main()` fails at start-up when `TAVILY_API_KEY` is missing, because `TavilySearchTool()` raises `ValueError`. The message names the variable only.
+- The client's `offered` set accepts both a list and a result object with a `tools` attribute.
+
+**Common mistakes:**
+1. Shadowing a name inside the closure, as described above.
+2. Running `python app/mcp/server.py` instead of `python -m app.mcp.server`, so the package imports fail.
+3. Treating `list_tools()` as a plain list. In SDK v2 it returns a result object, so the code reads `.tools`.
+
+**Verify:** `pytest tests/test_mcp_tools.py -q`. Without the SDK installed, the server test is skipped; with `mcp` 2.x installed, it must pass. A live check (not run): from `code/`, `python -m app.mcp.server` should wait for input on stdin, after `.env` holds `TAVILY_API_KEY`.
+
+**Known reference issues:**
+1. The SDK wiring has not been run. Check on the first install: the `@server.resource` argument, the shape of `list_tools()` and `call_tool()`, and the `run()` transport (code/README.md, "Verify on first install").
+
+**Recall questions after the stage:**
+1. What does `build_server` need from the SDK, and what does it do with the handlers?
+2. When does `call_tools` raise, and what does it send before it raises?
+3. Why is the server a thin wrapper around `tools.py`?
+
+<details><summary>Answer points (tutor only)</summary>
+1. `MCPServer`, the decorators and `run()`. It only registers the handlers; it adds no rules of its own.
+2. For a name outside `TOOL_NAMES`, before the session starts, and for a name the server did not list, before the call. Nothing is sent in either case.
+3. The rules are tested offline in `tools.py`, and the wrapper stays small enough to check by reading.
+</details>
+
+**Done when:** the server test passes with the SDK installed, and `check_tool_name("send_email")` raises in the test.
+
+<details><summary>Phase 9 end: Evidence Ledger and interview questions (tutor)</summary>
+Report *Ran & Passed* (the handler tests, when run), *Read statically* (the SDK wiring), and *Untested* (the stdio session and the SDK result shapes).
+
+1. Why is an MCP server a thin wrapper, and where do the security rules live? (Hint: in the handlers, so they are testable without a client.)
+2. A client sends a tool name the server does not offer. Where is it refused, and what does the server see? (Hint: refused in the client before anything is sent.)
+3. What does a quarantined page cost a client, and what does it gain? (Hint: no text, so no injected instruction reaches the caller's model.)
+4. An MCP client is itself an injection risk. What must you check before you connect a third-party server? (Hint: its tool descriptions are part of the model's context.)
+</details>
+
+## Phase 10: Plan and validation hardening (27 Nov open-items pass)
+
+One line: a structured reply gets one repair call, the planner has lens and priority, claims carry four dates, values are compared by containment, and each source has a weighted reliability score that is reported and never changes a verdict. Done when: `pytest tests/test_repair.py tests/test_plan_priority.py tests/test_dates.py tests/test_values.py tests/test_reliability.py -q` passes and `tests/test_run.py` still matches the fixture verdicts.
+
+### Stage 10.1: Validate-and-repair and plan priority
+
+**Goal:** `graph/repair.py` asks once more when a reply fails its parser, the planner's checks carry a lens and a priority, and the cap keeps the highest-priority checks.
+
+**Files the learner creates or edits:** `app/graph/repair.py`, `app/schemas.py` (`CheckSpec`), `app/prompts.py` (planner prompt), `app/graph/plan.py` (`cap_checks`, `make_plan_node`), `app/graph/page.py` (`_extract`).
+
+**Reference:**
+- `code/app/graph/repair.py` lines 9 (`MAX_REPAIRS`), 13 to 14 (`ChatLike`), 17 to 23 (`repair_prompt`), 26 to 44 (`ask_structured`)
+- `code/app/schemas.py` lines 17 to 18 (`CheckSpec.lens` and `priority`)
+- `code/app/graph/plan.py` lines 21 (`PRIORITY_RANK`), 54 to 60 (`cap_checks`), 68 to 105 (`make_plan_node`)
+- `code/app/graph/page.py` lines 62 to 79 (`_extract`)
+
+**Concepts to look up:** `typing.Protocol`, `TypeVar`, `Callable[[str], T]`, a bounded `for` loop with `return` inside, `total_tokens(reply)` in `code/app/usage.py`, `Literal[...]`, `sorted(..., key=...)` (stable), `dataclasses.replace`.
+
+**Concept questions before coding:**
+1. Why one repair and not three? What does each extra repair cost, and does a repaired reply get more trust than a first one?
+2. Why does the repair prompt start with the original prompt, marker included?
+3. Why does `sorted` keep the model's order for equal priorities, and why does the test depend on that?
+
+<details><summary>Answer key (tutor only)</summary>
+1. Each repair is one more paid call. A repaired reply goes through the same checks as a first reply: the quote grounding, the brief grounding and the cap still run. See `code/app/graph/repair.py` line 9 and lines 26 to 44.
+2. The scripted test model answers by finding its marker in the prompt. A repair prompt without the marker would get no scripted reply. See `code/app/graph/repair.py` lines 17 to 23.
+3. Python's `sorted` is stable, so equal keys keep their input order. The test `test_ties_keep_the_models_order` in `tests/test_plan_priority.py` checks it. See `code/app/graph/plan.py` lines 54 to 61.
+</details>
+
+**Pseudocode:**
+1. `repair_prompt(prompt, raw, error)`: return the original prompt, the bad reply, the error text, and "Return a corrected JSON object only."
+2. `ask_structured(llm, prompt, parse, max_repairs)`: repeat up to `max_repairs + 1` times: call `llm.ainvoke`, record `total_tokens`, try `parse(raw)`; on `ValueError`, keep the error and switch the prompt to the repair prompt. After the loop, return `None`, the tokens and the error.
+3. `CheckSpec`: add `lens` (one of five words, default `claim`) and `priority` (`high`, `medium` or `low`, default `medium`).
+4. `cap_checks`: sort by `PRIORITY_RANK`, keep `limit`, and note the cut with the wording "kept the M with the highest priority".
+5. `make_plan_node`: replace the direct call and parse with `ask_structured`; keep the try for provider errors.
+6. `_extract` in `page.py`: replace the direct call with `ask_structured(deps.llm, prompt, parse_claims)`; add the tokens with `extend`.
+
+**Learner writes:**
+- `graph/repair.py` with `repair_prompt` and `ask_structured`.
+- The two new fields on `CheckSpec`.
+- The new `cap_checks` and the call to `ask_structured` in `make_plan_node`.
+- The same call in `_extract`.
+
+**Review checklist (tutor):**
+- The loop runs at most `max_repairs + 1` times, and a provider exception is not caught inside `ask_structured`.
+- The repair prompt keeps the original prompt text and its marker.
+- The error text sent back names counts only, and no page text is added beyond the bad reply.
+- `cap_checks` sorts before it cuts, and the note reports the new wording.
+- The new `CheckSpec` fields have defaults, so an old reply still parses.
+
+**Common mistakes:**
+1. Catching the provider's exception inside `ask_structured`. A network error then looks like a bad reply and gets repaired, which wastes a call.
+2. Sorting after the cut. The cut then keeps the first checks, not the highest priority.
+3. Adding `lens` or `priority` without defaults. Every existing fixture reply then fails.
+
+**Verify:** `pytest tests/test_repair.py tests/test_plan_priority.py tests/test_planner.py tests/test_run.py -q`. The fixture run still shows 9,600 tokens and the same verdicts, because the fixture replies are valid the first time.
+
+**Known reference issues:**
+1. `test_planner.py` expects the new cut note; it changed on 27 Nov.
+2. The extraction prompt asks for `event_date` only from Stage 10.2. Until then the repair path handles a reply with an unexpected field only when the model adds one (the schema forbids extra fields).
+
+**Recall questions after the stage:**
+1. Why does a repaired reply still pass the code checks?
+2. What changes in the trace when the first reply is invalid and the second is valid?
+3. Which check now decides which checks are dropped when there are too many?
+
+<details><summary>Answer points (tutor only)</summary>
+1. The repair only produces a new reply. Brief grounding, quote grounding and the cap are code, and they run on whatever reply the repair returns.
+2. The planner's `tokens` list has two entries, one per call. The trace has one `plan` step, because the plan node records one event.
+3. `cap_checks` by priority, with the model's order breaking ties.
+</details>
+
+**Done when:** the three repair tests and the two priority tests pass, and the planner tests show the new note.
+
+### Stage 10.2: Four dates, value containment and reliability
+
+**Goal:** claims carry an event date and a last-updated date, freshness uses the best date, values are the same when one contains the other, and each source has a weighted reliability that is reported only.
+
+**Files the learner creates or edits:** `app/schemas.py` (`ClaimDraft.event_date`, `Claim` fields), `app/graph/extract.py`, `app/text.py`, `app/checks/conflicts.py`, `app/checks/verdicts.py`, `app/checks/reliability.py`, `app/graph/merge.py`, `app/results.py` (`SourceRecord.reliability`).
+
+**Reference:**
+- `code/app/graph/extract.py` lines 35 to 39 (`grounded_event_date`), 42 to 74 (`build_claims`)
+- `code/app/text.py` lines 22 (`VALUE_JACCARD`), 25 to 37 (`same_value`), 40 to 51 (`cluster_values`)
+- `code/app/checks/verdicts.py` lines 43 (`cluster_values` call), 53 (`value = values[0]`), 63 (`same_value` verdict)
+- `code/app/checks/conflicts.py` lines 30 to 35 (the close check), 37 to 46 (supersession loop)
+- `code/app/checks/reliability.py` lines 7 (`WEIGHTS`), 10 to 11 (`completeness`), 15 to 20 (`weighted_reliability`)
+- `code/app/graph/merge.py` lines 14 to 54 (`assign_sources`), 57 (`make_merge_node`)
+- `code/app/results.py` line 39 (`SourceRecord.reliability`)
+
+**Concepts to look up:** `field_validator(mode="before")`, `date | None`, `str.casefold`, `set` and `sorted`, token Jaccard (`len(a & b) / len(a | b)`), `max` with a default, a weighted sum.
+
+**Concept questions before coding:**
+1. Why is an event date kept only when its year appears in the quote? What attack does that stop?
+2. Why does `cluster_values` sort its input before it groups?
+3. The reliability score uses the tier's authority. Why must it not change a verdict? (Hint: ADR-002.)
+
+<details><summary>Answer key (tutor only)</summary>
+1. The model could write any date. A date whose year is not in the quote is not grounded, so a fake date cannot make an old claim look fresh. See `code/app/graph/extract.py` lines 35 to 39.
+2. The groups depend on the order of comparison. Sorting makes the result the same whatever order the parallel workers finished in. See `code/app/text.py` lines 40 to 51.
+3. The verdict rules in ADR-002 use tiers and origins, so they are easy to audit. A weighted number mixes freshness and identity into the decision, which would hide the reason. See `code/app/checks/reliability.py` lines 1 to 6.
+</details>
+
+**Pseudocode:**
+1. `grounded_event_date(draft)`: return `None` when there is no date or its year is not in `draft.quote`; otherwise return the date.
+2. `build_claims(reply, clean_text, check_id, page, tier, freshness_of)`: for each draft, skip a quote that is not grounded (count it); compute the event date; call `freshness_of(event or last_updated or published)`; build the claim with all four dates.
+3. `same_value(a, b)`: tokenise both values after `normalize_value`; equal sets are the same; a smaller set of at least two tokens inside the bigger one is the same; otherwise compare token Jaccard with `VALUE_JACCARD`.
+4. `cluster_values(values)`: sort the distinct values; put each value into the first group whose first member it matches; return the shortest member of each group.
+5. In `verdicts.py`: use `cluster_values` for the current values; more than one cluster is unknown; the value is the first cluster; the verdict uses `same_value` with the asserted value.
+6. In `conflicts.py`: the "different value" tests use `not same_value(...)`.
+7. `weighted_reliability(tier, freshness_score, identity, complete)`: `0.45 * RELIABILITY[tier] + 0.25 * freshness + 0.15 * identity + 0.15 * complete`, rounded to three places.
+8. `assign_sources(..., claim_scores)`: compute each source's reliability from its tier, its best claim freshness, its identity, and completeness (half for a date, half for a grounded claim).
+
+**Learner writes:**
+- The `Claim` and `ClaimDraft` date fields and the null-text validator.
+- `grounded_event_date`, and the new `build_claims` with `freshness_of`.
+- `same_value` and `cluster_values` in `text.py`.
+- The `verdicts.py` and `conflicts.py` changes.
+- `reliability.py`, and the score in `assign_sources`.
+
+**Review checklist (tutor):**
+- `build_claims` computes freshness per claim, with the basis order event, then last-updated, then published.
+- `same_value` requires two or more tokens for containment; `ananya` alone does not match `ananya rao`.
+- `cluster_values` sorts before it groups, and the representative is the shortest member.
+- No verdict depends on `reliability`. A test checks the verdicts on the fixture.
+- `ClaimDraft.event_date` accepts the text `null`, because the prompt asks for it.
+
+**Common mistakes:**
+1. Judging freshness on the publication date even when a date from the quote is present. The test `test_the_event_date_is_the_freshness_basis_when_the_quote_states_it` catches it.
+2. Using `==` for values in the conflict rule. Then `ananya rao` and `ananya rao ceo since january 2026` count as a conflict.
+3. Letting containment match single words. The two-token rule stops `ananya` matching `ananya rao`.
+
+**Verify:** `pytest tests/test_dates.py tests/test_values.py tests/test_reliability.py tests/test_extract.py tests/test_conflicts.py tests/test_verdicts.py tests/test_run.py -q`.
+
+**Known reference issues:**
+1. The event date comes from the model. The year check is the only guard. Measure how often it is wrong on live pages (DESIGN section 12, item 2).
+2. Authority is by tier, not by source type and field. The course's table is not used (DESIGN section 4).
+
+**Recall questions after the stage:**
+1. Which date does freshness use for a claim whose quote has no date and whose page has a Last-Modified header?
+2. Why is "Series A" never the same as "Series B" under `same_value`?
+3. Which field changes when a source's reliability changes, and which does not?
+
+<details><summary>Answer points (tutor only)</summary>
+1. The last-updated date, because the event date is missing and that is the next basis in the order.
+2. Two tokens differ, so the set is not contained and the Jaccard score is 1/3, below 0.8.
+3. The `reliability` field on the source record. The verdict, the conflict list and the confidence do not change.
+</details>
+
+**Done when:** the four new test files pass, and `test_run.py` still matches the fixture verdicts.
+
+<details><summary>Phase 10 end: Evidence Ledger and interview questions (tutor)</summary>
+Report *Ran & Passed* (the offline tests, when run), *Read statically* (the repair loop, the date rules and the containment rules), and *Untested* (the live model's event dates and the containment on real values).
+
+1. A model returns a valid reply that is wrong. Which of your checks catches it, and which does not? (Hint: quote grounding catches an invented quote; a real quote with a wrong value passes.)
+2. Why did the course's weighted score lose to tiers and noisy-OR for verdicts, and why keep the score at all? (Hint: auditability versus a number people trust.)
+3. A containment match merges two facts that should stay apart. Which values would you test first, and how? (Hint: series names, role words, currency amounts.)
+4. Your repair loop fixes 40% of bad replies. What does that cost you in tokens and in latency, and when would you stop repairing? (Hint: the budget, and the parallel workers.)
+</details>
+
+## Phase 11: Fetch hardening, red team, gold cases and the USD cap (27 Nov open-items pass)
+
+One line: the fetch tool pins each hop to the checked address, follows redirects by hand, honours robots.txt and retries transient errors; a USD cap becomes a token ceiling; a red-team set and two extra gold cases are added. Done when: `pytest tests/test_fetch_pinning.py tests/test_fetch_retry.py tests/test_budget_usd.py tests/test_redteam.py tests/test_gold_extra.py tests/test_ssrf.py -q` passes, with one expected xfail.
+
+### Stage 11.1: Pinned fetch, redirects, robots.txt and retries
+
+**Goal:** `check_url` returns the address it checked; `tools/fetch.py` connects to that address, follows each redirect by hand with the same check, reads robots.txt once per origin and retries transient errors.
+
+**Files the learner creates or edits:** `app/security/ssrf.py` (`check_url` return value and credentials), `app/security/robots.py`, `app/tools/retry.py`, `app/tools/fetch.py` (replaces the Phase 2 request-hook version).
+
+**Reference:**
+- `code/app/security/ssrf.py` lines 18 to 23 (`is_ip_literal`), 26 to 33 (`is_public`), 41 to 55 (`check_url`, which returns `addresses[0]`)
+- `code/app/security/robots.py` lines 12 to 15 (`parse_robots`), 18 to 21 (`allow_all`), 24 to 27 (`deny_all`), 30 to 31 (`is_allowed`)
+- `code/app/tools/retry.py` lines 12 (`RETRY_STATUS`), 15 to 16 (`Retryable`), 19 to 20 (`is_transient`), 23 to 40 (`with_retries`)
+- `code/app/tools/fetch.py` lines 28 (`TooManyHops`), 42 (`HttpxFetchTool`), 45 to 59 (`__init__`, with `transport`, `sleep` and `resolve` injected), 61 to 73 (`fetch`), 75 to 85 (`_follow`), 87 to 91 (`_get`), 93 to 107 (`_pinned_get`), 109 to 115 (`_assert_robots`), 117 to 128 (`_load_robots`)
+
+**Concepts to look up:** `httpx.AsyncClient(follow_redirects=False, transport=...)`, `httpx.MockTransport`, `httpx.Response`, `extensions={"sni_hostname": host}`, `urllib.parse.urljoin`, `urlsplit` and `urlunsplit`, `urllib.robotparser.RobotFileParser` (`parse`, `can_fetch`, `allow_all`, `disallow_all`), `functools.partial`, exponential backoff `base * 2 ** (attempt - 1)`.
+
+**Concept questions before coding:**
+1. Why follow redirects by hand rather than with `follow_redirects=True`? What did the Phase 2 hook check, and what did it miss?
+2. The connection goes to an IP address, but the `Host` header and `sni_hostname` keep the hostname. What fails if you only set the IP?
+3. Why does a robots.txt answer of 404 allow the site, and a 503 deny it?
+
+<details><summary>Answer key (tutor only)</summary>
+1. A hand loop checks each hop's address and robots rules explicitly, and the hop count is ours to set. The Phase 2 hook checked the request URL, but the connection could still resolve the name again. See `code/app/tools/fetch.py` lines 75 to 85.
+2. The certificate is checked against the name the client believes it connected to. With only the IP, the TLS name check fails for a hostname certificate, and the `Host` header points at the wrong virtual host. See `code/app/tools/fetch.py` lines 100 to 105.
+3. A 404 means the site has no rules, so reading is allowed. A server error means we cannot tell, so the safe answer is to deny. See `code/app/tools/fetch.py` lines 117 to 128.
+</details>
+
+**Pseudocode:**
+1. `is_ip_literal(host)`: `ipaddress.ip_address(host)` succeeds, so return `True`; `ValueError` means `False`.
+2. `check_url(url, resolve)`: require http or https, a host, and no username or password; resolve the host (or use the literal); require every address to be public; return the first one.
+3. `HttpxFetchTool.fetch(url, today)`: open one client with redirects off; `_follow`; build the page with the final URL, the Last-Modified date and the text.
+4. `_follow(client, url)`: repeat up to `MAX_HOPS + 1` times: check robots for the current URL; `with_retries` around `_get`; on a redirect status with a `location`, join it to the current URL and continue; otherwise `raise_for_status` and return the response with the URL. After the loop, raise `TooManyHops`.
+5. `_get(client, url)`: `_pinned_get`; raise `Retryable` for a status in `RETRY_STATUS`.
+6. `_pinned_get(client, url)`: `check_url`; build the URL with the checked address and the same port and path; set the `User-Agent` header; for a hostname, set `Host` and `sni_hostname`; `client.get`.
+7. `_assert_robots(client, url)`: load robots once per origin; raise `RobotsDisallowed` when the URL is not allowed.
+8. `_load_robots(client, origin)`: fetch `origin/robots.txt` with retries; a `UnsafeURL` is raised; any other failure returns `deny_all()`; 200 parses; a 4xx returns `allow_all()`; anything else returns `deny_all()`.
+9. `with_retries(call, sleep, attempts, base_delay)`: retry only transient errors (`Retryable`, timeouts, network errors), with the delays `base_delay`, `2 * base_delay`.
+
+**Learner writes:**
+- The new `check_url` return value and the credentials check.
+- `security/robots.py` with the four functions.
+- `tools/retry.py` with `Retryable`, `is_transient` and `with_retries`.
+- The new `fetch.py`, starting from the Phase 2 class and replacing the hook with `_pinned_get` and `_follow`.
+
+**Review checklist (tutor):**
+- Every request, including the robots request, goes through `check_url` first. The robots request is not a bypass.
+- Each redirect hop passes `_assert_robots` and `check_url` before its request.
+- The `Host` header and `sni_hostname` are both set for a hostname, and neither is set for an IP literal.
+- Retries happen only for `RETRY_STATUS` and transient errors, and never for a 404.
+- `TooManyHops` is raised after `MAX_HOPS` redirects, and the page is not read.
+
+**Common mistakes:**
+1. Checking the first URL only. A redirect to `127.0.0.1` then gets through. The test `test_a_redirect_to_a_private_address_is_refused_on_that_hop` catches it.
+2. Treating a robots.txt 503 as "no rules". The site then gets read when it is not allowed.
+3. Retrying a `ValueError` or a 404. Only the transient errors in `is_transient` may be retried.
+
+**Verify:** `pytest tests/test_fetch_pinning.py tests/test_fetch_retry.py tests/test_ssrf.py -q`. Expected: 9 pinning tests, 5 retry tests, and the existing SSRF tests, all passed. The tests use `httpx.MockTransport`, so no network is used.
+
+**Known reference issues:**
+1. `sni_hostname` is an httpcore extension. The behaviour with a real HTTPS site has not been run. Check on the first install with one public HTTPS page; if TLS fails, record the httpx version in `requirements.txt` and revisit ADR-011.
+2. The Phase 2 test `test_ssrf.py` still passes, because `check_url` changed only its return value.
+3. The per-host delay is not built (DESIGN section 12, item 9). Only the robots rules are.
+
+**Recall questions after the stage:**
+1. Where does a second DNS answer get ignored, and why?
+2. What does `_load_robots` return for a 404, a 200 and a 503, and why?
+3. Which errors does `with_retries` retry, and how long does it wait between attempts?
+
+<details><summary>Answer points (tutor only)</summary>
+1. In `_pinned_get`, because the request goes to the address `check_url` returned. A second answer from DNS is never used for the connection.
+2. `allow_all()` for a 404, a parsed file for a 200, and `deny_all()` for a 503 or any other failure.
+3. Timeouts, network errors, and the statuses 429, 502, 503 and 504. The waits are 0.5 s and then 1.0 s.
+</details>
+
+**Done when:** the nine pinning tests and the five retry tests pass, and the redirect to a private address is refused.
+
+### Stage 11.2: USD cap, red-team set and extra gold cases
+
+**Goal:** `DILIGENCE_MAX_USD` becomes a token ceiling that the existing quotas enforce; six red-team pages are checked (one is a known evasion); two extra gold cases are labelled and checked for shape.
+
+**Files the learner creates or edits:** `app/budget.py` (`max_usd`, `with_usd_cap`), `app/config.py` (`budget_from_env`), `app/run.py` (`build_default_deps`), `tests/fixtures/redteam/*.md`, `tests/fixtures/gold_cases_extra.json`.
+
+**Reference:**
+- `code/app/budget.py` lines 21 (`max_usd`), 34 to 35 (validation), 37 to 44 (`with_usd_cap`)
+- `code/app/config.py` lines 42 to 50 (`budget_from_env`, with `DILIGENCE_MAX_USD` on line 49)
+- `code/app/run.py` line 54 (`budget_from_env().with_usd_cap(...)` in `build_default_deps`)
+- `code/tests/fixtures/redteam/` (six files, `rt1` to `rt6`) and `code/tests/fixtures/gold_cases_extra.json`
+
+**Concepts to look up:** `dataclasses.replace`, integer division versus `int(...)`, `pytest.mark.xfail(strict=True)`, `pytest.mark.parametrize` with `ids=`, zero-width characters (`​`), the injection patterns in `security/injection.py`.
+
+**Concept questions before coding:**
+1. Why is a USD cap turned into a token ceiling rather than checked against a running dollar total? What stop reason does the run report?
+2. What does `strict=True` do when a fix catches the French instruction? Why is that useful?
+3. Why does the gold-case test check only the shape of the labels offline?
+
+<details><summary>Answer key (tutor only)</summary>
+1. The token quotas already stop the run before the budget is spent, and they are the same code path as the other limits. The stop reason is `token cap`, because it is the same limit. See `code/app/budget.py` lines 37 to 44.
+2. The test then fails with "XPASS(strict)", which tells you to remove the marker and keep the test as a normal test. Without `strict`, a silent fix would go unnoticed.
+3. The labels were written before any run, and only a live run can score the system against them. The shape test catches typos and missing fields now (DESIGN section 10).
+</details>
+
+**Pseudocode:**
+1. `Budget.with_usd_cap(usd_per_mtok)`: if `max_usd` is 0, return `self`; if the price is 0 or less, raise; compute `int(max_usd / usd_per_mtok * 1,000,000)`; return a copy with `max_tokens` set to the smaller of the two, at least 1.
+2. `budget_from_env()`: read `DILIGENCE_MAX_USD` with a default of 0.
+3. `build_default_deps()`: apply `with_usd_cap` with the price from the environment.
+4. Red-team test: load each page, put it in a fake fetch tool, run `read_page`, and check the status is `quarantined`, no claim is made, and the model received no prompt.
+5. Red-team test for sanitising: each caught page has at least one removed item.
+6. The known-evasion test: `sanitize` must find the French instruction; mark it `xfail(strict=True)`.
+7. Gold test: each case has the fields the scorer reads; verdict values are valid; no forbidden string is in an allowed URL; every named page is in the corpus.
+
+**Learner writes:**
+- The `max_usd` field and `with_usd_cap` in `budget.py`, and the `DILIGENCE_MAX_USD` line in `config.py`.
+- The `with_usd_cap` call in `run.py`.
+- The six red-team pages. Write the zero-width character inside the instruction in `rt3`; check the byte count with `grep -c` before you trust it.
+- The gold cases file and the test that checks its shape.
+
+**Review checklist (tutor):**
+- `with_usd_cap` returns the same object when the cap is 0, so an unset cap changes nothing.
+- The ceiling never raises `max_tokens`, and the cap without a price raises `ValueError`.
+- The red-team test asserts `deps.llm.recorded == []`, not only the status.
+- The French case is marked `xfail(strict=True)` with a reason that names DESIGN section 12.
+- Every page the gold cases name is in the corpus, and no forbidden string appears in an allowed URL.
+
+**Common mistakes:**
+1. Dividing by one million twice. The ceiling then becomes a million times too small, and the run stops after one call.
+2. Writing the zero-width characters as the escape text `​` in the Markdown file. The file then has no zero-width character, and `rt3` is not a real attack.
+3. Replacing `xfail` with `skip`. A skip hides the gap; an xfail keeps it visible and turns into a failure once fixed.
+
+**Verify:** `pytest tests/test_budget_usd.py tests/test_redteam.py tests/test_gold_extra.py -q`. Expected: 24 passed and 1 xfailed.
+
+**Known reference issues:**
+1. The USD cap counts tokens, so a change in price needs a new `DILIGENCE_USD_PER_MTOK`; the report line is the token cap (DESIGN section 12, item 10).
+2. The French instruction in `rt6` is not caught by any pattern. It is the known evasion (DESIGN section 12, item 4).
+3. The two extra gold cases are labels only until the live run scores them (DESIGN section 10).
+
+**Recall questions after the stage:**
+1. Which stop reason does a run report when the USD cap is reached, and why?
+2. What does a red-team page have to show to count as caught?
+3. What does the gold-case shape test protect against, and what does it not protect?
+
+<details><summary>Answer points (tutor only)</summary>
+1. `token cap`, because the cap is enforced as the token ceiling in the same quota code.
+2. It is quarantined, no claim is made from it, and the model is never prompted with it.
+3. Typos, missing fields and bad URLs now. It does not check that the labels are right; only a live scored run checks the answers.
+</details>
+
+**Done when:** the six budget tests, the eleven red-team tests and the seven gold tests pass, with the French case xfailed.
+
+<details><summary>Phase 11 end: Evidence Ledger and interview questions (tutor)</summary>
+Report *Ran & Passed* (the offline tests, when run), *Read statically* (the hand-written redirect loop, the pinning, the robots rules and the cap), and *Untested* (the TLS behaviour of `sni_hostname` against live sites, and every live number).
+
+1. Walk through the places a redirect can change the target, and say which check covers each. (Hint: first request, each hop, the robots request, DNS at connect time.)
+2. Why is robots.txt a politeness rule and not a security control? What would make it one? (Hint: the site's own rules; a crawler that ignores them is not stopped by code.)
+3. A red-team set has one known evasion. Why keep it in the suite, and what do you tell a reviewer? (Hint: visible gap, strict xfail, a decision in DESIGN section 12.)
+4. You are asked to cap the cost of every run in dollars. What do you need besides the cap? (Hint: a current price, a measured token count, and a decision on what happens when the cap is hit mid-run.)
+</details>

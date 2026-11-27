@@ -231,7 +231,7 @@ The three analysts write different keys, so no reducer is needed.
 | Server restart mid-approval | `MemorySaver` loses the paused run. The learner must start again. | Untested (by design in v1). Fix: Postgres checkpointer (open question 1). |
 | Double click on approve | The first resume saves and ends the thread. A second resume has no open interrupt and fails. | Untested here. Fix: idempotency key on the run (open question 5). |
 | Bad LLM output (not JSON, wrong shape) | `parse_model` raises `ValueError`. API returns 502. Nothing saved. | `test_unusable_model_output_raises_and_saves_nothing` (graph), `test_unusable_model_output_is_a_502_and_saves_nothing` (API) |
-| Provider timeout or outage | Exception propagates. No canned fallback text (repo rule). `max_tokens` bounds the response. | Untested. Open question 2 (timeouts and retry policy). |
+| Provider timeout or outage | Each request has a 60 s timeout (`LLM_TIMEOUT_SECONDS` overrides it) and the SDK retries twice (`get_llm`, 27 Nov). After that the exception propagates. No canned fallback text (repo rule). `max_tokens` bounds the response. | `test_provider_failure.py::test_timeout_in_an_analyst_raises_and_saves_nothing` (offline); `test_llminfo.py` (timeout, retries, bad values). The live timeout behaviour is untested. Open question 2 (the values). |
 | Wrong figure in the brief | Fact check fails, writer retries once with the failures listed. At the limit, the brief ships behind a warning banner. | `test_wrong_figure_is_caught_and_the_writer_retries_once`, `test_two_failed_fact_checks_ship_with_a_warning_banner` |
 | Right figure on the wrong line (27 Nov) | The check is label-aware: a figure counts only on a line that holds its label. A correct figure elsewhere does not rescue the labelled line. | `test_same_figure_on_another_line_does_not_rescue_a_wrong_overall_nps`, `test_a_missing_labelled_line_fails_even_if_the_number_is_in_the_brief` |
 | Sign dropped (`+7.5` written as `7.5`) | The sign is part of the expected string, so it fails. | `test_deliberately_wrong_sign_is_caught` |
@@ -278,7 +278,7 @@ The three analysts write different keys, so no reducer is needed.
 ## 12. Open questions
 
 1. **Durability:** swap `MemorySaver` for a Postgres checkpointer so a restart keeps open approvals?
-2. **Timeouts and retry:** what timeout and retry policy does the provider need? Today a failure raises.
+2. **Timeouts and retry:** the defaults are set (60 s per request, 2 SDK retries, `LLM_TIMEOUT_SECONDS` to override). Does the learner want other numbers for the Azure deployment? Should a timeout after the retries return 503 from the API instead of an unhandled 500? The API only maps `ValueError` today.
 3. **Identity:** which claim replaces `X-User-Id` (Entra ID token)?
 4. **Retention:** how long must `nps_runs` and `nps_callbacks` be kept, and who deletes them?
 5. **Idempotency:** should a run id be the approval key, so a double click cannot queue twice?
@@ -287,6 +287,8 @@ The three analysts write different keys, so no reducer is needed.
 8. **Follow-ups:** the learner's N7 (questions about a finished brief) needs a router and checkpoint reads.
 9. **Quotes in the saved brief:** the voc quotes carry up to 120 characters of a comment, and the writer may copy them into the brief. `nps_runs.brief` then stores that fragment. Decide whether to strip quotes before saving, or accept it and widen the retention note.
 10. **Churn thresholds:** the 10% and 5% share-of-revenue cut-offs for HIGH and MEDIUM are house assumptions (S5). Who sets them, and should they be per product?
+11. **Per-user memory (`BaseStore`):** the site page asks for no memory, and v1 has none (section 3). Does the learner want a per-user store, for example for a CX lead's standing focus? If yes, it needs the Postgres store of Phase 10 and a `user_id` filter on every read.
+12. **Low-sample guard:** a segment under 30 answers may not be called best or worst, and today that is a prompt rule only (row S10). Should code block or warn on a brief that does this? A keyword guard can flag a correct sentence, so the learner picks the trade-off.
 
 ## 13. Senior interview questions (grounded in this design)
 

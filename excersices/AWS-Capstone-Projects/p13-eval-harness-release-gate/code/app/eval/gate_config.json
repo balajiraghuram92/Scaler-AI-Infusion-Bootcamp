@@ -21,6 +21,9 @@
   "max_attempts": 3,
   "base_delay_s": 0.5,
   "max_delay_s": 4.0,
+  "request_timeout_s": 30.0,
+  "checkpointer": "memory",
+  "checkpoint_path": "checkpoints.sqlite",
   "dataset_paths": [
     "../../tests/fixtures/kyc_cases.json",
     "../../tests/fixtures/kyc_extra_cases.json",

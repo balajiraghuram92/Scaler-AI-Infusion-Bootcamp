@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -26,12 +25,19 @@ def test_pytest_is_started_with_a_fixed_argv_no_shell_and_a_cleared_env(
 ) -> None:
     seen: dict[str, Any] = {}
 
-    def fake_run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        seen["argv"] = argv
-        seen.update(kwargs)
-        return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+    class FakePopen:
+        """Records the Popen call and reports a clean pass. No real pytest run; the call is what we check."""
 
-    monkeypatch.setattr(runner.subprocess, "run", fake_run)  # no real pytest run; the call is what we check
+        def __init__(self, argv: list[str], **kwargs: Any) -> None:
+            seen["argv"] = argv
+            seen.update(kwargs)
+            self.pid = 0
+            self.returncode = 0
+
+        def communicate(self, timeout: float | None = None) -> tuple[str, str]:
+            return "", ""
+
+    monkeypatch.setattr(runner.subprocess, "Popen", FakePopen)
     monkeypatch.setenv("MINI_CURSOR_LLM_API_KEY", "not-a-real-key")
     monkeypatch.setenv("SAMPLE_UNLISTED_VAR", "1")
     ctx = _ctx(tmp_path)

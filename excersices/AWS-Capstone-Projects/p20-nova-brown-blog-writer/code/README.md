@@ -20,7 +20,8 @@ code/
                          research, research_file, scrape, writing, diagrams, editing, citations
     core/                llminfo (get_llm, JSON parsing), schemas, errors, tracing, callbacks
     search/              SearchClient protocol, Tavily adapter, factory
-    fetch.py             PageFetcher protocol and httpx adapter
+    fetch.py             PageFetcher protocol, httpx adapter, close_fetcher (27 Nov)
+    client.py            terminal client for the MCP servers: commands over a session protocol (27 Nov)
     evals/               dataset split and LLM-as-judge metrics
     servers/             nova_server.py and brown_server.py (FastMCP registrations only)
   tests/                 offline pytest: fakes.py, conftest.py, fixtures/ (fictional files)
@@ -94,7 +95,7 @@ Changes made in the fix pass, one line each. Nothing was run.
 - `app/tools/scrape.py` (new): concurrency 4, 10 s timeout, all-failed stop via `ResearchStepFailed`.
 - `app/core/errors.py` (new): `ResearchStepFailed` and `require_some`.
 - `app/tools/research.py`: no fetch in the round; relevance filter added.
-- `app/tools/relevance.py` (new): term-overlap relevance and `select_for_scrape`.
+- `app/tools/relevance.py` (new): term-overlap relevance and `select_for_scrape`. Version 1 here; version 2 is in the 27 Nov section below.
 - `app/tools/injection.py` (new): instruction-text flag, used by the trusted filter.
 - `app/tools/links.py` (new): guideline links sorted into four groups.
 - `app/tools/local.py` (new): reads `.py`, `.md` and `.ipynb` local files inside the folder.
@@ -125,22 +126,32 @@ Nothing has been installed yet. Check these before trusting the tests:
 - `httpx.ReadTimeout("...")` constructor, used in one test idea (`test_scrape.py` uses a `ValueError` for failures instead).
 - `FakeListChatModel` cycles or stops when replies run out (the tests give exact counts, so an unexpected call shows up as a wrong text).
 
+## Closed in the 27 Nov open-items pass
+
+Static: read and edited, nothing run. Each line names the test that fails on the code as it was before this pass.
+
+- `app/evals/judge.py`: per-section judging. `split_sections` cuts at "## " headings; `section_verdicts` gives one verdict per section; `pass_rate` counts sections. Test: `tests/test_judge_sections.py` (the pass rate is over sections, not articles).
+- `app/tools/relevance.py`: version 2 (word forms, a small lexicon, two-word phrases). Tests: `tests/test_scoring.py` (hand-computed 1.0, 2/5.5, 1/7; the word-form and synonym test). ADR-009 updated. Round-by-round effect on the fixture is in ADR-009.
+- `app/fetch.py` `close_fetcher` and `app/graph.py` `run_blog`: the page fetcher and the GitHub reader are closed in a `finally`. Test: `tests/test_fetch_close.py`.
+- `tests/fixtures/style_guide.md` moved to `tests/fixtures/profiles/style_guide.md`. `app/config.py` `load_profiles` reads it as an optional seventh profile. Tests: `tests/test_style_guide_profile.py`.
+- `app/tools/media.py` and `app/tools/media_clients.py` (new): GitHub summary and YouTube transcript with fake readers; `HttpxRepoReader` for GitHub; `UnwiredTranscriptReader` fails until a transcript client is chosen. `app/nodes.py` compile step writes the notes into research.md. Tests: `tests/test_media.py`.
+- `app/tools/files.py` `nova_folder` and `record_round`: one `.nova/round_NN.json` per Nova round, written by `nova_round_node`. Tests: `tests/test_nova_dir.py`.
+- `app/client.py` (new): terminal commands `tools`, `prompts`, `prompt`, `call`, `help`, `quit` over a `ToolSession` protocol, with an MCP adapter. Tests: `tests/test_client.py`.
+- `docs/adr/ADR-006` (reviewer and judge shapes), `ADR-009` (relevance), `ADR-003` (the GitHub reader uses httpx too): updated.
+- `docs/DESIGN.md`: scope rows S4, S5, S24, S33, S34, S54, S55, S65, D10, F4 and the count line updated; "Open-items pass" section added.
+
 ## Open items
 
-- `.nova/` intermediate folder and its files (site milestone M4).
-- GitHub and YouTube ingestion (Phase 6b, not written).
-- Terminal client and composed server (Phase 9b, not written).
+- Terminal client: the LLM that calls the tools is not built, and `McpSession`/`connect_stdio` are read statically (MCP SDK not run). The composed server with its end-to-end prompt (Phase 9b, S25) is not written.
+- YouTube transcripts: no transcript client is chosen. `UnwiredTranscriptReader` raises, and the research file shows the link as "Not read".
 - Sample folder from a live run, and the two-configuration evaluation report (Phases 8.2 and 9).
-- `HttpxPageFetcher` is never closed in `build_live_deps`. Add `aclose` at the end of a run.
 - Per-domain authority tiers (needs learner data).
-- Per-section judging with an outline parser.
 - Persistent cache for search and scraped pages.
-- Relevance by term overlap misses word forms and synonyms. Measure before changing.
-- `tests/fixtures/style_guide.md` is an unused leftover. Delete it.
-- ADR-006 still describes the old reviewer shape. Update it.
+- Relevance version 2 is measured only on the fixture by hand. The threshold 0.15 is a guess until it is measured on real search results.
+- The lexicon in `app/tools/relevance.py` is short and domain-specific. Adding words is a reviewed code change.
 
 ## Evidence ledger
 
 - **Ran and passed:** none. Nothing was run, as instructed for the fix pass.
 - **Read statically:** every Python file in `app/` and `tests/`, re-read for imports, names and syntax. Line references in `docs/STAGES.md` come from `grep -n` on these files after the fix pass.
-- **Untested:** everything, including the Tavily reply shape, the FastMCP list calls, the LangGraph routing and the judge prompts.
+- **Untested:** everything, including the Tavily reply shape, the FastMCP list calls, the LangGraph routing and the judge prompts. The 27 Nov open-items pass is also untested: the new test files, the GitHub API call, the MCP SDK calls in `app/client.py`, and the hand-computed relevance numbers.

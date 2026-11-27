@@ -1,8 +1,10 @@
 # p06 phases
 
-Revised 27 Nov 2026 (fix pass). Phases marked **(extra)** are not in Trip Buddy. Each phase ends with something runnable that offline tests cover. P8 has a live run that is planned here and **not run**.
+Revised 27 Nov 2026 (fix pass, then the open-items pass that adds P9 to P11). Phases marked **(extra)** are not in Trip Buddy. Each phase ends with something runnable that offline tests cover. P8 has a live run that is planned here and **not run**.
 
 **Import rule (phase by phase).** Each test file imports only modules from its own phase or earlier. The shared helpers (`tests/fakes.py`, `tests/fake_web.py`, `tests/loaders.py`) and `conftest.py` import only P0 to P2 modules at the top, and `make_deps` imports the graph lazily. So a P1 test collects with P0 and P1 files, and a P2 test collects with P0 to P2 files. At each phase run `python -m pytest -q <the files in that phase's row>`.
+
+**Later additions to earlier modules (27 Nov).** The final code has a few additions that reach back into earlier phases: `CheckSpec.lens` and `priority` (P10), `FetchedPage.last_updated` and the Phase 2 fetch replacement (P11), `graph/plan.py` and `graph/page.py` calling `graph/repair.py` (P10), and the date fields in `schemas.py` (P10). Each addition has a default, so the earlier tests still pass on the final code. A learner building in phase order writes the earlier version first and replaces it in the P9 to P11 stages (STAGES.md, Stages 10.1, 10.2 and 11.1). Those stages name the reference lines.
 
 | Phase | Build | Done when (testable) | Test files | Concepts | Time |
 |---|---|---|---|---|---|
@@ -15,6 +17,9 @@ Revised 27 Nov 2026 (fix pass). Phases marked **(extra)** are not in Trip Buddy.
 | P6 Budgets, rounds, narrative, report and files **(extra)** | `graph/route.py` (evaluate, round router); `graph/narrate.py`; `graph/report.py`; `graph/render.py`; `graph/build.py`; `artifacts.py`; `run.py`; the wall-clock, token and round checks | `test_run.py` passes: fixture verdicts match the hand labels; every report section; round two runs only for c4; 16 pages, 9,600 tokens; the SEO page is quarantined and the UK page rejected; `test_budget_run.py` passes: wall-clock before planning and mid-run, search cap, page cap, token cap, one round; `test_artifacts.py` passes: four files, one trace line per step | `test_run.py`, `test_budget_run.py`, `test_artifacts.py` | Deadline checks with an injected clock, graceful stop, labelled model prose, files as the audit trail | 2 days |
 | P7 Offline eval **(extra)** | `evals/verdict_eval.py`; `evals/scorecard.py` (field accuracy, history recall, citation support, conflict recall, forbidden content, over-confident errors); `evals/baselines.py` (naive, basic RAG); `evals/judge.py` (eight dimensions); the ablation flag `Deps.validate` | `test_eval.py` passes: precision 1.00 over 4 answered checks; `test_scorecard.py`: the agent scores 1.00 on the gold case, the ablation leaks the look-alike; `test_baselines.py`: naive 0.2, basic RAG 0.4; `test_judge.py`: a score out of range is rejected | `test_eval.py`, `test_scorecard.py`, `test_baselines.py`, `test_judge.py` | Precision versus coverage, baselines, ablations, a calibrated judge | 2 days |
 | P8 Live run and ship (live part **not run**) | Live plan below; `code/README.md` setup on a clean venv; ADR review; retro | A fresh venv runs `python -m pytest -q` with the same result as the learner's machine. The live numbers replace the targets in DESIGN sections 10 and 11. The retro names three measured numbers. | none new | Reproducible setup, DNS rebinding (ADR-008), ADR review, runbook | half day |
+| P9 MCP server and client **(extra; 27 Nov open-items pass; ADR-010)** | `mcp/tools.py` (pure handlers, quarantine, argument models); `mcp/server.py` (`build_server`, `main`); `mcp/client.py` (`check_tool_name`, `call_tools`) | `test_mcp_tools.py` passes: 11 tests; the server test is skipped without `mcp` 2.x | `test_mcp_tools.py` | Pure handlers, thin protocol wrappers, Pydantic argument models, a stdio client that refuses unlisted names | half day |
+| P10 Repair, plan priority, four dates, containment and reliability **(extra; 27 Nov)** | `graph/repair.py` (`ask_structured`); `CheckSpec.lens` and `priority`; `cap_checks` by priority; `ClaimDraft.event_date` and the `Claim` dates; `text.same_value` and `cluster_values`; `checks/reliability.py`; `SourceRecord.reliability` | `test_repair.py`, `test_plan_priority.py`, `test_dates.py`, `test_values.py`, `test_reliability.py` pass; `test_run.py` keeps the fixture verdicts | the same five files | One repair call with bounded loops, containment, a weighted score that never changes a verdict | 1 day |
+| P11 Fetch hardening, robots, retries, USD cap, red team and gold cases **(extra; 27 Nov; ADR-011)** | `security/ssrf.py` returns the checked address; `security/robots.py`; `tools/retry.py`; `tools/fetch.py` rewritten (pinning, hand-followed redirects); `Budget.with_usd_cap`; `tests/fixtures/redteam/`; `tests/fixtures/gold_cases_extra.json` | `test_fetch_pinning.py`, `test_fetch_retry.py`, `test_budget_usd.py`, `test_redteam.py` (one strict xfail), `test_gold_extra.py` pass; `test_ssrf.py` still passes | the same plus `test_ssrf.py` | Pinning, hand-written redirect loops, politeness, retry classes, token ceilings, known evasions | 1 day |
 
 ## Live plan for P8 (not run)
 
@@ -26,6 +31,7 @@ Revised 27 Nov 2026 (fix pass). Phases marked **(extra)** are not in Trip Buddy.
 6. Run the injection set: 10 public pages with instruction lines added. Confirm that no verdict changes.
 7. Run the judge on five reports and compare it with your own scores (DESIGN section 10).
 8. Fill the measured numbers into DESIGN section 10 (metrics) and section 11 (cost and latency).
+ 9. (27 Nov) On the first install, check the MCP SDK wiring (`python -m app.mcp.server` over stdio), check the pinned TLS path on one public HTTPS page, and score the two extra gold cases in `tests/fixtures/gold_cases_extra.json` with the scorecard.
 
 ## Senior interview questions (4 per phase, answer in writing, then get critiqued)
 
@@ -38,3 +44,6 @@ Revised 27 Nov 2026 (fix pass). Phases marked **(extra)** are not in Trip Buddy.
 - **P6:** Why is the wall-clock check between steps rather than a hard kill, and what is the worst-case overrun? Why does a stopped run return a report instead of raising?
 - **P7:** Why is a precision of 1.00 on 4 answers not evidence? What does the ablation show that the scorecard alone does not?
 - **P8:** What must an SSRF guard check beyond the first address? Which ADR would you revisit first after the live run, and why?
+- **P9:** Why are the MCP handlers pure functions, and what does a client gain from the quarantine rule that the server does not enforce for itself? Which rule would you add if the server exposed a fourth tool?
+- **P10:** Why one repair call and not three? Why is a containment match a risk for "Series A" and "Series B", and which test catches it?
+- **P11:** Walk every point where a redirect can change the target, and say which check covers each. Why is robots.txt a politeness rule, and what would make it a control?

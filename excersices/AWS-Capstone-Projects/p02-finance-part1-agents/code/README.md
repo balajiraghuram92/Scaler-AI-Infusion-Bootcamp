@@ -29,9 +29,11 @@ code/
     memo.py                printed memo: watchlist, news links, disclaimer added in code
     evals.py               offline eval table (ratio maths and stance rules)
     core/                  env access, LLM factory, JSON and text calls, user_id from config
-    finance/               schemas, ratios, retriever, guards, news rules, decision, rebalance, prompts, fixtures
+    finance/               schemas, ratios (registry, core, liquidity), retriever, guards, news rules, decision, rebalance, prompts, fixtures, trend, surprise, consistency (27 Nov)
     market/                price port, stub source, yfinance adapter (optional, never used in tests)
-    memory/store.py        episodic store interface, in-memory, newest 50 per user
+    memory/store.py        episodic store interface, in-memory, newest 50 per user; require_user
+    memory/cabinet.py      episodic cabinet (27 Nov): notes searched by meaning, per user, in memory
+    memory/decay.py        forgetting curve (27 Nov): retention by age and recalls
     agents/                summariser, ratio lookup loop, news loop, trade call, journal, rebalance chat
   tests/
     fixtures/              fictional statements, transcript, news, price, expected ratios, stance cases
@@ -90,6 +92,7 @@ Run `pytest tests/<file>` for the phase you are on. Each file imports only its p
 | P5 | `test_news_rules.py`, `test_news_loop.py` |
 | P6 | `test_decision.py`, `test_ratio_lookup.py`, `test_trade_call.py` |
 | P7 | `test_journal.py`, `test_graph.py`, `test_market.py` (whole file), then the full `python -m pytest` |
+| P9 (27 Nov) | `test_ratio_modules.py`, `test_trend.py`, `test_surprise_and_consistency.py`, `test_decay_and_cabinet.py`, `test_guards_extra.py` |
 
 ## Live run (optional, uses your LLM)
 
@@ -114,7 +117,7 @@ Nothing has been run yet. On the first `pip install` and `pytest`, check these i
 
 - `langchain_core.language_models.fake_chat_models.GenericFakeChatModel` accepts `callbacks=` (`tests/helpers.py`).
 - `langchain_core.callbacks.BaseCallbackHandler` honours the `raise_error` class attribute (`tests/helpers.py`).
-- `ChatAnthropic` accepts `model`, `api_key` and `base_url` as constructor names (`app/core/llminfo.py`, `tests/test_llminfo.py`).
+- `ChatAnthropic` accepts `model`, `api_key` and `base_url` as constructor names (`app/core/llminfo.py`, `tests/test_llminfo.py`). Since 27 Nov it also gets `timeout` and `max_retries`; `tests/test_llminfo.py` reads `llm.default_request_timeout`, so if the installed version names that attribute differently, fix the test and this line together.
 - `langchain_core.tools` exports `BaseTool` and `tool`, and `tool.invoke` re-raises a `KeyError` and a `ValueError` unchanged (`app/finance/retriever.py`, `app/agents/ratio_lookup.py`).
 - `langgraph.graph` exports `START`, `END` and `StateGraph`, and `add_conditional_edges` takes a path list (`app/graph.py`).
 - Pydantic v2 accepts `Field(pattern=...)` on a `str` and `Decimal | None` with a default of `None` (`app/finance/schemas.py`).
@@ -137,7 +140,7 @@ Nothing has been run yet. On the first `pip install` and `pytest`, check these i
 - The live LLM output quality (rubric pass rate, rationale claims, whether the model follows the JSON action shape): live evals, not run offline.
 - The yfinance adapter. It is unofficial and needs the network. Only the stub is tested.
 - Any UI. No Gradio, Streamlit or React screen is part of this project.
-- A Postgres or pgvector store, and the vector search for the episodic journal (Lab 2C). Not built in Part 1; reference code not written.
+- A Postgres or pgvector store, and a Chroma store with live embeddings (Lab 2C). Reference code not written: it needs a live embedding key. The in-memory cabinet is built and tested offline (27 Nov).
 - The Lab 1B knowledge-cutoff experiment against a live model. A manual step.
 - Restart behaviour. In-memory notes are lost when the process ends, which is expected for Part 1.
 - The rebalancing chat inside the batch graph. It is a separate function.
@@ -183,6 +186,26 @@ Scope from the site page is in DESIGN.md. One line per change:
 - A live model may not follow the JSON action shape. Retry, the step limit and the warning cover it; check on the first live run.
 - Import paths and options listed under "Verify on first install" are unconfirmed until `pip install`.
 - The yfinance adapter has no offline test (needs the network).
-- Decay scoring for episodic memory (Lab 2C forgetting curve) is not built. The newest-50 cap is.
-- The vector cabinet (Lab 2C) and a live news search adapter are not built.
-- `app/finance/ratios.py` is about 160 lines, a little over the 150-line guideline. Splitting valuation into its own module is the next step if it grows.
+- A live news search adapter is not built (reference code not written; it needs a live source and key).
+- The Chroma or pgvector store with live embeddings is not built (reference code not written). The in-memory cabinet is built and tested with a fake embedding (27 Nov).
+
+## Closed in the 27 Nov open-items pass
+
+- **Provider timeout and retries.** `get_llm` passes a 60 s timeout and 2 SDK retries; `LLM_TIMEOUT_SECONDS` overrides the timeout, and a bad value fails fast. Tests: `tests/test_llminfo.py`.
+- **Ratio module split.** `ratios.py` (161 lines) is now `ratios_core.py` (profitability and valuation), `ratios_liquidity.py` (leverage and liquidity) and a registry in `ratios.py` that re-exports every name. Tests: `tests/test_ratio_modules.py`.
+- **Trend detector (site 2.5).** `finance/trend.py`: 20-day moving average and the five-day comparison, in Decimal. Tests: `tests/test_trend.py`.
+- **Earnings surprise (site 2.5).** `finance/surprise.py`: `surprise_pct` (the site example gives 4.17) and `surprise_label`. Tests: `tests/test_surprise_and_consistency.py`.
+- **Self-consistency vote (site 2.5).** `finance/consistency.py`: `parse_final`, `majority` (None on a tie) and `self_consistency`. Not wired into the PM node (DESIGN open question 8). Tests: `tests/test_surprise_and_consistency.py`.
+- **Forgetting curve (site 2.8).** `memory/decay.py`: `retention` and `stability` (7-day house base, doubled per recall). Tests: `tests/test_decay_and_cabinet.py`.
+- **Vector cabinet (site 2.4), in memory.** `memory/cabinet.py`: `EpisodicCabinet` takes any LangChain `Embeddings`, searches per user by similarity times retention, and gives each returned note one recall. Tests: `tests/test_decay_and_cabinet.py` (a keyword embedding stands in for the live one).
+- **Guardrail extras.** `finance/guards.py`: `check_not_restricted` (the list is a learner decision), `account_like_numbers` and `risks_without_ratio`. The PM node in `agents/trade_call.py` warns on a key risk with no ratio name and on account-like numbers. Tests: `tests/test_guards_extra.py`; the assertion in `tests/test_trade_call.py` now checks the first warning and that a "names no ratio" warning exists.
+- **Scope table.** `docs/DESIGN.md` section 0: S7 and S17 moved to "covered by reading"; S12, S27, S30, S32, S36, S40 and S44 now name the code; S37 and S43 are learner decisions. Section 12 adds open questions 7 to 15.
+
+## Open items after the 27 Nov pass
+
+- Nothing has been run. Every result is untested, including the new tests.
+- Learner decisions (DESIGN section 12): the trend and vote wiring (7, 8), restricted tickers (9), free-text scope (10), hierarchical summaries (11), the risk-to-ratio rule (12), short-term coverage (13), the decay base (14).
+- Live parts, reference not written: the live news adapter, the Chroma or pgvector store with live embeddings, the live yfinance tool (ADR-006), the Lab 1B model experiment. The LlamaIndex ReAct of Lab 2D is out of scope (DESIGN S31, ADR-004).
+- A live model may not follow the JSON action shape. Retry, the step limit and the warning cover it; check on the first live run.
+- Import paths and options listed under "Verify on first install" are unconfirmed until `pip install`.
+- The yfinance adapter has no offline test (needs the network).

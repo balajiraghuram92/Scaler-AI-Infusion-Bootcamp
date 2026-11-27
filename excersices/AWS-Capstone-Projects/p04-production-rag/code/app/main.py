@@ -24,6 +24,7 @@ from langchain_core.embeddings import Embeddings
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import sessionmaker
 
+from app.answer.cache import SemanticCache
 from app.answer.service import RagService
 from app.api import create_app
 from app.config import blob_root, database_url, embed_dim, embed_model_name, load_pricing
@@ -57,6 +58,7 @@ def build_service_from_env(store: PgVectorChunkStore, embeddings: Embeddings) ->
         reranker=LLMReranker(get_llm(max_tokens=300)),
         llm=get_llm(),
         pricing=load_pricing(),
+        cache=SemanticCache(),  # scoped by tenant, groups and index version; threshold 0.92
     )
 
 

@@ -24,3 +24,7 @@ Changed in the fix pass: the scrape runs once, in `nova_compile`, after the thre
 
 ## Evidence
 Offline: `test_scrape.py` covers success, partial failure, all-failed stop, timeout, the concurrency limit, and that `research_round` no longer takes a fetcher. The real httpx adapter is untested.
+
+## Update, 27 Nov 2026 (open-items pass)
+
+- The GitHub reader (`app/tools/media_clients.py`) is also plain REST to a non-LLM service, so it uses `httpx.AsyncClient` in the same way. It is closed after each run (`app/graph.py::run_blog`, with `close_fetcher` in `app/fetch.py`). The page fetcher is closed the same way.

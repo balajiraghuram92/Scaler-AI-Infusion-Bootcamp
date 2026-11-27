@@ -163,7 +163,7 @@ class ExplodingLLM:
 
 
 def test_main_exits_0_when_the_offline_harness_matches_the_baseline(monkeypatch):
-    monkeypatch.setattr("app.eval.gate.get_llm", lambda max_tokens=400: fake_llm(CLEAN_RATIONALE))
+    monkeypatch.setattr("app.eval.gate.get_llm", lambda max_tokens=400, timeout_s=30.0: fake_llm(CLEAN_RATIONALE))
     assert main([]) == 0
 
 
@@ -176,11 +176,11 @@ def test_main_exits_2_when_the_cost_cap_is_exceeded(monkeypatch, tmp_path):
     usage = {"input_tokens": 1000, "output_tokens": 100, "total_tokens": 1100}  # 0.0015 USD per case
     monkeypatch.setattr(
         "app.eval.gate.get_llm",
-        lambda max_tokens=400: WrappedFake(fake_llm(CLEAN_RATIONALE), usage=usage),
+        lambda max_tokens=400, timeout_s=30.0: WrappedFake(fake_llm(CLEAN_RATIONALE), usage=usage),
     )
     assert main(["--config", str(write_config(tmp_path, cap="0.001"))]) == 2
 
 
 def test_main_exits_2_on_an_llm_error_that_is_not_retried(monkeypatch):
-    monkeypatch.setattr("app.eval.gate.get_llm", lambda max_tokens=400: ExplodingLLM())
+    monkeypatch.setattr("app.eval.gate.get_llm", lambda max_tokens=400, timeout_s=30.0: ExplodingLLM())
     assert main([]) == 2

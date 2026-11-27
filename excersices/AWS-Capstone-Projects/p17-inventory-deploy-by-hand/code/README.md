@@ -1,8 +1,8 @@
 # Deploy it yourself (p17): code
 
-Eight numbered Bash scripts (01 to 07, and 99) that take the p15 inventory app from an empty Azure subscription to a public chat URL, then delete it. Each script does one job. Run them in order, one at a time, and read each one before you run it.
+Nine numbered Bash scripts (01 to 07, 10 and 99) that take the p15 inventory app from an empty Azure subscription to a public chat URL, then delete it. Each script does one job. Run them in order, one at a time, and read each one before you run it.
 
-The API has internal ingress. Only the web app, inside the same Container Apps environment, can call it. Phases 9 to 12 in `docs/PHASES.md` (seed, pause and update, troubleshooting, private networking) are commands and checks, not scripts. **Reference code not written** for them.
+The API has internal ingress. Only the web app, inside the same Container Apps environment, can call it. Phases 9, 11 and 12 in `docs/PHASES.md` (seed, troubleshooting, private networking) are commands and checks, not scripts. **Reference code not written** for them. Phase 10 has one script (`10-rotate-secret.sh`); pause and resume are commands in stage 10.1.
 
 **Status:** written, not run. Nothing here has been executed.
 
@@ -27,6 +27,7 @@ The API has internal ingress. Only the web app, inside the same Container Apps e
 | `05-build-and-push.sh` | Build the api and web images from p15's code and push them to the registry |
 | `06-deploy-apps.sh` | Managed identity with two roles, then the api (internal) and web (public) container apps |
 | `07-restart-test.sh` | Write a marker row with psql, restart the api, read the row back. Prints PASS or FAIL |
+| `10-rotate-secret.sh` | Day 2 (extra). Rotate `inventory-api-key` or `azure-api-key` in Key Vault, restart the apps that read it, disable the old version |
 | `99-teardown.sh` | Delete the resource group after you type its name |
 
 `docker/Dockerfile.api` and `docker/Dockerfile.web` are used by script 05. Their build context is p15's `code/` folder. This project does not copy the app.
@@ -78,6 +79,23 @@ One line per change:
 - `tests/test_scripts.py`: the old `password=` check flagged the current `PG_PASSWORD="$(az ...)"` line, so it could not pass. It now flags literal assignments only. New tests: the `--admin-password` residual, `--file` in `kv_set`, no `2>/dev/null`, internal API ingress, the update branch, the trap, and `APP_CODE_DIR`.
 - `.env.example`: names `DATABASE_URL` (phase 9, read from Key Vault) and the optional `APP_CODE_DIR`.
 
+## Closed in the 27 Nov open-items pass
+
+Read statically, nothing run. Each line names the file and what changed.
+
+- `06-deploy-apps.sh`: a new revision suffix on both update branches, so the same image tag (`v1` again) still rolls out. (Open-item list: "same-tag rollout unverified", now handled by the suffix. The `az` flag is in the verify list.)
+- `06-deploy-apps.sh`: an api created before the ingress fix (external ingress) now stops the update with the fix command, instead of silently keeping its public address. Stage 6.2 has the check and the fix step.
+- `07-restart-test.sh`: check 0a, the api must report `ingress.external` = `false` before the test starts.
+- `07-restart-test.sh`: check 0b, the two api tables exist after startup (`products`, `stock_movements`).
+- `07-restart-test.sh`: the active revision must be `Healthy` and `Running` (both fields), not only `Healthy`.
+- `07-restart-test.sh`: replica names are recorded before the restart and must change after it. The restart is now proven, not assumed.
+- `07-restart-test.sh`: the marker movement must appear exactly once, and the product row must still exist after the restart.
+- `10-rotate-secret.sh` (new, day 2): rotates `inventory-api-key` (web and api restarted together) or `azure-api-key` (api only). The value comes from `openssl` or from `AZURE_API_KEY_NEW` in the shell. It goes through a 600-mode temporary file. Old version disabled after both apps are Healthy and Running.
+- `tests/test_scripts.py`: nine numbered scripts; new tests for the revision suffix, the pre-fix stop, the replica and state checks, the single-row check, and the rotation script.
+- `.env.example`: names `AZURE_API_KEY_NEW` for script 10.
+- Open item 4 (restart test is a proxy) is narrowed: replica change plus both states plus the row count now back the restart. The row read-back is still the only proof of data.
+- Open item 7 (re-running 06 re-creates role assignments) is still open. Not changed.
+
 ## Verify on first install
 
 Run these in order. Each one needs the previous one to pass. Nothing here has been run.
@@ -87,7 +105,17 @@ Run these in order. Each one needs the previous one to pass. Nothing here has be
 3. Script 05: `az acr repository list --name "$ACR_NAME" -o tsv` lists both images.
 4. Script 06: `az containerapp show --name "$API_APP" --resource-group "$RG_NAME" --query properties.configuration.ingress.external -o tsv` prints `false`.
 5. Script 07 prints `PASS`, then `az containerapp show --name "$API_APP" --resource-group "$RG_NAME" --query properties.template.scale.minReplicas -o tsv` prints `0`.
-6. Confirm the Azure CLI flags on the day with `az <command> --help`: `--file` on `az keyvault secret set`, `--set-env-vars` and `--ingress internal` on `az containerapp`, and the `healthState` field on `az containerapp revision list`.
+6. Confirm the Azure CLI flags on the day with `az <command> --help`. The list is below, and each one is a check, not a guess:
+   - `az keyvault secret set --file` (script 03 and 10)
+   - `az keyvault secret set-attributes --id ... --enabled false` (script 10, step 5)
+   - `az containerapp update --revision-suffix` (script 06 and script 10)
+   - `az containerapp ingress enable --type internal --target-port 8000` (the fix step in stage 6.2, printed by 06)
+   - `az containerapp replica list --name ... --resource-group ... --revision ... --query "[].name"` (script 07, check 3)
+   - `az containerapp revision restart --revision` (script 07)
+   - `az containerapp revision list` with `properties.runningState` as well as `healthState` (scripts 07 and 10)
+   - `az containerapp logs show --type system` (phase 11 quick reference)
+7. Script 07 prints `PASS:` with the replica check line. A FAIL with "the replica names did not change" means the restart never happened: read the revision and the system log.
+8. Script 10 with `inventory-api-key` writes a new version, restarts both apps, and prints `Rotation complete`. Then the chat page still answers. Use the chat, not a `curl`, because the api is private.
 
 ## Open items
 
@@ -96,7 +124,9 @@ Run these in order. Each one needs the previous one to pass. Nothing here has be
 | 1 | Residual: `--admin-password` on server create (03). Fix: Entra-only auth, or ARM with a body file | DESIGN section 12 item 7 |
 | 2 | The app connects as the PostgreSQL admin login | DESIGN section 12 item 5 |
 | 3 | Private networking: the Azure-services firewall rule is still on. Design only | DESIGN section 12 item 2, phase 12 |
-| 4 | The restart test checks the revision state, a proxy. The row read-back is the proof | ADR-004 |
+| 4 | The restart test checks revision state and replica names, still not the api's answer from inside. The row read-back is the proof | ADR-004 |
+| 8 | Day-2 rotation of `database-url` is not scripted. Its password is `pg-admin-password`, and changing it needs `az postgres flexible-server update --admin-password`, which puts the value on the command line (same residual as item 1) | DESIGN section 12 item 9, stage 10.3 |
+| 9 | Rotating `inventory-api-key` gives a short window of HTTP 401 (p15 answers a wrong key with 401) between the two restarts. Only the quiet-time rule is written, not a zero-downtime path | DESIGN section 9, stage 10.3 |
 | 5 | Interrupting script 03 mid-write can leave the temporary file behind (`mktemp`, mode 600) | ADR-002 |
 | 6 | The seed is not loaded by any script. Phase 9 loads it by hand | DESIGN section 12 item 6 |
 | 7 | Re-running 06 re-creates role assignments. Not verified | `docs/STAGES.md` stage 6.1 |

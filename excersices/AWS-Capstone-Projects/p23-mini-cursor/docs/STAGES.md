@@ -328,7 +328,7 @@ Delivers the run records and the tool context in `app/state.py`, and the file to
 
 **Goal:** `write_file` applies the guards, asks the human to approve a unified diff, and only then writes atomically, counts the write, and marks tests stale.
 **Files:** `app/tools/files.py` (`write_file`, `_atomic_write`, `make_diff`, `_read_old`), `tests/test_files.py` (write tests).
-**Reference:** `code/app/tools/files.py:71-95` (`write_file`, the approval call at about line 85); `code/app/tools/files.py:96-107` (`_atomic_write`); `code/app/tools/files.py:108-118` (`make_diff`); `code/app/tools/files.py:119-125` (`_read_old`); `code/tests/test_files.py:66-107` (write tests, including the planted link).
+**Reference (re-checked 27 Nov):** `code/app/tools/files.py:72-97` (`write_file`; the newline restore at 90-91, the approval call about line 84); `code/app/tools/files.py:99-109` (`_atomic_write`, binary write); `code/app/tools/files.py:112-120` (`make_diff`); `code/app/tools/files.py:123-129` (`_read_old`); `code/app/tools/newlines.py:1-28` (line-ending helpers); `code/tests/test_files.py:66-107` (write tests, including the planted link).
 **Concepts:** `difflib.unified_diff` with `keepends=True`; `os.open` with `O_EXCL`; `os.replace`; `Path.unlink(missing_ok=True)` (never follows a link); the approver call `ctx.approve(f"write {rel}\n{diff}")`.
 **Concept questions:**
 1. Why is the approval before the write and not after? <details><summary>Answer key (tutor only)</summary>After a write the change has happened. Approval must be the gate, so the human decides before any byte moves (D10).</details>
@@ -361,7 +361,7 @@ Delivers the run records and the tool context in `app/state.py`, and the file to
 - `open(tmp, "w")` for the temp file. Spot it: `test_planted_temp_name_link_cannot_redirect_a_write` writes through the link.
 
 **Verify:** `python -m pytest -q tests/test_files.py -k write or rejected or planted`. Pass: all selected tests pass.
-**Known reference issues:** CRLF files lose their line endings after one write on macOS and Linux (DESIGN open question 9). A crash during the write can leave a `*.mini-cursor.tmp` file (not tested).
+**Known reference issues:** closed in the 27 Nov pass for CRLF: `app/tools/newlines.py` keeps a file's line endings, and `read_file` and `write_file` work in LF (tests: `tests/test_newlines.py`). Still open: a crash during the write can leave a `*.mini-cursor.tmp` file (not tested).
 
 **Recall questions (answer first, then check):**
 1. What are the three guards a write passes before the human is asked? <details><summary>Must contain (tutor only)</summary>The path guards, the write limit, and the read-before-write rule.</details>
@@ -541,7 +541,7 @@ Delivers `run_command` in `app/tools/commands.py` (the allow-list, the forbidden
 
 **Goal:** `_execute` runs the argv with `shell=False`, a timeout and a cleared environment; `_hides_line` drops output lines that name a secret; `run_tests` asks before pytest starts and records the status.
 **Files:** `app/tools/commands.py` (`_execute`, `_hides_line`), `app/tools/runner.py` (`KEEP_ENV`, `clean_env`, `_run_pytest`, `run_tests`), `tests/test_commands.py` (grep and pytest approval tests), `tests/test_runner.py`.
-**Reference:** `code/app/tools/commands.py:66-87` (`_execute`); `code/app/tools/commands.py:88-98` (`_hides_line`); `code/app/tools/runner.py:14-22` (`KEEP_ENV`, `clean_env`); `code/app/tools/runner.py:23-50` (`_run_pytest`); `code/app/tools/runner.py:51-60` (`run_tests`); `code/tests/test_commands.py:72-103` (grep and pytest tests); `code/tests/test_runner.py:24-79` (argv, environment, timeout and approval tests).
+**Reference (re-checked 27 Nov):** `code/app/tools/commands.py:66-77` (`_execute`, now calls `run_captured`); `code/app/tools/commands.py:78-88` (`_hides_line`); `code/app/tools/runner.py:21-25` (`KEEP_ENV`, `SANDBOX_ENV`, `DRAIN_TIMEOUT_S`); `code/app/tools/runner.py:28-37` (`clean_env`, `sandbox_prefix`); `code/app/tools/runner.py:40-55` (`_own_group_kwargs`, `kill_tree`: process-tree kill); `code/app/tools/runner.py:58-82` (`run_captured`); `code/app/tools/runner.py:85-102` (`_run_pytest`); `code/app/tools/runner.py:105-114` (`run_tests`); `code/tests/test_commands.py:72-103` (grep and pytest tests); `code/tests/test_runner.py:24-79` (argv, environment, timeout and approval tests); `code/tests/test_runner_tree.py` (the grandchild hang, the sandbox wrapper).
 **Concepts:** `subprocess.run(argv, shell=False, capture_output=True, timeout=..., encoding="utf-8", errors="replace")`; `TimeoutExpired`; `OSError`; `str.removeprefix`; `returncode` mapping to `passed`, `failed` and `error`.
 **Concept questions:**
 1. Why does `_hides_line` treat `ls` and `find` output differently? <details><summary>Answer key (tutor only)</summary>`find` prints the path first, after `./`. `ls` prints the name last (`ls -l` puts it at the end). Each needs its own rule.</details>
@@ -576,7 +576,7 @@ Delivers `run_command` in `app/tools/commands.py` (the allow-list, the forbidden
 - Mapping a timeout to `failed`. Spot it: `test_timeout_is_reported_as_error_not_pass` fails on the status.
 
 **Verify:** `python -m pytest -q tests/test_runner.py tests/test_commands.py`. Pass: all tests pass. The grep test skips with a reason if grep is missing.
-**Known reference issues:** on Windows, a grandchild process that holds the output pipe can block the timeout path (DESIGN open question 10). Read statically only. Pytest is not sandboxed (DESIGN section 8, warning).
+**Known reference issues:** closed in the 27 Nov pass for the grandchild hang: a timeout kills the whole process tree (`kill_tree`, `taskkill /T` on Windows, a process group on POSIX), and `tests/test_runner_tree.py` checks it with a real grandchild. Windows is read statically only. Pytest is still not sandboxed by default: `MINI_CURSOR_TEST_SANDBOX` is an opt-in wrapper that the learner sets (DESIGN open question 10).
 
 **Recall questions (answer first, then check):**
 1. What must happen before `subprocess.run` is called for pytest? <details><summary>Must contain (tutor only)</summary>The approval through `ctx.approve`. A no returns the REJECTED text and no process starts.</details>
@@ -592,7 +592,7 @@ Delivers `run_command` in `app/tools/commands.py` (the allow-list, the forbidden
   1. The model asks for `pytest -q`. Walk through every check before the test process starts. <details><summary>Answer hint (tutor only)</summary>Forbidden characters; `shlex`; `pytest` routed to `_pytest`; flags and paths checked; approval; then `clean_env` and `shell=False`.</details>
   2. Why is `shell=True` the wrong fix for a bad command string? <details><summary>Answer hint (tutor only)</summary>The shell runs everything it parses, including `$`, globs and `;`, which the checks never saw. The argv is the only thing that runs.</details>
   3. Why does the approval prompt show the command and not only "run tests?" <details><summary>Answer hint (tutor only)</summary>The human approves what will run. The shown command is the argv the child receives, so the approval matches the run.</details>
-  4. What does pytest still get to do after approval? <details><summary>Answer hint (tutor only)</summary>Anything the code in the workspace does: read files and open network connections. Approval stops the run; it does not sandbox the test code (DESIGN open question 1).</details>
+  4. What does pytest still get to do after approval? <details><summary>Answer hint (tutor only)</summary>Anything the code in the workspace does: read files and open network connections. Approval stops the run; it does not sandbox the test code by itself (DESIGN open question 1). Since 27 Nov the learner can add an opt-in wrapper with `MINI_CURSOR_TEST_SANDBOX`, which is off by default.</details>
 
 ---
 
@@ -649,7 +649,7 @@ Delivers `app/tools/dispatch.py` (routing and refusals), `app/prompts.py` and `a
 
 **Goal:** `ChatSession.ask()` runs the step loop: one model call per step, one batch or one bad-reply error per step, `finish` ends the question, the step limit stops it, and each action emits a live step line. `new()` clears the conversation.
 **Files:** `app/agent.py` (`StopReason`, `Emitter`, `RunOutcome`, `ChatSession`, `run_agent`, `_args_text`, `_summary`, `_text_of`, `_outcome`).
-**Reference:** `code/app/agent.py:22-30` (`StopReason`, `Emitter`, `_silent`); `code/app/agent.py:31-39` (`RunOutcome`); `code/app/agent.py:40-89` (`ChatSession`: `__init__` at 43, `new` at 59, `ask` at 62-81, `_run_one` at 83-87); `code/app/agent.py:90-101` (`run_agent`); `code/app/agent.py:102-124` (`_args_text`, `_summary`, `_text_of`); `code/app/agent.py:125-143` (`_outcome`); `code/tests/test_loop.py:35-165` (all loop tests).
+**Reference (re-checked 27 Nov):** `code/app/agent.py:22-24` (`StopReason`, `Emitter`, `INTERRUPTED_NOTE`); `code/app/agent.py:27-28` (`_silent`); `code/app/agent.py:30-37` (`RunOutcome`); `code/app/agent.py:40-87` (`ChatSession`: `__init__` at 44, `new` at 60, `ask` at 63-86, the consecutive-human guard at 67-68, `_run_one` at 88-92); `code/app/agent.py:95-106` (`run_agent`); `code/app/agent.py:107-148` (`_args_text`, `_summary`, `_text_of`, `_outcome`); `code/tests/test_loop.py:38-141` (the loop tests); `code/tests/test_chat.py:15-55` (memory, `new`, step limit, consecutive human turns).
 **Concepts:** a message list as memory (`SystemMessage`, `HumanMessage`, `AIMessage`); `llm.invoke(messages)`; `except Exception` around the model call only; `for ... else` is not used, the step limit is a plain return after the loop; `dataclass(frozen=True)`.
 **Concept questions:**
 1. Why does `ask()` append the model's reply to the messages before it parses it? <details><summary>Answer key (tutor only)</summary>The next call must see what the model said, including a bad reply, so the model can correct itself.</details>
@@ -672,7 +672,7 @@ Delivers `app/tools/dispatch.py` (routing and refusals), `app/prompts.py` and `a
 - `StopReason`, `Emitter`, `_silent` and `RunOutcome` in `app/agent.py`.
 - `ChatSession` with `__init__`, `new`, `ask` and `_run_one`.
 - `run_agent`, `_args_text`, `_summary`, `_text_of`, `_outcome`.
-- `tests/test_loop.py`: the bad-reply, outage, read-before-write, write-limit, stale and live-step tests. Add the batch, finish-in-batch, rejected-write, chat-memory and step-limit tests after the core loop works.
+- `tests/test_loop.py`: the bad-reply, outage, read-before-write, write-limit, stale and live-step tests. Add the batch, finish-in-batch and rejected-write tests after the core loop works. Chat memory, `new`, the step limit and consecutive human turns moved to `tests/test_chat.py` on 27 Nov (the file was 165 lines).
 
 **Review checklist (tutor):**
 1. `ask` appends the human message once per question, and the model's reply once per step.
@@ -687,7 +687,7 @@ Delivers `app/tools/dispatch.py` (routing and refusals), `app/prompts.py` and `a
 - Emitting the file body in `_args_text`. Spot it: a 2,000-line write floods the terminal; `_args_text` drops `content`.
 
 **Verify:** `python -m pytest -q tests/test_loop.py`. Pass: all loop tests pass. The step-limit test takes 12 steps with a repeating fake model.
-**Known reference issues:** the fake model in the tests repeats its last reply when its list runs out (`code/README.md`, "Verify on first install"). The step-limit test depends on it. After a step limit or model error, two human messages can follow each other; check on the first live run (ADR-004).
+**Known reference issues:** the fake model in the tests repeats its last reply when its list runs out (`code/README.md`, "Verify on first install"). The step-limit test depends on it. Closed 27 Nov: after a step limit or model error, `ask` adds a short assistant note before the next human turn, so two human messages no longer follow each other (`test_chat.py::test_no_two_human_turns_in_a_row_after_the_step_limit`).
 
 **Recall questions (answer first, then check):**
 1. What does `ChatSession.ask` do with a reply that does not parse? <details><summary>Must contain (tutor only)</summary>It appends an `error:` observation as a human message and goes to the next step. It uses one step.</details>
@@ -963,7 +963,7 @@ Design only in this build. Acceptance 4 needs the provider's hosted web search a
 ### Stage 8.1: Hosted web search through the model
 
 **Goal:** the agent answers a question about a fact newer than the model, using the provider's hosted search, shows a `web_search` step line, and cites its sources in the answer.
-**Files:** a decision first, then the learner's own change. The likely place is `app/core/llminfo.py` (a way to bind the provider's hosted tool to the model) and `app/agent.py` (one step line for a search). Reference code not written.
+**Files:** a decision first, then the learner's own change. The likely place is `app/core/llminfo.py` (a way to bind the provider's hosted tool to the model) and `app/agent.py` (one step line for a search). Reference written 27 Nov, **live only and flagged**: `code/app/tools/web_search.py` (`HOSTED_WEB_SEARCH`, `ask_with_web_search`, `extract_answer`, which reads the text and the cited URLs). Offline tests: `code/tests/test_web_search.py` (reading a reply and the empty-question check). Not wired into `dispatch.py` and never run against a live provider.
 **Reference:** none. The site's reference uses the OpenAI Responses API directly, which ADR-004 replaces with `get_llm()`. Read the site's code explainer, section "Tools" (`balajiraghuram92.github.io/AWS-Capstone/mini-cursor-code/index.html`), for the tool definition, and the simulator for the expected step lines.
 **Concepts:** provider hosted tools (a tool type that is not a function); `BaseChatModel.bind_tools` in LangChain and what a provider does with a hosted tool; citations in the reply; why the offline suite cannot test it; when ADR-004 must be revisited.
 **Concept questions:**

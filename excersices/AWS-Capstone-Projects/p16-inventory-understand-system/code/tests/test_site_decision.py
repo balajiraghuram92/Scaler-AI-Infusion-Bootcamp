@@ -1,4 +1,4 @@
-"""Offline tests for reorder_decision in reorder/maths.py, using the site's worked numbers.
+"""Offline tests for reorder_decision in reorder/decision.py, using the site's worked numbers.
 
 Source: the "reorder maths, with every number shown" table on the site's Understand page (Project 16).
 Kept in its own file so that the Phase 1 to 4 tests collect before this function exists.
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from reorder.maths import reorder_decision
+from reorder.decision import reorder_decision
 
 
 def test_site_sku001_is_not_reordered_and_has_one_day_left():

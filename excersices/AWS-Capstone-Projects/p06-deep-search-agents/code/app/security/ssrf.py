@@ -1,6 +1,7 @@
 """SSRF guard. Before the fetch tool requests a URL, its host is resolved and every address must be public.
 Private, loopback, link-local (including the cloud metadata address 169.254.169.254), multicast and reserved addresses are refused.
-Known gap: DNS rebinding between this check and the connection is not closed (DESIGN section 8)."""
+check_url returns the address it checked. The fetch tool connects to that address, so a second DNS answer cannot
+change the target (DNS pinning, ADR-011). URLs with credentials are refused."""
 import asyncio
 import ipaddress
 import socket
@@ -12,6 +13,14 @@ Resolver = Callable[[str], Awaitable[list[str]]]
 
 class UnsafeURL(PermissionError):
     """The URL points at a non-public address, or is not an http(s) URL with a host. The request is never sent."""
+
+
+def is_ip_literal(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
 
 
 def is_public(address: str) -> bool:
@@ -29,17 +38,18 @@ async def resolve_host(host: str) -> list[str]:
     return sorted({info[4][0] for info in infos})
 
 
-async def check_url(url: str, resolve: Resolver = resolve_host) -> None:
+async def check_url(url: str, resolve: Resolver = resolve_host) -> str:
+    """Refuse the URL unless every address its host resolves to is public. Returns the first checked address."""
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise UnsafeURL("only http and https URLs with a host are allowed")
+    if parts.username or parts.password:
+        raise UnsafeURL("URLs with credentials are not allowed")
     host = parts.hostname
-    try:
-        addresses = [str(ipaddress.ip_address(host))]
-    except ValueError:
-        addresses = await resolve(host)
+    addresses = [str(ipaddress.ip_address(host))] if is_ip_literal(host) else await resolve(host)
     if not addresses:
         raise UnsafeURL("host did not resolve")
     for address in addresses:
         if not is_public(address):
             raise UnsafeURL("host resolves to a non-public address")
+    return addresses[0]

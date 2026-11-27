@@ -26,6 +26,7 @@ code/
       orchestrate.py    build_review_graph(), run_review(), resume_review()
       offline.py        NullChatModel: the offline model, which answers nothing
     policy/, matcher/, questionnaire/, research/, evaluation/, starter/   other agents' packages
+    policy/loader.py    (27 Nov) the policy library for one owner: current, trusted, unflagged chunks only
   tests/
     conftest.py         fictional fixtures and the make_graph factory
     fakes.py            RoleFakeModel: scripted GenericFakeChatModel replies by role
@@ -53,7 +54,8 @@ Expected: no network, no keys. The tests use fictional data and scripted model r
 | Variable | Values | What it does |
 |---|---|---|
 | `VENDOR_RISK_MODE` | `offline` (default), `live` | Offline: no model, no web, so every evidence-based finding is unknown and the review pauses. Live: `get_llm()` and `TavilySearchClient()`; both fail at start-up when their config is missing. |
-| `VENDOR_MAX_SEARCHES`, `VENDOR_MAX_PAGES`, `VENDOR_TIMEOUT_S` | numbers | Limits per review. Defaults: 4 searches, 8 pages (pages are not used by `run_checks` in v1), 60 s. |
+| `VENDOR_MAX_SEARCHES`, `VENDOR_MAX_PAGES`, `VENDOR_TIMEOUT_S` | numbers | Limits per review. Defaults: 4 searches, 8 pages (each hit read counts as a page, 27 Nov), 60 s. |
+| `VENDOR_POLICY_OWNER` | a user id, or unset | The user id that owns the policy library loaded from `data/policies` (27 Nov). Unset means an empty store. |
 | `VENDOR_AS_OF` | `YYYY-MM-DD` | The fixed date for check windows. Default 2026-11-26. |
 | `VENDOR_REVIEWER_IDS` | comma-separated user ids | Who may read any review and decide one. Requesters can always read their own. |
 
@@ -85,7 +87,7 @@ Nothing here has been run. Check these before you trust a live run:
 
 ## Known limits (v1)
 
-- **Policy store is empty in the API.** No policy documents are loaded by the API yet, so every policy answer is unknown in both modes. The offline starter and the tests load clauses directly.
+- **Policy store is empty unless `VENDOR_POLICY_OWNER` is set.** With the owner set, `app/policy/loader.py` loads the current, trusted, unflagged policies for that user id. With it unset, every policy answer is unknown in both modes. The offline starter and the tests load clauses directly.
 - **Reviews are in memory.** A restart loses them. A paused review cannot be resumed after a restart.
 - **Live search is not run.** `TavilySearchClient` follows the package docs; verify the reply shape on first install (Agent C's note).
 - **The web UI is not tested.** Not applicable here: the app is an API.
@@ -120,6 +122,13 @@ Open issues:
 - A policy `not_met` is not graded; only `met` is.
 - The starter prints no eval summary when a run pauses.
 - Reviews and paused graphs live in memory, so a restart loses them.
+
+## Closed in the 27 Nov open-items pass
+
+- **Policy loader wired.** `app/policy/loader.py` (new) loads the data pack's policies for the owner in `VENDOR_POLICY_OWNER`. It keeps only current, trusted, unflagged chunks, so the untrusted chat export and the archived 2025 policy are never loaded. `app/api.py::default_graph` calls it. Tests: `tests/test_policy_loader.py` (4 tests; the other user finds nothing).
+- **`max_pages` enforced.** `app/research/check.py` counts each hit as a page and stops before the next search at the cap (`STOP_PAGE_CAP`). Test: `tests/test_research.py::test_page_cap_stops_the_run_and_says_so`. The evaluation cases hold at most 7 hits in all, under the 12-page budget they use, so their verdicts do not change.
+- **Live items.** Marked out of scope for the reference, with the reason, in `docs/DESIGN.md` (scope section, decision on live items).
+- **Open decision.** One shared library or one per team (DESIGN section 12, item 14).
 
 ## Fix pass (27 Nov 2026)
 

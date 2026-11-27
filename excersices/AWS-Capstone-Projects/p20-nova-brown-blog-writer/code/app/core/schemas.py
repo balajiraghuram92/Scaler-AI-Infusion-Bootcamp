@@ -79,3 +79,12 @@ class ArticleResult(BaseModel):
     sources: list[TrustedSource] = Field(default_factory=list)
     rounds: int = 0
     queries: list[str] = Field(default_factory=list)
+
+
+class MediaNote(BaseModel):
+    """One GitHub or YouTube reference, read and turned into text (27 Nov pass). `error` is set when it failed."""
+
+    url: str
+    kind: Literal["github", "youtube"]
+    text: str = ""
+    error: str = ""

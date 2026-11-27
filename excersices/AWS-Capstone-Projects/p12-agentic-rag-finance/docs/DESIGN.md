@@ -32,7 +32,7 @@ Source: `balajiraghuram92.github.io/AWS-Capstone/finance-part-6-agentic-rag/inde
 | 18 | Self-ask and IRCoT (named for interviews) | Research methods, optional on the site | Out of scope: research |
 | 19 | Self-correcting agent: tools, step cap, system prompt, trajectory | `app/patterns/tool_agent.py`, `agent_tools.py`, `AGENT_MAX_STEPS = 8` in config | Added (9) |
 | 20 | Guardrail: cite every figure | Citation gate (`find_unknown_citations`) and figure gate (`figures.py`) | Covered (citations); Added (figures) |
-| 21 | Guardrail: cap steps; at the cap, write the best answer and say it is incomplete | Cap is enforced; at the cap we **abstain** instead (ADR-004: compliance prefers abstention) | Added (decision differs from site) |
+| 21 | Guardrail: cap steps; at the cap, write the best answer and say it is incomplete | Cap is enforced. At the cap (27 Nov) the agent writes one answer from its evidence, labelled `INCOMPLETE:`, only when every figure passes the figure gate; otherwise it abstains (ADR-004) | Aligned with site, with the figure gate as the condition |
 | 22 | Guardrail: fail safe, "insufficient evidence" | `ABSTAIN_TOKEN` in every pattern | Covered |
 | 23 | Guardrail: log the trajectory | `Result.steps` in every pattern | Covered |
 | 24 | Research names: Self-RAG, CRAG, FLARE | CRAG = pattern 6 (grade, then web fallback). Self-RAG needs a model trained on reflection tokens; FLARE needs token probabilities the Azure chat path here does not expose | Covered (CRAG); Out of scope (Self-RAG, FLARE) |
@@ -45,7 +45,7 @@ Source: `balajiraghuram92.github.io/AWS-Capstone/finance-part-6-agentic-rag/inde
 | 31 | Hybrid settings: num_queries = 1, reciprocal rerank | One query, RRF (the whole retriever) | Covered |
 | 32 | RAG-Fusion (num_queries above 1, LLM paraphrases) | Extra model calls; the site says keep it at 1 unless recall needs it | Out of scope: cost |
 | 33 | Graph RAG for relationship questions | Not needed for this corpus; the site says reach for it only when relationships are common | Out of scope: not needed |
-| 34 | Three rerankers: bi-encoder, cross-encoder, LLM reranker | Bi-encoder = the embedding search (covered). LLM reranker = `app/retrieval/rerank.py`. Cross-encoder = out of scope (a local model download the offline tests cannot run) | Covered (bi); Added (LLM); Out of scope (cross) |
+| 34 | Three rerankers: bi-encoder, cross-encoder, LLM reranker | Bi-encoder = the embedding search (covered). LLM reranker = `app/retrieval/rerank.py`. Cross-encoder = `app/retrieval/reranker.py` (27 Nov): a `Reranker` interface with a `CrossEncoderReranker` that takes any scorer; tests use a fake scorer. The live local model is not run | Covered (bi); Added (LLM); Interface covered (cross, live model open) |
 | 35 | LLMRerank: batch, score, parse, keep top_n | `rerank.py`: `RERANK_BATCH = 10`, JSON scores, sort, `top_n` | Added |
 | 36 | Rerank demo: top 6 chunks, keep the best 2 | Pattern 10 with `RERANK_POOL = 6`, `RERANK_TOP_N = 2` | Added |
 | 37 | Hybrid plus rerank as the production default | Pattern 10 = hybrid pool then rerank | Added |
@@ -139,7 +139,7 @@ Source: `balajiraghuram92.github.io/AWS-Capstone/finance-part-6-agentic-rag/inde
 | D12 | Agent actions | Provider function calling; the site's `FunctionAgent` | **One JSON action per step, validated, checked by code** | Same prompt and parser offline and live. ADR-006. |
 | D13 | Reranker | `LLMRerank` numbered text; cross-encoder | **Listwise JSON reranker in batches of 10; cross-encoder out of scope** | Chunk ids are exact keys, so the parser cannot mix up which score belongs to which chunk. |
 | D14 | Faithfulness gate | Judge score only; claim-level judge as the gate | **Figure gate (deterministic, gating). Claim faithfulness reported; gate set in P10** | A number in no context is provably unsupported. A judge's claim split is not yet calibrated. ADR-007. |
-| D15 | Abstention at the step cap | Best answer at the cap, labelled incomplete (the site) | **Abstain** | ADR-004: a compliance user prefers no answer to a partial one presented as an answer. Row 21 of section 0. |
+| D15 | Abstention at the step cap | Best answer at the cap, labelled incomplete (the site) | **Labelled `INCOMPLETE:` only when the figure gate passes; otherwise abstain** (27 Nov) | The site's rule, with the compliance condition from ADR-004: a partial answer is shown only when every figure in it is in the evidence. Row 21 of section 0. |
 
 ## 5. Architecture
 
@@ -327,8 +327,8 @@ Triad, claim faithfulness and the figure gate add judge calls only in the CLI: 3
 3. Web fallback: may compliance questions leave the bank's network? Which search provider is allowed?
 4. Chunk size: a 500-character cap is a guess. Should it be measured in tokens?
 5. At what corpus size does in-memory give way to pgvector, and when does Azure AI Search become the better choice?
-6. Pattern 9 abstains at the step cap (ADR-004). The site writes the best answer and labels it incomplete. Which one would the compliance team accept, and should both be shown?
-7. The figure gate reads digits only. An answer that writes "two business days" for a "2" in the source will fail. Should number words be mapped to digits, or should the prompt require digits?
+6. Pattern 9 at the step cap (27 Nov): it writes an `INCOMPLETE:` answer only when the figure gate passes, otherwise it abstains. Does the compliance team accept an incomplete answer at all, or should it always be an abstention with the draft shown to a reviewer?
+7. (Closed 27 Nov, in part.) The figure gate now maps number words to values ("two" matches "2"; "twenty-one" matches "21"). The single word "one" is not checked, because it is usually a pronoun. "One and a quarter" as 1.25 is not mapped. Decide whether to check "one" when it follows a unit.
 8. Claim faithfulness: is 1.0 the right bar for finance, given that the claim judge has not been calibrated? Measure it in P10 before choosing.
 9. The site's Acme figures are fictional but realistic. Should the P10 labelled set use them, the eight Harbour Bank policies, or both?
 

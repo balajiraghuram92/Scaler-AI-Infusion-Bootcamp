@@ -7,7 +7,7 @@ Learner design this follows: `excersices/Lab-project/Practice/docs/finance-agent
 
 ## Scope from the site page
 
-Source: `balajiraghuram92.github.io/AWS-Capstone/finance-section-1/index.html` (the full page). Each row is a deliverable, lab, check, or concept on that page. "Covered" names the file and phase. "Out of scope" gives the reason. Phases refer to `docs/PHASES.md`. Counts: **48 rows: 22 covered, 12 covered by design or reading, 14 out of scope** (rows marked with `†` need live infrastructure; the STAGES file says "reference code not written" for them).
+Source: `balajiraghuram92.github.io/AWS-Capstone/finance-section-1/index.html` (the full page). Each row is a deliverable, lab, check, or concept on that page. "Covered" names the file and phase. "Out of scope" gives the reason. Phases refer to `docs/PHASES.md`. Counts: **48 rows: 40 covered (S40 only in part, and some by reading or design), 8 out of scope (S7 and S17 moved from out of scope to covered by reading in the 27 Nov open-items pass)** (rows marked with `†` need live infrastructure; the STAGES file says "reference code not written" for them).
 
 | # | Site item | Where we cover it | Status |
 |---|---|---|---|
@@ -17,19 +17,19 @@ Source: `balajiraghuram92.github.io/AWS-Capstone/finance-section-1/index.html` (
 | S4 | Two habits: one fresh kernel per lab, outputs vary | Code README "Live run" and "Verify" notes | Covered by reading |
 | S5 | 1.1 Finance words (ticker, EPS, guidance, YoY, PM) | Glossary terms in `finance/prompts.py` house style and `finance/ratios.py` docstrings | Covered by reading (STAGES P1) |
 | S6 | 1.2 Picking the right model (reasoning vs fast; data sensitivity) | Model choice rule, ADR-004 Decision | Covered by design |
-| S7 | 1.3 Finance models and datasets (FinBERT, FinGPT, PhraseBank, FinQA, ECTSum, FiQA) | Reading only; no build item uses them | Out of scope: a landscape list that changes every few months; the build uses one model |
+| S7 | 1.3 Finance models and datasets (FinBERT, FinGPT, PhraseBank, FinQA, ECTSum, FiQA) | Reading only; no build item uses them | Covered by reading (27 Nov): the landscape list changes every few months, so the STAGES names the models and no build item uses them |
 | S8 | 1.4 Lab 1A: earnings-call JSON card, JSON mode | `summary_prompt` JSON contract (`finance/prompts.py`), `CallSummary` (`finance/schemas.py`) | Covered (P1, P4) |
 | S9 | 1.4 Lab 1A: "numbers must arrive as numbers in a known unit" | `CallFigures` typed fields: revenue in USD millions, growth in percent, EPS `null` when not stated | Covered (P4); test `test_summariser.py::test_a_figure_written_as_text_is_rejected...` |
 | S10 | 1.4 Lab 1A: Gemini and Llama comparisons | ADR-004 | Out of scope: provider comparison, not a finance skill (ADR-004) |
 | S11 | 1.5 Prompting: zero-shot, few-shot, chain-of-thought, zero-shot CoT | Summary and writer prompts are zero-shot with explicit JSON contracts; reading covers the rest | Covered by reading (STAGES P1) |
-| S12 | 1.5 Self-consistency (five CoT votes) | Not built | Out of scope: five paths multiply the cost; the ₹10 per run target in section 2 rules it out |
+| S12 | 1.5 Self-consistency (five CoT votes) | `finance/consistency.py` `self_consistency` (five paths, majority, None on a tie; `parse_final` reads the FINAL line). Not wired into the graph: the cost is open question 8 | Covered (27 Nov) |
 | S13 | 1.6 Fine-tuning in finance (JSONL, LoRA) | Reading only: four walls listed in STAGES P1 | Out of scope: needs a vendor fine-tuning job we cannot run offline |
 | S14 | 1.7 Lab 1B: knowledge cutoff experiment | Summary prompt states `AS OF:` date (P1); `as_of` is required input (P3) | Covered; the live experiment is a manual step† |
 | S15 | 1.8 Lab 1C: price without an agent, then with an agent | Price via `MarketDataSource` port, as-of date printed in the memo (P7) | Covered (partly): the LLM-chosen price tool is out of scope (ADR-006) |
 | S16 | 1.8 Lab 1C: `@function_tool` yfinance price tool and OHLCV | `market/yfinance_source.py` adapter (P7), never called by tests | Covered (adapter); the tool wrapper is out of scope (ADR-006) |
-| S17 | 1.8 "Where banks take this next" (four agent ideas) | Ideas list | Out of scope: ideas, not build items |
+| S17 | 1.8 "Where banks take this next" (four agent ideas) | Ideas list | Covered by reading (27 Nov): ideas, not build items; the four ideas are named in STAGES P1 |
 | S18 | 2.1 Three ratio families and the café analogy | `finance/ratios.py` (18 ratios, section below) | Covered (P2) |
-| S19 | 2.1 Apple's FY2025 ratio table and ROE 171% simulation | Apple values are live data; the build uses fictional values | Out of scope: live figures; the ROE lesson is a STAGES recall question (P2) |
+| S19 | 2.1 Apple's FY2025 ratio table and ROE 171% simulation | Apple values are live data; the build uses fictional values | Out of scope: live third-party figures that we cannot fake offline; the fictional fixture shows the method, and the ROE lesson is a STAGES recall question (P2) |
 | S20 | 2.2 Lab 2A: `Toolkit`, `collect_all_ratios`, shopping-list `intersection` | `finance/ratios.py` `RATIO_FUNCS` and `retriever.py` `lookup_ratio` (P2) | Covered; the FMP and financetoolkit calls are swapped (ADR-006) |
 | S21 | 2.2 Lab 2A: 5 profitability, 6 valuation, 7 liquidity ratios | All 17 Lab 2A names are in F2 (liquidity has six: short-term coverage is excluded because its formula is not on the page, so we would be guessing), plus debt to equity | Covered |
 | S22 | 2.2 Lab 2A: the tool returns a small table; use `round(3)` for big frames | `retriever.py` returns one Decimal string per call | Covered by design |
@@ -37,24 +37,24 @@ Source: `balajiraghuram92.github.io/AWS-Capstone/finance-section-1/index.html` (
 | S24 | 2.3 Lab 2B: rebalancing rules (35% sector cap, 30% defensive floor) and the checker | `finance/rebalance.py` `rule_violations`, `apply_trades` (P3) | Covered |
 | S25 | 2.3 Lab 2B: the message-shape lesson (user string vs assistant list) | Our history is `{role, content}` strings; the lesson is a STAGES reading point | Covered by reading |
 | S26 | 2.4 Lab 2C: LLM-written journal page with five fields | `EpisodicNote` and `agents/journal.py` `write_journal` (P7) | Covered (P7); the page has four fields plus `key_points` |
-| S27 | 2.4 Lab 2C: vector cabinet (Chroma, embeddings, `query` by meaning) | Not built; needs an embedding model. The store interface is ready for it (ADR-002); open question 5 | Out of scope for this build†: needs live embeddings |
+| S27 | 2.4 Lab 2C: vector cabinet (Chroma, embeddings, `query` by meaning) | `memory/cabinet.py` `EpisodicCabinet`: LangChain `Embeddings`, per user, similarity times retention; the test uses a keyword embedding. Chroma or pgvector with live embeddings: reference not written, open question 5 | Covered in memory (27 Nov); live store not written† |
 | S28 | 2.4 Lab 2C: paste the best past lesson into the new prompt | `recalled_notes` in `load_company` → `pm_prompt` "context only, not facts" (P3, P6) | Covered (recall is the newest notes, not the best match) |
 | S29 | 2.5 Plan-then-execute, plan-and-execute, hierarchical, planning plus ReAct, planning plus reflection | Fixed LangGraph edges (plan-then-execute); `ratio_lookups` JSON action loop (planning plus ReAct); the news loop (reflection) | Covered by design |
-| S30 | 2.5 Trend detector: 20-day moving average on price history | Not built | Out of scope: needs live price history, which stays behind the port (ADR-006); the arithmetic is three lines (STAGES reading) |
+| S30 | 2.5 Trend detector: 20-day moving average, today against five days earlier | `finance/trend.py` `moving_average` and `trend_label` in Decimal, with the site's strict `>` rule (an equal average is a Downtrend). Feeding it into the memo is open question 7 | Covered (27 Nov) |
 | S31 | 2.5 Lab 2D: LlamaIndex ReAct with streamed Thought lines | `ratio_lookups` (same loop, LangChain) | Out of scope: LlamaIndex is not on the repo's LangChain or LangGraph rule (AGENTS.md); streaming is a UI item |
-| S32 | 2.5 Self-consistency vote on an earnings surprise | Not built | Out of scope: same reason as S12 |
+| S32 | 2.5 Self-consistency vote on an earnings surprise | `finance/surprise.py` `surprise_pct` (site example: 1.25 against 1.20 gives 4.17 percent) and the vote in `finance/consistency.py`. Live model calls not run | Covered (27 Nov) |
 | S33 | 2.6 Lab 2E: searcher plus evaluator, 2-day Reuters window, a link for every item | `finance/news_rules.py` (window, allow-list, cited id), `agents/news_loop.py`, memo links (P5) | Covered; source is a fixture allow-list (ADR-005) |
 | S34 | 2.6 Lab 2E: `EvaluationFeedback` dataclass with `Literal` score | `RubricVerdict` Pydantic model (P5) | Covered |
 | S35 | 2.6 Lab 2E: loop limit (page allows 5 runs, our build allows 3 writer rounds) | `MAX_NEWS_ROUNDS = 3` (P5) | Covered; our limit is stricter on purpose (F7) |
-| S36 | 2.6 Guardrails: input, output, tool, task (table) | Input: `guards.check_ticker`. Tool: `guards.check_year`. Output: `guards.unsupported_numbers` on the PM text. Task: empty ratios stop the run in `compute_ratios_node` (P2, P6) | Covered |
-| S37 | 2.6 Guardrail: "Tesla's 5-year price chart is the wrong scope" | Our input is a structured request (ticker and as-of), not free text | Out of scope: free-text scope checks need a model; a later phase |
+| S36 | 2.6 Guardrails: input, output, tool, task (table) | Input: `guards.check_ticker`. Tool: `guards.check_year` and `check_not_restricted` (the list is open question 9). Output: `guards.unsupported_numbers` and `account_like_numbers`, both warnings in `agents/trade_call.py`. Task: empty ratios stop the run in `compute_ratios_node`; `ask_json` validates every reply | Covered |
+| S37 | 2.6 Guardrail: "Tesla's 5-year price chart is the wrong scope" | Our input is a structured request (ticker and as-of). Which free-text requests to refuse is a learner decision (open question 10) | Out of scope: learner decision |
 | S38 | 2.7 Lab 2F: three agents pass JSON like a baton (retrieve, analyse, decide) | Retrieval (ratio lookups, facts only), analysis (bull and bear text), decision (Python stance, PM words); typed state instead of JSON text between agents (ADR-001) | Covered by design (P6) |
 | S39 | 2.7 Lab 2F: BUY, HOLD, SELL with reasons and a watchlist | `decision.stance_from_ratios` and `decision.watchlist`, shown in the memo (P6) | Covered |
-| S40 | 2.7 Lab 2F: "spot the leak" (a risk with no ratio behind it) | `unsupported_numbers` catches numbers with no fact behind them; it cannot judge a claim with no number | Covered in part (numbers only; claims are a live eval) |
+| S40 | 2.7 Lab 2F: "spot the leak" (a risk with no ratio behind it) | `guards.risks_without_ratio` (whole-word ratio names) warns in `agents/trade_call.py` when the key risk names no ratio. Whether a vague risk is true stays a live eval (open question 12) | Covered in part (27 Nov): names only |
 | S41 | 2.7 Lab 2F: the task guardrail that checks JSON | `ask_json` validates every JSON reply into Pydantic, with one retry (P1) | Covered |
-| S42 | 2.8 Context: LlamaIndex flush at 40K tokens, CrewAI overflow | Frameworks we do not use (ADR-004) | Out of scope: framework features; the batch run is far below any limit |
-| S43 | 2.8 Long-term upkeep: hierarchical summaries | Not built | Out of scope: needs months of history to test |
-| S44 | 2.8 Long-term upkeep: forgetting curve (recall strengthens a memory) | Store keeps the newest 50 notes per user (P3). Decay scoring is designed, not built | Covered in part: the cap is built; decay scoring is reference code not written |
+| S42 | 2.8 Context: LlamaIndex flush at 40K tokens, CrewAI overflow | Frameworks we do not use (ADR-004) | Out of scope: LlamaIndex and CrewAI features that our LangChain stack does not use (ADR-004); the batch run is far below any limit |
+| S43 | 2.8 Long-term upkeep: hierarchical summaries | Not built. How many levels, and how often to roll up, is a learner decision (open question 11) | Out of scope: learner decision |
+| S44 | 2.8 Long-term upkeep: forgetting curve (recall strengthens a memory) | `memory/decay.py` `retention` and `stability` (base 7 days, doubled per recall); `memory/cabinet.py` ranks by similarity times retention and adds one recall to each note it returns. The base is open question 14 | Covered (27 Nov) |
 | S45 | 2.8 Compliance note: explicit, correctable client profile | Notes are plain strings the PM sees as "context only, not facts" (P6) | Covered by design |
 | S46 | Wrap-up: five takeaways | Each takeaway maps to a phase (STAGES recall questions) | Covered by reading |
 | S47 | Quiz (site self-check) | STAGES recall questions and the phase-end interview questions | Covered by reading (the site quiz itself is not copied) |
@@ -325,8 +325,17 @@ Upper bound: 14 calls with no retries (summary 1, writer 3, evaluator 3, lookups
 2. Does the PM node need a second model call to check the rationale's claims, or is the number check in code enough? (Code check first; a judge only if the live eval fails.)
 3. Where should the episodic store live once Postgres is added: a new table or the Trip Buddy `BaseStore`? (Decide in Phase 7.)
 4. Do we need a yfinance rate-limit cache? (Stub only for Part 1; cache is a stretch.)
-5. The vector cabinet (Lab 2C) needs an embedding model. Which deployment, and does it live in pgvector with the Postgres store? (Phase 7 later; reference code not written.)
+5. The vector cabinet (Lab 2C) needs an embedding model. Which deployment, and does it live in pgvector with the Postgres store? (27 Nov: the in-memory cabinet is built behind the LangChain `Embeddings` interface; the live store and its embedding deployment are reference not written.)
 6. Does the rebalancing chat join the batch graph as a second entry point, or stay a separate function? (Separate for Part 1; ADR-004.)
+7. Should the trend detector (`finance/trend.py`) feed the PM prompt, or stay a reading exercise? It needs a price history from the port, and the LLM would then see a trend it did not choose. (Not wired; the arithmetic is tested.)
+8. Should the PM node run the self-consistency vote (`finance/consistency.py`, five paths)? Five calls per decision multiply the cost, and the ₹10 per run target in section 2 applies. (Not wired; the learner decides the path count and the budget.)
+9. Which tickers are restricted, and who maintains the list? `check_not_restricted` takes the list as an argument; the graph does not call it until the list exists. (Empty by default.)
+10. Which free-text requests does the bank refuse, such as a five-year price chart, and at which layer? Our input is structured, so the refusal rule is not built.
+11. Hierarchical summaries (site 2.8): how many levels, and how often do they roll up (daily, weekly)?
+12. Should the risk-to-ratio check (`risks_without_ratio`) block a memo or only warn? A whole-word match can pass a vague risk, and it cannot judge whether the risk is true.
+13. Short-term coverage (Lab 2A): the site's formula is not on the page. Pick a definition with the learner, or leave the ratio out (it is left out now, so the registry holds 18).
+14. The forgetting curve base (`memory/decay.py`, 7 days, doubled per recall) is a house assumption. Who sets it, and should it differ by note type?
+15. Reference code not written (live parts): the embeddings behind the vector cabinet (question 5) and the live news source (question 1). Each needs a live key, so it stays a stage and a phase row.
 
 ## 13. Four senior interview questions
 

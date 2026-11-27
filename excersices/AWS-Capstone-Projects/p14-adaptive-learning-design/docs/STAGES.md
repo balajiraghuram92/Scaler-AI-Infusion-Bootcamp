@@ -31,7 +31,7 @@ Delivers: `Settings` with fail-fast validation, and `get_llm`. Done when: `pytes
 ### Stage 0.1: Fail-fast settings
 1. **Goal:** `load_settings` raises `ValueError` naming each missing or bad variable, and never a value.
 2. **Files the learner creates or edits:** `app/config.py`.
-3. **Reference:** `code/app/config.py:13-31` (REQUIRED and POSITIVE_SETTINGS, the names), `34-66` (`Settings` and `__post_init__`), `101-132` (`load_settings`).
+3. **Reference:** `code/app/config.py:13-34` (REQUIRED at 13 and POSITIVE_SETTINGS at 16-32, which now name the breaker window, minimum calls and the call timeout), `36-72` (`Settings` and `__post_init__` at 63-72), `106-140` (`load_settings`).
 4. **Concepts to look up:** `dataclasses.dataclass(frozen=True)`, `Decimal`, `InvalidOperation`, `dotenv.load_dotenv`, `Mapping`.
 5. **Concept questions before coding:**
    a. Why map each field to its environment name (POSITIVE_SETTINGS) instead of using the field name in the error?
@@ -659,7 +659,7 @@ Delivers: the sync route for 5 or fewer, and async jobs that return 202, with ba
 ### Stage 7.2: The worker, derived status and the routes
 1. **Goal:** the worker generates each lesson in a claimed batch, requeues on error up to 3 attempts, marks the batch dead after that, and the job status is a query.
 2. **Files the learner creates or edits:** `app/jobs.py` (`job_status`, `JobService`, `worker_loop`), `app/routes_jobs.py`, `app/main.py` (the jobs router include).
-3. **Reference:** `code/app/jobs.py:42-52` (`job_status`), `55-137` (`JobService`: `create`, `run_claimed`, `drain`, `status`), `140-144` (`worker_loop`); `code/app/routes_jobs.py:23-33` (`_job_out`), `36-57` (`generate_now`, the sync route), `60-71` (`start_job`), `74-95` (job status and variants).
+3. **Reference:** `code/app/jobs.py:42-52` (`job_status`), `55-144` (`JobService`: `create` 70-81, `run_claimed` 83-118 with the cancellation clause at 109-117, `drain` 119-128, `status` 130-144), `146-150` (`worker_loop`); `code/app/routes_jobs.py:23-33` (`_job_out`), `36-57` (`generate_now`, the sync route), `60-71` (`start_job`), `74-95` (job status and variants).
 4. **Concepts to look up:** `asyncio.create_task`, `asyncio.sleep(0)`, `HTTPException`, `status_code=202`, `DailyCapExceeded`.
 5. **Concept questions before coding:**
    a. What does a batch become when the daily cap stops it?
@@ -695,7 +695,7 @@ Delivers: the sync route for 5 or fewer, and async jobs that return 202, with ba
 13. **Done when:** `test_async_job_returns_202_then_completes_after_the_worker_drains` and `test_poison_batch_is_retried_then_marked_dead_and_the_job_is_partial` pass.
 
 **Phase 7 end**
-- **Evidence Ledger prompt:** *Ran & Passed* (`test_jobs.py`), *Read statically* (the claim and the status), *Untested* (a crashed worker, and two real processes).
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_jobs.py`, and `test_jobs_cancel.py` after the 27 Nov pass), *Read statically* (the claim and the status), *Untested* (a crashed worker, which leaves a batch `running`, and two real processes).
 - **Senior interview questions:**
   1. Why is a queue message at-least-once safe here? <details><summary>Hint (tutor only)</summary>The claim is conditional, and a retry skips covered lessons.</details>
   2. What does a PARTIAL job tell the admin? <details><summary>Hint (tutor only)</summary>Some lessons generated; the dead batches need a human look (the last error is stored).</details>
@@ -703,12 +703,12 @@ Delivers: the sync route for 5 or fewer, and async jobs that return 202, with ba
   4. What replaces the in-process queue at scale? <details><summary>Hint (tutor only)</summary>SQS with the same message shape (ADR-004).</details>
 
 ## Phase 8: LLM resilience and model router (extra, site scope)
-Delivers: retry, breaker, reroute, and the three model-router rules. Done when: `pytest tests/test_resilience.py tests/test_model_router.py` passes.
+Delivers: retry, breaker (20% failures within 60 s), per-call timeout, reroute, and the three model-router rules. Done when: `pytest tests/test_resilience.py tests/test_model_router.py tests/test_gateway_faults.py` passes.
 
 ### Stage 8.1: Retry classification, backoff and the breaker
-1. **Goal:** only transient errors are retried; the breaker opens after 5 failures in a row, waits 30 s, then lets one probe through.
+1. **Goal:** only transient errors are retried; the breaker opens when 20% of calls in a rolling 60 s window fail (at least 5 calls), waits 30 s, then lets one probe through.
 2. **Files the learner creates or edits:** `app/resilience.py`, `app/counters.py`.
-3. **Reference:** `code/app/resilience.py:12-25` (`TRANSIENT_STATUS`, `is_transient`, `backoff_delays`), `28-92` (`CircuitBreaker`: `_advance`, `state`, `allow`, `record_success`, `record_failure`, `_open`); `code/app/counters.py:6-21`.
+3. **Reference:** `code/app/resilience.py:15-29` (`TRANSIENT_STATUS`, `is_transient` 18-22 with `asyncio.TimeoutError`, `backoff_delays` 25-29), `32-123` (`CircuitBreaker`: `__init__` 37-58, `_advance` 60, `state` 66-69, `allow` 72-80, `record_success` 83-90, `record_failure` 92-100, `release_probe` 102-105, `_record` 107-111, `_tripped` 113-118, `_open` 120-123); `code/app/counters.py:6-21`.
 4. **Concepts to look up:** `threading.Lock`, `time.monotonic`, `getattr(exc, "status_code", None)`, the half-open state.
 5. **Concept questions before coding:**
    a. Why retry only transient errors?
@@ -721,19 +721,21 @@ Delivers: retry, breaker, reroute, and the three model-router rules. Done when: 
    1. `is_transient`: timeouts and connection errors, or an HTTP status in the transient set.
    2. `backoff_delays`: base, then double, one fewer than the attempts.
    3. `CircuitBreaker.allow`: advance open to half-open after the cooldown; closed allows; half-open allows one probe.
-   4. `record_failure`: in half-open, reopen; otherwise count and open at the threshold.
-   5. `record_success`: close and reset the count.
-7. **Learner writes:** `is_transient`, `backoff_delays`, `CircuitBreaker`, `Counters`.
+   4. `record_failure`: in half-open, reopen; otherwise record the failure, drop calls older than the window, and open when the window has at least `min_calls` calls and the failure share is at least `failure_rate`.
+   5. `record_success`: in half-open, close and clear the window; otherwise record a success.
+   6. `release_probe`: clear the probe flag without changing the state (used when the probe is cancelled).
+7. **Learner writes:** `is_transient`, `backoff_delays`, `CircuitBreaker` (with `release_probe`), `Counters`.
 8. **Review checklist (tutor):**
    - Every state change happens under the lock.
    - `state` advances the half-open transition before reporting.
    - A failed probe clears the probe flag and reopens.
-   - Constructor values are validated.
+   - The rate is judged only when the window holds at least `min_calls` calls: 4 failures in a row do not open the breaker, 5 do.
+   - Constructor values are validated, including `failure_rate` in (0, 1].
 9. **Common mistakes:**
    - Calling `state` inside a locked section. Spot: a deadlock, because the lock is not reentrant.
    - Retrying a 400. Spot: double charges for a bad request.
-10. **Verify:** `pytest tests/test_resilience.py -q`.
-11. **Known reference issues:** a cancelled task (CancelledError is a `BaseException`) can leave the half-open probe flag set, so the breaker waits forever for a probe. Handle it in the gateway with a `finally` before a live run.
+10. **Verify:** `pytest tests/test_resilience.py -q`. Expect the five-in-a-row, 20%, 10% and window tests to pass (the 27 Nov rule).
+11. **Known reference issues:** fixed in the 27 Nov pass. A cancelled probe (CancelledError is a `BaseException`) used to leave the half-open flag set. The gateway now calls `release_probe()` on cancellation, and `test_gateway_faults.py::test_a_cancelled_probe_frees_the_half_open_slot` proves it. `min_calls` (5) is our choice, not the site's.
 12. **Recall questions after the stage:**
 <details><summary>Answer points (tutor only)</summary>
 1. Why only transient? Points: retries should not repeat a bad request.
@@ -745,7 +747,7 @@ Delivers: retry, breaker, reroute, and the three model-router rules. Done when: 
 ### Stage 8.2: The gateway, the router and the provider list
 1. **Goal:** `ainvoke` tries the task's provider chain: retry transient errors, reroute when attempts run out or a breaker is open, raise `AllProvidersDown` when none answers, and copy `failed_attempts` into the reply.
 2. **Files the learner creates or edits:** `app/model_router.py`, `app/llm_gateway.py`, `app/container.py` (`_providers`, the gateway and the generator's `attempts`).
-3. **Reference:** `code/app/model_router.py:10-21` (`TASK_TIER`, `TIER_PROVIDERS`), `24-32` (`tier_for`, `providers_for`); `code/app/llm_gateway.py:22-30` (`AllProvidersDown`, `Provider`), `33-93` (`LlmGateway.ainvoke`); `code/app/container.py:44-57` (`_providers`), `60-108` (`build_container`, the gateway and the `attempts=retries x providers`).
+3. **Reference:** `code/app/model_router.py:10-21` (`TASK_TIER`, `TIER_PROVIDERS`), `24-32` (`tier_for`, `providers_for`); `code/app/llm_gateway.py:22-24` (`AllProvidersDown`), `27-30` (`Provider`), `33-100` (`LlmGateway`: the `call_timeout_s` argument at 42 and its check at 48-49, `ainvoke` 57-100 with the `wait_for` call at 77 and the `CancelledError` clause at 78-80); `code/tests/test_gateway_faults.py:1-56` (timeout and cancelled probe); `code/app/container.py:44-57` (`_providers`), `60-108` (`build_container`, the gateway and the `attempts=retries x providers`).
 4. **Concepts to look up:** `dict.get`, `BaseMessage`, `AIMessage.model_copy(update=...)`, `bind_tools`, `try/except/else` order.
 5. **Concept questions before coding:**
    a. Why does the cap reserve for `retries x providers`?
@@ -756,7 +758,7 @@ Delivers: retry, breaker, reroute, and the three model-router rules. Done when: 
    <details><summary>Answer key (tutor only)</summary>The generator needs to charge the failed calls, and the metadata is the only place that survives the return value.</details>
 6. **Pseudocode:**
    1. `providers_for(task)`: tier from the task, then the provider names in order.
-   2. For each name: skip if missing; skip if the breaker refuses; for each attempt call the model; on a non-transient error record success and raise; on a transient error record failure, break if out of attempts or the breaker opened, else sleep the backoff and retry.
+   2. For each name: skip if missing; skip if the breaker refuses; for each attempt call the model inside `asyncio.wait_for(..., call_timeout_s)`; on `CancelledError` release the probe and re-raise; on a non-transient error record success and raise; on a transient error (a timeout counts) record failure, break if out of attempts or the breaker opened, else sleep the backoff and retry.
    3. On success: record success; count a reroute if this is not the first provider tried; return a copy with the failure count and provider name in the metadata.
    4. After the loop: raise `AllProvidersDown`.
    5. `_providers`: primary always; small if `LLM_SMALL_MODEL` is set; backup if `LLM_BACKUP_PROVIDER` is set; the test path passes one provider.
@@ -781,7 +783,7 @@ Delivers: retry, breaker, reroute, and the three model-router rules. Done when: 
 13. **Done when:** `test_all_attempts_failing_reroutes_to_the_backup` and `test_every_provider_down_raises_all_providers_down` pass.
 
 **Phase 8 end**
-- **Evidence Ledger prompt:** *Ran & Passed* (`test_resilience.py`, `test_model_router.py`), *Read statically* (the breaker lock rules), *Untested* (a real provider outage and the per-call timeout, which the build does not set).
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_resilience.py`, `test_model_router.py`, `test_gateway_faults.py` after the 27 Nov pass), *Read statically* (the breaker lock rules and the window), *Untested* (a real provider outage, and the 30 s timeout against a live provider; the offline test uses a fake that never answers).
 - **Senior interview questions:**
   1. Why retry three times and not ten? <details><summary>Hint (tutor only)</summary>Retry storms amplify an outage; the breaker is the real protection.</details>
   2. Why a breaker per provider? <details><summary>Hint (tutor only)</summary>One provider's outage must not block the others.</details>

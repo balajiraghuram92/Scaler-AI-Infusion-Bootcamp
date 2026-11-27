@@ -44,9 +44,9 @@ code/
       fiscal.py          fiscal year months, quarter labels, dominant calendar year
       plan.py            planner prompt, parse_finance_plan, plan_finance, reply_text
       data.py            parse_metrics, parse_amount, trim_risk_section, format_news, edgar_user_agent
-      live.py            Financial Datasets, EDGAR and Tavily clients (reference code, not run)
-      ratelimit.py       RateGate: concurrency slots and a 60-second window
-      execute.py         ExecContext, run_task, execute_plan (waves, thread pool, wall-clock stop)
+      live.py            Financial Datasets, EDGAR and Tavily clients (out of scope for the offline reference; not run)
+      ratelimit.py       RateGate: concurrency slots and a 60-second window; CallCap: 24 tool calls per run
+      execute.py         ExecContext, tickers_for, run_task, execute_plan (waves, thread pool, wall-clock stop)
       validate.py        validate_research(): errors, warnings, gaps
       synth.py           synthesis prompt, confidence_score, synthesize
       orchestrate.py     deep_search(): plan, execute, validate, re-plan, render
@@ -79,7 +79,7 @@ No network, no keys, no `.env` needed:
 python -m pytest -q
 ```
 
-Expected: 107 test functions, 110 collected items (the count is from reading the files; nothing has run).
+Expected: 116 test functions, 121 collected items (the count is from reading the files after the 27 Nov open-items pass; nothing has run).
 
 | File | What it proves |
 |---|---|
@@ -95,18 +95,18 @@ Expected: 107 test functions, 110 collected items (the count is from reading the
 | `test_tavily_parse.py` | Result parsing and date formats; missing Tavily key raises `ValueError` |
 | `test_fin_graph.py` | Site's plan runs in waves [1-5], [6], [7]; cycles, unknown or self dependencies, duplicate ids and eight tasks rejected |
 | `test_fin_ratios_fiscal.py` | Site's NVIDIA ratios (125.9, 72.7, 54.1, 68.5); None for unknown; FY2024 months; Q4 spans two calendar quarters; ties |
-| `test_fin_plan.py` | Plan JSON, fences, status reset to pending; empty, prose and extra keys rejected; prompt carries the rules |
-| `test_fin_data.py` | NVIDIA payload becomes the site's numbers; one year gives no growth; negative EPS gives no P/E; Item 1A from the body, not the contents; amounts with units; footnote `(1)` refused; news block; EDGAR address required |
-| `test_fin_live.py` | Financial Datasets, Tavily and EDGAR clients refuse to start without their key |
-| `test_fin_ratelimit.py` | Third call in a minute waits 50 s on a fake clock; slot released on error; bad limits rejected |
-| `test_fin_execute.py` | Seven tasks in waves; one call per company; a failed tool is FAILED and dependants never run; wall-clock stop; thinking tasks see earlier results |
+| `test_fin_plan.py` | Plan JSON, fences, status reset to pending; empty, prose and extra keys rejected; prompt carries the rules and the ticker rule; a planner ticker is kept |
+| `test_fin_data.py` | NVIDIA payload becomes the site's numbers; one year gives no growth; negative EPS gives no P/E; Item 1A from the body, not the contents; amounts with units; footnote `(1)` refused; a footnote marker after an amount dropped; news block; EDGAR address required |
+| `test_fin_live.py` | Financial Datasets, Tavily and EDGAR clients refuse to start without their key (out of scope for the offline reference; fail-fast only) |
+| `test_fin_ratelimit.py` | Third call in a minute waits 50 s on a fake clock; slot released on error; bad limits rejected; `CallCap` refuses the call after its limit; the default covers three attempts of the seven-task plan |
+| `test_fin_execute.py` | Seven tasks in waves; one call per company; a failed tool is FAILED and dependants never run; wall-clock stop; thinking tasks see earlier results; the tool-call cap stops calls before they are sent; a planner ticker names the company when the text does not; a ticker outside the run fails with no call; the ticker must be upper-case letters |
 | `test_fin_validate.py` | Clean run valid; each rule (margin range, operating above gross, P/E and growth warnings); failed task is a gap; an error text or news does not cover a ticker |
 | `test_fin_orchestrate.py` | One attempt (85% for one warning); two attempts after one failure; three attempts when down all day (partial, 0%); blocked memo on an impossible number; invalid plan fails with no searches; empty question refused |
 | `test_fin_evalgate.py` | 5-point regression gate; metric match tolerance; site's numbers score 1.0 |
 
-## Live run
+## Live run (out of scope for the offline reference)
 
-Needs the variables below in `.env` (copy `.env.example` and fill it in; never commit `.env`):
+The live path needs paid keys and the network, so it is not part of the offline reference (DESIGN section 0, rows 21 to 23). The learner can run it after setting the keys. Needs the variables below in `.env` (copy `.env.example` and fill it in; never commit `.env`):
 
 | Variable | Used by | Required |
 |---|---|---|
@@ -151,7 +151,7 @@ These were written from memory or from the site's sample, not checked against th
 
 Ran & Passed: none. Nothing has been run.
 
-Read statically: every Python file and test in `app/` and `tests/` was read for imports, names and syntax during the 27 Nov fix pass, and the site page was read in full.
+Read statically: every Python file and test in `app/` and `tests/` was read for imports, names and syntax during the 27 Nov fix pass, and the site page was read in full. The open-items pass (27 Nov) re-read `app/fin/ratelimit.py`, `execute.py`, `models.py`, `plan.py`, `data.py`, `live.py`, `run.py`, `tests/fin_fakes.py` and the four finance test files it touched.
 
 ## Review pass (26 Nov 2026, static only)
 
@@ -175,6 +175,16 @@ One line per change, against `../../FIX_BRIEF.md`.
 - Docs: test counts corrected (107 functions, 110 items) in DESIGN section 10 and 14.8; `test_budget.py` references in DESIGN section 9 moved to `test_budget_run.py`.
 - STAGES fixes: see `docs/STAGES.md` (phase-end blocks for P1 to P4; stage references updated; F1 to F5 stages added).
 
+## Closed in the 27 Nov open-items pass
+
+Static changes only. Each has a test that fails without the change, and the stage guide in `docs/STAGES.md` covers it.
+
+- Tool-call cap: `CallCap` in `app/fin/ratelimit.py` allows `MAX_TOOL_CALLS = 24` calls per run, shared across re-plans. `_tool_call` in `app/fin/execute.py` counts each call before the rate gate. Tests: `test_fin_execute.py` (cap stops calls before they are sent), `test_fin_ratelimit.py` (+2).
+- Ticker field: `SubTask.ticker` (one to five capital letters, or null) in `app/fin/models.py`. `tickers_for` in `app/fin/execute.py` reads it before the name lookup, and a ticker outside the run fails with no call. The planner rule and reply shape in `app/fin/plan.py` name it. Tests: `test_fin_execute.py` (+4 incl. parametrized), `test_fin_plan.py` (+2).
+- Footnote markers: `parse_amount` in `app/fin/data.py` drops a trailing `(n)` after an amount, so `24,631 (1)` reads as 24,631.0. Test: `test_fin_data.py` (+1).
+- Live path: `live.py` and `run.py` are marked out of scope for the offline reference (DESIGN section 0, rows 21 to 23; section 14.6, item 8). No code path changed.
+- Scope: DESIGN section 0 rows 7, 21 to 23, 26, 27 and the new row 67 (the cap); counts 67 rows. Section 14 updated (components, contracts, failure modes, open items, test count).
+
 ## Open items
 
-See `docs/DESIGN.md` section 14.6 (finance) and section 12 (news). In short: the live field names; no per-run tool-call cap in the finance track; the `ticker` field on `SubTask`; keeping successful results across re-plans; footnote markers in table rows; storage for runs and logs; a golden set of 20 to 30 labelled questions; and first-run checks on the live reference code.
+See `docs/DESIGN.md` section 14.6 (finance) and section 12 (news). Still open: the live field names and the first live run (out of scope for the offline reference); a page cap for the finance track; keeping successful results across re-plans; `(12)` alone, which is still read as a negative; storage for runs and logs; the golden set of 20 to 30 labelled questions (the learner's work).

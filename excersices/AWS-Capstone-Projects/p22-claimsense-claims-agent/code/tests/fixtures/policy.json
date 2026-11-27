@@ -1,8 +1,8 @@
 {
   "_fictional": "FICTIONAL motor policy for offline tests. Not a real insurer's wording. Amounts are in fictional currency units and are strings so Decimal stays exact.",
   "policies": [
-    {"policy_id": "MP-1001", "start_date": "2026-01-01", "sum_insured": "800000.00", "deductible": "5000.00", "copay_percent": "10", "depreciation_per_year_percent": "10", "depreciation_cap_percent": "40"},
-    {"policy_id": "MP-1002", "start_date": "2026-10-01", "sum_insured": "800000.00", "deductible": "5000.00", "copay_percent": "10", "depreciation_per_year_percent": "10", "depreciation_cap_percent": "40"}
+    {"policy_id": "MP-1001", "start_date": "2026-01-01", "end_date": "2026-12-31", "policy_type": "COMPREHENSIVE", "vehicle_reg": "KA-03-MN-4521", "registration_date": "2023-08-21", "idv": "500000.00", "engine_cc": "1200", "zero_dep": "0", "sum_insured": "800000.00", "deductible": "5000.00", "copay_percent": "10", "depreciation_per_year_percent": "10", "depreciation_cap_percent": "40"},
+    {"policy_id": "MP-1002", "start_date": "2026-10-01", "end_date": "2027-09-30", "policy_type": "COMPREHENSIVE", "vehicle_reg": "MH-01-AB-0000", "registration_date": "2026-01-01", "idv": "240000.00", "engine_cc": "1200", "zero_dep": "0", "sum_insured": "800000.00", "deductible": "5000.00", "copay_percent": "10", "depreciation_per_year_percent": "10", "depreciation_cap_percent": "40"}
   ],
   "clauses": [
     {"clause_id": "C-1.1", "core": true, "text": "Accidental damage to the insured vehicle caused by collision, fire or theft is covered up to the sum insured."},
@@ -20,5 +20,13 @@
   ],
   "class_medians": {"hatchback": "30000.00"},
   "fraud_rules": {"new_policy_days": 30, "median_multiple": "3"},
-  "auto_approve_limit": "50000.00"
+  "auto_approve_limit": "50000.00",
+  "depreciation": {
+    "plastic_rubber": "50",
+    "fibre_glass": "30",
+    "glass": "0",
+    "labour": "0",
+    "metal_by_age_months": [["12", "10"], ["24", "15"], ["36", "20"], ["48", "25"], ["600", "40"]]
+  },
+  "garage_watchlist": ["G07"]
 }

@@ -29,6 +29,14 @@ These rows come from the site pages (DESIGN.md section 0 has the full table). Th
 | F5 Letter and scorecard **(extra)** | `domain/letter.py` (template, ADR-008), `evals/scorecard.py` (metrics and wrong answers) | `test_approval_letter_states_the_exact_payable_and_breakdown`; `test_scorecard_metrics_on_four_rows` | labelled evaluation, precision and recall, zero division | 1 day |
 | F6 Dockerfile and wiring (not built) | `deploy/Dockerfile` (static check only). Graph wiring of F4 and F5, the override check in the API and the list endpoint are **not written** | `test_dockerfile_runs_the_api_factory_on_port_8000` (static); the wiring is stage 6.2 in STAGES.md | container basics, no key in image | 1 day |
 
+## Open-items rows (27 Nov 2026, second pass)
+
+| Phase | Build | Done when (testable) | Concepts | Time |
+|---|---|---|---|---|
+| F7 Motor wiring, reader interface, override note, list endpoint **(extra)** | `domain/readers.py` (`DocumentReader`, merge), `schemas_motor.py`, `graph/nodes_motor.py`, `graph/nodes_motor_route.py`, `graph/build.py` (motor branch), `api/claims.py` (`GET /claims`, override 400), `core/prices.py`, `deploy/teardown.sh` (not run) | `test_motor_graph.py` (CLM-M1001 auto-approved for 12,050.00; CLM-M1019 SIU with score 70; failed policy check with no model call); `test_motor_api.py` (cross-user list; override 400; owner refused on a motor claim); `test_readers.py` (disagreement raises); `test_age_and_prices.py` | interface with a fake, merge without overwrite, conditional edges, payload binding, least-privilege reads | 2 days |
+
+Stages: F7.1 (reader and policy check), F7.2 (amount, fraud, queues and wiring), F7.3 (override note, list and letter). The LLM reader and the 20-claim scorecard are not in F7.
+
 ## Total
 
 About 12 working days for one learner, at the pace in the table. Phase 8 is written, not deployed. Claims and checkpoints are in SQLite (F1, ADR-007). PostgreSQL is not in these phases, and DESIGN.md sections 9 and 12 say so.

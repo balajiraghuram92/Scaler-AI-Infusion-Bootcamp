@@ -48,7 +48,9 @@ def test_indexer_reports_counts(
     assert report.docs == 8
     assert report.chunks >= 8
     assert report.injection_lines_stripped == 1
-    assert len(store.list_chunks("pinecrest", PUBLIC_ONLY)) == report.chunks
+    assert report.quarantined_chunks == 1
+    # Quarantined chunks are stored but not listed, so the visible count plus the quarantined count is the total.
+    assert len(store.list_chunks("pinecrest", PUBLIC_ONLY)) + report.quarantined_chunks == report.chunks
 
 
 def test_indexer_refuses_an_empty_model_name(

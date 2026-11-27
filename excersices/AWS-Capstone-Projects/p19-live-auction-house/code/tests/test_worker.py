@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 
 from app.container import Container, build_container
 from app.services.auctions import create_auction
-from app.services.bidding import place_bid
+from app.services.bid_events import place_bid_with_outbox as place_bid
 from app.worker import TickResult, run_loop, run_tick
 from tests.helpers import auction_row, fixed_clock, unpublished_count
 

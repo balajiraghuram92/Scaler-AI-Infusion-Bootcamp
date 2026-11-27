@@ -1,12 +1,14 @@
 """Load the fictional seed fixture into PostgreSQL. Run from code/: python -m app.db.seed [path.csv]
 
 Idempotent: a re-run updates product details, and adds opening stock only for SKUs with no movements yet.
-Creates the tables first if they are missing (create_all). Alembic migrations are an extra phase.
+Creates the tables first (create_all), so it runs as the admin login: SEED_DATABASE_URL, or DATABASE_URL if unset.
+The app role cannot create tables (scripts/least_privilege.sql). Alembic migrations are an extra phase.
 """
 
 from __future__ import annotations
 
 import csv
+import os
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -59,11 +61,16 @@ def load_seed(session_factory: sessionmaker[Session], rows: list[SeedRow]) -> in
     return len(rows)
 
 
+def seed_url() -> str:
+    """The admin URL for seeding. SEED_DATABASE_URL wins; DATABASE_URL is the fallback for local runs."""
+    load_env()
+    return (os.getenv("SEED_DATABASE_URL") or "").strip() or require_env("DATABASE_URL")
+
+
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     csv_path = Path(args[0]) if args else DEFAULT_CSV
-    load_env()
-    engine = make_engine(require_env("DATABASE_URL"))
+    engine = make_engine(seed_url())
     Base.metadata.create_all(engine)
     count = load_seed(make_session_factory(engine), read_seed_rows(csv_path))
     print(f"Seeded {count} products from {csv_path.name}")

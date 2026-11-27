@@ -6,9 +6,8 @@ import sys
 from pathlib import Path
 
 from langchain_core.language_models import BaseChatModel
-from langgraph.checkpoint.memory import MemorySaver
-
 from app.core.llminfo import get_llm
+from app.eval.checkpoint import make_checkpointer
 from app.eval.cost import CostMeter
 from app.eval.dataset import load_all_cases, load_sanctions
 from app.eval.drift import DriftReport, compare_to_baseline, load_baseline
@@ -72,7 +71,8 @@ def run_harness(config: GateConfig, base: Path, llm: BaseChatModel) -> Scorecard
     """The same runner the tests use. Only the LLM differs: a live model, or a scripted fake offline."""
     cases = load_all_cases([(base / path).resolve() for path in config.dataset_paths])
     sanctions = load_sanctions((base / config.sanctions_path).resolve())
-    graph = build_kyc_graph(llm=llm, sanctions=sanctions, as_of=config.as_of, checkpointer=MemorySaver())
+    checkpointer = make_checkpointer(config.checkpointer, (base / config.checkpoint_path).resolve())
+    graph = build_kyc_graph(llm=llm, sanctions=sanctions, as_of=config.as_of, checkpointer=checkpointer)
     meter = CostMeter(
         cap_usd=config.cost.cap_usd,
         input_usd_per_mtok=config.cost.input_usd_per_mtok,
@@ -105,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.scorecard:
             scorecard = Scorecard.model_validate_json(args.scorecard.read_text(encoding="utf-8"))
         else:
-            scorecard = run_harness(config, base, llm=get_llm(max_tokens=400))
+            scorecard = run_harness(config, base, llm=get_llm(max_tokens=400, timeout_s=config.request_timeout_s))
     except Exception as exc:  # any failure before a verdict is exit 2; an uncaught error would exit 1 ("gate failed")
         print(f"GATE COULD NOT RUN: {type(exc).__name__}: {mask_text(str(exc))}", file=sys.stderr)
         return EXIT_COULD_NOT_RUN

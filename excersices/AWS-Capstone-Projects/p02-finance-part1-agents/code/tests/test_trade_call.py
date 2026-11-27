@@ -48,4 +48,6 @@ def test_a_number_the_pm_invents_is_reported_as_a_warning():
     invented = '{"rationale": "Margins reached 45 percent.", "key_risk": "Liquidity is thin."}'
     update = portfolio_manager(base_state(), llm=scripted(invented))
     assert update["trade_call"]["stance"] == "HOLD"  # the stance does not depend on the words
-    assert update["warnings"] == ["PM text has numbers not found in the facts: 45"]
+    assert update["warnings"][0] == "PM text has numbers not found in the facts: 45"
+    # "Liquidity is thin." names no ratio, so the spot-the-leak check (27 Nov) also warns.
+    assert any("names no ratio" in warning for warning in update["warnings"])

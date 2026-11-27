@@ -16,6 +16,7 @@ Test files follow the phases (fix pass, 27 Nov): a phase's test file imports onl
 | **P7 Failure-mode suite and API gate (extra)** | `api.py` (`X-User-Id` dependency, thread key namespaced by user, 502 on bad model output), `main.py` | 401 without the header; a full chat, resume, approve round trip saves; `list_runs` for another user is empty (`test_api.py`). The whole suite passes offline: `python -m pytest` | FastAPI `Depends`, `Header`, `TestClient`, per-user filters | 1.5 h |
 | **P8 Scripts and terminal run (extra, new 27 Nov)** | `nps_by_hand.py` (M0), `try_tools.py` (M1), `app/trace.py` (CALL and OUTPUT lines from a LangChain callback), `app/cli.py` (`--question`, `--survey`, `--trace`, `--verbose`, `--log-dir`, `--user`; answers both cards on stdin) | M0 prints `Overall NPS +7.5 on 40 answers` on the fixture (`test_scripts.py`); M1 has no `[ERROR]` line; the trace shows the three analyst CALLs before the planner CALL; reject saves nothing; a log file is written (`test_cli.py`) | LangChain callbacks and `langgraph_node` metadata, `argparse`, injected `input_fn` for offline tests, `Command(resume=...)` loop | 2 h |
 | **P9 Ship and retro (extra)** | `README.md` (done), `docs/` (done), a live run on the course CSV, a live eval table (3 runs) in the README. **Live part not run in this build.** | Someone can run the offline suite from the README in 10 minutes. Live: fact check 3 of 3; three hidden stories in 3 of 3 runs; overall +18.5 on the course file; latency, cost and the `--trace` file recorded | Writing for reviewers, live evals versus offline tests, retro | 2 h |
+| **P10 Durability (extra; needs live Postgres; reference code not written)** | Postgres checkpointer behind `build_graph(checkpointer=...)` in `app/core/checkpoint.py` (new), wired in `app/main.py`. Reference code is not written in this build; Stage 10.1 is the plan | A live restart keeps the open approval and the resume saves one run (`tests/test_durability.py`, live marker, not run) | Checkpointer, `PostgresSaver.setup`, thread key, durable interrupts | 2 h |
 
 ## Milestones from the site (M0 to M5), mapped to phases
 
@@ -38,11 +39,12 @@ Test files follow the phases (fix pass, 27 Nov): a phase's test file imports onl
 ## Import order
 - `tests/conftest.py` imports only `app.tools.survey` at the top; `app.store` is imported inside the `sessions` fixture.
 - `tests/test_nps_maths.py` (P1) imports only `app.tools.survey`. `test_hands.py` (P2) imports P1 and P2 modules. `test_analysts.py` (P3 and P4) imports nodes and tools. `test_alert.py` (P4) and `test_fact_check.py` (P5) import only their modules.
+- `tests/test_llminfo.py` (P3) imports only `app.core.llminfo`. `tests/test_provider_failure.py` (P4 to P6) imports the graph and the store, so it collects only after those files exist.
 - **Known limit:** `app/graph.py` and `app/nodes/team.py` import the P5 fact check and the P6 store at the top, so a graph test (P4 onward) collects only after those files exist. Tests of P0 to P3 and the alert and fact-check tests do not depend on them.
 
 ## Not built in this project
-- **NOT BUILT: Postgres checkpointer.** `MemorySaver` in v1, so a restart loses open approvals (DESIGN section 4, C4, and section 9).
-- **NOT BUILT: `BaseStore` memory.** No per-user memory in v1 (DESIGN section 3).
+- **NOT BUILT: Postgres checkpointer.** `MemorySaver` in v1, so a restart loses open approvals (DESIGN section 4, C4, and section 9). Phase 10 holds the plan; the reference code is not written, because the check needs a live Postgres (open question 1).
+- **NOT BUILT: `BaseStore` memory.** No per-user memory in v1 (DESIGN section 3). Learner decision: DESIGN open question 11.
 - **NOT BUILT: follow-up Q&A on a finished brief (learner's N7).** It needs a `route_start` node and reads of checkpoint state (DESIGN section 4, C3).
 - **NOT BUILT: `--stream`.** Token streaming is UI work; the writer returns in one call (DESIGN C7, S35).
 - **NOT BUILT: the M5 slide** (S41, presentation).

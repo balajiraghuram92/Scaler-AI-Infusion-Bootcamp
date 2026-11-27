@@ -12,7 +12,7 @@ def require_positive_minor(amount: int) -> int:
 def minimum_next_bid(current_minor: int, increment_minor: int, has_bids: bool) -> int:
     """First bid must reach the starting price. Later bids must beat the current price by one increment.
 
-    The SQL predicate in services/bidding.py uses the same rule.
+    The SQL predicate in services/bid_rules.py uses the same rule.
     tests/test_bidding_race.py::test_minimum_boundary_is_exact checks that they agree.
     """
     if not has_bids:

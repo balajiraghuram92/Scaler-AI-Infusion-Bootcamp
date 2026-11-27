@@ -20,8 +20,10 @@ POSITIVE_SETTINGS = {
     "pointer_ttl_seconds": "POINTER_TTL_SECONDS",
     "outcome_ttl_seconds": "OUTCOME_TTL_SECONDS",
     "retry_attempts": "RETRY_ATTEMPTS",
-    "breaker_failure_threshold": "BREAKER_FAILURE_THRESHOLD",
+    "breaker_window_seconds": "BREAKER_WINDOW_SECONDS",
+    "breaker_min_calls": "BREAKER_MIN_CALLS",
     "breaker_cooldown_seconds": "BREAKER_COOLDOWN_SECONDS",
+    "llm_call_timeout_seconds": "LLM_CALL_TIMEOUT_SECONDS",
     "job_batch_size": "JOB_BATCH_SIZE",
     "sync_generation_max": "SYNC_GENERATION_MAX",
     "playlist_min_items": "PLAYLIST_MIN_ITEMS",
@@ -46,8 +48,11 @@ class Settings:
     backup_provider: str = ""  # LLM_BACKUP_PROVIDER set means a backup provider is configured
     retry_attempts: int = 3
     retry_base_seconds: float = 0.5
-    breaker_failure_threshold: int = 5
+    breaker_failure_rate: float = 0.20  # open at 20% failures (the site's rule), checked over the window below
+    breaker_window_seconds: float = 60.0
+    breaker_min_calls: int = 5  # no rate is judged on fewer calls than this
     breaker_cooldown_seconds: float = 30.0
+    llm_call_timeout_seconds: float = 30.0  # one provider call; a call past this counts as a transient failure
     job_batch_size: int = 10
     sync_generation_max: int = 5
     playlist_refill_below: int = 5
@@ -121,8 +126,11 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         backup_provider=_get(env, "LLM_BACKUP_PROVIDER"),
         retry_attempts=_int(env, "RETRY_ATTEMPTS", 3),
         retry_base_seconds=_float(env, "RETRY_BASE_SECONDS", 0.5),
-        breaker_failure_threshold=_int(env, "BREAKER_FAILURE_THRESHOLD", 5),
+        breaker_failure_rate=_float(env, "BREAKER_FAILURE_RATE", 0.20),
+        breaker_window_seconds=_float(env, "BREAKER_WINDOW_SECONDS", 60.0),
+        breaker_min_calls=_int(env, "BREAKER_MIN_CALLS", 5),
         breaker_cooldown_seconds=_float(env, "BREAKER_COOLDOWN_SECONDS", 30.0),
+        llm_call_timeout_seconds=_float(env, "LLM_CALL_TIMEOUT_SECONDS", 30.0),
         job_batch_size=_int(env, "JOB_BATCH_SIZE", 10),
         sync_generation_max=_int(env, "SYNC_GENERATION_MAX", 5),
         playlist_refill_below=_int(env, "PLAYLIST_REFILL_BELOW", 5),

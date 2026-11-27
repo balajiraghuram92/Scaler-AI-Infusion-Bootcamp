@@ -53,6 +53,8 @@ Source: `balajiraghuram92.github.io/AWS-Capstone/vendor-risk-assessor/index.html
 
 Decision rule for this layer: the site's outcome vocabulary (BLOCKED, CONDITIONAL, READY) is the public output (ADR-005). The v1 requester-based graph stays as it was. Verdicts in the site layer come from `rules.py`, never from a model (ADR-007).
 
+**Decision on live items (27 Nov open-items pass).** The live items on the site page are **out of scope for the reference**: live web search through Tavily or another paid search, the live LLM router and grader, the live policy answers, the queue (Redis and RQ), the UI, live eval runs and the LLM judge. Reason: each needs a paid service, a running stack or a labelled human set, and none can be run offline in this repo. Their rows above keep the reason. The reference builds the parts that run offline: the policy library loader (`app/policy/loader.py`, behind `VENDOR_POLICY_OWNER`) and the page cap in `run_checks` (`app/research/check.py`). Whether to build the live items is the learner's decision.
+
 
 ## 1. Problem framing
 
@@ -293,9 +295,10 @@ Estimates only. Replace with measured numbers in P7.
 5. **Persistence.** Reviews and paused graphs are in memory. Move both to Postgres (the Trip Buddy checkpointer and a review table keyed by `user_id`). Until then, a restart loses paused reviews.
 6. **Concurrent decisions.** Two reviewers can decide the same review at the same moment. A row lock or a thread lock is needed in a durable store.
 7. **Reviewer access.** A reviewer reads every review. A real model needs roles per vendor or per business unit, from the identity provider.
-8. **Policy loading in the API.** No policy documents are loaded by the API, so live reviews are medium or high. A loader from `tests/fixtures/policies`-style files, per user, is a P7 item.
+8. **Policy loading in the API (closed in part, 27 Nov).** `app/policy/loader.py` loads the data pack's policies for the owner named in `VENDOR_POLICY_OWNER`. Only current, trusted, unflagged chunks load, so the untrusted chat export and the archived 2025 policy are never loaded. With the variable unset the API still starts with an empty store, so live reviews stay medium or high until an owner is set. Open: which owner, and whether all reviewers share one library (item 14).
 9. **Wall-clock scope.** `run_checks` applies the clock to the research step only. The policy answers and graders have no timeout here. Set an HTTP timeout on the client and an overall deadline in P8.
-10. **`max_pages` is unused in v1.** The Budget contract requires it, and `run_checks` does not fetch pages. Remove it from the API config or use it when a fetch step is added.
+10. **`max_pages` (closed 27 Nov).** Each hit `run_checks` reads counts as one page. The run stops with `STOP_PAGE_CAP` ("page cap") before a search once `pages_used` reaches `max_pages`, and the checks not run come back "unknown". Test: `tests/test_research.py::test_page_cap_stops_the_run_and_says_so`. No page is fetched in v1, so the count is hits read, not HTML downloaded.
+14. **Shared policy library (open, 27 Nov).** Every policy search filters on `user_id`, so one library has one owner. Should the organisation's policies be shared with every reviewer (a fixed owner id that every search also reads), or should each team load its own? A shared library needs an access rule on each chunk (the `access` field in the data pack is not enforced in v1). The learner decides.
 11. **The approval hash does not cover `notes`.** The pause shows the route reason and any search errors, but `payload_hash_of` hashes findings, checks and risk only (ADR-002). A reviewer approves those three, not the notes.
 12. **A policy `not_met` is not graded.** Only `met` goes to the grader (F6). A wrong `not_met` gives a false alarm (high risk), not a false approve, so it stays as it is.
 13. **No API test in this batch.** `tests/test_api.py` is a P6 learner item. The 422 path for duplicate requirement ids is untested too.

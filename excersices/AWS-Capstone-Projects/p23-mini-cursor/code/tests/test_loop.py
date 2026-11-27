@@ -1,4 +1,7 @@
-"""Phase 5 loop: bad replies, batched actions, a finish alone, outages, read-before-write, write limit, stale results, rejected writes and chat memory."""
+"""Phase 5 loop: bad replies, batched actions, a finish alone, outages, read-before-write, write limit, stale results and rejected writes.
+
+Chat memory, the step limit and consecutive human turns are in test_chat.py (split 27 Nov to stay under 150 lines).
+"""
 
 from __future__ import annotations
 
@@ -6,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
+from langchain_core.messages import BaseMessage, HumanMessage
 from langchain_core.outputs import ChatResult
 
 from app.agent import ChatSession, run_agent
@@ -124,33 +127,6 @@ def test_edit_after_a_passing_run_is_stale(workspace: Path) -> None:
     assert outcome.tests_status == "stale"
     assert outcome.claim_mismatch is True
     assert "STALE" in outcome.report
-
-
-def test_chat_memory_carries_the_first_question_into_the_second(workspace: Path) -> None:
-    session = ChatSession(
-        scripted(act("finish", summary="First answer.", tests_passed=False), act("finish", summary="Second.", tests_passed=False)),
-        workspace,
-    )
-    session.ask("first question")
-    session.ask("now add a test for it")
-    human = [m.content for m in session.messages if isinstance(m, HumanMessage)]
-    assert human[:2] == ["first question", "now add a test for it"]
-
-
-def test_new_clears_the_conversation(workspace: Path) -> None:
-    session = ChatSession(scripted(act("finish", summary="Done.", tests_passed=False)), workspace)
-    session.ask("first question")
-    session.new()
-    assert len(session.messages) == 1
-    assert isinstance(session.messages[0], SystemMessage)
-
-
-def test_step_limit_stops_and_says_so(workspace: Path) -> None:
-    # The fake model repeats its last reply, so the model never finishes.
-    outcome = run_agent(TASK, workspace, scripted(act("list_files", path=".")))
-    assert outcome.stop_reason == "step_limit"
-    assert outcome.steps == 12
-    assert "step limit" in outcome.report
 
 
 def test_live_steps_are_emitted_for_each_action(workspace: Path) -> None:

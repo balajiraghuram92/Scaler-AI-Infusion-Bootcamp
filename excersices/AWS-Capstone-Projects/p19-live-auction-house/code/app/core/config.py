@@ -17,6 +17,7 @@ class Settings(BaseModel):
     rabbitmq_url: str | None = None
     redis_url: str | None = None
     payment_api_key: str | None = None
+    payment_webhook_secret: str | None = None  # HMAC secret the provider signs webhooks with
 
 
 def load_settings(env: Mapping[str, str]) -> Settings:
@@ -37,4 +38,5 @@ def load_settings(env: Mapping[str, str]) -> Settings:
         rabbitmq_url=env.get("RABBITMQ_URL") or None,
         redis_url=env.get("REDIS_URL") or None,
         payment_api_key=env.get("PAYMENT_API_KEY") or None,
+        payment_webhook_secret=env.get("PAYMENT_WEBHOOK_SECRET") or None,
     )

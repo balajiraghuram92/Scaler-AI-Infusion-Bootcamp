@@ -1,6 +1,6 @@
 # p15: Inventory agent, start here (system design)
 
-**Status:** designed and written, not run. Source: the site page "Inventory Agent on AWS: Start here" (`balajiraghuram92.github.io/AWS-Capstone/inventory-aws-start/`), with the app details from its Part 1 page (`inventory-aws-understand/`, nav Project 16). Cloud: Azure, per the learner's decision in `TRIP_BUDDY_HANDOFF.md`. Code: [`code/`](../code/).
+**Status:** designed and written, not run. The 27 Nov open-items pass is read statically, not run. Source: the site page "Inventory Agent on AWS: Start here" (`balajiraghuram92.github.io/AWS-Capstone/inventory-aws-start/`), with the app details from its Part 1 page (`inventory-aws-understand/`, nav Project 16). Cloud: Azure, per the learner's decision in `TRIP_BUDDY_HANDOFF.md`. Code: [`code/`](../code/).
 **Read next:** [PHASES.md](PHASES.md), [ADR-001](adr/ADR-001-sqlite-efs-to-postgresql.md), [ADR-005](adr/ADR-005-claude-haiku-instead-of-openai.md). p16, p17 and p18 build on this app. Their DESIGN files point back here instead of repeating it.
 
 ## Scope from the site page
@@ -18,11 +18,12 @@ Every deliverable, lab, number and rubric item on the two site pages has a row. 
 | 7 | Tool docstrings are part of the prompt (understand) | `graph.py::make_tools` docstrings | covered |
 | 8 | Guard rails: temperature 0, six tool rounds, timeout 45 s, two retries, model name from settings (understand) | `llminfo.py` (`TEMPERATURE`, `REQUEST_TIMEOUT_SECONDS`, `MAX_RETRIES`); `graph.py` (`MAX_TOOL_ROUNDS`, `RECURSION_LIMIT`); `test_config.py`, `test_agent.py` | covered (the model is Claude Haiku, ADR-005) |
 | 9 | Backend keeps no memory; the frontend resends the conversation (understand) | D12 | out of scope: single turn in v1, open question 3 |
-| 10 | Four backend routes: `/health`, `/chat` (key), `GET /inventory/SKU001` (key), `POST /inventory` (key) (understand) | `api.py`; `test_api.py` | covered for three routes; `POST /inventory` out of scope (ADR-002: no write path to stock from the API in v1) |
+| 10 | Four backend routes: `/health`, `/chat` (key), `GET /inventory/SKU001` (key), `POST /inventory` (key) (understand) | `api.py`; `test_api.py`; `test_api_upsert.py` (5 items) | covered: all four routes. `POST /inventory` upserts product reference data only, never stock (ADR-002, amended 27 Nov) |
+| 27 | Left panel: type a SKU and click Lookup SKU to see its numbers (understand, what the app looks like) | `ui.py::make_lookup` and `build_ui`; `test_ui.py::test_lookup_shows_the_numbers_and_sends_the_key_in_a_header` | covered (the layout itself is not tested) |
 | 11 | Wrong or missing key gets 403 Forbidden (understand) | `api.py::require_api_key` | deviation: 401, see the table below and ADR-004 |
 | 12 | Provider failure shows the real reason in the chat, as 502 (understand) | `api.py` generic 500 handler | deviation: the reason stays in the server log, see below |
 | 13 | Settings come from environment variables, the same image runs everywhere (understand, env table) | `core/config.py`, `core/llminfo.py`, `.env.example` (names differ, see the mapping in section 3) | covered |
-| 14 | A log of every question and answer (understand, the sessions table) | `chat_log` table, `repo.log_chat`; `test_api.py::test_chat_with_the_right_key_is_200_and_logged` | covered (table named `chat_log`) |
+| 14 | A log of every question and answer (understand, the sessions table) | `chat_log` table, `repo.log_chat`; `test_api.py::test_chat_with_the_right_key_is_200_and_logged`; retention job `app/db/retention.py` (30 days, `test_retention.py`) | covered (table named `chat_log`; the retention delete is not run live) |
 | 15 | No login, so the URL is open and every question costs credit (understand, the gap) | D8, ADR-004, open question 1 | covered as a known gap |
 | 16 | Read-only tools keep the blast radius small. Prompt injection is named (understand) | ADR-002, the system prompt, `test_tools.py::test_draft_reorder_writes_nothing`, eval injection rows | covered |
 | 17 | Part 2 (deploy by hand) and Part 3 (automate) (start) | p17 and p18 folders | covered elsewhere (Azure scripts, owned by p17 and p18) |
@@ -36,7 +37,7 @@ Every deliverable, lab, number and rubric item on the two site pages has a row. 
 | 25 | "If you have seen the Azure version": the port, its differences and why (start) | Section 3 mapping, D2, ADR-003, ADR-005 | covered |
 | 26 | Extension exercises: find inputs where the agent contradicts the stock numbers; forecasting, minimum order quantities, seasonality (understand) | Open questions 11 and 12 | out of scope (learner extensions) |
 
-**Counts:** 26 rows. Covered here 14 (rows 1, 2, 4, 5, 6, 7, 8, 10, 13, 14, 15, 16, 19, 25; row 10 excludes the `POST /inventory` route, and row 19 excludes the interactive calculator). Added 1 (row 3). Deviations 2 (rows 11, 12). Mixed 1 (row 20). Covered elsewhere 4 (rows 17, 18, 23, 24, in p16, p17 and p18). Out of scope 4 (rows 9, 21, 22, 26).
+**Counts:** 27 rows. Covered here 15 (rows 1, 2, 4, 5, 6, 7, 8, 10, 13, 14, 15, 16, 19, 25, 27; row 19 excludes the interactive calculator). Added 1 (row 3). Deviations 2 (rows 11, 12). Mixed 1 (row 20). Covered elsewhere 4 (rows 17, 18, 23, 24, in p16, p17 and p18). Out of scope 4 (rows 9, 21, 22, 26). The 27 Nov pass moved row 10 from "out of scope" to covered.
 
 **Deliberate deviations from the site** (each is a decision, not a gap):
 
@@ -46,7 +47,7 @@ Every deliverable, lab, number and rubric item on the two site pages has a row. 
 | Provider failure returns 502 with "Agent error (AuthenticationError...)" in the chat | Generic 500: "internal error; the details are in the server log" | A provider message can carry key fragments or host names. The teaching value is in the log, not in the browser. `test_api.py::test_a_provider_failure_is_a_generic_500_with_no_internals` |
 | Frontend resends the whole conversation every turn | One message per turn | Single turn is the thin slice. Memory is an extra phase (D12, open question 3) |
 | Production runs at least two copies | One API and one UI replica | Five users, cost. Open question 2. N7 |
-| `POST /inventory` upserts a product | Not built | A write path to stock from the API needs its own design and approval flow. ADR-002 |
+| `POST /inventory` upserts a product | Built for reference data only (name, supplier, price, demand, lead time, cushion). Stock is never set | A stock write from the API still needs its own design and approval flow. ADR-002, amended 27 Nov |
 | OpenAI `gpt-4o-mini`, `OPENAI_*` variables | Claude Haiku on Azure, `AZURE_*` variables | ADR-005 |
 | AWS (ECS, ALB, EFS, SSM, CloudWatch) | Azure (Container Apps, Key Vault, PostgreSQL, Log Analytics) | Learner's Azure rule. ADR-003 |
 | SQLite file on EFS | PostgreSQL Flexible Server | ADR-001 |
@@ -66,9 +67,9 @@ Who asks: the team lead, here the learner. Users: three to five staff in one tea
 - F2. Low-stock list: SKUs at or below their reorder point, biggest shortfall first, with a limit from 1 to 100 (`low_stock_items`).
 - F3. Reorder draft for one SKU: supplier, quantity, unit cost, estimated total, status `draft_not_sent`. No draft when stock is above the reorder point (`draft_reorder`).
 - F4. Reorder maths for numbers with no SKU: reorder point, decision, quantity and days left (`calculate_reorder`).
-- F5. Write requests (place an order, change stock) are refused by design. No tool or endpoint writes stock. The API writes one `chat_log` row per successful turn, and nothing else.
+- F5. Write requests (place an order, change stock) are refused by design. No tool or endpoint writes stock. The API writes one `chat_log` row per successful turn, and upserts product reference data on `POST /inventory`. Neither touches `stock_movements`.
 - F6. Each reply lists the tools it used (`tools_called`), so the team can see what was checked.
-- F7. `GET /health` for the platform, `POST /chat` for the UI, and `GET /inventory/{sku}` for one SKU (the site's Lookup SKU).
+- F7. `GET /health` for the platform, `POST /chat` for the UI, `GET /inventory/{sku}` for one SKU (the site's Lookup SKU, which the UI's left panel calls), and `POST /inventory` to add or update a product (the site's upsert).
 - F8. Seed three fictional SKUs with the site's numbers from a fixture file. Re-running the seed is safe.
 - F9. The same images run locally and on Azure.
 - F10. One question uses at most six tool rounds (the site's `max_iterations=6`).
@@ -127,7 +128,7 @@ Who asks: the team lead, here the learner. Users: three to five staff in one tea
 | D7 | UI | React (Trip Buddy) | Gradio | Course shape. Thin UI in its own container, no build step |
 | D8 | Access control | None (course), or a login | Shared API key in an `X-API-Key` header, checked with `hmac.compare_digest`. ADR-004 | A public URL costs money per call. One team. A login is a later step |
 | D9 | API exposure | API internal to the environment | API external, protected by the key | The p18 smoke test runs on GitHub runners and must reach `/health` |
-| D10 | Database network | Private endpoint in a VNet | Public endpoint, firewall rules, TLS required | Lower cost and setup for a demo. Upgrade path in section 12 |
+| D10 | Database network | Private endpoint in a VNet | Public endpoint, firewall rules, TLS required (enforced in `make_engine`, 27 Nov) | Lower cost and setup for a demo. Upgrade path in section 12 |
 | D11 | Schema | Alembic migrations | `create_all` at startup and in the seed script | Fast to start. Alembic is an extra phase |
 | D12 | Conversation | Postgres checkpointer, or the frontend resends history | Single turn, no memory | Thin slice first. Memory is an extra phase |
 | D13 | Tests | SQLite in tests | Fake repository and scripted model. PostgreSQL only for the seed test, opt-in | Keeps tests offline and keeps the PostgreSQL rule |
@@ -177,7 +178,8 @@ Nothing else carries over between turns in v1.
 - `POST /chat` request: JSON `{"message": "1 to 1000 characters"}` and header `X-API-Key`.
 - `POST /chat` 200 response: `{"reply": "...", "tools_called": ["check_stock"]}`.
 - `GET /inventory/{sku}` 200 response: `{"ok": true, "sku", "name", "on_hand", "reorder_point", "reorder_now", "order_quantity", "days_to_reorder"}`. `order_quantity` is 0 when no reorder is due. Header `X-API-Key` required.
-- Errors: 401 missing or wrong key. 404 unknown SKU. 400 invalid input. 422 invalid body (FastAPI validation). 503 the agent hit its step limit, or the database could not answer. 500 anything else, with a generic message and details in the logs.
+- `POST /inventory` request: header `X-API-Key` and JSON `{"sku", "name", "supplier", "unit_cost", "avg_daily_demand", "lead_time_days", "safety_stock"}` (no stock field). Response 200: `{"ok": true, "sku": "SKU004"}`. The SKU is trimmed and upper-cased. A new product has no stock movement, and an existing product keeps its stock.
+- Errors: 401 missing or wrong key. 404 unknown SKU. 400 invalid input. 422 invalid body (FastAPI validation, including a price of zero or less). 503 the agent hit its step limit, or the database could not answer a lookup. 500 anything else, with a generic message and details in the logs (a failed upsert is a 500).
 - `GET /health` 200: `{"status": "ok"}`. No database call, so it is a liveness check only.
 
 **Tool result contract** (every tool returns a dict and never raises)
@@ -200,7 +202,7 @@ Nothing else carries over between turns in v1.
 |---|---|---|
 | `products` | `sku` (PK), `name`, `supplier`, `unit_cost` NUMERIC(12,2), `avg_daily_demand` NUMERIC(10,2), `lead_time_days`, `safety_stock` | Reference data. The reorder point is computed, not stored (ADR-006) |
 | `stock_movements` | `id` (PK), `sku` (FK, indexed), `qty_change`, `reason`, `created_at` | Ledger. Positive for receipts and opening stock, negative for sales |
-| `chat_log` | `id` (PK), `message` TEXT, `reply` TEXT, `tools_called` TEXT, `created_at` | One row per successful turn. Comma-separated tool names in call order |
+| `chat_log` | `id` (PK), `message` TEXT, `reply` TEXT, `tools_called` TEXT, `created_at` | One row per successful turn. Comma-separated tool names in call order. Rows older than 30 days are deleted by `app/db/retention.py` under the `inventory_retention` role (the app role cannot delete) |
 
 On hand is `SUM(qty_change)` per SKU. The repository computes it in one query with a LEFT JOIN and `COALESCE` to 0.
 
@@ -220,8 +222,9 @@ On hand is `SUM(qty_change)` per SKU. The repository computes it in one query wi
 - The API key is compared with `hmac.compare_digest`. It is stored in Key Vault as `inventory-api-key`, and both container apps reference it.
 - `DATABASE_URL`, `AZURE_API_KEY` and `INVENTORY_API_KEY` are Key Vault secrets. `.env` is excluded from images by `code/.dockerignore`. No value is written in any file.
 - The managed identity has `AcrPull` on the registry and `Key Vault Secrets User` on the vault. It has nothing else.
-- Database: public endpoint, TLS required (`sslmode=require`). Firewall rules allow the learner's IP and the Azure-services rule (`0.0.0.0`). That Azure-services rule admits any Azure service, which is a known weakness. See D10 and section 12.
-- The system prompt is not a security boundary. The real boundaries are the tool list (no writes) and the database account. In this deploy the app connects as the PostgreSQL admin login (p17 `03-postgres.sh`), so the database account does not yet enforce "no writes". Open question 8.
+- Database: public endpoint. `make_engine` refuses any URL without `sslmode=require` (or `verify-ca` or `verify-full`). Firewall rules allow the learner's IP and the Azure-services rule (`0.0.0.0`). That Azure-services rule admits any Azure service, which is a known weakness. See D10 and section 12.
+- Least privilege (27 Nov): the API connects as `inventory_app`. It can read `products` and `stock_movements`, upsert `products`, and insert into `chat_log`. It cannot write `stock_movements`, read `chat_log`, or create tables. The retention job connects as `inventory_retention` and can only select and delete `chat_log`. The grants are in `code/scripts/least_privilege.sql`. The admin login only creates tables and seeds (`SEED_DATABASE_URL`).
+- The system prompt is not a security boundary. The real boundaries are the tool list (no writes) and the database role. The role boundary is in the SQL script, and it is checked on the first install (README "Verify on first install").
 
 ## 9. Failure modes
 
@@ -235,6 +238,8 @@ On hand is `SUM(qty_change)` per SKU. The repository computes it in one query wi
 | Database down on a lookup or a tool | Tool returns `tool_failed` | Generic message. Exception logged on the server | `test_tools.py::test_db_error_comes_back_as_structured_error_without_internals`; `test_api.py::test_a_database_outage_on_lookup_is_503_without_the_host` |
 | Database down on the chat log write | The answer would be lost | Fail closed: the request returns a generic 500 and the reply is not sent | `test_api.py::test_a_failed_chat_log_write_is_a_500_not_a_silent_loss` |
 | LLM slow or down | Request waits, then fails | `timeout=45`, `max_retries=2`, generic 500 | `test_config.py::test_get_llm_is_deterministic_and_bounded` (the settings); `test_api.py::test_a_provider_failure_is_a_generic_500_with_no_internals` (the response). The live wrong-endpoint check is Phase 4 |
+| Upsert with a bad price, or with a stock field | FastAPI rejects it before the repository runs | `ProductIn` has no on-hand field and `gt=0` on prices. `test_api_upsert.py::test_upsert_refuses_a_non_positive_price_and_writes_nothing` |
+| The API role tries to write stock or delete chat rows | The database refuses it (`permission denied`) | Role grants in `scripts/least_privilege.sql`. Live check only (README "Verify on first install") |
 | Cross-user access | Not possible in v1 (one team, no users) | The `user_id` rule applies once login exists | Extra phase |
 | Missing config | App refuses to start | `ValueError` that names the variable, never a value | `test_config.py::test_load_settings_names_the_missing_variable`; `test_config.py::test_get_llm_without_config_raises_value_error` |
 | Money or unit drift | A total is off by a cent, or the order is short | `Decimal`. Totals quantized with `ROUND_HALF_UP`. Order quantity rounded up | `test_tools.py::test_draft_reorder_builds_a_draft_with_decimal_total`; `test_reorder.py::test_fractional_demand_rounds_the_quantity_up_to_whole_units` |
@@ -245,14 +250,16 @@ On hand is `SUM(qty_change)` per SKU. The repository computes it in one query wi
 
 ## 10. Evaluation plan
 
-**Offline pytest** (no network, runs on every change): 39 test items.
+**Offline pytest** (no network, runs on every change): 53 test items (39 before the 27 Nov pass, plus 14 new).
 - `test_tools.py` (10): structured errors, no internals leaked, the site's worked numbers, draft maths, no draft above the reorder point, no write.
 - `test_reorder.py` (5): reorder point, days rounding, the ceiling on quantity, refused inputs.
 - `test_agent.py` (4): a tool call then an answer, the tool result reaches the model, the calculator path, and the six-round limit.
 - `test_api.py` (11): `/health` needs no key, `/chat` returns 401 without or with a wrong key, 200 with the right key and a log row, 503 at the step limit, a generic 500 for a provider failure, a repeated send, a failed log write, and the lookup route (200, 401, 404, 503).
-- `test_config.py` (4): missing settings raise `ValueError` naming the variable, temperature 0 and the timeout and retries, and a non-PostgreSQL URL is refused.
-- `test_seed.py` (2): fixture rows are valid and unique (offline). Seed loads three rows and is idempotent (database, opt-in).
-- `test_ui.py` (3): the key goes in a header, an HTTP error shows only the status, an unreachable API gives a Gradio error.
+- `test_api_upsert.py` (5, new): the app never creates tables, `POST /inventory` needs the key and moves no stock, a new product is seen by the lookup, an update keeps stock, and a price of zero or less is a 422 that writes nothing.
+- `test_config.py` (6): missing settings raise `ValueError` naming the variable, temperature 0 and the timeout and retries and the `ChatAnthropic` field names, a non-PostgreSQL URL is refused, and a URL without `sslmode` is refused (new), and one with `sslmode=require` is accepted (new).
+- `test_seed.py` (4): fixture rows are valid and unique (offline). The seed URL prefers `SEED_DATABASE_URL` and falls back to `DATABASE_URL` (2, new, offline). Seed loads three rows and is idempotent (database, opt-in).
+- `test_ui.py` (5): the key goes in a header, an HTTP error shows only the status, an unreachable API gives a Gradio error, the Lookup button's function sends the key in a header and shows the numbers, and a failed lookup shows only the status (2 new).
+- `test_retention.py` (3, new): the cutoff is N days before now, fewer than one day is refused, and the compiled DELETE removes only rows older than the cutoff.
 
 **Live eval** (you run it in Phase 7, extra)
 - 20 questions in a CSV you write: 8 stock checks, 6 low-stock questions, 4 drafts, 2 injection attempts.
@@ -289,9 +296,9 @@ Set a budget alert before you create resources (p17 phase 0).
 5. Migrations. Replace `create_all` with Alembic.
 6. Tracing. Application Insights with OpenTelemetry, once there is an eval to read traces against.
 7. Does the deployed Haiku model support tool calling the way ChatAnthropic expects? Confirm it before Phase 3's live check.
-8. Least-privilege database role. The app and the restart test use the PostgreSQL admin login (p17 `03-postgres.sh`). Create an app role with SELECT on the three tables and INSERT on `chat_log` only, and use it for `database-url`. Open.
-9. Seed in Azure. No p17 script loads `inventory_seed.csv` into the Azure database, so a stock question returns "not found" until someone runs the seed. Open.
-10. Chat log retention. `chat_log` grows without limit until a retention job exists. Open.
+8. Least-privilege database role. **Closed in the 27 Nov pass in code:** `code/scripts/least_privilege.sql` creates `inventory_app` (the API) and `inventory_retention`. `make_engine` enforces TLS. Still open: the p17 scripts must put the `inventory_app` URL in `database-url` (p17 is outside this folder), and the grants are untested on a live server.
+9. Seed in Azure. **Closed in the 27 Nov pass in code:** `code/scripts/seed_azure.sh` runs the seed with `SEED_DATABASE_URL` (the admin login). Still open: someone must run it once against the Azure database, and the firewall must allow the learner's IP.
+10. Chat log retention. **Closed in the 27 Nov pass in code:** `app/db/retention.py` deletes rows older than 30 days (`--days` to change it). Still open: a schedule for it (cron, or a scheduled job), and a live run.
 11. Forecasting, seasonality and supplier minimum order quantities. The formula here is the course's flat-demand teaching formula. The architecture stays; the maths and its tools change.
 12. Stock spread across several warehouses, and a per-warehouse reorder point. Open.
 

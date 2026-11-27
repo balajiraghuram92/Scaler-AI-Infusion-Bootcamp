@@ -1,6 +1,6 @@
 # P10 Reasoning paradigms: system design
 
-Written 26 Nov 2026. Fix pass 27 Nov 2026 (scope table, nine desk paradigms, LATS, bug fixes). Practice project (Finance Part 4 of the AWS AI Capstone). Every company, number and call in the desk fixture is **fictional**. The site's worked numbers (Coca-Cola briefing, tech trim) are **illustrative** sample figures, not live data. This is not investment advice and the code never trades anything.
+Written 26 Nov 2026. Fix pass 27 Nov 2026 (scope table, nine desk paradigms, LATS, bug fixes). Open-items pass 27 Nov 2026: the hedge tree (13 calls), the AAPL thesis with a code figure check, top-k and top-p in `get_llm`, and `tree_lines` carried by `LatsRun`. Practice project (Finance Part 4 of the AWS AI Capstone). Every company, number and call in the desk fixture is **fictional**. The site's worked numbers (Coca-Cola briefing, tech trim) are **illustrative** sample figures, not live data. This is not investment advice and the code never trades anything.
 
 ## 0. Scope from the site page
 
@@ -18,9 +18,9 @@ Source: `balajiraghuram92.github.io/AWS-Capstone/finance-part-4-reasoning/index.
 | 8 | Self-refine: three roles (analyst, committee, refiner) on one `call_llm` (6.2) | `self_refine.py`: draft, critique, refine, all through `Meter.ask` | Covered |
 | 9 | Self-refine: `NO_FURTHER_FEEDBACK` sentinel, at most 3 rounds (6.2) | JSON `accept` or `revise` verdict, at most 2 rounds (`MAX_ROUNDS`). D14 explains. | Changed |
 | 10 | Self-refine: history audit log returned with the thesis (6.2) | `Result.steps` is the audit trail: draft, each critique verdict, each refine | Changed |
-| 11 | Self-refine worked example: AAPL thesis, cash versus net cash slip (6.2) | The task is the desk ranking, not a thesis. The slip is a tutor example in STAGES 3.1. | Open: a thesis task is not built |
+| 11 | Self-refine worked example: AAPL thesis, cash versus net cash slip (6.2) | `app/thesis/self_refine.py` (open-items pass): draft with claimed figures, LLM critique, refine, and a code check of every figure against `app/thesis/facts.py` (ADR-006). The slip is the test case in `tests/test_thesis.py`. At most 5 calls. | Changed (the code check is added) |
 | 12 | Self-consistency: five analysts, temperature 0.8, four fixed angles (6.3) | `self_consistency.py`: five paths, `SAMPLING_TEMPERATURE = 0.8`, `REASON` prompt asks for surprise % and call per company | Changed (D15) |
-| 13 | Self-consistency: sampling lab (temperature, top-k, top-p) (6.3) | Temperature only is exposed by `get_llm`. top-k and top-p are provider knobs and the lab is a UI simulation. | Out of scope (UI simulation; `get_llm` exposes temperature only) |
+| 13 | Self-consistency: sampling lab (temperature, top-k, top-p) (6.3) | `get_llm` takes `top_p` and `top_k` (open-items pass) and refuses `top_p` together with `temperature`. Tests in `test_llminfo.py`. The interactive lab is a UI simulation and stays out of scope. | Changed (knobs in `get_llm`; the lab is out of scope, UI) |
 | 14 | Self-consistency: `RECOMMENDATION:` line parser, legal labels only (6.3) | `parse_answer` reads JSON and accepts only the legal call words. Unreadable paths are dropped. | Changed (JSON, not a text line) |
 | 15 | Self-consistency: vote counting, agreement, review below 0.8, error if no path is valid (6.3) | `app/core/voting.py` (`majority`), `review:` steps, error step when no path is valid (ADR-005) | Covered |
 | 16 | Self-consistency: ACME worked example, 3 HOLD and 2 SELL (6.3) | The 3-2 reading is in `test_voting.py`. The ACME text is not used. | Covered (numbers) |
@@ -48,11 +48,11 @@ Source: `balajiraghuram92.github.io/AWS-Capstone/finance-part-4-reasoning/index.
 | 38 | Reflexion: comparison of self-refine, CRITIC and reflexion (6.6) | Section 4, D5 and D17 | Concept |
 | 39 | Reflexion: screening notebook where a compliance officer deletes a lesson (6.6) | UI. Lessons are plain strings in one run's memory. | Out of scope (UI) |
 | 40 | Reflexion: specific versus over-general reflections (6.6) | Section 13, question 3. The checker counts call keys and never judges a call word. | Concept |
-| 41 | ToT: NVDA hedge task, two levels (generate, score, keep 2, size, keep 1) (6.7) | Not built as a hedge task. The desk ToT has the same two levels on the desk task. | Open: a second task is not built |
-| 42 | ToT: score each candidate in its own call, 13 calls (6.7) | `tree_of_thoughts.py` scores all options in one call, 5 calls (D16) | Changed (the 13-call variant is open with row 41) |
+| 41 | ToT: NVDA hedge task, two levels (generate, score, keep 2, size, keep 1) (6.7) | `app/hedge/tot.py` and `app/hedge/task.py` (open-items pass): the hedge task with the site's illustrative numbers. Tests in `tests/test_hedge.py`. | Covered |
+| 42 | ToT: score each candidate in its own call, 13 calls (6.7) | `app/hedge/tot.py` makes 13 calls when every reply is readable (1 + 4 + 2 x (1 + 3)). The desk `tree_of_thoughts.py` scores all options in one call, 5 calls (D16). | Covered (hedge task); the desk variant stays at 5 calls (D16) |
 | 43 | ToT: beam width 2, scores from 1 to 10 (6.7) | `BEAM_WIDTH = 2`, `top_k` with ties kept in order | Covered |
 | 44 | ToT: structured outputs with `output_config` and `ask_json` (6.7) | The text JSON protocol (ADR-001) | Out of scope (vendor feature, ADR-004) |
-| 45 | ToT: hedge finance corner (puts, strikes, put spreads, basis risk, implied volatility) (6.7) | Concept only, with row 41 | Open: hedge task not built |
+| 45 | ToT: hedge finance corner (puts, strikes, put spreads, basis risk, implied volatility) (6.7) | The contract arithmetic is code: `contracts_needed` in `app/hedge/task.py` (5,000 shares is 50 contracts). The other concepts are in the stage guide (STAGES 13.1). | Changed (one calculation in code; the rest is concept) |
 | 46 | ToT: chess analogy and the three-branch figure (6.7) | Concept (STAGES 6.1) | Concept |
 | 47 | ToT: beam-width cost simulation (6.7) | `BEAM_WIDTH` constant and section 11 | Concept |
 | 48 | LATS: six steps (select, expand, evaluate, simulate, backpropagate, reflect) (6.8) | `lats/search.py` | Covered |
@@ -65,7 +65,7 @@ Source: `balajiraghuram92.github.io/AWS-Capstone/finance-part-4-reasoning/index.
 | 55 | LATS: driver loop, lessons capped at five (6.8) | `search.py` `lats_search`, `MAX_LESSONS = 5` | Covered |
 | 56 | LATS: replay with the site's tree numbers (6.8) | `test_lats_replay.py` checks root V 0.40, c1 0.43, c2 0.37, best leaf c1/c1 0.50 at 32.2 percent | Covered |
 | 57 | LATS: replay simulation (6.8) | UI | Out of scope (UI) |
-| 58 | LATS: `print_tree` output (6.8) | `tree.tree_lines` returns the lines. It does not print. | Covered |
+| 58 | LATS: `print_tree` output (6.8) | `tree.tree_lines` builds the lines, and `LatsRun.tree` carries them out of `lats_search` (open-items pass). Checked in `test_lats_replay.py`. | Covered |
 | 59 | LATS: when is it worth it (6.8) | Section 12, question 5 | Concept |
 | 60 | LATS: real execution and real exposures | The environment is a toy, as the site says. Real execution is not built. | Out of scope (toy by design; no live systems) |
 | 61 | Cheat-sheet: seven paradigms, watch-outs, desk use (6.9) | Section 11 and rows 3 to 47 of this table. The desk-use column is the Phase 12 retro. | Concept |
@@ -76,7 +76,7 @@ Source: `balajiraghuram92.github.io/AWS-Capstone/finance-part-4-reasoning/index.
 | 66 | Appendix: skill files `.claude/skills/trade-evaluator` and `trade-reflector` | Prompts in `lats/prompts.py` (row 54) | Out of scope (Agent SDK skills, ADR-004) |
 | 67 | Appendix: `.env` with `ANTHROPIC_API_KEY` | `.env.example` lists the Azure Foundry variable names | Changed (learner stack, ADR-004) |
 
-Counts (67 rows): **Covered 21**, **Changed 15**, **Concept 11**, **Out of scope 14**, **Open 6**. Open rows are 11, 20, 21, 22, 41 and 45 (the 13-call variant is tracked with 41). The live rows 20 to 22 have design rows in Phase 11 and no code, as the brief asks. Rows 11 and 41 to 45 need a second task that is not built; this is recorded as an open item in `code/README.md`.
+Counts (67 rows, after the 27 Nov open-items pass): **Covered 23**, **Changed 17**, **Concept 11**, **Out of scope 13**, **Open 3**. The open rows are 20, 21 and 22, the live market tools for ReAct. Their design is in Phase 11 and they have no code, because they need live market data (the brief's rule for live infrastructure). Rows 11, 13, 41, 42, 45 and 58 changed in the open-items pass: the AAPL thesis, the knobs, the hedge tree, the 13-call count and the tree lines are now code with tests.
 
 Beyond the site: the senior quality bar (AGENTS.md) asks for offline tests, a number to quote, failure modes and ADRs for each feature. Sections 9, 10 and 12 cover those. The desk harness and the live numbers come in Phase 12.
 
@@ -110,7 +110,7 @@ Beyond the site: the senior quality bar (AGENTS.md) asks for offline tests, a nu
 - N2. Each scripted run makes exactly the number of LLM calls in section 11. The tests check the count.
 - N3. Quality target, checked live in phase 12: ReAct's total score is at least 0.90, averaged over 5 runs. The other eight desk paradigms and LATS are reported, not gated.
 - N4. Latency targets (p95 per run, live, to be measured in phase 12, not yet measured): direct under 4 s; chain of thought under 8 s; self-refine under 15 s; self-consistency under 20 s; ReAct under 30 s; CRITIC under 15 s; reflexion under 20 s; tree of thoughts under 25 s; plan-and-execute under 30 s; LATS under 30 s.
-- N5. Calls for the nine desk paradigms together: at most 44 (the maximum in section 11). LATS on its own: 12. Cost is reported in the config currency with placeholder prices. No cost target is set yet (section 12, question 6).
+- N5. Calls for the nine desk paradigms together: at most 44 (the maximum in section 11). LATS on its own: 12. The hedge tree (site 6.7): 13 calls. The AAPL thesis (site 6.2): at most 5. Cost is reported in the config currency with placeholder prices. No cost target is set yet (section 12, question 6).
 - N6. Data retention: none. The fixture is fictional and committed. The illustrative site numbers are committed too. No user data exists. A run writes nothing except printed output.
 
 ## 3. What we reuse from Trip Buddy
@@ -333,8 +333,8 @@ Cost per run (placeholder): `input_tokens / 1000 * input_per_1k + output_tokens 
 3. Is one fixture week enough? The next step is about 20 fictional weeks with more ties and boundary cases.
 4. When should token counts switch from the estimate to provider usage metadata? ADR-003 says at phase 12, once real numbers exist.
 5. The policy is written as text, and the answer key is written by hand. They can disagree. Keep it that way: a disagreement is a useful check on the fixture. LATS is the other side of this question: its environment is a toy, so a good LATS score says little about real execution. When is a multi-round search worth its calls? Only when a wrong plan costs more than the extra calls (site 6.8).
-6. What is the cost target per run? None is set, because the prices are placeholders. After you confirm the rate card for your deployment, set a target in the config currency and add it to N5.
-7. Open rows from section 0: a thesis task (row 11), live market tools (rows 20 to 22, Phase 11 design), and a hedge task for tree of thoughts (rows 41 and 45). Build the hedge task with the same beam code and a second fixture if you want the site's 13-call variant (row 42).
+6. What is the cost target per run? None is set, because the prices are placeholders. **Sign-off needed:** every price in `config/prices.json` is PLACEHOLDER, including the input and output rates the hedge and thesis tasks would use. After you confirm the rate card for your deployment, set a target in the config currency and add it to N5.
+7. Open rows from section 0: live market tools only (rows 20 to 22, Phase 11 design, no code). The AAPL thesis (row 11), the hedge tree and its 13-call count (rows 41, 42 and 45) and the top-k and top-p knobs (row 13) were built in the open-items pass. Decision for the learner: whether the live tools are built, or marked out of scope for good, because they need live market data.
 
 ## 13. Four senior interview questions
 

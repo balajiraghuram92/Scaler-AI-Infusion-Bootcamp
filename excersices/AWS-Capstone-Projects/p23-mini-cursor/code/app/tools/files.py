@@ -12,6 +12,7 @@ from app.errors import GuardError, ToolError
 from app.guards import Workspace
 from app.state import ToolContext
 from app.tools.common import cap
+from app.tools.newlines import LF, detect_newline, from_lf, to_lf
 
 MAX_LISTED = 200
 
@@ -61,7 +62,7 @@ def read_file(ctx: ToolContext, path: str) -> str:
     full = ctx.ws.resolve(path)
     if not full.is_file():
         raise ToolError(f"not a file: {path}")
-    text = full.read_text(encoding="utf-8", errors="replace")
+    text = to_lf(full.read_bytes().decode("utf-8", errors="replace"))  # the model always sees LF text
     limit = ctx.limits.max_read_chars
     if len(text) <= limit:
         ctx.log.read_paths.add(ctx.ws.rel(full))  # only a complete read allows a later write
@@ -79,13 +80,15 @@ def write_file(ctx: ToolContext, path: str, content: str) -> str:
     old = _read_old(full, rel)
     if old is not None and rel not in ctx.log.read_paths:
         raise GuardError(f"read {rel} with read_file before writing it")
+    content = to_lf(content)
     if old == content:
         return f"no change: {rel} already has this content"
     diff = make_diff(rel, old or "", content)
     if not ctx.approve(f"write {rel}\n{diff}"):
         return f"The user REJECTED the change to {rel}. Ask what they want instead."
     full.parent.mkdir(parents=True, exist_ok=True)
-    _atomic_write(full, content)
+    newline = detect_newline(full.read_bytes()) if full.exists() else LF
+    _atomic_write(full, from_lf(content, newline))
     ctx.log.writes += 1
     ctx.log.diffs.append(diff)
     ctx.log.read_paths.add(rel)
@@ -96,12 +99,13 @@ def write_file(ctx: ToolContext, path: str, content: str) -> str:
 def _atomic_write(full: Path, content: str) -> None:
     """Write a temp file beside the target, then rename it over the target.
     The temp name is fixed, so a link planted at that name is removed first (unlink never follows a link),
-    and O_EXCL makes the create fail rather than follow anything. No write can land outside the workspace."""
+    and O_EXCL makes the create fail rather than follow anything. No write can land outside the workspace.
+    The bytes are written as they are (binary mode), so Windows text mode cannot add a second CR."""
     tmp = full.with_name(full.name + ".mini-cursor.tmp")
     tmp.unlink(missing_ok=True)
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        handle.write(content)
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(content.encode("utf-8"))
     os.replace(tmp, full)  # one rename on the same disk: no half-written file if we crash
 
 
@@ -120,6 +124,6 @@ def _read_old(full: Path, rel: str) -> str | None:
     if not full.exists():
         return None
     try:
-        return full.read_text(encoding="utf-8")
+        return to_lf(full.read_bytes().decode("utf-8"))
     except UnicodeDecodeError as exc:
         raise ToolError(f"{rel} is not UTF-8 text; the agent will not overwrite it") from exc

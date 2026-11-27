@@ -10,6 +10,7 @@ from langgraph.types import Command
 
 from app.auth import get_current_user, require_reviewer
 from app.domain.extract import ExtractionError
+from app.domain.motor_route import override_needs_note
 from app.graph.nodes_review import OwnerReviewError, PayloadMismatchError
 from app.schemas import ClaimDetail, ClaimIn, ClaimOut, ReviewerAction
 
@@ -47,6 +48,13 @@ def create_claim(body: ClaimIn, request: Request, user_id: UUID = Depends(get_cu
     return _out(deps.repo.get_for_user(claim_id, uid), claim_id)
 
 
+@router.get("", response_model=list[ClaimOut])
+def list_claims(request: Request, user_id: UUID = Depends(get_current_user)) -> list[ClaimOut]:
+    """Only the caller's own claims. The query filters by user_id from the header, so another user's rows never appear."""
+    deps = request.app.state.deps
+    return [_out(row, row["claim_id"]) for row in deps.repo.list_for_user(str(user_id))]
+
+
 @router.get("/{claim_id}", response_model=ClaimDetail)
 def get_claim(claim_id: str, request: Request, user_id: UUID = Depends(get_current_user)) -> ClaimDetail:
     deps, graph = request.app.state.deps, request.app.state.graph
@@ -55,7 +63,9 @@ def get_claim(claim_id: str, request: Request, user_id: UUID = Depends(get_curre
         raise HTTPException(status_code=404, detail="claim not found")
     values = graph.get_state(_config(claim_id, user_id)).values
     review = _review_view(values) if row["status"] == "awaiting_review" else None
-    return ClaimDetail(**_out(row, claim_id).model_dump(), audit=values.get("audit", []), review=review)
+    return ClaimDetail(
+        **_out(row, claim_id).model_dump(), audit=values.get("audit", []), review=review, letter=values.get("letter")
+    )
 
 
 def _review_view(values: dict[str, Any]) -> dict[str, Any]:
@@ -63,6 +73,7 @@ def _review_view(values: dict[str, Any]) -> dict[str, Any]:
     verdict = values.get("verdict", {})
     return {
         "decision": values.get("decision"),
+        "queue": values.get("queue"),
         "payable": values.get("payable"),
         "fraud_flags": values.get("fraud_flags", []),
         "clause_ids": verdict.get("clause_ids", []),
@@ -87,9 +98,14 @@ def resume_claim(
     if owner == str(reviewer_id):
         raise HTTPException(status_code=403, detail="the claim owner cannot review their own claim")
     config = _config(claim_id, reviewer_id)  # the audit names the reviewer as the actor
-    pending_hash = graph.get_state(config).values.get("payload_hash", "")
+    pending = graph.get_state(config).values
+    pending_hash = pending.get("payload_hash", "")
     if not pending_hash or not hmac.compare_digest(body.payload_hash, pending_hash):
         raise HTTPException(status_code=409, detail="payload hash does not match the decision shown")
+    # Overriding the AI needs a written note. Checked before begin_resume, so a 400 leaves the claim awaiting review.
+    # A missing AI recommendation is "" and never equals APPROVE or REJECT, so the note is then required.
+    if override_needs_note(pending.get("ai_recommendation", ""), body.action, body.note):
+        raise HTTPException(status_code=400, detail="a written note is required to override the AI recommendation")
     if not deps.repo.begin_resume(claim_id, owner):  # atomic: a double click gets 409 here
         raise HTTPException(status_code=409, detail="claim is not waiting for review")
     try:

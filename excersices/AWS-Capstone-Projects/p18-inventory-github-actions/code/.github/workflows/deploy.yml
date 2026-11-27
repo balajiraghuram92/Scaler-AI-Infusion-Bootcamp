@@ -1,7 +1,13 @@
-# Deploys the inventory agent when app code changes on main. Steps: check the settings, log in with OIDC, build and push
-# the api and web images tagged with the commit SHA, point each container app at its new image, smoke-test the web page
-# and the API, write a summary. The diagnostics step runs only when an earlier step failed.
+# Deploys the inventory agent when app code changes on main. Jobs: test (p15's offline tests), then deploy (check the
+# settings, log in with OIDC, build and push the api and web images tagged with the commit SHA, point each container app
+# at its new image, smoke-test the web page, check the API revision, write a summary, announce if a webhook is set).
+# The diagnostics step runs only when an earlier step failed. The deploy job waits for the production environment's reviewer.
 # To run it, copy this file to <repo root>/.github/workflows/deploy.yml. GitHub reads workflows from the repo root only.
+#
+# SHA pinning (phase 7.1, not done here): every `uses:` line below is a tag such as @v4. Before production, replace each
+# tag with the full 40-character commit SHA that the tag points to, and keep the tag as a comment, for example
+#   uses: actions/checkout@<full commit SHA>  # v4
+# The SHAs are not written in this file because they cannot be checked offline. Get them on the action's GitHub page.
 name: deploy-inventory
 
 on:
@@ -33,12 +39,38 @@ env:
   DOCKER_DIR: ${{ vars.CAPSTONE_ROOT }}/p17-inventory-deploy-by-hand/code/deploy/docker
 
 jobs:
-  deploy:
+  test:
+    # Offline tests of p15, the app the images are built from. No Azure login here, so no secret is used.
+    # If a test fails, the deploy job never starts, and the red run is the evidence to keep (phase 7.1).
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4 # SHA pin: see the note at the top of this file
+
+      - name: Set up Python 3.12 (same version as the Dockerfiles)
+        uses: actions/setup-python@v5 # SHA pin: see the note at the top of this file
+        with:
+          python-version: "3.12"
+
+      - name: Install p15's runtime and test requirements
+        working-directory: ${{ env.APP_CONTEXT }}
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Run p15's tests (offline)
+        working-directory: ${{ env.APP_CONTEXT }}
+        run: pytest -q
+
+  deploy:
+    needs: test # a failing test blocks the deploy before any Azure call
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production # needs a required reviewer in Settings > Environments, and a second federated credential (code/README.md, setup 2b)
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4 # SHA pin: see the note at the top of this file
 
       - name: Check repository configuration (stops before any Azure call)
         env:
@@ -69,7 +101,7 @@ jobs:
           echo "All names are set and both project folders exist."
 
       - name: Log in to Azure with OIDC (no stored password)
-        uses: azure/login@v2
+        uses: azure/login@v2 # SHA pin: see the note at the top of this file
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -96,39 +128,71 @@ jobs:
       - name: Point the web container app at the new image
         run: az containerapp update --name "$WEB_APP" --resource-group "$AZ_RESOURCE_GROUP" --image "$WEB_IMAGE"
 
-      - name: Smoke test the web page and the API /health (up to 5 minutes each)
+      - name: Smoke test the web page (up to 5 minutes)
         run: |
-          wait_for_200() {
-            local url="$1"
-            for attempt in $(seq 1 20); do
-              code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$url" || true)"
-              if [ "$code" = "200" ]; then
-                echo "${url} answered HTTP 200"
-                return 0
-              fi
-              echo "attempt ${attempt} for ${url}: HTTP ${code}, retrying in 15s"
-              sleep 15
-            done
-            echo "::error::${url} did not return HTTP 200 after 20 attempts"
-            return 1
-          }
           WEB_FQDN="$(az containerapp show --name "$WEB_APP" --resource-group "$AZ_RESOURCE_GROUP" --query properties.configuration.ingress.fqdn -o tsv)"
-          API_FQDN="$(az containerapp show --name "$API_APP" --resource-group "$AZ_RESOURCE_GROUP" --query properties.configuration.ingress.fqdn -o tsv)"
           echo "WEB_FQDN=$WEB_FQDN" >> "$GITHUB_ENV"
-          echo "API_FQDN=$API_FQDN" >> "$GITHUB_ENV"
-          wait_for_200 "https://${WEB_FQDN}/" || exit 1
-          wait_for_200 "https://${API_FQDN}/health" || exit 1
+          for attempt in $(seq 1 20); do
+            code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://${WEB_FQDN}/" || true)"
+            if [ "$code" = "200" ]; then
+              echo "https://${WEB_FQDN}/ answered HTTP 200"
+              exit 0
+            fi
+            echo "attempt ${attempt} for the web page: HTTP ${code}, retrying in 15s"
+            sleep 15
+          done
+          echo "::error::The web page did not return HTTP 200 after 20 attempts"
+          exit 1
 
-      - name: Write the run summary (URLs, commit, images)
+      - name: Check the API revision (the API is private, so the runner cannot call it)
+        run: |
+          # The API has internal ingress (p17 ADR-004), so its health route cannot be reached from GitHub. A revision scaled to
+          # zero reports no health state, so this checks that the new revision was provisioned. The health proof is
+          # p17 stage 7.2 and stage 9.2. Not the same as a request to /chat.
+          API_EXTERNAL="$(az containerapp show --name "$API_APP" --resource-group "$AZ_RESOURCE_GROUP" --query properties.configuration.ingress.external -o tsv)"
+          if [ "$API_EXTERNAL" != "false" ]; then
+            echo "::error::The API has external ingress. p17 ADR-004 says it must be internal. Fix it before deploying."
+            exit 1
+          fi
+          for attempt in $(seq 1 20); do
+            state="$(az containerapp revision list --name "$API_APP" --resource-group "$AZ_RESOURCE_GROUP" --query "[?properties.active].properties.provisioningState | [0]" -o tsv)"
+            if [ "$state" = "Provisioned" ]; then
+              echo "API revision is Provisioned and the API has no public address"
+              exit 0
+            fi
+            echo "attempt ${attempt}: API revision state ${state:-none}, retrying in 15s"
+            sleep 15
+          done
+          echo "::error::The API revision was not Provisioned after 20 attempts"
+          exit 1
+
+      - name: Write the run summary (URL, commit, images)
         run: |
           {
             echo "## Inventory agent deployed"
             echo "- Web page: https://${WEB_FQDN}/"
-            echo "- API health: https://${API_FQDN}/health"
+            echo "- API: private (internal ingress). Checked as a provisioned revision"
             echo "- Commit: ${GITHUB_SHA::7}"
             echo "- API image: ${API_IMAGE}"
             echo "- Web image: ${WEB_IMAGE}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Announce the deployment (only when the DEPLOY_WEBHOOK_URL secret is set)
+        env:
+          DEPLOY_WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }} # optional secret. Runs only after every earlier step passed
+        run: |
+          if [ -z "$DEPLOY_WEBHOOK_URL" ]; then
+            echo "No DEPLOY_WEBHOOK_URL secret. Skipping the announcement."
+            exit 0
+          fi
+          text="Inventory agent deployed: https://${WEB_FQDN}/ (commit ${GITHUB_SHA::7})"
+          payload="$(jq -n --arg text "$text" '{text: $text}')" # Slack incoming-webhook format. Teams Workflows needs another payload (phase 7.3)
+          # A failed announcement is a warning, not a failed deploy: the release itself already succeeded.
+          if curl -sS --max-time 15 -X POST -H 'Content-Type: application/json' --data "$payload" "$DEPLOY_WEBHOOK_URL" > /dev/null; then
+            echo "Announcement sent."
+          else
+            echo "::warning::The announcement failed. The deploy itself succeeded. Check the webhook URL and its channel."
+          fi
 
       - name: Diagnostics (runs only when an earlier step failed)
         if: failure()

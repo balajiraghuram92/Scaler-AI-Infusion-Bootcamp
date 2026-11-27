@@ -35,10 +35,10 @@ def test_every_node_with_writes_has_a_read_list():
     assert set(OWNED_FIELDS) <= set(DATA_ACCESS)
 
 
-def test_only_proposal_has_two_writers():
+def test_only_proposal_and_fraud_have_two_writers():
     writers: dict[str, list[str]] = {}
     for node, keys in OWNED_FIELDS.items():
         for key in keys:
             writers.setdefault(key, []).append(node)
     shared = {key: nodes for key, nodes in writers.items() if len(nodes) > 1}
-    assert shared == {"proposal": ["calculate_payable", "flag_fraud"]}
+    assert shared == {"proposal": ["calculate_payable", "flag_fraud"], "fraud": ["flag_fraud", "fraud_debate"]}

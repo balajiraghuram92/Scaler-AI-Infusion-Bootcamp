@@ -70,6 +70,11 @@ def reviewer_ids() -> frozenset[str]:
     return frozenset(item.strip() for item in _raw("VENDOR_REVIEWER_IDS").split(",") if item.strip())
 
 
+def policy_owner_from_env() -> str:
+    """The user id that owns the policy library, or "" for no library (27 Nov). Every policy search filters on it."""
+    return _raw("VENDOR_POLICY_OWNER")
+
+
 def run_mode() -> str:
     mode = _raw("VENDOR_RISK_MODE") or "offline"
     if mode not in RUN_MODES:

@@ -7,6 +7,20 @@ from decimal import Decimal
 from reorder.maths import economic_order_quantity, reorder_point, safety_stock
 
 
+def test_each_reorder_module_is_under_the_150_line_guide():
+    """DESIGN D8: no reorder module passes the 150-line guide. Modules that a later phase adds are skipped until then."""
+    from pathlib import Path
+
+    import reorder
+
+    folder = Path(reorder.__file__).parent
+    for name in ("common.py", "maths.py", "decision.py"):
+        if not (folder / name).exists():
+            continue
+        lines = (folder / name).read_text(encoding="utf-8").splitlines()
+        assert len(lines) <= 150, f"{name} has {len(lines)} lines"
+
+
 def test_reorder_point_worked_example():
     result = reorder_point(12, 5, 20)  # 12 x 5 + 20 = 80
     assert result.ok

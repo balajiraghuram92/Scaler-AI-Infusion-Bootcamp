@@ -1,7 +1,8 @@
-"""Stock reads and one chat-log write. Stock on hand = SUM(stock_movements.qty_change) per SKU.
+"""Stock reads, one chat-log write and one product upsert. Stock on hand = SUM(stock_movements.qty_change) per SKU.
 
 The tools depend on the InventoryRepository protocol, not on SQLAlchemy, so tests can pass a fake.
-The only write is log_chat, which appends one row to chat_log. Stock is never written by the app.
+Writes: log_chat appends to chat_log, and upsert_product changes reference data in products.
+Neither touches stock_movements, so the app never changes stock (ADR-002, amended 27 Nov).
 """
 
 from __future__ import annotations
@@ -9,7 +10,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Protocol
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -27,12 +28,31 @@ class StockLevel(BaseModel):
     on_hand: int
 
 
+class ProductIn(BaseModel):
+    """POST /inventory body. Reference data only: no on-hand field, so the API cannot set stock."""
+
+    sku: str = Field(min_length=3, max_length=32)
+    name: str = Field(min_length=1, max_length=120)
+    supplier: str = Field(min_length=1, max_length=120)
+    unit_cost: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    avg_daily_demand: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
+    lead_time_days: int = Field(ge=0)
+    safety_stock: int = Field(ge=0)
+
+    @field_validator("sku", mode="before")
+    @classmethod
+    def _clean_sku(cls, value: object) -> object:
+        return value.strip().upper() if isinstance(value, str) else value
+
+
 class InventoryRepository(Protocol):
     def get_stock_level(self, sku: str) -> StockLevel | None: ...
 
     def list_stock_levels(self) -> list[StockLevel]: ...
 
     def log_chat(self, message: str, reply: str, tools_called: list[str]) -> None: ...
+
+    def upsert_product(self, product: ProductIn) -> None: ...
 
 
 _LEVELS: Select = (
@@ -73,3 +93,12 @@ class SqlInventoryRepository:
     def log_chat(self, message: str, reply: str, tools_called: list[str]) -> None:
         with self._session_factory.begin() as session:
             session.add(ChatLog(message=message, reply=reply, tools_called=",".join(tools_called)))
+
+    def upsert_product(self, product: ProductIn) -> None:
+        with self._session_factory.begin() as session:
+            row = session.get(Product, product.sku)
+            if row is None:
+                row = Product(sku=product.sku)
+                session.add(row)
+            for field, value in product.model_dump(exclude={"sku"}).items():
+                setattr(row, field, value)

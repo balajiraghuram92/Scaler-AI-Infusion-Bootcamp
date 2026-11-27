@@ -5,6 +5,8 @@ Review pass (26 Nov 2026): the owner self-review gap is fixed in code (section 1
 
 Fix pass (27 Nov 2026): claims and graph checkpoints now live in SQLite, so a restart keeps waiting claims (ADR-007, section 12 item 7). The site's motor rules, scored fraud, three queues, policy check, normalisation, template letter and scorecard metrics were added as reference code with offline tests. Section 0 lists every item on the site page and its status.
 
+Open-items pass (27 Nov 2026, second pass): the motor modules are wired into the graph (`graph/nodes_motor.py`, `graph/nodes_motor_route.py`, `graph/build.py`), with fake-reader tests. The override note is checked in the resume route. `GET /api/claims` lists the caller's own claims. `core/prices.py` and `deploy/teardown.sh` are written. Still open: the LLM document reader, the 20-claim labelled pack and scorecard runner, the portal, signed tokens (section 12, items 9 and 15).
+
 ## 0. Scope from the site page
 
 Source: `balajiraghuram92.github.io/AWS-Capstone/claimsense-problem/` and `claimsense-solution/` (27 Nov 2026). Status: **covered** = reference code and offline test in `code/`; **added** = designed here with a phase and stage, code not written (live infrastructure, PDFs or a UI); **out of scope** = UI work, a paid service we cannot fake, or a learner decision in AGENTS.md (each with an ADR).
@@ -18,8 +20,8 @@ Source: `balajiraghuram92.github.io/AWS-Capstone/claimsense-problem/` and `claim
 | 5 | Zero depreciation add-on (ADD-ZD) | `domain/motor.py` `line_rate` with `zero_dep` | covered |
 | 6 | Compulsory deductible 1,000 or 2,000 (DED-1) | `domain/motor.py` `deductible_for` | covered |
 | 7 | Total loss above 75% of IDV pays IDV minus deductible (OD-3) | `domain/motor.py` `assess_claim`, `TOTAL_LOSS_RATIO` | covered |
-| 8 | Surveyor's report is the source of truth for amounts | Labelled-line parser `domain/extract.py` (fixtures); the line-item table from PDFs is not read | added (PDF intake, stage 5.2) |
-| 9 | FIR: drunk-driving note, different accident date | `FIR_DATE_MISMATCH` signal in `domain/motor_fraud.py`; FIR text is not read | added (FIR reading, stage 5.2) |
+| 8 | Surveyor's report is the source of truth for amounts | Survey lines enter as `MotorFacts.survey_lines` (`schemas_motor.py`) through the `DocumentReader` interface (`domain/readers.py`); the fake reader is `tests/fakes.py`; the LLM PDF reader is not written | added (LLM reader, stage F7.1) |
+| 9 | FIR: drunk-driving note, different accident date | `fir_date` is read through `DocumentReader`; `FIR_DATE_MISMATCH` is scored in `graph/nodes_motor_route.py`; no node reads the drunk-driving note | added (LLM reader, stage F7.1) |
 | 10 | SIU queue for suspicious claims | `domain/motor_route.py` `SIU_INVESTIGATION` (score 50 and above) | covered (graph wiring open) |
 | 11 | Auto-approve limit: payable at or under 50,000 | `domain/motor_route.py` `choose_queue`; limit in `policy.json` `auto_approve_limit` | covered |
 | 12 | Fraud score 25 to 49 goes to the adjuster, 50 and above to SIU | `domain/motor_route.py` `ADJUSTER_FROM`, `SIU_FROM` | covered |
@@ -29,30 +31,30 @@ Source: `balajiraghuram92.github.io/AWS-Capstone/claimsense-problem/` and `claim
 | 16 | Repeat claimant: 2 or more in 12 months | `domain/motor_fraud.py` `repeat_claimant` (needs prior claim dates from the claims table) | covered |
 | 17 | Rejections are never made on the AI's own | `motor_route.py` sends any REJECT recommendation to ADJUSTER_REVIEW; existing `decision.py` | covered |
 | 18 | Fraud points chosen and explained | `POINTS` in `motor_fraud.py` with ADR-006 | covered |
-| 19 | Garage watchlist (2 of 13 garages) | `POINTS["WATCHLIST_GARAGE"]`; the garages table is in the data pack, not in this repo | added (data pack, stage 5.2) |
+| 19 | Garage watchlist (2 of 13 garages) | `garage_watchlist` in `tests/fixtures/policy.json` (G07, fictional); `WATCHLIST_GARAGE` scores 25 in `graph/nodes_motor_route.py`; the 13-garage table is not in this repo | covered (fixture list only) |
 | 20 | Explainable money: every rupee traceable to a line and a clause | Line breakdown in `assess_claim`; clause ids on the verdict | covered |
 | 21 | Grounded citations: an exclusion cites a real clause | `domain/citations.py` (existing, ADR-003) | covered |
 | 22 | Pause and resume across a server restart | SQLite checkpointer and repository (`main.py`, `store.py`, ADR-007); `tests/test_restart.py` | covered (same-machine simulation) |
 | 23 | Audit trail: who, when, what result | `domain/audit.py` (existing) | covered |
-| 24 | Cost under Rs. 2 per claim | Tokens per call in the audit; `avg_cost_inr` in the scorecard; rupee price table not written | added (price table, stage 6.1) |
+| 24 | Cost under Rs. 2 per claim | `core/prices.py` `cost_inr` (USD rates and FX rate are unchecked assumptions); `avg_cost_inr` in the scorecard | covered (check rates before quoting) |
 | 25 | Latency under 30 s per claim | Timeout 30 s in `core/llminfo.py`; measurement is live | added (live measurement, stage 7.1) |
 | 26 | OpenAI key never in code, images or Terraform state | Key Vault reference in `deploy/main.bicep`; Dockerfile has no key (`tests/test_deploy_files.py`) | covered |
-| 27 | REST API to submit claims and fetch decisions | `app/api/claims.py` (create, get, resume); the list endpoint is not written | covered (list endpoint added, stage 6.2) |
+| 27 | REST API to submit claims and fetch decisions | `app/api/claims.py`: create, get, resume and `GET /api/claims` (the caller's own claims only; cross-user test in `tests/test_motor_api.py`) | covered |
 | 28 | M1 Domain and data: policy by number, prior claims in 12 months | `domain/policy.py` `load_policy`; `repeat_claimant` for the count | covered (CLM-1018 query needs the data pack) |
-| 29 | M2 Document intake: PDF to typed JSON with an LLM | `domain/normalise.py` (dates, 24-hour time, rupees); the LLM PDF call is not written | added (stage 5.2) |
-| 30 | M3 Agent: policy check, coverage, amount, fraud, routing | Each step is code (`policy_check`, coverage, `motor`, `motor_fraud`, `motor_route`); graph wiring of the new steps is open | covered (module level) |
-| 31 | M3 Skip steps that are pointless after a failed policy check | Existing `build.py` skips only the non-auto path; `policy_check` is not wired | added (wiring, stage 6.2) |
+| 29 | M2 Document intake: PDF to typed JSON with an LLM | `domain/normalise.py` (dates, 24-hour time, rupees); `DocumentReader` interface with a fake (`tests/fakes.py`); the LLM PDF call is not written | added (LLM reader, stage F7.1) |
+| 30 | M3 Agent: policy check, coverage, amount, fraud, routing | Each step is code; the motor path is wired in `graph/build.py` (`nodes_motor.py`, `nodes_motor_route.py`) and tested in `tests/test_motor_graph.py` | covered |
+| 31 | M3 Skip steps that are pointless after a failed policy check | `route_after_motor_policy` (`graph/nodes_motor.py`) sends a failed policy check straight to `motor_fraud`; test `test_failed_policy_check_skips_coverage_and_the_amount` | covered |
 | 32 | M3 acceptance: CLM-1001 auto-approved for 12,050; CLM-1014 rejection citing EXC-4; CLM-1019 to SIU | 12,050 and 70 points are tested; CLM-1014 and the full 20-claim set need the data pack | covered (in part) |
-| 33 | M4 Pause and resume; overriding the AI needs a written note | `motor_route.override_needs_note` covered; the API check is not wired | covered (API wiring open, stage 6.2) |
+| 33 | M4 Pause and resume; overriding the AI needs a written note | `override_needs_note` is checked in `resume_claim` before `begin_resume` (400, no state change); test `test_override_without_a_note_is_400_and_the_claim_keeps_waiting` | covered |
 | 34 | M4 REST API and a four-view portal | REST covered; the portal is UI | out of scope (UI) |
-| 35 | M4 Customer letter generated after approval | `domain/letter.py` template (ADR-008); not attached to the finish node | covered (wiring open, stage 6.2) |
+| 35 | M4 Customer letter generated after approval | `domain/letter.py` template (ADR-008) attached to `finish` for motor claims; `GET /api/claims/{id}` returns it as `letter` | covered |
 | 36 | M5 Eval scorecard: route, recommendation, fraud precision and recall, payable, straight-through, cost, latency | `evals/scorecard.py`, tested in `tests/test_letter_and_scorecard.py` | covered |
 | 37 | M5 One command prints the scorecard over 20 labelled claims | Runner not written; needs the 20 labelled claims | added (stage 7.1) |
 | 38 | M5 Explain every wrong answer | `wrong_answers` in `evals/scorecard.py` | covered |
 | 39 | M6 Containerise the API | `deploy/Dockerfile`, checked statically by `tests/test_deploy_files.py`; not built | covered |
 | 40 | M6 Deploy to AWS with infrastructure as code | Azure Container Apps with Bicep (`deploy/main.bicep`, ADR-001) | out of scope (AWS to Azure: AGENTS.md) |
 | 41 | M6 Secrets from a secrets store | Key Vault secret reference (`deploy/main.bicep`, existing test) | covered |
-| 42 | M6 One-command teardown | Not written; the delete command is in code/README.md | added (stage 7.2) |
+| 42 | M6 One-command teardown | `deploy/teardown.sh` deletes the resource group; written, not run (live step) | covered |
 | 43 | Rubric: correctness 30%, architecture 25%, safety 20%, production 15%, communication 10% | Scorecard, ADRs, tests and this table | covered (judged by the learner) |
 | 44 | Stack: OpenAI gpt-4.1-mini with temperature 0 | Claude Haiku on Foundry with `temperature=0` (ADR-005) | out of scope (learner decision: Azure AI Foundry) |
 | 45 | Stack: ECS Fargate with Terraform | Container Apps with Bicep (ADR-001) | out of scope (learner decision: Azure) |
@@ -64,7 +66,7 @@ Source: `balajiraghuram92.github.io/AWS-Capstone/claimsense-problem/` and `claim
 | 51 | Solution: the 19 interview questions | Four of the problem page's questions and four more are in section 13; the rest are on the solution page | added (partial) |
 | 52 | Stretch goals (pick one) | Design only; the learner picks | added (design only) |
 
-Counts (52 rows): covered 33, added 13, out of scope 6.
+Counts (52 rows, after the open-items pass): covered 37, added 9, out of scope 6.
 
 
 ## 1. Problem framing
@@ -164,7 +166,10 @@ Components:
 - `app/core/llminfo.py`: `get_llm()` (ChatAnthropic, env config) and `enquire_llm()`.
 - `app/store.py`: claim repository on SQLite (`:memory:` in tests, a file in the restart test). Every call filters by `user_id` except `get_for_reviewer`, the reviewer-only lookup that resume uses after the role check.
 - `app/domain/` also holds the site's motor rules (fix pass): `normalise.py`, `motor.py`, `policy_check.py`, `motor_fraud.py`, `motor_route.py`, `letter.py`. `evals/scorecard.py` holds the metrics.
-- `app/schemas.py`: Pydantic contracts.
+- `app/schemas.py`: Pydantic contracts. `app/schemas_motor.py`: `MotorFacts` and `SurveyLine`, what a reader returns.
+- `app/domain/readers.py`: `DocumentReader` protocol and `read_motor_facts` (merges partial reads; disagreement raises `ExtractionError`). The fake reader is in `tests/fakes.py`.
+- `app/graph/nodes_motor.py`: `motor_extract`, `motor_policy_check` (skips coverage and the amount when it fails), `motor_assess` (Decimal, line by line). `app/graph/nodes_motor_route.py`: `motor_fraud` (scored points) and `motor_route` (three queues, decision, payload hash with the queue bound in).
+- `app/core/prices.py`: `cost_inr` (rates are unchecked assumptions).
 
 ## 6. State and contracts
 
@@ -201,7 +206,8 @@ API (all require `X-User-Id`; resume also requires `X-User-Roles: reviewer`):
 |---|---|---|
 | POST | `/claims` | `ClaimIn` → `ClaimOut` (`claim_id`, `status`, `decision`, `payable`). Status is `auto_approved` or `awaiting_review`; 422 for bad input, 503 if the provider fails |
 | GET | `/claims/{claim_id}` | own claim only; 404 for another user's id (no existence leak) |
-| POST | `/claims/{claim_id}/resume` | `ReviewerAction` → final status. 403 without the reviewer role, or for the claim owner; 409 for a wrong payload hash or a second click |
+| GET | `/claims` | the caller's own claims as a list of `ClaimOut`. Another user's claims never appear (`tests/test_motor_api.py`) |
+| POST | `/claims/{claim_id}/resume` | `ReviewerAction` → final status. 403 without the reviewer role, or for the claim owner; 409 for a wrong payload hash or a second click; 400 when the reviewer's action differs from `ai_recommendation` and the note is blank (checked before any state change) |
 
 Claim statuses: `processing`, `awaiting_review`, `resuming` (a reviewer's resume is in flight), `auto_approved`, `approved`, `rejected`, `failed`. `GET` shows the audit trail and, while the claim waits, a `review` block with the decision, payable, flags, clause ids, reason and `payload_hash` that the reviewer must echo back. A resume that is not waiting, or whose hash is wrong, returns 409. Without the reviewer role, or from the claim owner, it returns 403 before any state change.
 
@@ -243,6 +249,11 @@ Clause retrieval: all core clauses (the payable maths needs them) plus up to 3 k
 | Approval payload changed after review | Hash mismatch returns 409 | `test_resume_with_wrong_payload_hash_is_refused`; API `test_resume_with_wrong_payload_hash_is_409_and_state_is_unchanged` |
 | Documents disagree, or a labelled amount is missing | `ExtractionError`; API returns 422 and the claim is `failed` (no decision) | `test_extract_conflicting_documents_raise`, `test_extract_missing_fact_raises` |
 | Empty or oversized input | Pydantic `max_length` and `gt=0`; 422 | `test_intake_rejects_a_negative_amount` |
+| Motor claim with no reader configured | `motor_extract` raises `ValueError`; the API answers 422 and marks the claim failed | `test_motor_claim_without_a_configured_reader_is_refused_with_422`; `test_motor_claim_without_a_reader_fails_fast` |
+| Two documents disagree on a motor fact | `read_motor_facts` raises `ExtractionError` (422); the FIR date is kept separate so it is a fraud signal, not an error | `test_documents_that_disagree_on_a_field_raise_and_do_not_overwrite`; `test_fir_date_is_its_own_field_so_a_mismatch_is_a_fraud_signal_not_an_error` |
+| Reviewer overrides the AI with no note | 400 before `begin_resume`; the claim stays `awaiting_review` | `test_override_without_a_note_is_400_and_the_claim_keeps_waiting` |
+| Reviewer approves a different queue's claim | The queue is inside `payload_hash`, so a hash for ADJUSTER_REVIEW does not match SIU_INVESTIGATION | `test_payload_hash_binds_the_queue` |
+| Owner resumes own motor claim (reviewer header) | 403 at the route; `OwnerReviewError` in the graph | `test_owner_id_with_the_reviewer_header_is_refused_on_a_motor_claim`; `test_owner_cannot_resume_own_motor_claim_in_the_graph` |
 
 ## 10. Evaluation plan
 
@@ -276,11 +287,13 @@ Latency p95 target: under 6 s for auto-approve (1 LLM call). Reviewer resume has
 6. The duplicate check is per user for now. Cross-user duplicates need a privileged internal query, which must not go through the per-user repository methods.
 7. **Persistence (fixed in the fix pass, ADR-007):** claims and graph checkpoints are in SQLite, so a restart keeps them. Limits: one replica, and the restart test is a same-machine simulation. PostgreSQL is design only.
 8. **Reviewer read access (open):** a reviewer cannot read a claim they do not own, so the reviewer screen cannot show the `payload_hash` yet. It needs a privileged read guarded by the reviewer role. Decide it in a new ADR before building it.
-9. **Identity and roles (limit):** `X-User-Id` and `X-User-Roles` are dev headers. Any caller can send any id and any role, so the reviewer check is not authentication. Production takes both from a validated Entra ID token (`sub`, and an app role for `reviewer`).
+9. **Identity and roles (limit, header-role limit):** `X-User-Id` and `X-User-Roles` are plain request headers. Any caller can send any id and any role, so the reviewer check is not authentication. Production takes both from a validated Entra ID token (`sub`, and an app role for `reviewer`). What the code proves: the owner's own id (sent with the reviewer role) is refused at the route and in the graph, on general and motor claims. What it does not prove: a caller who sends a different id with the reviewer header can resume a claim owned by someone else. That case has no test that passes, because nothing in the headers can stop it. **Open decision:** signed tokens (item 15) are the fix, and they are not decided here.
 10. **Extraction scope (limit):** extraction reads the three money lines only. Dates, damage and police report references are not extracted.
-11. **Graph wiring (open):** `policy_check`, the scored fraud in `motor_fraud.py`, the three queues in `motor_route.py` and the letter in `domain/letter.py` are tested modules but not yet nodes of the graph. The graph still routes on the earlier two-state decision (ADR-006). Stage 6.2 wires them.
-12. **Override note in the API (open):** `override_needs_note` exists and is tested. The resume route does not call it yet, so a reviewer can still override without a note.
-13. **Not written (added in section 0):** PDF intake with an LLM, the FIR and survey reading, the 19-clause policy wording, the 20 labelled claims and the scorecard runner, the claims list endpoint, the price table for the cost check, the teardown script and the portal.
+11. **Graph wiring (closed in the open-items pass):** the motor path runs `motor_extract`, `motor_policy_check`, `motor_assess`, `motor_fraud` and `motor_route` and routes on the queue (ADR-006). The general path is unchanged. Test: `tests/test_motor_graph.py`.
+12. **Override note in the API (closed in the open-items pass):** `resume_claim` calls `override_needs_note` before `begin_resume`. Test: `tests/test_motor_api.py`.
+13. **Not written (added in section 0):** the LLM PDF reader (the interface and a fake exist), the drunk-driving note reader, the 19-clause policy wording, the 20 labelled claims and the scorecard runner, the portal, and the rupee rates (the price function exists with assumed rates). The teardown script is written and not run.
+15. **Signed tokens (open decision):** whether roles and ids come from a validated token (Entra ID in production, or a locally signed token in development). It needs a new ADR before any real decision is recorded through this API. Until then item 9 applies.
+16. **Reviewer may approve a policy-failed motor claim (open):** `finish` writes `approved` with payable `0.00` when a reviewer approves a claim whose policy check failed. The letter then says "unable to approve". Decide whether the route should refuse it (a 400 like the override note) before any real use.
 14. **Replicas (limit):** one SQLite file means one replica (ADR-007). Scale-out needs PostgreSQL.
 
 ## 13. Senior interview questions

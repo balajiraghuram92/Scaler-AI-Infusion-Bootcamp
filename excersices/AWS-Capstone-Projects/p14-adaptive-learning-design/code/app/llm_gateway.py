@@ -39,16 +39,20 @@ class LlmGateway:
         base_seconds: float = 0.5,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         counters: Counters | None = None,
+        call_timeout_s: float = 30.0,
     ) -> None:
         if not providers:
             raise ValueError("LlmGateway needs at least one provider")
         if attempts < 1:
             raise ValueError("attempts must be at least 1")
+        if call_timeout_s <= 0:
+            raise ValueError("call_timeout_s must be greater than 0")
         self.providers = providers
         self.attempts = attempts
         self.base_seconds = base_seconds
         self.sleep = sleep
         self.counters = counters or Counters()
+        self.call_timeout_s = call_timeout_s  # per provider call; a call that never answers counts as a failure
 
     async def ainvoke(
         self,
@@ -70,7 +74,10 @@ class LlmGateway:
             runnable = provider.llm.bind_tools(tools) if tools else provider.llm
             for attempt in range(self.attempts):
                 try:
-                    msg = await runnable.ainvoke(prompt)
+                    msg = await asyncio.wait_for(runnable.ainvoke(prompt), timeout=self.call_timeout_s)
+                except asyncio.CancelledError:
+                    provider.breaker.release_probe()  # cancelled mid-call: no verdict on the provider, so free the probe
+                    raise
                 except Exception as exc:
                     if not is_transient(exc):
                         provider.breaker.record_success()  # it answered, so it is healthy; our request is bad

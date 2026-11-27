@@ -1696,3 +1696,96 @@ Delivers: a token bucket for mechanical rate limits, a circuit breaker, a correl
   4. Why keep prices out of the code? <details><summary>Answer hint</summary>Prices change by model and date. The cost is a function of tokens and a price the learner takes on the day, so the code never gives a stale number (DESIGN section 11).</details>
 
 
+
+## Phase 14: 27 Nov open-items pass (extra, security first)
+
+Delivers: per-user reads on claims and committee records (pauses, ledger, queue, decision record), the fraud debate wired behind a flag, and offline versions of contract-net, negotiation, the devil and judge, PM sizing, retention, and the OTel export hook. Done when (PHASES P14): `test_user_scoping.py` passes and fails on the pre-27 Nov code; `test_fraud_wiring.py`, `test_devil_judge.py`, `test_negotiation.py`, `test_sizing_and_contract_net.py` and `test_retention_and_otel.py` pass.
+
+**Banner for older stages:** Stages 4.1 to 4.3, 8.1, 12.1 and 12.2 cite line numbers from before 27 Nov. `store.py`, `graph.py`, `nodes_final.py` and `record.py` have moved, and `Ledger.settle`, `HumanQueue.enqueue` and `claim_config` now take an owner or a user. Use the line numbers in this phase, and re-check the older ones on your first read.
+
+### Stage 14.1: Per-user reads and the namespaced pause
+
+1. **Goal:** every per-user read filters on `user_id`. One user cannot see, resume or overwrite another user's pause, ledger row, queue item or decision record, even for the same `claim_id`.
+2. **Files the learner creates or edits:** `app/claims/store.py` (owner folders and `get`), `app/claims/graph.py` (`claim_config`, `resume_claim`), `app/claims/nodes_final.py` (pass `actor`), `app/committee/record.py` (`read_record`). Copy `code/tests/test_user_scoping.py` unchanged into `tests/`.
+3. **Reference:** `code/app/claims/store.py:14` (`SAFE_ID`), `17-20` (`_safe`), `23-24` (`_path` with owner), `27-35` (`write_once`), `38-39` (`read_one`), `42-51` (`Ledger.settle` and `get`), `54-64` (`HumanQueue.enqueue` and `get`). `code/app/claims/graph.py:51-53` (`claim_config`, namespaced thread), `56-62` (`resume_claim`). `code/app/committee/record.py:22-30` (`read_record`).
+4. **Concepts to look up:** `Path.exists`, `Path.parent.mkdir(parents=True)`, `re.fullmatch`, `LangGraph` thread id, `graph.get_state(config).next`, `LookupError`, `dict.get` on a missing key.
+5. **Concept questions before coding:**
+   - Q: Why is the owner a folder and not a field in the file name? <details><summary>Answer key (tutor only)</summary>A folder means `_path` cannot reach another user's file, even if the claim id is the same. The validator still refuses `..` in either part.</details>
+   - Q: Why put the user in the thread id? <details><summary>Answer key (tutor only)</summary>The checkpointer keys a pause by thread id. With only the claim id, user B reads and resumes user A's pause. The namespaced thread makes B's `get_state` empty.</details>
+   - Q: Why return `None` from `read_record` instead of raising? <details><summary>Answer key (tutor only)</summary>A missing row and another user's row must look the same, so the caller cannot probe which claim ids exist.</details>
+6. **Pseudocode:**
+   1. `_path(root, owner, claim_id)`: validate both with `SAFE_ID`; return `root / owner / f"{claim_id}.json"`.
+   2. `Ledger.settle(owner, claim_id, record)`: `write_once` on that path. `get(owner, claim_id)`: `read_one` on that path.
+   3. `HumanQueue.enqueue(owner, claim_id, item)` and `get` the same way.
+   4. `claim_config`: thread id `f"{actor}:{claim_id}"`.
+   5. `resume_claim`: if `get_state(config).next` is not `("human_approval",)`, raise `LookupError`; else invoke `Command(resume=...)`.
+   6. `read_record`: check the id is 32 hex characters; load the file; return it only if `requested_by` equals the user.
+7. **Learner writes:**
+   - [ ] `_safe`, `_path` with the owner argument.
+   - [ ] `Ledger.get` and `HumanQueue.get`.
+   - [ ] `claim_config` with the namespaced thread, and `resume_claim`.
+   - [ ] `read_record` and its id check.
+8. **Review checklist (tutor):**
+   - No function reads a path built from an unvalidated string.
+   - `settle` and `enqueue` in `nodes_final.py` pass the actor, not a claim field.
+   - The CLI resumes through `resume_claim`, not a direct `invoke`.
+   - `read_record` returns `None` for a missing file and for another user's file.
+9. **Common mistakes:**
+   - Keeping `claim_id` as the thread id. Spot it in `claim_config`: the thread has no user part.
+   - Validating only `claim_id`. Spot it in `_path`: the owner is also a path part.
+   - Raising on another user's row. That tells the caller the row exists. Spot it in `read_record`.
+10. **Verify (not run):** `pytest tests/test_user_scoping.py tests/test_approval.py tests/test_failure_escalation.py -q`. Pass: the five cross-user tests pass; the approval and escalation paths still find their files under the owner folder.
+11. **Known reference issues:** the graph still gives every node the full state. `scoped_view` documents the reads but nothing enforces them (open, `code/README.md`). A reviewer who is not the requester cannot see the pause; there are no roles in v1.
+12. **Recall questions after the stage:**
+    - What would user B see on `get_state` for user A's claim? <details><summary>Points a good answer must contain</summary>An empty snapshot: `next` is empty and `values` is empty, because the thread id differs.</details>
+    - Why is `resume_claim` a function and not a graph method? <details><summary>Points a good answer must contain</summary>It holds the owner check in one place, so the CLI and any API route cannot skip it.</details>
+13. **Done when:** the cross-user tests pass, and the existing approval and escalation tests pass with the new file paths.
+
+### Stage 14.2: The fraud debate, the committee extras and the export hook
+
+1. **Goal:** a flagged claim runs the fraud debate before a person reviews it, when a debate model is passed in; the committee gets a devil and judge, a contract-net award, negotiation, PM sizing, a retention purge and an OTel-shaped export. Every module is offline.
+2. **Files the learner creates or edits:** `app/claims/fraud_wiring.py`, `app/claims/graph.py` (`make_route_debate_or_decide`, the `debate_llm` branch), `app/claims/access.py` (`fraud_debate` entries), `app/committee/devil_judge.py`, `app/committee/negotiation.py`, `app/committee/sizing.py`, `app/committee/contract_net.py`, `app/core/retention.py`, `app/core/otel_hook.py`. Copy the matching tests from `code/tests/` unchanged.
+3. **Reference:** `code/app/claims/fraud_wiring.py:15-27` (`debate_case`), `30-47` (`make_fraud_debate`). `code/app/claims/graph.py:35-44` (`make_route_debate_or_decide`), `107-115` (the branch). `code/app/committee/devil_judge.py:55-73` (`review_debate`). `code/app/committee/negotiation.py:11-25` (`negotiate`). `code/app/committee/sizing.py:14-24` (`size_position`). `code/app/committee/contract_net.py:22-27` (`award`), `30-38` (`run_contract_net`). `code/app/core/retention.py:14-23` (`files_due`), `26-31` (`purge`). `code/app/core/otel_hook.py:14-23` (`event_to_span`), `26-30` (`export_events`).
+4. **Concepts to look up:** `Protocol` (a structural interface), `sorted` with a tuple key for stable ties, `Decimal.quantize(ROUND_DOWN)`, `os.utime`, `Path.glob`, `datetime.timestamp`, `pydantic` `model_dump_json`.
+5. **Concept questions before coding:**
+   - Q: Why can the judge's BUY not beat a failed risk gate? <details><summary>Answer key (tutor only)</summary>The risk officer's limits are Python comparisons (site 8.x). A model reply must not undo them; the code keeps PASS.</details>
+   - Q: Why does the debate never change the proposal? <details><summary>Answer key (tutor only)</summary>The flagger's rule: an LLM can add a referral, never clear a rule hit. The debate writes only `fraud["debate"]`, and `access.py` gives it no other key.</details>
+   - Q: Why is retention dry-run by default? <details><summary>Answer key (tutor only)</summary>A purge deletes evidence. The keep window is a policy decision (DESIGN section 12, item 10), so a person runs the real purge.</details>
+6. **Pseudocode:**
+   1. `make_route_debate_or_decide`: if not escalated and `fraud.flagged`, return `fraud_debate`; else the normal fraud route.
+   2. `make_fraud_debate`: call `investigate` with the case facts; on escalation return `escalated`; else write `fraud["debate"]` and a `node_done` event with the referral.
+   3. `review_debate`: devil names the weakest bull claim with fact ids; check each id; judge returns BUY, HOLD or SELL with fact ids; map HOLD and SELL to PASS; a failed risk gate turns BUY into PASS.
+   4. `negotiate`: each round the PM concedes half the gap to the risk number; agreement within the tolerance returns the capped size; no agreement returns the risk number and `needs_review`.
+   5. `size_position`: requested times conviction; halve above the volatility limit; cap; round down to 0.1.
+   6. `award`: keep bids within budget and range; sort by confidence (high first), cost (low first), seat name; take the first.
+   7. `files_due`: the owner's `*.json` files older than the window; `purge` deletes them only when `dry_run` is false.
+   8. `event_to_span`: name `node.kind`; attributes are ids and sequence numbers, never the detail.
+7. **Learner writes:**
+   - [ ] `debate_case` and `make_fraud_debate`.
+   - [ ] `make_route_debate_or_decide` and the `debate_llm` branch in `build_claims_graph`.
+   - [ ] `review_debate`, with the risk override.
+   - [ ] `negotiate`, `size_position`, `award` and `run_contract_net`.
+   - [ ] `files_due`, `purge`, `event_to_span` and `export_events`.
+8. **Review checklist (tutor):**
+   - `fraud_debate` is in `DATA_ACCESS` and `OWNED_FIELDS` of `access.py`, and `fraud` has two writers in the test.
+   - `review_debate` never returns a key named `decision`; only `final_decision`.
+   - `purge` default is `dry_run=True`.
+   - The export attributes contain no `detail` key.
+9. **Common mistakes:**
+   - Letting `fraud_debate` write `proposal`. The write check refuses it; spot it in `OWNED_FIELDS`.
+   - Using `float` for sizes. Spot it in `size_position`: use `Decimal`.
+   - Scanning every user's folder in `files_due`. Spot it in the `folder = root / owner` line.
+10. **Verify (not run):** `pytest tests/test_fraud_wiring.py tests/test_devil_judge.py tests/test_negotiation.py tests/test_sizing_and_contract_net.py tests/test_retention_and_otel.py tests/test_access.py -q`. Pass: the debate runs three calls for C-1003 and the proposal stays rejected; the risk override holds; retention dry run deletes nothing.
+11. **Known reference issues:** the debate's callbacks inside a nested graph are unverified (`code/README.md`). The devil and judge, the contract-net and the sizing are not wired into the committee graph (`code/README.md`). The OTel hook has no live exporter.
+12. **Recall questions after the stage:**
+    - What does the debate add for the reviewer if the proposal stays rejected? <details><summary>Points a good answer must contain</summary>The referral and both arguments under `fraud["debate"]`, plus a `fraud_debate` audit event. The decision is still the human's.</details>
+    - Why is negotiation kept to discretionary sizing? <details><summary>Points a good answer must contain</summary>Hard limits go in code (site 9.x). Negotiation is for calls where reasonable agents disagree, and the cap still holds in code.</details>
+13. **Done when:** the five new test files and `test_access.py` pass, and the claims graph without a debate model gives the same results as before.
+
+**Phase 14 end.**
+- **Evidence Ledger prompt:** ask the learner to report *Ran & Passed* (nothing yet: this pass ran no tests), *Read statically* (the owner paths, the thread id, the debate branch and the risk override), and *Untested* (all of Phase 14, the callback propagation, live seats, the OTel exporter, and the retention policy).
+- **Four senior interview questions:**
+  1. How do you stop one user reading another user's pending decision when both use the same claim id? <details><summary>Answer hint</summary>Namespace the checkpointer thread and every store path by the authenticated user id, filter every read on it, and return the same answer for missing and foreign rows.</details>
+  2. Where does an LLM judge get to change an outcome, and where must it not? <details><summary>Answer hint</summary>It may add a referral or lower conviction; it may not clear a rule hit or pass a failed risk gate. Code enforces the second.</details>
+  3. Why is a retention purge a dry run first? <details><summary>Answer hint</summary>Deletion is irreversible and the window is a legal decision. List what is due, get sign-off, then delete.</details>
+  4. What must an export span never carry? <details><summary>Answer hint</summary>Claim content and free text. Ids, sequence numbers and timestamps are enough to join the trace to the audit trail.</details>

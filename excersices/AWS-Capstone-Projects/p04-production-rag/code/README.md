@@ -21,9 +21,9 @@ code/
     core/llminfo.py     provider-agnostic get_llm / get_embeddings (fail fast)
     ingest/             loader, HTML to Markdown, PDF adapter, OCR interface, page routing, cleaning,
                         chunker, indexer; upload checks, jobs, queue, blobs, intake, worker
-    security/           injection line filter, PII redaction, Luhn and Verhoeff checksums
+    security/           injection line filter, chunk quarantine, PII redaction, Luhn and Verhoeff checksums
     retrieval/          store interface, in-memory and pgvector stores, ACL rule, BM25, RRF, hybrid, reranker
-    answer/             prompt, citation extraction, sanitize, semantic cache, RagService
+    answer/             prompt, citation extraction, sanitize, semantic cache, result builder, RagService
     evaluation/         Recall@k, precision@k, MRR, nDCG, context precision, refusal accuracy,
                         the offline runner, the cutover gate
   tests/                offline pytest suite; fakes.py has the scripted chat model
@@ -85,11 +85,13 @@ These items are design and phase rows with a stage in STAGES.md. No code exists 
 - The VLM call for escalated pages, and block-level routing of tables and logos (P1 decision exists).
 - The CLI scripts from the course (`ingest_samples.py`, `ask.py`), Docker Compose, and the CI gate.
 - The embedding backfill and column swap for a model migration (the cutover decision exists in `evaluation/migration.py`).
-- Chunk quarantine (open item 12 in DESIGN.md).
+- A durable job table or Redis queue (DESIGN.md section 12, item 14: needs a live database and a decision).
+- Names and addresses redaction (item 18: needs an NER tool and a choice).
+- Output guardrails, near-duplicate removal, the token budget and the relevance threshold (DESIGN.md section 5 scope rows 66 and 67).
 
 ## Design and phases
 
-- `docs/DESIGN.md` for the design, the scope table from the site page (60 rows), and the open items.
+- `docs/DESIGN.md` for the design, the scope table from the site page (77 rows), and the open items.
 - `docs/PHASES.md` for the milestones, `docs/STAGES.md` for the tutoring stages, `docs/adr/` for the trade-offs (ADR-001 to ADR-007).
 
 ## Review pass (26 Nov 2026)
@@ -108,7 +110,7 @@ Static read only. Nothing was run.
 Static read and write only. Nothing was run.
 
 Scope and design:
-- DESIGN.md: scope table from the site page (60 rows), access groups, job queue, PII and the new failure rows. Eval counts are 33 questions with 7 unanswerable.
+- DESIGN.md: scope table from the site page (60 rows, extended to 77 on 27 Nov), access groups, job queue, PII and the new failure rows. Eval counts are 33 questions with 7 unanswerable.
 - ADR-004 (BM25 in Python), ADR-005 (in-process queue and local blobs), ADR-006 (OCR interface, Azure Document Intelligence as the target), ADR-007 (Pinecrest corpus kept, our own 33 questions).
 - PHASES.md: rewritten to P0 to P9 so that imports run from the first phase upward.
 
@@ -130,11 +132,11 @@ Code changes:
 Tests:
 - New: `test_pii.py`, `test_cleaning.py`, `test_page_route.py`, `test_acl.py`, `test_prompt.py`, `test_upload.py`, `test_worker.py`, `test_documents_api.py`, `test_cache.py`, `test_migration.py`.
 - Updated: `test_ingest.py`, `test_injection.py`, `test_tenant_isolation.py`, `test_metrics_and_eval.py` (33 questions), `test_api.py`.
-- One strict xfail: the wrapped attack (open item 12).
+- One strict xfail: the wrapped attack (open item 12). *Superseded 27 Nov: the xfail is now a passing test, see "Closed in the 27 Nov open-items pass".*
 
 Verify on first install (from `code/`, in this order):
 1. `pip install -r requirements.txt`, then `pytest tests/test_llminfo.py tests/test_cost.py` (P0).
-2. `pytest tests/test_chunking.py tests/test_ingest.py tests/test_ocr.py tests/test_injection.py tests/test_pii.py tests/test_cleaning.py tests/test_page_route.py` (P1). Expect one xfail.
+2. `pytest tests/test_chunking.py tests/test_ingest.py tests/test_ocr.py tests/test_injection.py tests/test_pii.py tests/test_cleaning.py tests/test_page_route.py tests/test_quarantine.py` (P1). Expect no xfail (27 Nov; the wrapped attack is quarantined).
 3. `pytest tests/test_bm25.py tests/test_rrf.py` (P2).
 4. `pytest tests/test_tenant_isolation.py tests/test_acl.py` (P3). Needs `pgvector` and `sqlalchemy` installed, since the pgvector module is imported.
 5. `pytest tests/test_citations.py tests/test_reranker.py tests/test_prompt.py` (P4).
@@ -142,4 +144,20 @@ Verify on first install (from `code/`, in this order):
 7. `pytest tests/test_metrics_and_eval.py tests/test_migration.py` (P7), then `pytest tests/test_cache.py` (P8), then `pytest` for the full run.
 8. Check the expected counts: 33 eval cases, 26 answerable, 7 unanswerable.
 
-Remaining open items: DESIGN.md section 12, items 1 to 18.
+Remaining open items: DESIGN.md section 12, items 1 to 11 and 14, 17 (partly), 18 (names), 19 to 21.
+
+## Closed in the 27 Nov open-items pass
+
+Static read and write only. Nothing was run. Each item has a test that would fail without the change.
+
+- Chunk quarantine (item 12): `app/security/quarantine.py` marks a chunk with an instruction-like line. `retrievable()` never returns it. The `quarantined` column is in `retrieval/pgvector_store.py`, and `create_schema` adds it to an old table. Tests: `tests/test_quarantine.py`, `tests/test_injection.py` (the xfail is now a passing test).
+- Cache wiring (item 13): `app/answer/service.py` checks `SemanticCache` under the index version, and stores grounded answers only. `app/answer/result.py` builds the cached copy (no LLM call, cost 0, `cache_hit: true`). `app/main.py` passes `SemanticCache()`. Tests: `tests/test_answer_cache.py`.
+- Document URL (item 15): `doc_url(doc_id)` in `app/ingest/loader.py`, used by `app/ingest/worker.py`. Test: `tests/test_worker.py::test_two_uploads_with_one_file_name_get_their_own_urls`.
+- Digit-aware repeated-line removal (item 16): `app/ingest/cleaning.py` blanks only "Page N of M". Test: `tests/test_cleaning.py::test_numbered_lines_that_differ_only_in_a_digit_are_kept`.
+- Corrupt files (item 17, partly): `app/ingest/errors.py` (`PermanentIngestError`, a `ValueError`), raised for an unreadable PDF, an unsupported type and an empty file. `IngestWorker(fail_fast_permanent=...)` defaults to False, the site's behaviour. Tests: `tests/test_worker.py` (three), `tests/test_ocr.py` (two).
+- Golden set (item 18, count): 33 questions in `tests/fixtures/eval_questions.json` (26 answerable, 7 unanswerable). The names NER is still open.
+- Indexer counts: `IndexReport.quarantined_chunks` (in `app/ingest/indexer.py`). Test: `tests/test_ingest.py::test_indexer_reports_counts`.
+
+Verify on first install, the new tests (from `code/`): `pytest tests/test_quarantine.py tests/test_answer_cache.py tests/test_worker.py tests/test_cleaning.py tests/test_ocr.py`. Expect no xfail now. If `tests/test_ingest.py` fails, check that `report.quarantined_chunks` is 1 for the fixture set.
+
+Live step, when the database exists: `ALTER TABLE rag_chunks ADD COLUMN IF NOT EXISTS quarantined BOOLEAN NOT NULL DEFAULT FALSE;` (`create_schema` runs it too).

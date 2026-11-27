@@ -8,6 +8,7 @@ import pytest
 from langchain_core.embeddings import DeterministicFakeEmbedding
 
 from app.ingest.blobs import LocalBlobStore
+from app.ingest.errors import PermanentIngestError
 from app.ingest.intake import DocumentIntake
 from app.ingest.jobs import JobStatus, JobStore
 from app.ingest.queue import JobQueue
@@ -140,3 +141,52 @@ def test_deleting_a_queued_document_skips_it(parts) -> None:  # type: ignore[no-
     assert worker.run_next() is True  # the queued key is popped and ignored
     assert store.list_chunks("pinecrest", PUBLIC) == []
     assert intake.status("pinecrest", job.doc_id) is None
+
+
+def test_two_uploads_with_one_file_name_get_their_own_urls(parts) -> None:  # type: ignore[no-untyped-def]
+    # The URL is built from the document id. Built from the file name, both pages would share one URL.
+    _, jobs, queue, intake, store, embeddings = parts
+    first, _ = intake.submit("pinecrest", "returns.md", MARKDOWN, PUBLIC)
+    second, _ = intake.submit("pinecrest", "returns.md", b"# Returns\nCard refunds take 5 to 7 days.\n", PUBLIC)
+    worker = IngestWorker(jobs, queue, store, embeddings, TEST_MODEL)
+    worker.run_next()
+    worker.run_next()
+    urls = {chunk.doc_id: chunk.url for chunk in store.list_chunks("pinecrest", PUBLIC)}
+    assert first.doc_id != second.doc_id
+    assert urls == {
+        first.doc_id: f"https://pinecrest.example/help/{first.doc_id}",
+        second.doc_id: f"https://pinecrest.example/help/{second.doc_id}",
+    }
+
+
+def _corrupt(path: Path, tenant_id: str):  # type: ignore[no-untyped-def]
+    raise PermanentIngestError("returns.md is not a readable PDF")
+
+
+def test_a_corrupt_file_is_retried_by_default_like_the_site(parts) -> None:  # type: ignore[no-untyped-def]
+    _, jobs, queue, intake, store, embeddings = parts
+    job, _ = intake.submit("pinecrest", "returns.md", MARKDOWN, PUBLIC)
+    worker = IngestWorker(jobs, queue, store, embeddings, TEST_MODEL, loader=_corrupt)
+    worker.run_next()
+    after = intake.status("pinecrest", job.doc_id)
+    assert after.status is JobStatus.QUEUED  # retry scheduled, not dead-lettered
+    assert queue.depth() == 1
+
+
+def test_a_corrupt_file_is_dead_lettered_at_once_when_fail_fast_is_on(parts) -> None:  # type: ignore[no-untyped-def]
+    _, jobs, queue, intake, store, embeddings = parts
+    job, _ = intake.submit("pinecrest", "returns.md", MARKDOWN, PUBLIC)
+    worker = IngestWorker(jobs, queue, store, embeddings, TEST_MODEL, loader=_corrupt, fail_fast_permanent=True)
+    worker.run_next()
+    after = intake.status("pinecrest", job.doc_id)
+    assert after.status is JobStatus.FAILED
+    assert after.attempts == 1
+    assert queue.depth() == 0
+
+
+def test_a_transient_error_is_retried_even_when_fail_fast_is_on(parts) -> None:  # type: ignore[no-untyped-def]
+    _, jobs, queue, intake, store, embeddings = parts
+    job, _ = intake.submit("pinecrest", "returns.md", MARKDOWN, PUBLIC)
+    worker = IngestWorker(jobs, queue, store, embeddings, TEST_MODEL, loader=_boom, fail_fast_permanent=True)
+    worker.run_next()
+    assert intake.status("pinecrest", job.doc_id).status is JobStatus.QUEUED

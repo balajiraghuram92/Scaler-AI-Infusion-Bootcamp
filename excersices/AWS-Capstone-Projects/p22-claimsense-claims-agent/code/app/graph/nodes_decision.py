@@ -155,6 +155,7 @@ def make_decide(deps: Deps):
         return {
             "decision": decision,
             "payload_hash": payload_hash,
+            "ai_recommendation": "APPROVE" if verdict.verdict == "covered" else "REJECT",
             "audit": append_audit(
                 state.get("audit", []),
                 step="decide",

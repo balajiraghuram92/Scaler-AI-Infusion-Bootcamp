@@ -1,6 +1,6 @@
 # p09: Deep search research agent: system design
 
-Written 26 Nov 2026. Fix pass 27 Nov 2026: scope from the site page added (section 0), the finance track added (section 14), and the code fixes listed in `code/README.md`. Status: code written, **not run**. Every number marked *target* is a goal to measure in phases P6 and P7, not a measured result. Trip Buddy is the reference design (`excersices/Lab-project/Practice/TRIP_BUDDY_DESIGN_SUMMARY.md`).
+Written 26 Nov 2026. Fix pass 27 Nov 2026: scope from the site page added (section 0), the finance track added (section 14), and the code fixes listed in `code/README.md`. Open-items pass 27 Nov 2026 (parent decisions): a per-run tool-call cap, a `ticker` field on `SubTask`, footnote markers after amounts, and the live API path marked out of scope for the offline reference. Status: code written, **not run**. Every number marked *target* is a goal to measure in phases P6 and P7, not a measured result. Trip Buddy is the reference design (`excersices/Lab-project/Practice/TRIP_BUDDY_DESIGN_SUMMARY.md`).
 
 The project has two tracks. The **news track** (sections 1 to 13) answers one question with cited web sources. The **finance track** (section 14, `code/app/fin/`) is the site's Section 5 deep-search lab: a dependency-graph plan for NVIDIA, AMD and Intel, with metrics, SEC filings and news.
 
@@ -16,7 +16,7 @@ Source: the site page `AWS-Capstone/finance-part-3-deep-search/index.html` (Proj
 | 4 | Three arrangements of the parts; the hybrid choice (5.2) | Covered | ADR-005 |
 | 5 | The three-attempts story; "code checks numbers, the LLM writes" (5.2, 5.9) | Covered | ADR-005 and ADR-006 |
 | 6 | Structured, semi-structured and unstructured data; macro data (5.3) | Covered | Concept only, in section 14.1; the build uses API metrics and filing text |
-| 7 | Trap 1: a 10-K table with units, negatives and footnotes (5.3) | Partial | `parse_amount` in `app/fin/data.py` (F2.1): `$`, commas, `(1,234)` as negative, `1.2B`, unit words, and refuses `(1)` as a footnote. Table extraction from HTML or PDF filings is out of scope: metrics come from the API, and filings give text only |
+| 7 | Trap 1: a 10-K table with units, negatives and footnotes (5.3) | Partial | `parse_amount` in `app/fin/data.py` (F2.1): `$`, commas, `(1,234)` as negative, `1.2B`, unit words, and refuses a bare `(1)` as a footnote. Since the open-items pass, a marker after an amount is dropped (`24,631 (1)` gives 24,631.0; test `test_a_footnote_marker_after_an_amount_is_dropped_and_the_amount_kept`). `(12)` alone is still read as a negative (section 14.6). Table extraction from HTML or PDF filings is out of scope: metrics come from the API, and filings give text only |
 | 8 | Trap 2: fiscal calendars, "Q1 2024" means different months (5.3) | Added | `app/fin/fiscal.py` (F1.1), with the NVIDIA worked case in the tests |
 | 9 | Five production rules for data (5.3): use APIs; score confidence per value; normalise units early; cache; clean data to the LLM | Partial | APIs: `live.py` (F2.2). Units: `ratios.to_millions`, `parse_amount` (F1.1, F2.1). Clean data to the LLM: `CompanyMetrics` JSON (F1.1). Per-value confidence: out of scope, because the API returns no source confidence and ADR-006 scores the run instead. Caching: out of scope, because v1 stores nothing (section 7) |
 | 10 | Three ways to wire tools: direct, meta-tool, MCP (5.3) | Out of scope | Direct tools are built (row 21 to 23). The meta-tool and MCP are homework (rows 40 to 47) and Section 3 material |
@@ -30,13 +30,13 @@ Source: the site page `AWS-Capstone/finance-part-3-deep-search/index.html` (Proj
 | 18 | The planner's six prompt rules (5.6) | Added | `PLANNER_RULES` in `app/fin/plan.py` (F2.2); the prompt test checks them |
 | 19 | Refusals and empty replies from the planner (5.6) | Added | An empty or non-JSON reply raises `PlanError` (F2.2). There is no `refusal` field with LangChain, so the empty check replaces it |
 | 20 | Save every plan to a log file (5.6, 5.12) | Out of scope | Section 7: v1 stores nothing. A plan log is a storage decision for the learner |
-| 21 | Tool: get_financial_metrics, with the two-year rule and P/E only with positive EPS (5.7) | Added | `parse_metrics` (F2.1, tested on the site's NVIDIA numbers); `FinancialDatasetsClient` (F2.2, reference code not run) |
-| 22 | Tool: get_risk_factors from SEC EDGAR, Item 1A, contact email, about 10 requests a second (5.7) | Added | `trim_risk_section` and `edgar_user_agent` (F2.1, tested); `EdgarClient` (F2.2, not run); the rate gate (row 29) |
-| 23 | Tool: search_financial_news with trusted publishers only (5.7) | Added | `format_news` (F2.1); `TavilyNews` with `include_domains` (F2.2, not run) |
+| 21 | Tool: get_financial_metrics, with the two-year rule and P/E only with positive EPS (5.7) | Partial | The parser is built and tested on the site's NVIDIA numbers (`parse_metrics`, F2.1). The live client `FinancialDatasetsClient` (F2.2) is **out of scope for the offline reference**: it needs a paid key and the network, and it is reference code that has never run |
+| 22 | Tool: get_risk_factors from SEC EDGAR, Item 1A, contact email, about 10 requests a second (5.7) | Partial | `trim_risk_section` and `edgar_user_agent` (F2.1, tested). The live `EdgarClient` (F2.2) is **out of scope for the offline reference** (needs the network; never run). The rate gate is row 29 |
+| 23 | Tool: search_financial_news with trusted publishers only (5.7) | Partial | `format_news` (F2.1, tested). The live `TavilyNews` with `include_domains` (F2.2) is **out of scope for the offline reference** (needs a paid key; never run) |
 | 24 | A failed tool is recorded, never raised; FAILED leads to a gap and a re-plan (5.7, 5.8) | Added | `run_task` (F3.1); `test_fin_execute.py`; `test_fin_orchestrate.py` |
 | 25 | The wave loop with the stuck-task break (5.8) | Added | `execute_plan` (F3.1); `test_fin_execute.py` |
-| 26 | The task dispatch: thinking tasks, metrics, filings, news (5.8) | Added | `run_task` (F3.1). Ticker lookup is by name for the site's three companies only (row 27) |
-| 27 | `extract_tickers` as a name lookup, and its upgrade to a ticker field (5.8) | Partial | Name lookup in `tickers_in` for NVDA, AMD and INTC. A `ticker` field on `SubTask` is the upgrade and is an open item (section 14.6) |
+| 26 | The task dispatch: thinking tasks, metrics, filings, news (5.8) | Added | `run_task` (F3.1). The company comes from the `ticker` field (row 27) when set, else from a name in the text |
+| 27 | `extract_tickers` as a name lookup, and its upgrade to a ticker field (5.8) | Added | Open-items pass: `SubTask.ticker` (pattern: one to five capital letters) is read first by `tickers_for` in `execute.py`; a name lookup in `tickers_in` remains the fallback. A ticker outside the run's three companies fails the task with no call (`test_fin_execute.py`) |
 | 28 | Gathering the SEC calls for one task instead of one by one (5.8) | Out of scope | The site lists it as a later upgrade. Calls for one task run in turn, through the rate gate |
 | 29 | Rate limits: at most N calls in flight (asyncio.Semaphore) and a per-minute ceiling (5.8) | Added | `RateGate` (F3.1): a semaphore and a 60-second window with an injected clock |
 | 30 | The validator is a checklist of plain Python rules, with three buckets (5.9) | Added | `validate_research` (F3.2) |
@@ -76,8 +76,9 @@ Source: the site page `AWS-Capstone/finance-part-3-deep-search/index.html` (Proj
 | 64 | The worked formulas for growth, margins and P/E (5.4, 5.7) | Added | `app/fin/ratios.py` (F1.1); `test_fin_ratios_fiscal.py` checks the site's numbers |
 | 65 | The 500-character question limit (site audit requirement; section 2, F1) | Added | `check_question` in `app/schemas.py` (P0), called by `run_research` and `deep_search` |
 | 66 | The quiz, the recall questions and the four interview questions (wrap-up) | Covered | `STAGES.md` recall questions and phase-end blocks; section 13 and section 14.7 |
+| 67 | Not a site item. A per-run cap on tool calls, shared by every re-plan (the site's token and cost budgets, section 5.12, is the nearest item) | Added | `CallCap` and `MAX_TOOL_CALLS = 24` in `app/fin/ratelimit.py`; `_tool_call` in `app/fin/execute.py` checks it before the rate gate. Three attempts of the seven-task plan make 21 calls, so the cap does not change the site's runs (`test_fin_ratelimit.py`, `test_fin_execute.py`) |
 
-Counts (66 rows): **Covered 8**, **Added 25**, **Partial 10** (rows 3, 7, 9, 27, 52, 54, 55, 56, 58, 59), **Out of scope 23**. Every row has a file, a test, a section or a reason.
+Counts (67 rows): **Covered 8**, **Added 24**, **Partial 12** (rows 3, 7, 9, 21, 22, 23, 52, 54, 55, 56, 58, 59), **Out of scope 23**. Every row has a file, a test, a section or a reason. Rows 21 to 23 became Partial in the open-items pass: their live halves are out of scope for the offline reference.
 
 ## 1. Problem framing
 
@@ -309,7 +310,7 @@ Estimates only. Replace them with measured token counts in P7.
 
 ## 14. Finance track (site Section 5, "Deep Search")
 
-Added 27 Nov 2026. Code in `code/app/fin/` (16 modules, each under 100 lines), tests in `code/tests/test_fin_*.py`. The news track's budget, model factory and Tavily tool are reused. Nothing here is run yet. Live tools are reference code.
+Added 27 Nov 2026. Code in `code/app/fin/` (16 modules, each under 100 lines), tests in `code/tests/test_fin_*.py`. The news track's budget, model factory and Tavily tool are reused. Nothing here is run yet. The live tools are out of scope for the offline reference (section 14.6, item 8).
 
 ### 14.1 The question and the design in one picture
 
@@ -337,8 +338,8 @@ flowchart TD
 | `app/fin/plan.py` | planner prompt, `parse_finance_plan`, `plan_finance`, `reply_text` | F2.2 | `test_fin_plan.py` |
 | `app/fin/data.py` | `parse_metrics`, `parse_amount`, `trim_risk_section`, `format_news`, `edgar_user_agent` | F2.1 | `test_fin_data.py` |
 | `app/fin/live.py` | `FinancialDatasetsClient`, `EdgarClient`, `TavilyNews` (httpx and langchain-tavily) | F2.2 | `test_fin_live.py` (keys only) |
-| `app/fin/ratelimit.py` | `RateGate`: concurrency slots and a 60-second window, injected clock and sleep | F3.1 | `test_fin_ratelimit.py` |
-| `app/fin/execute.py` | `ExecContext`, `run_task`, `execute_plan` (waves, thread pool, wall-clock stop) | F3.1 | `test_fin_execute.py` |
+| `app/fin/ratelimit.py` | `RateGate`: concurrency slots and a 60-second window, injected clock and sleep; `CallCap`: the per-run tool-call cap (open-items pass) | F3.1 | `test_fin_ratelimit.py` |
+| `app/fin/execute.py` | `ExecContext` (with its `CallCap`), `tickers_for`, `run_task`, `execute_plan` (waves, thread pool, wall-clock stop) | F3.1 | `test_fin_execute.py` |
 | `app/fin/validate.py` | `validate_research`: the three buckets and the coverage rule | F3.2 | `test_fin_validate.py` |
 | `app/fin/synth.py` | `build_synthesis_prompt`, `confidence_score`, `synthesize` | F4.1 | `test_fin_orchestrate.py` |
 | `app/fin/orchestrate.py` | `deep_search`: the re-plan loop, status, render | F4.2 | `test_fin_orchestrate.py` |
@@ -348,6 +349,7 @@ flowchart TD
 ### 14.3 Contracts and rules
 
 - `SubTask.status` starts as `pending` and only `execute.py` changes it. The planner's own status is reset in `parse_finance_plan`.
+- `SubTask.ticker` is optional. When set, it names the company and must be one of the run's tickers. Every tool call passes `CallCap` first, then the rate gate, so a refused call sends nothing.
 - `PlanReply` checks the graph once: unique ids, no self-dependency, no unknown dependency, no cycle (`waves_of`), at most seven tasks.
 - `CompanyMetrics` is the only form the validator reads. A news text, an error text (`ERROR: RuntimeError`) or a thinking-task text never counts as coverage.
 - Money is `Decimal` in $ millions. Ratios are percentages to one decimal place. A loss has no P/E. An unknown value is `None`.
@@ -365,6 +367,8 @@ flowchart TD
 | P/E above 150 or growth above 300% | Warning; the memo carries it; confidence falls 15 points | `test_fin_validate.py` |
 | Ticker named only in a news or error text | Not covered; a gap | `test_fin_validate.py` |
 | Rate limit reached | `RateGate` waits for the window; no call is dropped | `test_fin_ratelimit.py` |
+| Tool-call cap reached (24 per run, across re-plans) | `ToolCapReached` before the request; task `FAILED`, `ERROR: ToolCapReached`; a gap | `test_fin_execute.py`, `test_fin_ratelimit.py` |
+| Ticker not one of the run's companies | Task `FAILED` (`ERROR: ValueError`) before any call | `test_fin_execute.py` |
 | Wall-clock limit passes before a wave | The wave is not run; the memo notes it; pending tasks are gaps | `test_fin_execute.py` |
 | Filing without Item 1A, or a filing with only a table of contents | `ValueError`, recorded as a failed task | `test_fin_data.py` |
 | Field names differ from the sample | `KeyError` or `ValueError` in the parser; caught as a failed task; checked on the first live run | Untested live (section 14.6) |
@@ -384,18 +388,18 @@ Estimate for the Azure model, to replace with measured counts in F5.1. Token cou
 
 - **Cost per run** = input tokens times the input price, plus output tokens times the output price, times the number of attempts, plus the tool credits. The attempts multiply the model cost, so a run with two re-plans costs about three times the planning and fetching work. Use the Azure price sheet on the run day.
 - **Latency (estimate):** wave 1 is set by the filing calls, which run one after another for each company (about 10 to 15 s); wave 2 about 3 s; wave 3 about 6 s; synthesis about 6 s. Typical total 25 to 35 s. The site says "about 30 s". The target is p95 at or below 45 s, set by us. Measure it in F5.1.
-- **Budget:** the finance track applies only the wall-clock limit (`RESEARCH_TIMEOUT_S`, default 90 s). The search and page caps of the news track are not applied here (open item 2).
+- **Budget:** the finance track applies the wall-clock limit (`RESEARCH_TIMEOUT_S`, default 90 s) and the tool-call cap (`MAX_TOOL_CALLS = 24` per run, added in the open-items pass). The news track's search and page caps are not applied here (open item 2).
 
 ### 14.6 Open items
 
 1. **Live field names.** `fiscal_year`, `period_end` and the Financial Datasets snapshot keys are assumed from the site's sample. Print one raw response per endpoint on the first live run and fix `data.py` if they differ.
-2. **Per-run caps.** The finance track has no tool-call cap and no page cap. Add `max_tool_calls` to `Budget` when a live run shows the cost.
-3. **Ticker field.** `extract_tickers` finds names only for NVDA, AMD and INTC. Add a `ticker` field to `SubTask` (the site's upgrade) before any other company is planned.
+2. **Per-run caps. Tool calls: closed in the open-items pass.** `CallCap` (`MAX_TOOL_CALLS = 24`) counts every tool call of one run, across re-plans, and refuses a call before it is sent (`ToolCapReached`, recorded as `ERROR: ToolCapReached`). Three attempts of the seven-task plan make 21 calls, so the cap leaves the site's runs unchanged. The constant is in code, not an environment variable, so it is changed in one place. **Page cap: open.** The finance track still has no page cap; add one when a live run shows the cost.
+3. **Ticker field. Closed in the open-items pass.** `SubTask.ticker` (one to five capital letters, or null) is read first by `tickers_for`. A ticker outside the run's three companies fails the task with no call. The name lookup stays as the fallback for tasks without a ticker.
 4. **Re-plan cost.** Every attempt fetches again. Keep the successful results across attempts (the site's upgrade). This is also open in DESIGN section 12 for the news track.
-5. **Footnote markers.** `parse_amount` refuses `(1)` but cannot tell `(12)` (a footnote) from `(12)` (a negative). Table extraction from HTML or PDF filings is not built.
+5. **Footnote markers. Partly closed.** A marker after an amount is dropped, so `24,631 (1)` reads as 24,631. A bare `(12)` is still read as minus 12, because the parser cannot tell a footnote of that size from a negative, and a table row cannot settle it. The first live filing check decides it. Table extraction from HTML or PDF filings is not built.
 6. **Durable runs.** No storage in v1. A plan log, an audit trail and a golden-set result store need a decision about where data lives (section 7).
 7. **Golden set.** The 20 to 30 labelled questions are the learner's work (F5.1). The gate and the scoring are built and tested.
-8. **Live reference code.** `live.py` and `run.py` have never been called. The Tavily `include_domains` argument, the EDGAR JSON fields and the Financial Datasets routes need a first-run check.
+8. **Live path: out of scope for the offline reference.** `live.py` (the Financial Datasets, EDGAR and Tavily clients) and `run.py` need paid keys and the network, and they have never been called. Only their fail-fast checks and the parsers in `data.py` are tested. The live route names, the EDGAR JSON fields and the Tavily `include_domains` argument need a first-run check by the learner when the keys are set, and the stage guide says so (`STAGES.md` F5.1).
 
 ### 14.7 Senior interview questions (finance track)
 
@@ -410,5 +414,5 @@ Estimate for the Azure model, to replace with measured counts in F5.1. Token cou
 
 ### 14.8 Test count
 
-Finance track: 68 test functions, 71 collected items (one test is parametrized four ways) in 11 files. News track: 39 test functions. Total: 107 functions, 110 collected items. The counts are from reading the files; no run has been made.
+Finance track: 77 test functions, 82 collected items (one test is parametrized four ways, one three ways) in 10 files. News track: 39 test functions. Total: 116 functions, 121 collected items. The counts are from reading the files after the open-items pass; no run has been made. Before that pass the counts were 68 finance functions and 107 in total.
 

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from app.ingest.errors import PermanentIngestError
 from app.ingest.loader import load_document
 from app.ingest.ocr import NotConfiguredOcr, OcrNotConfiguredError
 from app.ingest.pdf_adapter import extract_pdf_text
@@ -102,3 +103,22 @@ def test_loader_passes_the_ocr_provider_to_pdf_pages(tmp_path: Path, monkeypatch
     pdf.write_bytes(b"%PDF-1.4\n")
     doc = load_document(pdf, "pinecrest", ocr=FakeOcr())
     assert doc.markdown == "Scanned page text from p1"
+
+
+def test_a_corrupt_pdf_is_a_permanent_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # pypdf raises its own error types for a corrupt file. The worker must not retry these when fail-fast is on.
+    class BrokenReader:
+        def __init__(self, path: str) -> None:
+            raise ValueError("EOF marker not found")
+
+    module = types.ModuleType("pypdf")
+    module.PdfReader = BrokenReader  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "pypdf", module)
+    with pytest.raises(PermanentIngestError, match="not a readable PDF"):
+        extract_pdf_text(tmp_path / "broken.pdf", ocr=FakeOcr())
+
+
+def test_a_pdf_page_with_no_text_and_no_images_is_permanent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    use_fake_pypdf(monkeypatch, [FakePage("", [])])
+    with pytest.raises(PermanentIngestError):
+        extract_pdf_text(tmp_path / "blank.pdf", ocr=FakeOcr())

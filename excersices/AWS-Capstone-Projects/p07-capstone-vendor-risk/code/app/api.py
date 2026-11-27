@@ -13,10 +13,18 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from langgraph.checkpoint.memory import MemorySaver
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.config import as_of_from_env, budget_from_env, require_live_model, reviewer_ids, run_mode
+from app.config import (
+    as_of_from_env,
+    budget_from_env,
+    policy_owner_from_env,
+    require_live_model,
+    reviewer_ids,
+    run_mode,
+)
 from app.core.llminfo import get_llm
 from app.graph.offline import NullChatModel
 from app.graph.orchestrate import build_review_graph, resume_review, run_review
+from app.policy.loader import load_policy_store
 from app.policy.store import InMemoryPolicyStore
 from app.research.search import StubSearchClient, TavilySearchClient
 from app.schemas import Requirement, RiskReview, Vendor
@@ -38,7 +46,7 @@ class ResumeIn(BaseModel):
 def default_graph() -> Any:
     """Offline by default: no model and no web, so every finding is unknown and the review pauses.
     Live mode needs the model variables, and TavilySearchClient fails fast without its key.
-    The policy store is empty in v1 (no policy documents are loaded by the API yet). See README."""
+    The policy library loads only when VENDOR_POLICY_OWNER is set (27 Nov); it belongs to that one user id."""
     budget = budget_from_env()
     if run_mode() == "offline":
         model: Any = NullChatModel()
@@ -47,9 +55,10 @@ def default_graph() -> Any:
         require_live_model()
         model = get_llm(max_tokens=500)
         search = TavilySearchClient()
+    owner = policy_owner_from_env()
     return build_review_graph(
         model=model,
-        policy_store=InMemoryPolicyStore(),
+        policy_store=load_policy_store(owner) if owner else InMemoryPolicyStore(),
         search_client=search,
         budget=budget,
         as_of=as_of_from_env(),

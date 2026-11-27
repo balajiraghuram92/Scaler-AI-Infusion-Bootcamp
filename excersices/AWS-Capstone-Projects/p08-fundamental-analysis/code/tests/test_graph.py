@@ -117,7 +117,7 @@ def test_provider_exception_in_one_analyst_is_isolated(company_payload, scripted
     reports = by_role(view)
     assert reports["ratio_analyst"].status == "error"
     assert reports["risk_quality_analyst"].status == "ok"
-    assert fake.calls.count("ratio_analyst") == 1
+    assert fake.calls.count("ratio_analyst") == 2  # first call plus one retry (27 Nov: analysts.MAX_ATTEMPTS)
 
 
 def test_pm_provider_failure_keeps_the_rule_based_view(company_payload, scripted_replies):

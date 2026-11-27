@@ -16,6 +16,23 @@ def _env(name: str) -> str:
     return (os.getenv(name) or "").strip()
 
 
+DEFAULT_TIMEOUT_SECONDS = 60.0  # per request; LLM_TIMEOUT_SECONDS overrides it (DESIGN open question 2)
+DEFAULT_MAX_RETRIES = 2         # the SDK retries transient errors (429, 5xx, timeouts) before it raises
+
+
+def _timeout_seconds() -> float:
+    raw = _env("LLM_TIMEOUT_SECONDS")
+    if not raw:
+        return DEFAULT_TIMEOUT_SECONDS
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise ValueError("LLM_TIMEOUT_SECONDS must be a number of seconds, for example 60") from exc
+    if value <= 0:
+        raise ValueError("LLM_TIMEOUT_SECONDS must be greater than zero")
+    return value
+
+
 def get_llm(max_tokens: int = 500) -> BaseChatModel:
     """Claude Haiku on Azure AI Foundry. Fails fast when the config is missing."""
     endpoint = _env("AZURE_HAIKU_ENDPOINT").rstrip("/").removesuffix("/v1/messages")
@@ -26,7 +43,8 @@ def get_llm(max_tokens: int = 500) -> BaseChatModel:
             "LLM endpoint, API key or model name is missing: set AZURE_HAIKU_ENDPOINT, "
             "AZURE_API_KEY and AZURE_HAIKU_MODEL_NAME (see .env.example)."
         )
-    return ChatAnthropic(model=model_name, api_key=api_key, base_url=endpoint, max_tokens=max_tokens)
+    return ChatAnthropic(model=model_name, api_key=api_key, base_url=endpoint, max_tokens=max_tokens,
+                         timeout=_timeout_seconds(), max_retries=DEFAULT_MAX_RETRIES)
 
 
 def _as_text(content: Any) -> str:

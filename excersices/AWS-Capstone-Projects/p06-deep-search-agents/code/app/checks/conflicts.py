@@ -5,6 +5,7 @@ from collections import defaultdict
 from datetime import timedelta
 
 from app.schemas import Claim
+from app.text import same_value
 
 CONFLICT_WINDOW_DAYS = 30
 
@@ -29,7 +30,7 @@ def _supersede(group: list[Claim]) -> list[Claim]:
     close = [
         c
         for c in dated
-        if c.value != winner.value and newest - c.published <= timedelta(days=CONFLICT_WINDOW_DAYS)
+        if not same_value(c.value, winner.value) and newest - c.published <= timedelta(days=CONFLICT_WINDOW_DAYS)
     ]
     if close:
         return group  # unresolved: nothing is superseded, the verdict reports the conflict
@@ -39,7 +40,7 @@ def _supersede(group: list[Claim]) -> list[Claim]:
             claim.published is not None
             and claim.freshness != "future"
             and claim.published < newest
-            and claim.value != winner.value
+            and not same_value(claim.value, winner.value)
         )
         updated.append(claim.model_copy(update={"superseded_by": winner.source_id}) if older else claim)
     return updated

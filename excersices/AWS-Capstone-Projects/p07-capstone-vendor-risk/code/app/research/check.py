@@ -11,7 +11,8 @@ Rules, for each check, over the hits the search client returns:
 A quote is the sentence that holds the phrase, cut from the hit text. It is kept only while it
 still appears verbatim in that text. The guard stays for quotes produced some other way later.
 
-Budget: at most budget.max_searches searches. Before each search the wall-clock limit is checked.
+Budget: at most budget.max_searches searches and budget.max_pages hits read (each hit is a page, 27 Nov).
+Before each search the limits and the wall-clock limit are checked.
 A stop is recorded in CheckRun.stopped_reason, the checks that did not run come back "unknown",
 and nothing is raised.
 """
@@ -40,6 +41,7 @@ from app.schemas import Budget, Citation, SearchHit, Vendor, VendorCheck
 WINDOW_MONTHS = 24
 MAX_RESULTS = 5
 STOP_SEARCH_CAP = "search cap"
+STOP_PAGE_CAP = "page cap"
 STOP_WALL_CLOCK = "wall-clock limit"
 
 CheckVerdict = Literal["verified", "contradicted", "unknown"]
@@ -50,6 +52,7 @@ class CheckRun(BaseModel):
 
     checks: list[VendorCheck] = Field(default_factory=list)
     searches_used: int = 0
+    pages_used: int = 0  # hits actually read; never above budget.max_pages
     stopped_reason: str | None = None
 
 
@@ -68,19 +71,23 @@ def run_checks(
     run = CheckRun()
     for spec in load_checks():
         if run.stopped_reason is None:
-            run.stopped_reason = _budget_stop(run.searches_used, started, clock, budget)
+            run.stopped_reason = _budget_stop(run, started, clock, budget)
         if run.stopped_reason is not None:
             run.checks.append(_result(spec, "unknown", [], as_of))
             continue
-        hits = client.search(check_query(vendor, spec), MAX_RESULTS)
+        room = budget.max_pages - run.pages_used  # at least 1 here, because the page cap stops the run at 0
+        hits = client.search(check_query(vendor, spec), min(MAX_RESULTS, room))[:room]
         run.searches_used += 1
+        run.pages_used += len(hits)
         run.checks.append(_verdict(spec, hits, trusted, window_start, as_of))
     return run
 
 
-def _budget_stop(searches: int, started: float, clock: Callable[[], float], budget: Budget) -> str | None:
-    if searches >= budget.max_searches:
+def _budget_stop(run: CheckRun, started: float, clock: Callable[[], float], budget: Budget) -> str | None:
+    if run.searches_used >= budget.max_searches:
         return STOP_SEARCH_CAP
+    if run.pages_used >= budget.max_pages:
+        return STOP_PAGE_CAP
     if clock() - started >= budget.timeout_s:
         return STOP_WALL_CLOCK
     return None

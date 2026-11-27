@@ -1,7 +1,7 @@
 """Rate gate: the per-minute window and the concurrency slot, with a fake clock. Nothing sleeps for real."""
 import pytest
 
-from app.fin.ratelimit import RateGate
+from app.fin.ratelimit import MAX_TOOL_CALLS, CallCap, RateGate, ToolCapReached
 from tests.fin_fakes import ManualClock
 
 
@@ -54,3 +54,18 @@ def test_bad_limits_are_rejected():
         RateGate(max_concurrent=0)
     with pytest.raises(ValueError):
         RateGate(max_per_minute=0)
+
+
+def test_the_call_cap_refuses_the_call_after_its_limit():
+    cap = CallCap(max_calls=2)
+    cap.take()
+    cap.take()
+    with pytest.raises(ToolCapReached):
+        cap.take()
+    assert cap.used == 2  # the refused call is not counted as used
+
+
+def test_the_default_cap_covers_three_attempts_of_the_seven_task_plan():
+    assert MAX_TOOL_CALLS >= 3 * 7
+    with pytest.raises(ValueError):
+        CallCap(max_calls=0)

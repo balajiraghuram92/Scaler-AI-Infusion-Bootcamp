@@ -8,7 +8,7 @@ from langchain_core.language_models import BaseChatModel
 from app.core.meter import Meter
 from app.lats import prompts
 from app.lats.parse import parse_lesson, parse_proposals, parse_score
-from app.lats.tree import Node, all_nodes, backprop, name_of, select
+from app.lats.tree import Node, all_nodes, backprop, name_of, select, tree_lines
 from app.lats.trim_env import TrimState, apply_trim, initial_state, reached_target
 
 NAME = "lats"
@@ -22,6 +22,7 @@ class LatsRun:
     lessons: list[str]
     llm_calls: int
     steps: list[str] = field(default_factory=list)
+    tree: list[str] = field(default_factory=list)  # the site's print_tree: one line per node, indented by depth
 
 
 def lats_search(
@@ -65,7 +66,9 @@ def lats_search(
 
 
 def _finish(best: Node | None, root: Node, lessons: list[str], meter: Meter, steps: list[str]) -> LatsRun:
-    return LatsRun(best=best, root=root, lessons=lessons, llm_calls=meter.llm_calls, steps=steps)
+    return LatsRun(
+        best=best, root=root, lessons=lessons, llm_calls=meter.llm_calls, steps=steps, tree=tree_lines(root)
+    )
 
 
 def _expand(meter: Meter, node: Node, k: int, lessons: list[str], steps: list[str]) -> list[tuple[Node, float]]:

@@ -18,17 +18,17 @@ Source: the site's Sections 7 to 9 (`AWS-Capstone/finance-part-5-teams/index.htm
 | 7.2 peer-to-peer debate | committee debate (P5); fraud debate `app/claims/fraud_debate.py` (P11) | covered |
 | 7.2 parallelization | portfolio run (P9); enrichment checks (P12) | covered |
 | 7.2 evaluator–optimizer | health evaluator, one revision (P9) | covered |
-| 7.2 contract-net bidding | none; each bid is an extra LLM call and the claims domain has no overlapping specialists | open |
+| 7.2 contract-net bidding | `app/committee/contract_net.py` (P14): bids, award, and a seat may bid only for itself; offline with fake seats; not wired into the graph (live seats open) | covered (offline) |
 | 7.2 real systems are hybrids; five-phase growth | this section and section 5 | doc |
 | 7.2 architecture drill, style gallery, bidding simulations | interactive UI | out (UI) |
 | 7.3 message passing vs shared state | state keys and audit trail in `ClaimState`, `HealthState` | covered |
 | 7.3 handoffs carry a reason | fixed edges (ADR-005); each step is an audit event | covered |
 | 7.3 settle a disagreement: hierarchy and policy | compliance before settle (P12); risk limits (P5) | covered |
-| 7.3 negotiation and scoring (game-theoretic) | none; judgment calls are not in the claims or committee rules | open |
+| 7.3 negotiation and scoring (game-theoretic) | `app/committee/negotiation.py` (P14): half-gap concessions, cap in code, no agreement goes to review; scoring is `contract_net.award` | covered (offline) |
 | 7.3 static vs dynamic control | static backbone; LLM picks only labels (`fraud_debate.py`) | doc |
 | 7.3 mechanical problems get mechanical answers (rate limit) | `TokenBucket` (P13) | covered |
 | 7.4 one correlation id, structured JSON events | `CallTrace` correlation id and `dump_events` (P13); audit events (P3) | covered |
-| 7.4 OpenTelemetry export (Langfuse, Phoenix) | none; needs a live collector | open (live infra) |
+| 7.4 OpenTelemetry export (Langfuse, Phoenix) | `app/core/otel_hook.py` (P14): audit events to span-shaped dicts, ids only; the live OTLP exporter needs a collector | covered (hook); live exporter open |
 | 7.4 retry with backoff, fallback agent, graceful degradation | guard (P3); portfolio and enrichment degrade per row (P9, P12) | covered |
 | 7.4 circuit breaker | `CircuitBreaker` (P13) | covered |
 | 7.4 fallback agent (smaller model) | none | open |
@@ -49,7 +49,7 @@ Source: the site's Sections 7 to 9 (`AWS-Capstone/finance-part-5-teams/index.htm
 | 8.1 sentiment seat (news filter) | none; needs a news feed | open (live data) |
 | 8.1 macro seat (VIX, 10-year, S&P) | none; needs market data | open (live data) |
 | 8.1 seats fan out in parallel into the PM | seats are functions only; not wired into the graph | open |
-| 8.1 PM sizes the position (ACTION, CONFIDENCE, SIZE_PCT) | size is an input in v1 (DESIGN section 12, item 6) | open |
+| 8.1 PM sizes the position (ACTION, CONFIDENCE, SIZE_PCT) | `app/committee/sizing.py` (P14): conviction times request, halved above the volatility limit, capped, rounded down; not yet called by the chair; caps differ from the site (section 12, item 15) | covered (offline) |
 | 8.1 risk officer: rules then LLM judgment | rules in `risk.py` (P5); LLM layer not built | open |
 | 8.1 single-name cap 3%, volatility 60%, confidence 50 | kept our rubric thresholds (ADR-008) | covered (decided) |
 | 8.2 committee lab in LangGraph | existing committee graph (P5) | covered |
@@ -60,7 +60,7 @@ Source: the site's Sections 7 to 9 (`AWS-Capstone/finance-part-5-teams/index.htm
 | 8.3 dry run with random committee | `random_decide` (P10) | covered |
 | 8.3 point-in-time data for every fetcher | harness passes `as_of`; live committee data is not point-in-time | open (live data) |
 | 8.4 bull and bear on different model families | none; one provider (ADR-008) | out (AGENTS: Azure via ChatAnthropic) |
-| 8.4 devil's advocate and neutral judge | none | open |
+| 8.4 devil's advocate and neutral judge | `app/committee/devil_judge.py` (P14): devil names the weakest bull claim, judge returns BUY, HOLD or SELL, risk gate wins; standalone, not in the committee graph | covered (offline) |
 | 8.4 bull and bear run in parallel | committee debate is sequential (P5) | doc |
 | 8.4 loop: calibration, role attribution, threshold tuning | trade log in `app/backtest/` supports it; analysis not written | open |
 | 9.1 why insurance differs; numbers and vocabulary | section 1 and DESIGN doc | doc |
@@ -74,7 +74,7 @@ Source: the site's Sections 7 to 9 (`AWS-Capstone/finance-part-5-teams/index.htm
 | 9.3 claim record contract | `ClaimState` and schemas (P0, P2) | covered |
 | 9.3 privacy trap: state pasted into prompt | nodes receive only what they read; redaction in debate (P11) | covered |
 | 9.4 fraud as debate: two advocates, decision, referral labels | `app/claims/fraud_debate.py` (P11) | covered |
-| 9.4 debate wired into the claims graph for flagged claims | standalone function; not in the graph | open |
+| 9.4 debate wired into the claims graph for flagged claims | `app/claims/fraud_wiring.py` and the `debate_llm` argument (P14): runs for flagged claims before the human gate, referral only; off unless a debate model is passed | covered (flag) |
 | 9.4 three evidence gatherers before the debate | none (production note) | open |
 | 9.5 regulation patchwork (US states, EU AI Act) | section 12 and doc | doc |
 | 9.5 explainability and timeliness deadlines | reasoning in records; `deadline_status` (P12) | covered |
@@ -83,7 +83,8 @@ Source: the site's Sections 7 to 9 (`AWS-Capstone/finance-part-5-teams/index.htm
 | 9.5 append-only audit trail | audit events and write-once ledger (P3, P4) | covered |
 | 9.5 human gates in configuration | `app/claims/gates.py` and `gates.json` (P12) | covered |
 | 9.5 ephemeral agents for one-offs | none | open |
-| 9.5 data protection: access, redaction, retention | access (P12), redaction (P11); retention needs a policy | open (open question 1) |
+| 9.5 data protection: access, redaction, retention | access (P12), redaction (P11); per-user reads filter on `user_id` (P14); `app/core/retention.py` purge is dry-run by default; the period is a policy decision | covered (mechanism); period open (open question 1) |
+| 9 (AGENTS invariant) every per-user read filters on `user_id` | pauses namespaced by user, ledger, queue and record reads filtered (`store.py`, `graph.py`, `record.py`, P14) | covered (offline tests) |
 | 9.5 underwriting enrichment with jurisdiction rule and timeouts | `app/claims/enrichment.py` (P12) | covered |
 | Interview prep: 15 questions | section 14 maps each to where it is answered | doc |
 | Quiz, complete-code appendix, disclaimers | UI and our own package layout (AGENTS.md) | out |
@@ -368,8 +369,9 @@ Latency: calls run one after another, so p95 is about the sum of per-call p95 ti
 10. Retention period for claim and debate records (site 9.5: 5 to 7 years). Same decision as item 1.
 11. Live data: which feed for prices, news and macro, and who checks it is point-in-time? Blocks the live adapters and the sentiment and macro seats (ADR-006).
 12. Adversarial judge: is a single-provider judge enough, given ADR-008? Measure with the trade log before deciding.
-13. Fraud debate wiring: should a flagged claim pause for the debate before the human gate, or should the debate only inform the reviewer? Not decided; the function is standalone today.
-14. Contract-net bidding and negotiation: is there a claims or committee decision where overlapping specialists justify the bid cost? Open.
+13. Fraud debate wiring: the debate runs for flagged claims before the human gate, behind the `debate_llm` argument (27 Nov pass). It informs the reviewer only. Confirm that it stays off in the default build until the learner signs off the cost.
+14. Contract-net bidding and negotiation: built offline (P14), not wired into a graph. Is there a claims or committee decision where overlapping specialists justify the bid cost? Open.
+15. PM sizing caps: the site's Section 8 PM uses a 3% single-name cap and a 60% volatility ceiling. The committee's `RiskLimits` use 5% and 45% (`app/committee/risk.py`). `size_position` takes limits as an argument, so the learner picks one set. Decision needed.
 
 ## 13. Four senior interview questions
 

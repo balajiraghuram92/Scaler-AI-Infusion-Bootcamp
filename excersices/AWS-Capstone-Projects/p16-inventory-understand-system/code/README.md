@@ -8,8 +8,10 @@ Pure reorder maths for the inventory app in p15, plus the tour in `docs/TOUR.md`
 
 ```
 code/
-  reorder/maths.py                 reorder_point, safety_stock, economic_order_quantity, Decision, reorder_decision
-  tests/test_reorder_maths.py      worked examples from the docstrings, plus edge cases (14 tests)
+  reorder/common.py                Result, input rules (_prepare), unit rounding (_round_up)
+  reorder/maths.py                 reorder_point, safety_stock, economic_order_quantity
+  reorder/decision.py              Decision, reorder_decision (the site's decision)
+  tests/test_reorder_maths.py      worked examples from the docstrings, edge cases, and the 150-line guard (15 tests)
   tests/test_site_decision.py      the site's SKU001, SKU002, SKU003 numbers, plus edge cases (9 tests)
   requirements.txt  pytest.ini  .env.example
 ```
@@ -28,7 +30,8 @@ pytest
 
 ```python
 from decimal import Decimal
-from reorder.maths import economic_order_quantity, reorder_decision, reorder_point, safety_stock
+from reorder.decision import reorder_decision
+from reorder.maths import economic_order_quantity, reorder_point, safety_stock
 
 result = reorder_point(12, 5, 20)
 if result.ok:
@@ -70,15 +73,26 @@ Every function returns `Result(value, error)`. Check `.ok` first. Floats are ref
 ## Verify on first install
 
 1. `cd code && python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`
-2. `pytest -q`: expect 23 passed (14 in `test_reorder_maths.py`, 9 in `test_site_decision.py`).
+2. `pytest -q`: expect 24 passed (15 in `test_reorder_maths.py`, 9 in `test_site_decision.py`).
 3. `pytest -q tests/test_site_decision.py`: expect 9 passed.
 4. Hand check on paper: SKU001 gives 1.0 day left, SKU003 gives 28.0 days, and the inline example gives 1.25 days (the site shows "about 1.2").
 5. Open each link in `docs/TOUR.md` and `docs/DESIGN.md` in your editor. Each one must open.
 
-## Remaining open items
+## Closed in the 27 Nov open-items pass
+
+Read statically and offline-tested, not run. Each line names the change and the test that would fail without it.
+
+- **Module size**: `reorder/maths.py` (188 lines) is split into `common.py` (Result, input rules, rounding), `maths.py` (the three formulas) and `decision.py` (the site decision). Test: `test_reorder_maths.py::test_each_reorder_module_is_under_the_150_line_guide` (fails on the old file, and fails if a module passes 150 lines). `test_site_decision.py` now imports from `reorder.decision`.
+- **Zero-demand error**: stated as a choice in DESIGN section 12, item 4, with the alternatives and the reasons. The behaviour is unchanged. Test: `test_site_decision.py::test_zero_demand_with_stock_above_rop_has_no_days_left`.
+- **TOUR Part 1**: added `app/agent/reorder.py`, `app/db/retention.py` and the `scripts/` folder of p15. Corrected the tool count (four), the `chat_log` table, the repository and session descriptions, and the routes in `api.py` and `ui.py`.
+- **TOUR Part 2**: four bound tools, the 13-step limit (`RECURSION_LIMIT`), TLS enforced in `make_engine`, and the one write on the path (`chat_log`).
+- **TOUR Part 3**: Cloud Map row (p15 uses external ingress, not internal), EFS row (Azure Files is not used), SSM row (Key Vault), CloudFormation row (p17 Azure CLI scripts, no template), and the concept note now points to the `@tool` wrappers in `graph.py`.
+- **DESIGN**: scope row 26 (all four routes in p15), D8 (the split), section 12 item 4 (the zero-demand choice), and test counts (24).
+
+## Still open (needs a live run or a decision)
 
 - Nothing in this folder has been run.
 - The site's display rounding ("about 1.2 days") is UI. It is not built here.
 - The site's tool reply text ("Reorder point: 90.0 units ...") belongs to p15's tool layer. Not built here.
 - Wiring `reorder_decision` into p15's `draft_reorder` is the Phase 7 plan only. p15 is not edited.
-- `reorder/maths.py` is above the 150-line guide. Split when it grows.
+- Whether p15's `reorder.py` matches `reorder/decision.py` on every case is not checked. Two copies of the same formulas exist (p15's `app/agent/reorder.py` and this package), and they differ: p15 refuses a demand of zero (`avg_daily_demand must be greater than zero`), while this package returns a reorder point of 0. p15 also rounds days to one decimal place, and this package keeps them exact. A live or cross-check test is needed before one replaces the other (DESIGN section 12, item 1).

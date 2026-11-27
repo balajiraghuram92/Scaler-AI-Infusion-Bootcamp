@@ -53,3 +53,35 @@ def test_an_api_that_is_down_becomes_a_gradio_error(monkeypatch):
 
     with pytest.raises(gr.Error, match="Could not reach the agent API"):
         ask("hello", [])
+
+
+def test_lookup_shows_the_numbers_and_sends_the_key_in_a_header(monkeypatch):
+    seen = {}
+    payload = {
+        "ok": True, "sku": "SKU002", "name": "Fictional Widget B", "on_hand": 40, "reorder_point": "55.0",
+        "reorder_now": True, "order_quantity": 55, "days_to_reorder": None,
+    }
+
+    def fake_get(url, **kwargs):
+        seen["url"] = url
+        seen["headers"] = kwargs["headers"]
+        return httpx.Response(200, json=payload, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(ui.httpx, "get", fake_get)
+    text = ui.make_lookup("http://api.test/", API_KEY)(" sku002 ")
+
+    assert seen["url"] == "http://api.test/inventory/SKU002"  # trimmed, upper-cased, no double slash
+    assert seen["headers"]["X-API-Key"] == API_KEY
+    assert "40 on hand" in text and "reorder point 55.0" in text and "reorder now: yes" in text
+    assert "days to reorder: none due" in text
+
+
+def test_a_failed_lookup_shows_the_status_and_not_the_body(monkeypatch):
+    def fake_get(url, **kwargs):
+        return httpx.Response(404, text="no product body-secret", request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(ui.httpx, "get", fake_get)
+    lookup = ui.make_lookup("http://api.test", API_KEY)
+
+    assert lookup("NOPE-9") == "Lookup failed: HTTP 404."
+    assert lookup("   ") == "Type a SKU first, for example SKU001."

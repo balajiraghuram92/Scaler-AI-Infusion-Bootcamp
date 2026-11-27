@@ -22,6 +22,13 @@ def test_a_footnote_marker_is_refused_and_so_is_text():
     with pytest.raises(ValueError):
         parse_amount("(12")  # unbalanced parentheses
 
+
+def test_a_footnote_marker_after_an_amount_is_dropped_and_the_amount_kept():
+    assert parse_amount("24,631 (1)") == Decimal("24631.0")  # the marker is not part of the amount
+    assert parse_amount("$89,394 (3)", "billion") == Decimal("89394000.0")
+    assert parse_amount("(1,234) (2)") == Decimal("-1234.0")  # the accounting negative stays negative
+
+
 TOC_AND_BODY = (
     "TABLE OF CONTENTS Item 1. Business 3 Item 1A. Risk Factors 9 Item 1B. Unresolved Staff Comments 20 "
     "Item 1. Business We design chips. "

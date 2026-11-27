@@ -36,6 +36,7 @@ class SourceRecord(BaseModel):
     status: Literal["used", "quarantined", "identity_rejected"] = "used"
     identity: float = 1.0
     stripped: int = 0
+    reliability: float = 0.0  # weighted score (checks/reliability.py); reported only, verdicts use tiers
 
 
 class RunResult(BaseModel):

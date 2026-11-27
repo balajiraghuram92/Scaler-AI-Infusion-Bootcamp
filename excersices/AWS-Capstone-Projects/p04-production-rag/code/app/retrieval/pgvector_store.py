@@ -8,7 +8,7 @@ different dimension, so a model change fails fast instead of writing bad vectors
 from collections.abc import Sequence
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import JSON, Engine, Integer, String, Text, delete, select
+from sqlalchemy import JSON, Boolean, Engine, Integer, String, Text, delete, select
 from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
@@ -42,6 +42,8 @@ class ChunkRow(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False)
     # Every vector records the model that made it. Search never mixes two models (ADR-001, DESIGN 7).
     embedding_model: Mapped[str] = mapped_column(String(128), nullable=False)
+    # Chunk quarantine (DESIGN section 8): a quarantined row is kept for audit and never returned.
+    quarantined: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     embedding: Mapped[list[float]] = mapped_column(Vector(_DIM), nullable=False)
 
 
@@ -57,6 +59,7 @@ def _to_chunk(row: ChunkRow) -> Chunk:
         text=row.text,
         access=list(row.access),
         status=row.status,
+        quarantined=row.quarantined,
     )
 
 
@@ -64,6 +67,9 @@ def create_schema(engine: Engine) -> None:
     with engine.begin() as conn:
         conn.execute(sql_text("CREATE EXTENSION IF NOT EXISTS vector"))
     Base.metadata.create_all(engine)
+    # create_all does not add columns to a table that already exists, so add the quarantine column here.
+    with engine.begin() as conn:
+        conn.execute(sql_text("ALTER TABLE rag_chunks ADD COLUMN IF NOT EXISTS quarantined BOOLEAN NOT NULL DEFAULT FALSE"))
 
 
 class PgVectorChunkStore:
@@ -105,6 +111,7 @@ class PgVectorChunkStore:
                         text=chunk.text,
                         access=list(chunk.access),
                         status=chunk.status,
+                        quarantined=chunk.quarantined,
                         embedding_model=embedding_model,
                         embedding=list(vector),
                     )
@@ -126,7 +133,11 @@ class PgVectorChunkStore:
         check_groups(groups)
         stmt = (
             select(ChunkRow)
-            .where(ChunkRow.tenant_id == tenant_id, ChunkRow.access.overlap(sorted(groups)))
+            .where(
+                ChunkRow.tenant_id == tenant_id,
+                ChunkRow.access.overlap(sorted(groups)),
+                ChunkRow.quarantined.is_(False),
+            )
             .order_by(ChunkRow.doc_id, ChunkRow.ordinal)
         )
         if not include_archived:
@@ -153,6 +164,7 @@ class PgVectorChunkStore:
                 ChunkRow.tenant_id == tenant_id,
                 ChunkRow.access.overlap(sorted(groups)),
                 ChunkRow.embedding_model == embedding_model,
+                ChunkRow.quarantined.is_(False),
             )
             .order_by(distance)
             .limit(k)

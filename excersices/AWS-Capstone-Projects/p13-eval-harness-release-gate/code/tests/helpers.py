@@ -72,7 +72,7 @@ def load_fixture_cases() -> list:
     return load_all_cases([FIXTURES / "kyc_cases.json", FIXTURES / "kyc_extra_cases.json", FIXTURES / "kyc_twins.json"])
 
 
-def build_test_graph(llm: Any):
+def build_test_graph(llm: Any, checkpointer: Any = None):
     from langgraph.checkpoint.memory import MemorySaver  # library, imported here to keep Phase 1 imports minimal
 
     from app.kyc.graph import build_kyc_graph  # Phase 2 module
@@ -81,7 +81,7 @@ def build_test_graph(llm: Any):
         llm=llm,
         sanctions=load_fixture_sanctions(),
         as_of=AS_OF,
-        checkpointer=MemorySaver(),
+        checkpointer=checkpointer or MemorySaver(),
     )
 
 

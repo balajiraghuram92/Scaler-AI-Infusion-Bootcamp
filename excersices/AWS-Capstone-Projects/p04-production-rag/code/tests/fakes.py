@@ -18,6 +18,7 @@ from pydantic import Field
 from app.cost import Pricing
 
 if TYPE_CHECKING:
+    from app.answer.cache import SemanticCache
     from app.answer.service import RagService
     from app.retrieval.store import ChunkStore
 
@@ -59,6 +60,7 @@ def make_service(
     embeddings: Embeddings,
     answer: Responder,
     rerank: Responder | None = None,
+    cache: "SemanticCache | None" = None,
 ) -> "tuple[RagService, ScriptedChatModel, ScriptedChatModel]":
     """Return (service, answer_llm, rerank_llm). The LLM reranker is a real LLMReranker."""
     from app.answer.service import RagService
@@ -73,5 +75,6 @@ def make_service(
         reranker=LLMReranker(rerank_llm),
         llm=answer_llm,
         pricing=PRICING,
+        cache=cache,
     )
     return service, answer_llm, rerank_llm

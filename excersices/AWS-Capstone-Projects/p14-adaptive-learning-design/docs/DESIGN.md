@@ -36,8 +36,10 @@ Every deliverable, lab, metric, table and rubric item on the site page (`AWS-Cap
 | Orchestrator: model router (simple, complex, premium) | `model_router.py`, 3 rules (phase 8) | Covered; premium uses the primary model until a top model is configured |
 | Prompt layer with guardrails per level | `build_prompt` and `LEVEL_GUIDE` (phase 3) | Covered (guardrail per level, not slang rules) |
 | Resilience: retry, backoff, breaker, reroute, tiered fallback | `resilience.py`, `llm_gateway.py` (phase 8) | Covered |
-| Breaker: 5 failures in a row, 30 s cooldown, half-open probe | `resilience.py` `CircuitBreaker` | Covered |
-| Breaker: 20% error rate within 60 s | rate window not built | Design only (open item 9) |
+| Breaker: 5 failures in a row, 30 s cooldown, half-open probe | The 5-in-a-row trigger is now a special case of the window rule (5 of 5 calls fail); 30 s cooldown and half-open probe kept | Covered (27 Nov) |
+| Breaker: 20% error rate within 60 s | `resilience.py` `CircuitBreaker` (`failure_rate` 0.20, `window_seconds` 60, `min_calls` 5); tests in `test_resilience.py` | Covered (27 Nov). Learner decision: `min_calls` is our choice |
+| Per-call provider timeout | `llm_call_timeout_seconds` (30 s), `asyncio.wait_for` in `llm_gateway.py` | Covered (27 Nov) |
+| Stuck `running` batch on cancellation | `jobs.py` `run_claimed` hands the batch back on `BaseException` | Covered for cancellation (27 Nov). A crashed process is still open (open item 11) |
 | Safety and validation of every LLM reply | `parse_generated_lesson`, `validate_playlist` (no invented ids) | Covered; content moderation out of scope (needs a classifier) |
 | Data lake: events to Parquet on S3 | progress events exist; lake and Firehose not built | Out of scope (ADR-004) |
 | Warm path: atomic LPOP from a playlist | `playlist.py` `PlaylistStore.pop` (phase 9) | Covered in process; Redis form in ADR-006 |
@@ -131,7 +133,7 @@ Count: 58 rows. Covered 36 (including covered with a stand-in), design only 9, o
 | Storage | Redis for cache; DynamoDB for progress; async engine; sync engine | **PostgreSQL** plus in-process caches and playlists. Redis and a sharded progress store are the scale path | ADR-004 |
 | Progress | Mutable counters; event log | **Append-only event log**; "completed" derived from it | ADR-003 |
 | Cost cap | Sum after the fact; reserve then settle | **Reserve worst case for all attempts, settle to actual, charge failed attempts** | ADR-003, ADR-005 |
-| Retries and breakers | none; retry only; retry plus breaker plus reroute | **Retry 3 times with backoff, breaker per provider (5 in a row, 30 s), reroute** | ADR-005 |
+| Retries and breakers | none; retry only; retry plus breaker plus reroute | **Retry 3 times with backoff, breaker per provider (20% failures within 60 s, at least 5 calls, 30 s cooldown), a 30 s timeout on each call, reroute** | ADR-005 |
 | Model choice | one model; router by task | **Router by task tier** (simple, standard, premium) | ADR-005 |
 | Job queue | SQS; in-process queue | **In-process queue with batch rows as the truth** | ADR-004 |
 | Playlists | Redis lists with LPOP; in-process deque | **In-process deque with atomic pop**; Redis lists are the scale path | ADR-006 |
@@ -252,7 +254,10 @@ Components:
 | Stampede on a missing approved version | Pointer lock plus outcome cache: one generation per process (section 12, item 7) | `test_lessons_api.py::test_generation_stampede` |
 | Generation keeps failing | Outcome cached 30 s as `unavailable`, so no retry storm on the LLM | Read statically; add a persistent-failure test in phase 5 |
 | Bad LLM JSON | `ValidationError` (a `ValueError`); no row written; the spend is still settled | `test_generator.py::test_bad_json_writes_nothing_and_is_charged` |
-| LLM timeout or provider down | Retry 3 times with backoff; breaker opens after 5 failures in a row; reroute to backup; if all fail, reservation settles at the worst case and the route returns 503 | `test_model_router.py::test_all_attempts_failing_reroutes_to_the_backup`, `test_every_provider_down_raises_all_providers_down`, `test_cost_cap.py::test_failed_call_settles_at_worst_case_and_releases_the_reservation` |
+| LLM timeout or provider down | Retry 3 times with backoff; breaker opens at 20% failures within 60 s (at least 5 calls); reroute to backup; if all fail, reservation settles at the worst case and the route returns 503 | `test_model_router.py::test_all_attempts_failing_reroutes_to_the_backup`, `test_every_provider_down_raises_all_providers_down`, `test_cost_cap.py::test_failed_call_settles_at_worst_case_and_releases_the_reservation`, `test_resilience.py::test_twenty_percent_failures_in_the_window_open_the_breaker` |
+| Provider call that never answers | `asyncio.wait_for` with `llm_call_timeout_seconds` (30 s); the timeout is a transient failure | `test_gateway_faults.py::test_a_call_that_never_answers_times_out_and_counts_as_a_failure` (27 Nov) |
+| Half-open probe cancelled (client gone, shutdown) | The probe slot is released on `CancelledError`, so the next caller may probe | `test_gateway_faults.py::test_a_cancelled_probe_frees_the_half_open_slot` (27 Nov) |
+| Failures spread over time | Calls older than 60 s leave the window; 10% failures never open the breaker | `test_resilience.py::test_failures_older_than_the_window_do_not_count`, `test_ten_percent_failures_never_open_the_breaker` (27 Nov) |
 | Open breaker | Calls skip the provider until the cooldown; one probe after 30 s | `test_resilience.py::test_half_open_lets_one_probe_through_then_closes_on_success`, `test_model_router.py::test_open_breaker_skips_the_provider_without_calling_it` |
 | Non-transient error (bad request) | Raised, not retried, not rerouted; the provider counts as healthy | `test_model_router.py::test_non_transient_error_is_raised_and_not_rerouted` |
 | Daily cap reached | `DailyCapExceeded` maps to 503 on misses and sync generation; approved reads unaffected; jobs mark the batch dead | `test_cost_cap.py::test_generation_is_blocked_before_any_llm_call`, `test_lessons_api.py::test_reads_return_503_when_the_cap_is_reached` |
@@ -264,7 +269,8 @@ Components:
 | Retried batch after a crash | Lessons with an approved or pending variant are skipped; no second variant | `test_jobs.py::test_a_retried_batch_does_not_write_a_second_variant` |
 | Poison batch | Requeued up to 3 attempts, then dead; the job is PARTIAL, not stuck | `test_jobs.py::test_poison_batch_is_retried_then_marked_dead_and_the_job_is_partial` |
 | Two workers finish at once | No shared counter: each batch row is its own; status is a query | `test_jobs.py::test_job_status_is_derived_from_batch_counts` |
-| Stuck `running` batch (worker crashed mid-batch) | Not handled: the job stays PROCESSING | Untested (open item 11) |
+| Batch cancelled mid-run (`CancelledError`) | Batch goes back to `queued` and onto the queue, or to `dead` at the attempt cap (27 Nov) | `test_jobs_cancel.py::test_a_cancelled_batch_goes_back_to_the_queue` |
+| Stuck `running` batch (worker process crashed mid-batch) | Not handled: the job stays PROCESSING until a lease sweeper exists | Untested (open item 11) |
 | Same lesson served twice to one learner on two devices | Playlist pop is atomic under a lock | `test_playlist.py::test_concurrent_pops_never_return_the_same_lesson_twice` |
 | Expired playlist after a level change | Playlists are keyed by level and expire as a whole | `test_playlist.py::test_an_expired_playlist_is_dropped_as_a_whole` |
 | Invented or duplicate ids from the sequencer | Rejected by `validate_playlist`; rule-based order is used | `test_adaptive.py::test_validator_rejects_bad_replies`, `test_refill_falls_back_to_rules_when_the_reply_is_rejected` |
@@ -334,11 +340,24 @@ Note on our endpoints: our calls are per lesson for reads and per answer for gra
 - Retries: each failed attempt is charged at the single-call estimate. The reservation covers all attempts, so the worst case is 3 attempts per provider.
 - Not in INR: reviewer time. 37,500 variants x 3 minutes is 1,875 reviewer hours per catalogue version (site scale). Review, not the LLM, is the bottleneck.
 
+**Scale path (27 Nov pass): what changes, and when**
+
+| Step | Trigger | What changes | In the reference build |
+|---|---|---|---|
+| 1. One process | up to one replica, one database | in-process content cache and playlists, PostgreSQL, in-process job queue | Built |
+| 2. Shared cache | more than one replica, or the hit ratio below 95% (the finding above) | Redis (or a CDN keyed by content version) for content and pointers; invalidation across replicas (section 12, item 7) | Not built (ADR-004) |
+| 3. Playlists in Redis | per-learner playlists outgrow one process (about 54 GB raw at site scale) | Redis lists with `LPOP`, a one-day TTL for active learners, a sharded cluster | Not built (ADR-006) |
+| 4. Real queue and leases | more than one worker host | SQS or similar for generation and refill queues; a lease on each batch so a crash requeues it (open item 11) | Not built: in-process queue; cancellation handled (27 Nov) |
+| 5. Progress store | about 90,000 writes a second at peak | DynamoDB keyed by `user_id`, 90-day TTL, Streams to S3 Parquet (site design) | Not built: PostgreSQL |
+| 6. Sequencing policy | refill volume above the budget below | Rule-based by default; LLM on a sampled share of refills; small model for all refills | Partly: both routes exist, sampling is not built |
+
 **Sequencing cost at site scale (assumption-driven; this is the number that decides the design)**
 
 - A refill fires when fewer than 5 lessons remain, and a refill adds 20 to 30. A learner who does 3 lessons a day refills about every 6 to 7 days, so about 50M / 6.7 = 7.5 million refills a day.
 - One refill sends about 50 candidates (about 2,200 input tokens) and gets about 300 output tokens: 2.2 x 9 + 0.3 x 44 = 33 paise per refill.
 - 7.5 million x 33 paise is about 2.5 million INR a day. That is far above the content budget, so **LLM sequencing cannot run for every refill at site scale**. Default to the rule-based order, and run the LLM on a sampled share of refills (open item 12), or use the small model (rule 1). The reference build exposes both: `LLM_SMALL_MODEL` and the `task="sequencing"` route.
+- Sampled share (arithmetic on the same assumptions): at 10% of refills, 7.5 million x 0.10 x 33 paise is about 0.25 million INR a day; at 1%, about 25,000 INR a day. The sample rate is a learner decision, and the sequencer quality eval (section 10) decides whether the LLM order beats the rule order enough to pay for it.
+- Prices are the same placeholders as the variant cost above (assumption; confirm before quoting).
 
 **Latency budget (server-side, p95)**
 
@@ -362,9 +381,9 @@ Note on our endpoints: our calls are per lesson for reads and per answer for gra
 6. Prices: confirm the current provider price list before quoting any INR figure.
 7. **Cross-replica limit (untested).** Single-flight, the outcome cache and the epoch check run inside one process. Across replicas, a pointer change reaches other replicas only when their 300 s TTL expires, so they can serve the previous approved version, or a stale 202, for up to 300 s. Two replicas that miss the same key at the same moment can each run one generation, so reviewers may see two pending variants for that key. The unique version key stops a duplicate version number, not a second paid call. The shared daily cap (PostgreSQL row lock) still bounds spend. There is no multi-process test. Fix options: shared invalidation (item 4) and a database claim row before each generation.
 8. **What the hit ratio and the 30 ms target cover.** The 94.2% and 95% figures count content-cache lookups only. A read whose pointer has expired still reads PostgreSQL, and by the bound in section 11 that can be most reads at site scale. Measure it. Phase 12 must measure the pointer-miss path too and report both ratios.
-9. **Breaker rate rule.** The site opens a breaker at a 20% error rate within 60 s. We implement 5 failures in a row only. A rolling-window rate needs a clock and a window store; add it when provider error rates are known.
+9. **Breaker rate rule (closed 27 Nov).** The breaker now opens at 20% failures within a rolling 60 s window, once the window holds at least 5 calls. `min_calls` is our choice: the site does not give one. The site's "5 in a row" trigger is covered only when all 5 calls fail. Confirm `min_calls` against real provider traffic.
 10. **CEFR levels.** The site uses six CEFR levels (A1 to C2). We use three. Decide the mapping before the catalogue is loaded, because each level doubles the content keys.
-11. **Stuck batches.** A worker that crashes during `running` leaves the batch running and the job PROCESSING. Add a lease (a `claimed_until` timestamp) and a sweeper that requeues expired leases.
+11. **Stuck batches (part closed 27 Nov).** A cancelled batch is handed back to the queue (`jobs.py`, tested). A worker process that dies mid-batch still leaves it `running` and the job PROCESSING. Add a lease (a `claimed_until` timestamp) and a sweeper that requeues expired leases.
 12. **Sequencing budget.** Section 11 shows LLM ordering for every refill costs about 2.5 million INR a day at site scale. Choose: rule-based by default with a sampled LLM share, or the small model for every refill. Measure with the sequencer quality eval in section 10 first.
 13. **Grading open answers.** Free-text answers have no single key. The current check is exact after normalisation, so it is only right for multiple choice and fill-in-the-blank. A rubric-based LLM judge is needed for open answers, and then "100% exact" no longer holds.
 

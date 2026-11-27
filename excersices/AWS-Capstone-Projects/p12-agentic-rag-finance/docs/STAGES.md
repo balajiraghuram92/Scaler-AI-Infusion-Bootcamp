@@ -2069,3 +2069,57 @@ These come from the site page (Section 10). Use them as recall after the stage n
 12. Route easy questions to plain RAG. Cap agent steps. Use a cheap listwise reranker on a small pool. Keep query rewriting off unless recall needs it. Use metadata filters. Cache. Use a smaller model for selection and reranking.
 
 </details>
+
+## Phase 14: 27 Nov open-items pass (extra)
+
+Delivers: the figure gate for numbers written as words, the site's cap rule for the tool agent (an `INCOMPLETE:` answer only when the figure gate passes), and a reranker interface with a fake cross-encoder. Done when (PHASES P14): `test_figure_words.py`, `test_cross_encoder.py`, and the three cap tests in `test_tool_agent.py` pass; the two older tests `test_figures.py` and `test_rerank.py` still pass.
+
+**Banner for older stages:** Stage 7.2 (figure gate) describes digits only. Stage 8.2 (reranker) has no interface. Stage 8.3 (pattern 9) says the cap abstains and makes no call after the cap, and its `8 passed` count and `llm_calls == 8` expectation are out of date. Use this phase for the current behaviour.
+
+### Stage 14.1: Number words, the cap and the reranker interface
+
+1. **Goal:** the figure gate compares numbers by value whether they are digits or words. At the pattern 9 cap, the agent writes one labelled answer only if every figure in it is in the evidence; otherwise it abstains. A cross-encoder can replace the LLM reranker in pattern 10.
+2. **Files the learner creates or edits:** `app/evaluation/figures.py` (`_WORD`, `_word_value`, `_figures`, `unsupported_figures`), `app/patterns/tool_agent.py` (the `else` branch of the loop and `CAP_NOTE`), `app/retrieval/reranker.py` (`Reranker`, `CrossEncoderReranker`), `app/patterns/rerank_answer.py` (the `reranker` argument). Copy `code/tests/test_figure_words.py`, `code/tests/test_cross_encoder.py` and the three cap tests in `code/tests/test_tool_agent.py` unchanged.
+3. **Reference:** `code/app/evaluation/figures.py:14-23` (word tables and `_WORD`), `25-29` (`_word_value`), `32-36` (`_figures`), `39-48` (`unsupported_figures`). `code/app/patterns/tool_agent.py:16` (`CAP_NOTE`), `55-63` (the cap branch: evidence check 58, draft 59, abstain test 60-62, `INCOMPLETE:` 63). `code/app/retrieval/reranker.py:17-18` (`Reranker`), `21-34` (`CrossEncoderReranker.rank`). `code/app/patterns/rerank_answer.py:17-27`.
+4. **Concepts to look up:** `re` alternation with `|` and `\b`, `re.Match.group`, `Decimal` equality and hashing (`1.0 == 1.00`), `sorted` on tuples, `typing.Protocol`, the `for ... else` clause.
+5. **Concept questions before coding:**
+   - Q: Why compare numbers as `Decimal` values and not strings? <details><summary>Answer key (tutor only)</summary>`two` and `2` and `2.0` are one value. A string compare says they differ, so a correct answer fails the gate.</details>
+   - Q: Why is the word `one` not checked? <details><summary>Answer key (tutor only)</summary>As a pronoun ("one of the policies") it would fail nearly every answer. The gap is written down (DESIGN section 12, item 7).</details>
+   - Q: At the cap, why is the figure gate the condition, not the step count? <details><summary>Answer key (tutor only)</summary>The site allows a labelled best answer. ADR-004 says a partial answer shown as an answer must not carry a figure the evidence does not contain. The gate checks exactly that.</details>
+6. **Pseudocode:**
+   1. `_WORD`: tens, optional hyphen or space and a unit (one to nine), or one small word; whole words only.
+   2. `_word_value(match)`: small word value, or tens value plus unit value.
+   3. `_figures(text)`: digit matches and word matches, as `(position, as written, value)`, sorted by position.
+   4. `unsupported_figures`: allowed values come from every context; for each figure in the citation-free answer, report its text if its value is not allowed, once.
+   5. Tool agent, after the loop finishes without a `break`: no evidence, so abstain with no call; else one answer call with `CAP_NOTE`.
+   6. If the draft starts with the abstain token or has an unsupported figure, abstain; else return `INCOMPLETE:` plus the draft.
+   7. `CrossEncoderReranker.rank`: check `top_n`; score every (question, chunk text) pair with the scorer; check the count; sort by minus score, then position; keep `top_n`.
+   8. Pattern 10: when a reranker is given, use it; the LLM rerank call is skipped.
+7. **Learner writes:**
+   - [ ] `_WORD`, `_word_value`, `_figures`, and the change to `unsupported_figures`.
+   - [ ] The cap branch in `tool_agent.py`, with `CAP_NOTE`.
+   - [ ] `Reranker` and `CrossEncoderReranker`.
+   - [ ] The `reranker` argument in `rerank_answer.py`.
+8. **Review checklist (tutor):**
+   - The word regex has `\b` on both ends, so `tenant` is not a number.
+   - The `for ... else` branch makes at most one call after the cap, and none when there is no evidence.
+   - `CrossEncoderReranker` never calls a model.
+   - The scorer's output count is checked before any sort.
+9. **Common mistakes:**
+   - Matching `one` in `_WORD`, which flags pronouns. Spot it in the unit table.
+   - Comparing the draft's figures to the evidence after the `INCOMPLETE:` prefix is added. Check the gate on the draft.
+   - Returning a partial list when the scorer returns the wrong count. Spot it in the length check.
+10. **Verify (not run):** `pytest tests/test_figure_words.py tests/test_figures.py tests/test_cross_encoder.py tests/test_rerank.py tests/test_tool_agent.py -q`. Pass: the word tests pass; the three cap tests pass; the old pattern 10 test still shows one rerank call and two answer contexts.
+11. **Known reference issues:** `1.25` in the cap test is assumed to be absent from the policy chunks the search returns. Check it on the first run; if the chunk is retrieved, pick another figure. Read statically.
+12. **Recall questions after the stage:**
+    - Why does an `INCOMPLETE:` answer still pass through the figure gate? <details><summary>Points a good answer must contain</summary>The draft is written from partial evidence, so its figures are the risk. The gate is the only check that the draft does not invent a number.</details>
+    - What does a cross-encoder give that the LLM reranker does not? <details><summary>Points a good answer must contain</summary>A score per (question, chunk) pair from a small local model, with no LLM call and a fixed output count. The price is a model download and latency that is not measured.</details>
+13. **Done when:** the word tests, the cross-encoder tests and the three cap tests pass, and the learner can point at the cap branch and the gate line.
+
+**Phase 14 end.**
+- **Evidence Ledger prompt:** *Ran & Passed* (nothing: this pass ran no tests), *Read statically* (the word table, the cap branch and the reranker interface), *Untested* (everything in Phase 14, the live cross-encoder, judge calibration and the Tavily shape).
+- **Four senior interview questions:**
+  1. Your agent hit its step cap. What does the user see, and why? <details><summary>Answer hint</summary>A labelled incomplete answer only if every figure is in the evidence, else an abstention. The figure gate is the condition, not the count.</details>
+  2. How do you check a number the model wrote as "two" against a source that says "2"? <details><summary>Answer hint</summary>Parse both into one value type (Decimal), and compare values, not strings.</details>
+  3. When is a cross-encoder better than an LLM reranker? <details><summary>Answer hint</summary>When the pool is large, the latency budget is tight, and a local model can score pairs. An LLM reranker is better when the judgment needs reasoning across the whole list.</details>
+  4. What would make you trust a judge's score? <details><summary>Answer hint</summary>A fixed labelled set, a pinned judge version, and agreement with human grades on a sample. Until then the score is a number, not a gate.</details>

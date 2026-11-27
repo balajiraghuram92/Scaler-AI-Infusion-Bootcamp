@@ -4,15 +4,15 @@ Written 26 Nov 2026. Fix pass 27 Nov 2026: scope table added, scope gaps closed,
 
 ## Scope from the site page
 
-Source: the site's three pages for Project 20 (problem statement, solution walkthrough, simulated run). Each row says where we cover the item, or why it is out of scope. Counts: **covered 44, partly covered 3, added 6 (not written), out of scope 12** (65 rows).
+Source: the site's three pages for Project 20 (problem statement, solution walkthrough, simulated run). Each row says where we cover the item, or why it is out of scope. Counts (27 Nov, after the open-items pass): **covered 46, partly covered 5, added 3 (not written), out of scope 11** (65 rows). Items closed in the 27 Nov open-items pass that the site does not list are in "Open-items pass" below the table.
 
 | # | Site deliverable, lab, test, metric or milestone | Status | Where we cover it, or why not |
 |---|---|---|---|
 | S1 | Nova turns a guideline into research.md | covered | P2 links, P3 loop, P3.2 compile (`app/nodes.py` `nova_compile_node`), P6 scrape |
 | S2 | Extract GitHub, YouTube, other web and local references from the guideline | covered | `app/tools/links.py` `extract_links`; Phase 2 stage 2.1 |
 | S3 | Copy local .py, .ipynb and .md files | covered | `app/tools/local.py` `read_local_file`; Phase 2 stage 2.1 |
-| S4 | Summarise GitHub repos (gitingest) | added, not written | Phase 6b stage 6b.1. Needs a live tool and network |
-| S5 | Transcribe YouTube videos | added, not written | Phase 6b stage 6b.2. Needs a live model and media download |
+| S4 | Summarise GitHub repos (gitingest) | covered (fakes) | `summarise_repo` in `app/tools/media.py` with a fake reader; `HttpxRepoReader` in `app/tools/media_clients.py` (GitHub REST, not run). `tests/test_media.py`. gitingest itself is not used |
+| S5 | Transcribe YouTube videos | partly covered | `transcribe_video` in `app/tools/media.py` with a fake reader (`tests/test_media.py`). `UnwiredTranscriptReader` fails until a transcript client is chosen (open item) |
 | S6 | Scrape and clean web pages, 4 at a time, with timeouts | covered | `app/tools/scrape.py` (concurrency 4, 10 s timeout); Phase 6 stage 6.3 |
 | S7 | Firecrawl scraping | out of scope | Paid hosted crawler. Replaced by httpx (ADR-003, ADR-008) |
 | S8 | Research loop, 3 rounds, each planning gap-filling queries | covered | `app/agents/nova.py` `plan_query`; Phase 3 stage 3.1 |
@@ -31,7 +31,7 @@ Source: the site's three pages for Project 20 (problem statement, solution walkt
 | S21 | Save every version (article_000.md, article_001.md, ...) | covered | `version_name` and `write_text` in `app/tools/files.py`; Phase 5 stage 5.2 |
 | S22 | Human editing: whole article, or a selected line range | covered | `edit_whole` and `edit_selection` in `app/tools/editing.py`; Phase 4 stage 4.3 |
 | S23 | Nova and Brown as MCP servers with tools, prompts and resources, over stdio and HTTP | covered (not run) | `app/servers/`. Stdio in code. HTTP is a `mcp.run` transport flag, not run |
-| S24 | Terminal client that lists tools, loads prompts and lets an LLM call them | added, not written | Phase 9b stage 9b.1. Interactive LLM loop, needs a live model |
+| S24 | Terminal client that lists tools, loads prompts and lets an LLM call them | partly covered | `app/client.py`: `tools`, `prompts`, `prompt` and `call` over a fake session (`tests/test_client.py`). The LLM loop is not built. `McpSession` and `connect_stdio` are read statically |
 | S25 | One composed MCP server with an end-to-end prompt | added, not written | Phase 9b stage 9b.2. The in-process `run_blog` covers the flow offline |
 | S26 | Configurable models, thinking levels, rounds and paths in YAML or env | out of scope | Env variables and constants (`app/config.py`, `.env.example`), not YAML, follow the learner's convention (`AGENTS.md`). Thinking levels are a Gemini setting |
 | S27 | Reliability: LLM retries, scrape concurrency and timeouts, clear failures | covered | `max_retries=2` in `get_llm`; scrape limits (S6); `ResearchStepFailed` (S14) |
@@ -40,8 +40,8 @@ Source: the site's three pages for Project 20 (problem statement, solution walkt
 | S30 | Opik tracing | out of scope | Hosted service with an account (ADR-008). Tracer protocol keeps the door open |
 | S31 | LLM-as-judge metrics against an evaluation dataset | covered | `app/evals/judge.py`, `app/evals/dataset.py`; Phase 8. Live scores not run |
 | S32 | Dataset split: 6 samples, 2 few-shot, 1 validation, 3 test | covered | `split_samples` in `app/evals/dataset.py`; `tests/fixtures/eval_samples.json` (fictional) |
-| S33 | Metric follows_gt (compare with the ground-truth article) | covered | `METRICS["follows_gt"]`; per article, not per section (open item) |
-| S34 | Metric user_intent (guideline adherence and research anchoring) | covered | `METRICS["user_intent"]`; per article (open item) |
+| S33 | Metric follows_gt (compare with the ground-truth article) | covered | `METRICS["follows_gt"]`; per section since 27 Nov (`section_verdicts`, `app/evals/judge.py`) |
+| S34 | Metric user_intent (guideline adherence and research anchoring) | covered | `METRICS["user_intent"]`; per section since 27 Nov (`section_verdicts`) |
 | S35 | Compare two model configurations (flash vs pro) | covered (not run) | Planner and writer deployments are separate variables (Phase 0, cost-aware). The live comparison and report are Phase 8.2, not run |
 | S36 | Cost-aware: fast model for most steps, stronger model for planning | covered | `AZURE_OPENAI_PLANNER_DEPLOYMENT` vs `AZURE_OPENAI_CHAT_DEPLOYMENT` (`get_llm`, `deployment_var`) |
 | S37 | Python with uv, each component its own uv project | out of scope | Packaging choice. One `requirements.txt` for this folder (learner's setup) |
@@ -61,8 +61,8 @@ Source: the site's three pages for Project 20 (problem statement, solution walkt
 | S51 | Milestone M1: Brown on fixed research | covered | Phase 4 |
 | S52 | Milestone M2: profiles and the review loop | covered | Phase 4 |
 | S53 | Milestone M3: diagrams | covered | Phase 4b |
-| S54 | Milestone M4: Nova tools, file layout | covered | Phases 2, 3, 6; `.nova/` intermediate folder not written (open item) |
-| S55 | Milestone M5: Nova as an agent, terminal client | partly covered | Prompt and resource covered (Phase 2). Client added, not written (S24) |
+| S54 | Milestone M4: Nova tools, file layout | covered | Phases 2, 3, 6; `.nova/` written per round since 27 Nov (`record_round` and `nova_folder` in `app/tools/files.py`; `tests/test_nova_dir.py`) |
+| S55 | Milestone M5: Nova as an agent, terminal client | partly covered | Prompt and resource covered (Phase 2). Terminal client partly covered (S24) |
 | S56 | Milestone M6: Brown over MCP, composed endpoint | partly covered | Brown server (Phase 6). Composed endpoint added, not written (S25) |
 | S57 | Milestone M7: fake-model tests, tracing, dataset, two judge metrics | covered | Phases 7 and 8 |
 | S58 | Interview probes: why two agents, hallucination, review loop, injection, cost, scaling and provider swap | covered | `docs/DESIGN.md` section 13 (4 questions) and section 9 (failure modes). Cost and scaling in section 11 and Phase 9 stage 9.2 |
@@ -72,7 +72,18 @@ Source: the site's three pages for Project 20 (problem statement, solution walkt
 | S62 | Stretch: deploy Nova as a container with Postgres | out of scope | Live infrastructure. Not part of v1 |
 | S63 | Stretch: cache scraped pages and search results | covered | Not built as a separate cache. The scrape runs once per run (ADR-003). Persistent cache is an open item |
 | S64 | Image URLs from research sent to the writer (up to 30) | out of scope | Fetching images adds an untrusted fetch surface. Text only in v1 |
-| S65 | Per-section judge and outline parsing | out of scope | Needs an outline parser; per-article judgments in v1 (see S33) |
+| S65 | Per-section judge and outline parsing | covered | Heading-based outline parser `split_sections` and `section_verdicts` in `app/evals/judge.py` (27 Nov); `tests/test_judge_sections.py` |
+
+### Open-items pass (27 Nov)
+
+Closed in the same pass, and not site rows. Each one is listed in `code/README.md` under "Closed in the 27 Nov open-items pass".
+
+- Per-section judging: `split_sections` and `section_verdicts` in `app/evals/judge.py` (S33, S34, S65).
+- Relevance version 2: word forms, a small lexicon, and two-word phrases (D10, F4; ADR-009).
+- The page fetcher and the GitHub reader are closed after every run (`close_fetcher`, `run_blog`; ADR-003).
+- `style_guide.md` is read as an optional seventh profile (`load_profiles`). It was moved from `tests/fixtures/` into the profiles fixture folder.
+- GitHub and YouTube readers are injected into the compile step, and their notes appear in research.md (S4, S5).
+- The terminal client's commands are tested over a fake session (S24).
 
 ## 1. Problem framing
 
@@ -87,7 +98,7 @@ Source: the site's three pages for Project 20 (problem statement, solution walkt
 - F1. Accept a brief (`topic`, `brief` text), the profiles folder (`PROFILES_DIR`) and an optional examples folder.
 - F2. Nova runs exactly **three** research rounds. Each round plans one query with an LLM, searches, and filters the hits.
 - F3. Trusted-source filter: the host must equal an allowlisted domain or be a subdomain of it (dot boundary). Published date must be within `MAX_SOURCE_AGE_DAYS` (default 365). Undated hits are dropped. Snippets that look like instructions are dropped.
-- F4. Relevance: a hit must share at least 15% of the query's terms with its title and snippet (`RELEVANCE_MIN`).
+- F4. Relevance: a hit must score at least 0.15 on the weighted word and phrase overlap with its title and snippet (`RELEVANCE_MIN`, ADR-009).
 - F5. Nova returns numbered sources `S1..Sn`, deduplicated by URL across rounds. Each keeps the query that found it.
 - F6. Compile: the best five sources (`MAX_SCRAPES`, one per domain first) are scraped with a concurrency of 4 and a 10 s timeout. If every scrape fails, the run stops with `ResearchStepFailed`. `research.md` is written to the article folder.
 - F7. Brown detects diagram requests in the brief and generates Mermaid blocks in parallel before writing.
@@ -137,7 +148,7 @@ Source: the site's three pages for Project 20 (problem statement, solution walkt
 | D7 | Trust decision | LLM judges source trust | Allowlist, freshness and injection flag before any LLM sees the hit | Cheap, repeatable, testable. | ADR-009 |
 | D8 | Edit loop | Loop until pass; rewrite with feedback | Review, then **edit** the draft, cap from `MAX_EDITS` (default 3) | Matches the newsroom model (site R2). Cap is a routing rule. | (this file, fix pass) |
 | D9 | Hand-off | Memory only, database | Files in the article folder: `research.md`, `article_NNN.md`, `article.md` | A person can edit between agents. | ADR-007 |
-| D10 | Relevance | LLM score per hit | Term overlap, threshold 0.15 | Deterministic and testable. | ADR-009 |
+| D10 | Relevance | LLM score per hit | Weighted word and phrase overlap with a small lexicon, threshold 0.15 (27 Nov) | Deterministic and testable. | ADR-009 |
 | D11 | Review output | Free text issues | `ReviewItem` list, max five, cap enforced in code | Located, auditable comments. | (this file) |
 | D12 | Cost split | One model everywhere | Planner deployment separate from writer deployment | Planning quality drives everything after it (site). | ADR-001 |
 
@@ -300,7 +311,7 @@ Per article, with edits at the default cap of 3:
 5. Tavily basic results may not include `published_date`. Undated hits are dropped. If every round drops everything, the run ends `no_sources`. Decide in Phase 6 whether to request dates or accept the drop.
 6. Authority tiers per domain (needs learner data, S11).
 7. Persistent cache for search and pages (S63).
-8. Per-section judging with an outline parser (S33, S34).
+8. Closed 27 Nov: per-section judging with a heading-based outline parser (S33, S34, S65).
 
 ## 13. Four senior interview questions
 

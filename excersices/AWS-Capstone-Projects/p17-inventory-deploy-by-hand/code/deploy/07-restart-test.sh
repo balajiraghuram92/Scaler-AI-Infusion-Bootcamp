@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # Usage: bash code/deploy/07-restart-test.sh
-# Job: prove the data lives in PostgreSQL, not in the container.
-#   0. start one API replica (its startup creates the tables) and wait until its revision is Healthy,
-#   1. write a marker row, 2. restart the API revision, 3. wait again, 4. read the marker row back.
+# Job: prove the data lives in PostgreSQL, not in the container. Five checks, each one prints its result:
+#   0. the api has no public address, one replica starts, and the active revision is Healthy AND Running,
+#   1. write a marker row (and a product row), 2. record the replica names, restart the revision,
+#   3. check the replica names CHANGED (a new replica really started), then Healthy and Running again,
+#   4. read back the marker row, and check it appears exactly once and the product row still exists.
 #   Prints PASS or FAIL. Exits 1 on FAIL.
-# The API has internal ingress, so this script checks the revision state, not /health from your laptop.
+# The API has internal ingress, so this script checks revision and replica state, not /health from your laptop.
 # The password never goes on the command line: psql reads it from the PGPASSWORD variable.
+# Flags used here are not all verified on the day. Check them with `az containerapp replica list --help`
+# and `az containerapp revision restart --help` (see the list in code/README.md).
 set -euo pipefail
 source "$(dirname "$0")/01-env.sh"
 require_set
@@ -21,8 +25,16 @@ PG_FQDN="$(az postgres flexible-server show --resource-group "$RG_NAME" --name "
 PG_PASSWORD="$(az keyvault secret show --vault-name "$KV_NAME" --name pg-admin-password --query value -o tsv)"
 TOKEN="restart-$(date -u +%Y%m%dT%H%M%SZ)"
 
-# Scale to zero means no API replica runs until a request arrives, and the API has no public address.
-# Keep one replica during this test. The trap puts min-replicas back to 0 when the script ends, even after FAIL.
+# Check 0a: the api must stay private. A public api would make this test meaningless for the design.
+EXTERNAL="$(az containerapp show --name "$API_APP" --resource-group "$RG_NAME" \
+  --query properties.configuration.ingress.external -o tsv)"
+if [[ "$EXTERNAL" != "false" ]]; then
+  echo "FAIL: $API_APP has external ingress. Make it internal first (stage 6.2, the fix step)." >&2
+  exit 1
+fi
+
+# Scale to zero means no API replica runs until a request arrives. Keep one replica during this test.
+# The trap puts min-replicas back to 0 when the script ends, even after FAIL.
 trap 'az containerapp update --name "$API_APP" --resource-group "$RG_NAME" --min-replicas 0 --output none || true' EXIT
 az containerapp update --name "$API_APP" --resource-group "$RG_NAME" --min-replicas 1 --output none
 
@@ -32,23 +44,40 @@ run_sql() {  # usage: OUTPUT="$(run_sql "SQL")". Plain output with no headers, s
     --no-psqlrc --quiet --tuples-only --no-align --command "$1"
 }
 
-wait_for_api() {  # passes when the active revision reports Healthy
-  local attempt state
+active_revision() {
+  az containerapp revision list --name "$API_APP" --resource-group "$RG_NAME" \
+    --query "[?properties.active].name | [0]" -o tsv
+}
+
+replica_names() {  # usage: replica_names REVISION. Sorted names, one per line. Empty when no replica runs.
+  az containerapp replica list --name "$API_APP" --resource-group "$RG_NAME" --revision "$1" \
+    --query "[].name" -o tsv | sort
+}
+
+wait_for_api() {  # passes when the active revision is Healthy and Running (both fields, not one)
+  local attempt health running
   for attempt in $(seq 1 12); do
-    state="$(az containerapp revision list --name "$API_APP" --resource-group "$RG_NAME" \
+    health="$(az containerapp revision list --name "$API_APP" --resource-group "$RG_NAME" \
       --query "[?properties.active].properties.healthState | [0]" -o tsv)"
-    if [[ "$state" == "Healthy" ]]; then
+    running="$(az containerapp revision list --name "$API_APP" --resource-group "$RG_NAME" \
+      --query "[?properties.active].properties.runningState | [0]" -o tsv)"
+    if [[ "$health" == "Healthy" && "$running" == "Running" ]]; then
       return 0
     fi
-    echo "API revision not healthy yet (attempt $attempt of 12, state: ${state:-none}). Waiting 10 s."
+    echo "API revision not ready yet (attempt $attempt of 12, health: ${health:-none}, running: ${running:-none}). Waiting 10 s."
     sleep 10
   done
-  echo "FAIL: the API revision was not healthy within two minutes." >&2
+  echo "FAIL: the API revision was not Healthy and Running within two minutes." >&2
   exit 1
 }
 
 echo "0. Starting the API so its startup creates the tables"
 wait_for_api
+TABLES="$(run_sql "SELECT count(*) FROM information_schema.tables WHERE table_name IN ('products', 'stock_movements')")"
+if [[ "$TABLES" != "2" ]]; then
+  echo "FAIL: the api started but the tables are missing (found $TABLES of 2). Read the api console log." >&2
+  exit 1
+fi
 
 echo "1. Writing marker row $TOKEN"
 run_sql "INSERT INTO products (sku, name, supplier, unit_cost, reorder_point, order_quantity)
@@ -62,20 +91,34 @@ if [[ "$BEFORE" != *"$TOKEN"* ]]; then
   exit 1
 fi
 
-echo "2. Restarting the active API revision"
-REVISION="$(az containerapp revision list --name "$API_APP" --resource-group "$RG_NAME" \
-  --query "[?properties.active].name | [0]" -o tsv)"
+echo "2. Recording the running replicas, then restarting the active API revision"
+REVISION="$(active_revision)"
+BEFORE_REPLICAS="$(replica_names "$REVISION")"
+if [[ -z "$BEFORE_REPLICAS" ]]; then
+  echo "FAIL: no replica is running on $REVISION before the restart." >&2
+  exit 1
+fi
 az containerapp revision restart --name "$API_APP" --resource-group "$RG_NAME" --revision "$REVISION" --output none
 
-echo "3. Waiting for the API after the restart"
+echo "3. Waiting for the API after the restart, then checking that new replicas started"
 sleep 20   # give the old replica time to stop, so the check below sees the new one
 wait_for_api
+AFTER_REPLICAS="$(replica_names "$(active_revision)")"
+if [[ -n "$AFTER_REPLICAS" && "$AFTER_REPLICAS" == "$BEFORE_REPLICAS" ]]; then
+  echo "FAIL: the replica names did not change, so no new replica started. The restart did not happen." >&2
+  exit 1
+fi
 
-echo "4. Reading the marker row back from PostgreSQL"
+echo "4. Reading the marker row back from PostgreSQL, exactly once, and the product row"
 AFTER="$(run_sql "SELECT reason FROM stock_movements WHERE reason = '$TOKEN'")"
-if [[ "$AFTER" == *"$TOKEN"* ]]; then
-  echo "PASS: $TOKEN survived the restart."
-else
+COUNT="$(run_sql "SELECT count(*) FROM stock_movements WHERE reason = '$TOKEN'")"
+PRODUCT="$(run_sql "SELECT count(*) FROM products WHERE sku = 'RST-001'")"
+if [[ "$AFTER" != *"$TOKEN"* ]]; then
   echo "FAIL: $TOKEN is gone after the restart." >&2
   exit 1
 fi
+if [[ "$COUNT" != "1" || "$PRODUCT" != "1" ]]; then
+  echo "FAIL: expected one movement and one product row, found $COUNT movement(s) and $PRODUCT product row(s)." >&2
+  exit 1
+fi
+echo "PASS: $TOKEN survived the restart. Replicas changed, the revision was Healthy and Running, and the row was read back once."

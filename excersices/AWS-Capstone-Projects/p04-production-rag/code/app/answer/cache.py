@@ -11,7 +11,9 @@ import hashlib
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import Generic, TypeVar
 
+V = TypeVar("V")
 DEFAULT_THRESHOLD = 0.92
 DEFAULT_MAX_PER_SCOPE = 500
 
@@ -34,7 +36,9 @@ def _cosine(a: list[float], b: list[float]) -> float:
     return dot / norm if norm else 0.0
 
 
-class SemanticCache:
+class SemanticCache(Generic[V]):
+    """Holds any value (the service stores whole answers). Lookups compare vectors inside one scope only."""
+
     def __init__(self, threshold: float = DEFAULT_THRESHOLD, max_per_scope: int = DEFAULT_MAX_PER_SCOPE) -> None:
         if not 0.0 < threshold <= 1.0:
             raise ValueError("threshold must be in (0, 1]")
@@ -42,19 +46,19 @@ class SemanticCache:
             raise ValueError("max_per_scope must be at least 1")
         self._threshold = threshold
         self._max = max_per_scope
-        self._entries: dict[CacheScope, list[tuple[list[float], str]]] = {}
+        self._entries: dict[CacheScope, list[tuple[list[float], V]]] = {}
 
-    def get(self, scope: CacheScope, vector: list[float]) -> str | None:
+    def get(self, scope: CacheScope, vector: list[float]) -> V | None:
         best_score = -1.0
-        best_answer: str | None = None
-        for stored, answer in self._entries.get(scope, []):
+        best_value: V | None = None
+        for stored, value in self._entries.get(scope, []):
             score = _cosine(vector, stored)
             if score > best_score:
-                best_score, best_answer = score, answer
-        return best_answer if best_score >= self._threshold else None
+                best_score, best_value = score, value
+        return best_value if best_score >= self._threshold else None
 
-    def put(self, scope: CacheScope, vector: list[float], answer: str) -> None:
+    def put(self, scope: CacheScope, vector: list[float], value: V) -> None:
         entries = self._entries.setdefault(scope, [])
-        entries.append((list(vector), answer))
+        entries.append((list(vector), value))
         if len(entries) > self._max:
             del entries[0]  # oldest first; the bound is per scope

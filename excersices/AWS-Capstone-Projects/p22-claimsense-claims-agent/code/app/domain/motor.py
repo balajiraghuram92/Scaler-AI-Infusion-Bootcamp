@@ -6,11 +6,20 @@ worked examples.
 """
 
 from dataclasses import dataclass
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 from app.domain.money import to_cents
 
 TOTAL_LOSS_RATIO = Decimal("0.75")  # OD-3: gross above 75% of IDV is a constructive total loss
+
+
+def age_in_months(registered: date, loss: date) -> int:
+    """Whole months from first registration to the loss. The day of month must be reached to count the month."""
+    months = (loss.year - registered.year) * 12 + (loss.month - registered.month)
+    if loss.day < registered.day:
+        months -= 1
+    return months
 
 
 @dataclass(frozen=True)

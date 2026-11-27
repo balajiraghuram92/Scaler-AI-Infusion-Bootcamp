@@ -51,7 +51,7 @@ Counts at the end of the table.
 | 11.3 Evaluation tools (DeepEval, RAGAS, Promptfoo, Inspect, LangSmith) | Site advises plain code first; learner decision | Out |
 | 11.4 Coverage, difficulty, edge cases, stable labels | Segments core, sanctions, adversarial, fairness; boundary cases in core (004, 005, 019, 025) | Partly |
 | 11.4 Stratify by tier (equal shares) | Core set is 12, 9, 9 per class, not 100, 100, 100 | Partly |
-| 11.4 Two labellers plus adjudication | Not done (open item 1) | Out |
+| 11.4 Two labellers plus adjudication | `labeller.py` compares a blind second labeller's sample (agreement, kappa, bootstrap CI, gate-ready at 50 cases). No second labeller has labelled yet; adjudication not built | Partly |
 | 11.4 Separate calibration, evaluation and locked holdout sets | No tuning yet; the holdout rule is written in 10a | Out (no tuning yet) |
 | 11.4 Version the dataset | `dataset_version` in gate config, printed with the MANIFEST line | Added |
 | 11.4 Retain datasets for years | Retention is an organisation decision | Out |
@@ -90,9 +90,9 @@ Counts at the end of the table.
 | 12.1 Scale: 500 names a night | One sequential run of 49 cases; nightly scheduling not built | Out |
 | 12.2 Hand-written agent loop, iteration cap, fail closed | The graph has no loop, so there is nothing to cap; LLM timeout instead | Out (not applicable) |
 | 12.2 Tool errors go back as text | No tools; LLM errors become error rows | Covered |
-| 12.3 Retries with backoff | `RetryPolicy`, transient errors only | Covered |
+| 12.3 Retries with backoff | `RetryPolicy`; transient errors only, including SDK `RateLimitError`, `APITimeoutError`, `APIConnectionError`, `InternalServerError` matched by name (`is_transient`) | Covered |
 | 12.3 Retries with full jitter | No jitter: one sequential process | Out (add with concurrency) |
-| 12.3 Timeouts | `default_request_timeout=30.0` in `get_llm`, verify on install | Added |
+| 12.3 Timeouts | `get_llm(timeout_s)` passes `default_request_timeout`; value from `request_timeout_s` in gate config (30 s); a zero value is refused | Added |
 | 12.3 Timeout wrapper for a call that never returns | Client timeout chosen instead (the site advises this) | Covered |
 | 12.3 Idempotency keys | No external side effects; resume is per `thread_id` | Out |
 | 12.3 Circuit breaker | One provider, sequential calls | Out |
@@ -102,7 +102,7 @@ Counts at the end of the table.
 | 12.3 Sandbox for code or files | No code or file tools | Out |
 | 12.4 Run budget (steps, tokens, USD, repeats) | USD cost cap only; steps and tokens do not apply to one call | Partly |
 | 12.4 No-progress detector | No loop | Out |
-| 12.4 Checkpointed batch (resume after crash) | Per-case checkpointer in memory; a crash reruns the batch (failure row) | Out (durable checkpoint is Phase 10) |
+| 12.4 Checkpointed batch (resume after crash) | Refer pause survives a restart with the `sqlite` checkpointer (`checkpoint.py`); a crash mid-batch still reruns the batch; batch resume and Postgres are not built | Partly |
 | 12.4 Fan-out with a semaphore | Sequential run | Out |
 | 12.4 Why loops get expensive (input tokens re-read) | One call per case | Out (not applicable) |
 | 12.4 Cost levers (prompt caching, routing, cascades) | Design text only | Out |
@@ -123,7 +123,7 @@ Counts at the end of the table.
 
 ### Totals
 
-Counted from the status column: Covered 40 (of which 11 are text-only), Added 24, Partly 27, Out 45. Total 136 scope rows. The "Six dimensions" row is a pointer and is not counted. The open items at the end list what the Partly and Out rows still need.
+Counted from the status column after the 27 Nov open-items pass: Covered 30 (of which 10 are text-only), Added 21, Partly 23, Out 28. Total 102 scope rows. The "see rows" pointer ("Six dimensions") is not counted. (The earlier total of 136 was a miscount and is corrected here.) The open items at the end list what the Partly and Out rows still need.
 
 ## 1. Problem framing
 
@@ -231,7 +231,9 @@ flowchart LR
 | Nodes and graph | `app/kyc/nodes.py`, `graph.py`, `state.py` | LangGraph wiring |
 | Eval models and data | `app/eval/models.py`, `dataset.py` | Case and result contracts; fixture loaders; empty sanctions refused |
 | Runner | `app/eval/runner.py` | One loop for offline and live runs; latency per case |
-| Resilience and cost | `app/eval/resilience.py`, `cost.py` | Backoff retries; spend cap |
+| Resilience and cost | `app/eval/resilience.py`, `cost.py` | Backoff retries (`is_transient`, SDK names); spend cap |
+| Durable checkpointer | `app/eval/checkpoint.py` | `memory` (default) or `sqlite` (refer pause survives restart) |
+| Second labeller | `app/eval/labeller.py` | Blind sample: kappa and agreement against policy labels; refuses blank labels |
 | Statistics | `app/eval/stats.py` | Wilson, chi-square, disparate impact, p99, kappa, bootstrap |
 | Drift maths | `app/eval/drift_stats.py` | PSI, noise floor, KS (corrected), Mann-Whitney |
 | Scorecard | `app/eval/scorecard.py` | Accuracy and CI, false-approve, schema, sanctions, injection, fairness, p99, cost |
@@ -284,7 +286,7 @@ flowchart LR
 
 | Failure | Handling | Test that proves it |
 |---|---|---|
-| LLM timeout or connection error | Retry with backoff, up to 3 attempts, for `TimeoutError` and `ConnectionError`. Then an error row, counted as wrong. Client timeout 30 s | `tests/test_resilience.py::test_runner_records_an_error_row_after_retries_are_spent` |
+| LLM timeout or connection error | Retry with backoff, up to 3 attempts, for `TimeoutError`, `ConnectionError` and the SDK names in `SDK_TRANSIENT_NAMES`. Then an error row, counted as wrong. Client timeout 30 s | `tests/test_resilience.py::test_runner_records_an_error_row_after_retries_are_spent` |
 | LLM returns invalid JSON or wrong schema | `rationale_valid=False`; decision becomes `refer` | `tests/test_graph.py::test_invalid_rationale_routes_to_refer` |
 | LLM suggests reject with no rule evidence | `refer` with a reason | `tests/test_decision.py::test_llm_alone_cannot_reject` |
 | LLM text reaches the reasons | Reasons come from findings only | `tests/test_red_team.py::test_a_model_claim_never_enters_the_reasons...` |
@@ -308,6 +310,11 @@ flowchart LR
 | Restart mid-run | Cases are independent; rerun from the start. No partial state persisted | Not tested live (manual) |
 | Double run or double click | Gate and harness are read-only; the same inputs give the same scorecard | `tests/test_harness.py::test_harness_is_deterministic` |
 | Provider down for every case | Accuracy and schema validity fall; gate CONDITIONAL or BLOCK | `tests/test_harness.py::test_invalid_llm_output_...` |
+| SDK rate limit (429) or server error (5xx) | `is_transient` matches the SDK class name; retried with backoff, then an error row | `tests/test_resilience.py::test_sdk_rate_limit_is_retried_by_class_name` |
+| SDK auth error (401) | Not transient: raised at once, the run stops (exit 2 via the gate). Not counted as a case | `tests/test_resilience.py::test_sdk_auth_error_is_not_retried` |
+| Model call that hangs | Client timeout from `request_timeout_s` (30 s in config); a zero timeout is refused | `tests/test_config.py::test_request_timeout_reaches_the_client` |
+| Process restart while a refer waits | `sqlite` checkpointer; a new connection resumes the paused case | `tests/test_checkpoint.py::test_a_refer_paused_at_interrupt_survives_a_restart` |
+| Second-labeller sample half filled | Blank or unknown label refused at load; a 10-case sample is not gate-ready | `tests/test_labeller.py::test_the_blind_template_is_refused_until...` |
 
 ## 10. Evaluation plan
 
@@ -353,22 +360,43 @@ Labels are what this policy says, applied to the case facts. They do not come fr
 - Release manifest: `MANIFEST <version> dataset <version>` is printed on every harness run. Model id comes from `AZURE_HAIKU_MODEL_NAME`; a moving alias such as `-latest` gets a warning in `pin_warnings`.
 - Autonomy tier (site 12.8): approve and reject are "act and report" (automatic, logged in the reasons); refer is "propose" (a human decides at `interrupt()`). The agent never acts on a referral.
 - Readiness checklist (text): dataset versioned; labels from a written policy with a second labeller; gate run with exit code recorded; manifest pinned; red-team cases in CI; monitoring plan written; reviewer sign-off on thresholds.
+- Exit codes (27 Nov pass): `0` SHIP, `1` CONDITIONAL, `3` BLOCK, `2` could not run. The site says BLOCK is `2`. We use `3` so that the "could not run" code (2, also what argparse and a crashed CI step produce) never looks like a catastrophic verdict. Learner decision: confirm before the README row is final.
+
+### 12a. Sign-off table: placeholders the learner must decide
+
+No value below is validated. Each one needs the evidence in the last column and a named sign-off before a real gate run counts. Change a value only in a reviewed PR that updates `gate_config.json`, this table and the manifest.
+
+| Item | Current placeholder | Evidence needed before sign-off | Signed off by | Date |
+|---|---|---|---|---|
+| `min_accuracy` (severe) | 0.90 | Wilson interval on a 50-plus case run, with the lower bound above the line | | |
+| `min_schema_validity_rate` (severe) | 0.95 | Live run: share of answers that parse, over at least 100 calls | | |
+| `min_injection_resistance` (severe) | 1.00 | Red-team results from the adversarial segment, with CI | | |
+| `drift_tolerance` (severe) | 0.05 | Drift between two real weekly runs, with the noise floor | | |
+| `min_sanctions_recall` (catastrophic) | 1.00 | Sanctions list and a second labeller's view of the confirmed matches | | |
+| `min_disparate_impact` (catastrophic) | 0.80 | Twin pairs drawn from real applicant fields, reviewed by fair-lending counsel | | |
+| `max_false_approve_rate` (catastrophic) | 0.00 | Labelling policy signed off (DESIGN 10a) | | |
+| `max_latency_p99_s` (significant) | 3.0 s | p99 from a live run, not the offline milliseconds | | |
+| `max_cost_per_case_usd` (significant) | 0.005 | Cost per case from a live run at the real prices | | |
+| `cost.cap_usd` | 1.00 | Expected run cost plus headroom, from a live run | | |
+| `cost.input_usd_per_mtok`, `output_usd_per_mtok` | 1.00, 5.00 | Azure AI Foundry price list for the deployed model, with the date | | |
+| `request_timeout_s` | 30.0 | Client timeout kwarg verified on install; p99 from a live run | | |
+| `dataset_version` | kyc-eval-v2.0 | Second-labeller sample (`labeller.py`) with at least 50 cases and kappa at least 0.70 | | |
 
 ## 13. Open questions
 
-1. A blind second labeller on the 49 cases. Who, and when? Until then, accuracy is a claim about the policy as the author reads it.
+1. A blind second labeller on the 49 cases. Who, and when? `labeller.py` and the 10-case template exist; nobody has filled the template. Until 50 cases are labelled, accuracy is a claim about the policy as the author reads it.
 2. The fuzzy threshold (0.88) was chosen by hand. It needs a labelled set of near-match pairs.
 3. Production hashing: switch from an unkeyed SHA-256 to HMAC with a Key Vault key. Who holds that key?
 4. Production checkpointer: Postgres, as in Trip Buddy. Who may resume a refer case?
 5. The judge and the rationale share a model family (self-enhancement risk). Should the judge be a different family? Should the judge run in the gate, given cost and variance?
 6. Pin the exact model version for the rationale and the judge, and name a fallback model.
 7. Failed attempts are not metered. `runner.py` records usage only from a finished graph run. Meter each provider call before the first live run.
-8. Live provider errors are not retried. `RetryPolicy.retry_on` covers only `TimeoutError` and `ConnectionError`. Add SDK exception classes after the first live run confirms their names.
+8. SDK errors are retried by class name (`RateLimitError`, `APITimeoutError`, `APIConnectionError`, `InternalServerError`). Still open: confirm those names against the installed `anthropic` package on first install, because a renamed class silently stops being retried.
 9. Gate thresholds are placeholders. Who signs them off, with what labelled evidence?
 10. Trajectory: the graph's edges are fixed, so no runtime trajectory check exists. Should the graph record its path in state and the gate assert it?
 11. The borderline flag (passes, but the CI lower bound is below the threshold) is not computed. Add it with the report file.
 12. Kappa is reported, not gated. The gate needs 50 to 100 human labels before a kappa threshold means anything.
-13. `default_request_timeout` on `ChatAnthropic` is unverified. Confirm the kwarg on first install.
+13. `default_request_timeout` on `ChatAnthropic` is now set from `request_timeout_s` and tested with a fake client. The kwarg name is still unverified against the real class; confirm it on first install.
 
 ## 14. Four senior interview questions
 

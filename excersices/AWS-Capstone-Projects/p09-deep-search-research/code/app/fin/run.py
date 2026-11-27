@@ -1,5 +1,6 @@
 """Entry point for the finance track: python -m app.fin.run "question". Builds the live clients from .env and runs deep_search.
-REFERENCE CODE NOT RUN: needs FINANCIAL_DATASETS_API_KEY, SEC_EDGAR_EMAIL, TAVILY_API_KEY and the Azure settings.
+OUT OF SCOPE FOR THE OFFLINE REFERENCE (DESIGN section 0, rows 21 to 23): reference code, never run.
+Needs FINANCIAL_DATASETS_API_KEY, SEC_EDGAR_EMAIL, TAVILY_API_KEY and the Azure settings.
 The finance track applies the wall-clock limit (RESEARCH_TIMEOUT_S) only; see DESIGN section 14.6."""
 import sys
 import time

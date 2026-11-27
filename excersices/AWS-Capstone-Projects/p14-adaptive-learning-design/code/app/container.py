@@ -43,7 +43,12 @@ class Container:
 
 def _providers(settings: Settings, llm: Any | None) -> dict[str, Provider]:
     def breaker() -> CircuitBreaker:
-        return CircuitBreaker(settings.breaker_failure_threshold, settings.breaker_cooldown_seconds)
+        return CircuitBreaker(
+            failure_rate=settings.breaker_failure_rate,
+            window_seconds=settings.breaker_window_seconds,
+            min_calls=settings.breaker_min_calls,
+            cooldown_seconds=settings.breaker_cooldown_seconds,
+        )
 
     if llm is not None:
         return {"primary": Provider("primary", llm, breaker())}
@@ -68,6 +73,7 @@ def build_container(settings: Settings, llm: Any | None = None) -> Container:
         attempts=settings.retry_attempts,
         base_seconds=settings.retry_base_seconds,
         counters=telemetry.counters,
+        call_timeout_s=settings.llm_call_timeout_seconds,
     )
     cap = DailyCostCap(sf, settings.daily_cap_paise)
     pricing = Pricing(settings.input_paise_per_1k, settings.output_paise_per_1k)

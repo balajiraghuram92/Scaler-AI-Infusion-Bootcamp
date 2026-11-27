@@ -1499,7 +1499,7 @@ Delivers: a Dockerfile checked statically, and the wiring steps that are designe
     3. What does a static test prove about a Dockerfile? <details><summary>Answer key (tutor only)</summary>Points: the text rules; not that the image builds.</details>
 13. **Done when:** the static test passes and the learner can say what the build step would prove that the test does not.
 
-### Stage F6.2: Wiring the new steps into the graph (designed, not written)
+### Stage F6.2: Wiring the new steps into the graph (written in the open-items pass; the walk-through is F7.1 to F7.3)
 
 1. **Goal:** the learner designs, and then writes if they choose, the wiring of `policy_check`, `motor_fraud` and `motor_route` into the graph, and the override check in the resume route. The reference code does not do this.
 2. **Files the learner creates or edits:** `app/graph/build.py`, `app/graph/nodes_decision.py`, `app/api/claims.py` (the resume route), plus new node functions.
@@ -1531,6 +1531,120 @@ Delivers: a Dockerfile checked statically, and the wiring steps that are designe
     2. What happens if the note check runs after `begin_resume`? <details><summary>Answer key (tutor only)</summary>Points: the claim is stuck in `resuming`.</details>
     3. Which test proves the owner still cannot resume? <details><summary>Answer key (tutor only)</summary>Points: `test_claim_owner_cannot_resume_own_claim_even_with_the_reviewer_role`.</details>
 13. **Done when:** the learner's wiring passes the full suite, or the learner records in the retro that the wiring is still open.
+
+## Phase F7: Open-items pass (27 Nov 2026): motor wiring, override note, list endpoint
+
+Delivers: the motor path in the graph, read through a `DocumentReader` interface with a fake, the override note in the resume route, and `GET /api/claims`. Done when (PHASES.md): `test_motor_graph.py`, `test_motor_api.py` and `test_readers.py` pass with the fake reader. The LLM reader is not in this stage.
+
+### Stage F7.1: Reading documents and the policy check
+
+1. **Goal:** a motor claim's facts come from a `DocumentReader`, merge without overwriting, and a failed policy check skips coverage and the amount.
+2. **Files the learner creates or edits:** `app/domain/readers.py`, `app/schemas_motor.py`, `app/graph/nodes_motor.py`, `tests/fakes.py`, `tests/test_readers.py`.
+3. **Reference:** `code/app/domain/readers.py:17` (`DocumentReader.read`), `:22-32` (`read_motor_facts`: merge at 26-28, validation at 30-32); `code/app/schemas_motor.py:13` (`SurveyLine`), `:23` (`MotorFacts`); `code/app/graph/nodes_motor.py:23-43` (`motor_extract`), `:45-72` (`motor_policy_check`), `:75-76` (`route_after_motor_policy`); `code/tests/fakes.py` (whole file).
+4. **Concepts to look up:** `typing.Protocol`, pydantic `ValidationError`, `Literal`, `Decimal` fields, `model_dump(mode="json")`, a conditional edge function.
+5. **Concept questions before coding:**
+   1. Why does the merge raise on a conflict instead of letting the later document win? <details><summary>Answer key (tutor only)</summary>Points: two documents that disagree are a contradiction, and contradictions are fraud evidence; silent overwrite hides it.</details>
+   2. Why is the FIR date a separate field and not compared inside the reader? <details><summary>Answer key (tutor only)</summary>Points: a different FIR date is a fraud signal (25 points), not a read error; the fraud node compares the two dates.</details>
+   3. Why does a failed policy check go straight to fraud and not to coverage? <details><summary>Answer key (tutor only)</summary>Points: no coverage call is paid for a claim the policy already fails; the fraud score and the queue still apply.</details>
+6. **Pseudocode:**
+   1. For each document, ask the reader for its fields and merge them; raise if a key already has a different value.
+   2. Validate the merged dict as `MotorFacts`; wrap a validation error as `ExtractionError`.
+   3. In `motor_extract`, dump the facts to JSON-safe state and build the three money facts the coverage prompt reads.
+   4. In `motor_policy_check`, call `check_policy_facts`; on issues, write a `not_covered` verdict and zero payable.
+   5. The conditional edge returns `motor_fraud` when there are issues, else `retrieve_clauses`.
+7. **Learner writes:** the merge loop with its conflict check; the `FakeDocumentReader`; the two node factories; the edge function. Write `test_readers.py` first.
+8. **Review checklist (tutor):**
+   - The conflict check runs before the overwrite.
+   - `model_dump(mode="json")` is used before anything enters the graph state.
+   - The failed-policy verdict has zero payable and an empty breakdown.
+   - The edge function names only nodes that exist in `build.py`.
+9. **Common mistakes:**
+   - Letting `merged[key] = value` run before the check. Spot it: `test_documents_that_disagree_on_a_field_raise_and_do_not_overwrite` fails.
+   - Passing `Decimal` objects into state. Spot it: the SQLite checkpointer cannot store them as plain JSON.
+   - Calling the coverage model on the failed path. Spot it: `test_failed_policy_check_skips_coverage_and_the_amount` raises because the fake model has no reply.
+10. **Verify:** `pytest tests/test_readers.py tests/test_motor_graph.py -q`. Pass: the reader tests pass; `test_failed_policy_check_skips_coverage_and_the_amount` passes.
+11. **Known reference issues:** the LLM reader is not written, so there is no production read of a PDF (DESIGN.md section 12, item 13).
+12. **Recall questions after the stage:**
+    1. Which document-merge case would be silently wrong without the check? <details><summary>Answer key (tutor only)</summary>Points: two different loss dates; the second would overwrite the first.</details>
+    2. Why does `motor_policy_check` write `payable` as a string? <details><summary>Answer key (tutor only)</summary>Points: graph state must be JSON-safe; Decimal is stored as a string (ADR-002 style).</details>
+    3. What does the failed-policy test prove that a passing test would not? <details><summary>Answer key (tutor only)</summary>Points: that no model call happens; an empty fake model would raise if one did.</details>
+13. **Done when:** the reader tests and the failed-policy test pass, and the learner can say why the FIR date is not an error.
+
+### Stage F7.2: The motor amount, fraud score, queues and the wiring
+
+1. **Goal:** the motor amount is line by line in Decimal, the fraud score is points, the queue sets the decision, and `build.py` joins the two paths.
+2. **Files the learner creates or edits:** `app/graph/nodes_motor.py` (`motor_assess`), `app/graph/nodes_motor_route.py`, `app/graph/build.py`, `app/domain/decision.py`.
+3. **Reference:** `code/app/graph/nodes_motor.py:83-118` (`motor_assess`), `:79-80` (`route_after_citations`); `code/app/graph/nodes_motor_route.py:29-52` (`_signal_codes`), `:55-86` (`make_motor_fraud`), `:88-123` (`make_motor_route`); `code/app/graph/build.py:43-49` (`route_by_claim_type`, `route_after_decide`), `:52-86` (`build_claim_graph`; the edge wiring is at 71-82); `code/app/domain/decision.py:30-` (`decision_hash` with `queue`); `code/app/domain/motor.py:17-22` (`age_in_months`).
+4. **Concepts to look up:** `add_conditional_edges`, a router that returns a node name, a `zip` over a pipeline list, `Decimal` quantize, a payload hash over sorted lists.
+5. **Concept questions before coding:**
+   1. Why is `check_citations` taken out of the zip edges? <details><summary>Answer key (tutor only)</summary>Points: it now branches to `motor_assess` or `calculate_payable`; a single outgoing edge cannot do both.</details>
+   2. Why must the queue sit inside the payload hash? <details><summary>Answer key (tutor only)</summary>Points: a reviewer must approve the queue they were shown; otherwise an SIU claim could be approved as an adjuster claim.</details>
+   3. Why is the age counted in whole months and not days? <details><summary>Answer key (tutor only)</summary>Points: DEP-1 bands are in months; the day-of-month rule decides whether the current month counts.</details>
+6. **Pseudocode:**
+   1. If covered, compute the age, call `assess_lines` with the policy's depreciation table, then `assess_claim`; otherwise write zero payable.
+   2. Score the fraud rules into codes, then `score_signals` with the inconsistency severity.
+   3. Call `choose_queue`; the decision is `auto_approve` only for AUTO_APPROVE.
+   4. Hash the decision, payable, flags, clauses and the queue.
+   5. In `build.py`, branch after intake, keep `check_citations` out of the zip, and send `motor_route` through `route_after_decide`.
+7. **Learner writes:** `motor_assess`, `_signal_codes`, `make_motor_route`, the three edits in `build.py`. Write `test_motor_graph.py` assertions first.
+8. **Review checklist (tutor):**
+   - Money is `Decimal` from the policy table and survey strings only.
+   - The SIU claim scores 70 and reaches the SIU queue.
+   - No edge leaves a node twice (`check_citations` has one conditional edge).
+   - The queue is in the hash.
+9. **Common mistakes:**
+   - Forgetting `check_citations` in the zip, which keeps the general edge and skips the motor path. Spot it: `test_clean_motor_claim_runs_every_motor_node_in_order` shows no `motor_assess`.
+   - Using floats for depreciation. Spot it: the quantized totals stop matching 12,050.00.
+   - Leaving the queue out of the hash. Spot it: `test_payload_hash_binds_the_queue` fails.
+10. **Verify:** `pytest tests/test_motor.py tests/test_motor_graph.py tests/test_age_and_prices.py -q`. Pass: CLM-M1001 is 12,050.00 and CLM-M1019 scores 70.
+11. **Known reference issues:** the rates in `core/prices.py` are assumptions and are not checked (DESIGN.md section 0, row 24). `nodes_decision.py` is 167 lines, over the guideline; split it in a later pass.
+12. **Recall questions after the stage:**
+    1. Which motor edge would a missing `check_citations` change break? <details><summary>Answer key (tutor only)</summary>Points: the edge from citations to `motor_assess`; the claim would skip the amount.</details>
+    2. Why is the recommendation derived from the verdict and not stored by the LLM? <details><summary>Answer key (tutor only)</summary>Points: the LLM only judges coverage; the recommendation is a code mapping (ADR-006).</details>
+    3. Which test shows that the owner cannot approve an SIU claim? <details><summary>Answer key (tutor only)</summary>Points: `test_owner_cannot_resume_own_motor_claim_in_the_graph`.</details>
+13. **Done when:** the motor graph tests pass and the learner can name the queue for score 50 and for payable above 50,000.
+
+### Stage F7.3: The override note, the claims list and the letter
+
+1. **Goal:** a reviewer cannot override the AI without a note; a caller sees only their claims; the detail carries the letter.
+2. **Files the learner creates or edits:** `app/api/claims.py`, `app/graph/nodes_review.py`, `tests/test_motor_api.py`.
+3. **Reference:** `code/app/api/claims.py:51-56` (`list_claims`), `:101-107` (`pending` and the override check), `:85-107` (`resume_claim`, the order of checks); `code/app/graph/nodes_review.py:75-84` (the letter block in `finish`); `:34` (the queue in the reviewer payload).
+4. **Concepts to look up:** `response_model=list[...]`, a route with `""` under a prefix, `HTTPException(400)`, the order of checks in a handler.
+5. **Concept questions before coding:**
+   1. Why is the override check placed before `begin_resume` and after the hash check? <details><summary>Answer key (tutor only)</summary>Points: a 400 must leave the claim `awaiting_review`; the hash check comes first so a wrong hash is still a 409.</details>
+   2. What does the list query filter on, and why is that enough? <details><summary>Answer key (tutor only)</summary>Points: `user_id` from the header via `list_for_user`; no body value is read.</details>
+   3. Why can an empty AI recommendation never satisfy the override rule? <details><summary>Answer key (tutor only)</summary>Points: `""` is not `APPROVE` or `REJECT`, so any action needs a note: a safe default.</details>
+6. **Pseudocode:**
+   1. Route `GET /claims`: call `list_for_user` with the header user id; map each row to `ClaimOut`.
+   2. In `resume_claim`, after the owner check and the hash check, call `override_needs_note` with the stored recommendation; raise 400 if true.
+   3. In `finish`, for a motor claim, render the letter from the approval status and breakdown.
+   4. In `get_claim`, return `letter` from the graph state.
+7. **Learner writes:** the list route, the override check, the letter block; `test_motor_api.py` before the code.
+8. **Review checklist (tutor):**
+   - The override check runs after the owner refusal.
+   - It runs before `begin_resume`.
+   - The list route takes no user id from the query or the body.
+   - The letter's approved branch only runs when the breakdown has its keys.
+9. **Common mistakes:**
+   - Checking the note after `begin_resume`. Spot it: `test_override_without_a_note_is_400_and_the_claim_keeps_waiting` shows `resuming`.
+   - Reading `user_id` from a query parameter. Spot it: the cross-user list test fails.
+   - Rendering the approved letter for a policy-failed claim (no breakdown keys). Spot it: a KeyError at finish.
+10. **Verify:** `pytest tests/test_motor_api.py -q`. Pass: 4 tests green. Then `pytest -q` for the whole suite.
+11. **Known reference issues:** a reviewer can still approve a policy-failed motor claim (DESIGN.md section 12, item 16). Signed tokens are an open decision (item 15).
+12. **Recall questions after the stage:**
+    1. What stays unchanged in the database after a 400 on resume? <details><summary>Answer key (tutor only)</summary>Points: the status stays `awaiting_review`; `begin_resume` never ran.</details>
+    2. How does a caller see another user's claim in the list? <details><summary>Answer key (tutor only)</summary>Points: they cannot: the filter is the header user id, and the test shows the separation.</details>
+    3. Why does the letter use the payable from the calculation and not from the LLM? <details><summary>Answer key (tutor only)</summary>Points: money is never LLM output (DESIGN.md section 4, D3).</details>
+13. **Done when:** the four API tests pass and the learner can say what the 400 protects against.
+
+## Phase F7 end
+
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (only what the learner ran), *Read statically* (the reader, the motor nodes, the wiring, the resume route) and *Untested* (the LLM reader, the 20-claim scorecard, the teardown script, the rupee rates, a real process restart).
+- **Four senior interview questions:**
+  1. Why does a reader's disagreement raise instead of being resolved by the model? <details><summary>Hint (tutor only)</summary>Hint: a contradiction between documents is fraud evidence (ADR-003 style: fail closed).</details>
+  2. Why is the queue bound into the payload hash? <details><summary>Hint (tutor only)</summary>Hint: the reviewer must approve what they saw; test `test_payload_hash_binds_the_queue`.</details>
+  3. What does the header-role limit allow, and what would signed tokens change? <details><summary>Hint (tutor only)</summary>Hint: any caller can send another id with the reviewer header; a validated token fixes it (DESIGN.md section 12, items 9 and 15).</details>
+  4. Why does the cost function carry assumed rates, and what must happen before a cost is quoted? <details><summary>Hint (tutor only)</summary>Hint: check the provider's live price and today's rate; the test checks arithmetic, not the price.</details>
 
 ## Fix pass phase end
 

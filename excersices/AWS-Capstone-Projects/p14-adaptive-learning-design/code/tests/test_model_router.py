@@ -22,10 +22,10 @@ def test_router_rules_by_task():
         tier_for("unknown-task")
 
 
-def _gateway(primary, backup=None, attempts=3, threshold=5):
-    providers = {"primary": Provider("primary", primary, CircuitBreaker(threshold, 30))}
+def _gateway(primary, backup=None, attempts=3, min_calls=5):
+    providers = {"primary": Provider("primary", primary, CircuitBreaker(min_calls=min_calls, cooldown_seconds=30))}
     if backup is not None:
-        providers["backup"] = Provider("backup", backup, CircuitBreaker(threshold, 30))
+        providers["backup"] = Provider("backup", backup, CircuitBreaker(min_calls=min_calls, cooldown_seconds=30))
     counters = Counters()
     gateway = LlmGateway(providers, attempts=attempts, base_seconds=0.0, sleep=_no_sleep, counters=counters)
     return gateway, counters
@@ -79,7 +79,7 @@ async def test_non_transient_error_is_raised_and_not_rerouted():
 async def test_open_breaker_skips_the_provider_without_calling_it():
     primary = FailingLLM(responses=["x"], error=TimeoutError("down"))
     backup = ScriptedToolLLM(messages=script("from the backup", "still the backup"))
-    gateway, counters = _gateway(primary, backup, attempts=1, threshold=1)
+    gateway, counters = _gateway(primary, backup, attempts=1, min_calls=1)  # one failure is a 100% rate
     await gateway.ainvoke("first")  # primary fails once, the breaker opens, backup answers
     calls_before = primary.calls
     await gateway.ainvoke("second")

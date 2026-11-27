@@ -1,14 +1,19 @@
 """Pattern 9, tool-using agent: each step the model picks one action (search one domain, calculate, or answer).
-Code runs the tool, checks the domain name, counts the steps and enforces the cap. At the cap it abstains (ADR-004)."""
+Code runs the tool, checks the domain name, counts the steps and enforces the cap.
+At the cap (site 10.x, ADR-004): the best answer so far, labelled INCOMPLETE, if every figure in it is in the evidence;
+otherwise INSUFFICIENT_EVIDENCE. One answer call is made after the cap, on top of the step budget."""
 
 from langchain_core.language_models import BaseChatModel
 
 from app.config import ABSTAIN_TOKEN, AGENT_MAX_STEPS
+from app.evaluation.figures import unsupported_figures
 from app.llm.outputs import AgentAction
 from app.llm.prompts import answer_prompt
 from app.llm.prompts_agent import agent_step_prompt
 from app.patterns.agent_tools import calculation_chunk
-from app.patterns.common import Run, dedupe
+from app.patterns.common import Run, dedupe, is_abstention
+
+CAP_NOTE = "The step budget ran out. Say the answer is incomplete and name what is missing. Never estimate a figure."
 from app.retrieval.base import Retriever
 from app.schemas import Chunk, Result
 
@@ -47,9 +52,15 @@ def answer(
             else:
                 evidence.append(chunk)
                 run.note(f"step {step}: {chunk.text}")
-    else:  # the loop used every step without an answer
-        run.note(f"step cap {max_steps} reached without an answer; abstaining (ADR-004)")
-        return run.finish(f"{ABSTAIN_TOKEN}: the agent used {max_steps} steps without a complete answer.", evidence)
+    else:  # the loop used every step without an answer: best answer so far, marked incomplete, or abstain
+        run.note(f"step cap {max_steps} reached without an answer; writing the best answer so far")
+        if not evidence:
+            return run.finish(f"{ABSTAIN_TOKEN}: the agent used {max_steps} steps and found no evidence.", [])
+        draft = run.ask(answer_prompt(question, evidence, notes=[CAP_NOTE]))
+        if is_abstention(draft) or unsupported_figures(draft, [c.text for c in evidence]):
+            run.note("draft abstained or had a figure the evidence does not contain; abstaining")
+            return run.finish(f"{ABSTAIN_TOKEN}: the agent used {max_steps} steps without a complete answer.", evidence)
+        return run.finish(f"INCOMPLETE: {draft}", evidence)
     if not evidence:
         return run.finish(f"{ABSTAIN_TOKEN}: the agent found no evidence.", [])
     return run.finish(run.ask(answer_prompt(question, evidence)), evidence)

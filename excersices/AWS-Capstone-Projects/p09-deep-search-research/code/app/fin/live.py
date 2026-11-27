@@ -1,5 +1,6 @@
 """Live clients for the finance tools: thin HTTP wrappers around the offline parsers in data.py.
-REFERENCE CODE NOT RUN: these calls need keys and the network. Only their parsing and the fail-fast checks are tested.
+OUT OF SCOPE FOR THE OFFLINE REFERENCE (DESIGN section 0, rows 21 to 23): these calls need keys and the network.
+Reference code, never run. Only the parsing in data.py and the fail-fast checks here are tested offline.
 Non-LLM REST calls may use httpx (AGENTS.md). Every model call still goes through get_llm."""
 import os
 import re

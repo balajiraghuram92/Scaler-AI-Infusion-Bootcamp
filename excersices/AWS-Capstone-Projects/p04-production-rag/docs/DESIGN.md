@@ -6,7 +6,9 @@ Status: written 26 Nov 2026. Fix pass 27 Nov 2026 added the scope table, the ext
 
 Source: `AWS-Capstone/production-rag/index.html` (Project 4, modules 00 to 14, labs, simulations and the capstone exercises). Covered = built in code, with a test. Added = design and phase row, reference code partly or not written (see the Stage column in PHASES.md). Out = not built, with the reason.
 
-Counts (60 rows): **built in code, including partial: 33**; **mixed (code for part, design for the rest): 5** (rows 18, 22, 32, 42, 43); **design and phase only: 19**; **out of scope: 3** (rows 54, 55, 60).
+Counts (77 rows, after the 27 Nov open-items pass; rows 61 to 77 were added then): **built in code, including partial: 38**; **mixed (code for part, design for the rest): 5** (rows 18, 22, 32, 42, 43); **design and phase only: 29**; **out of scope: 5** (rows 54, 55, 60, 76, 77). Row 77 is a learner decision: AGENTS.md says the learner writes the labs.
+
+Rows added on 27 Nov from a second read of the site page: 61 to 75 were missing from the first table. Rows 76 and 77 are the reading module and the lab scripts.
 
 | # | Site deliverable (module) | Where we cover it | Status |
 |---|---|---|---|
@@ -17,7 +19,7 @@ Counts (60 rows): **built in code, including partial: 33**; **mixed (code for pa
 | 5 | Retries with back-off 10, 30, 60 s; dead-letter (M4) | `ingest/worker.py`, `ingest/jobs.py` (P6) | covered |
 | 6 | Idempotency: deterministic chunk ids, replace in one transaction (M4) | `ingest/chunking.py`, `replace_document` in both stores (P1, P3) | covered |
 | 7 | Duplicate upload returns the existing document (M4, exercise 1) | `intake.submit` returns `duplicate: true` (P6) | covered |
-| 8 | Delete a document and its chunks (M13, exercise 5) | `DELETE /documents/{id}` (P6). Cached answers are not yet dropped (open item 13) | covered (partial) |
+| 8 | Delete a document and its chunks (M13, exercise 5) | `DELETE /documents/{id}` (P6). Cached answers built from it are dropped by the index version (row 73, closed 27 Nov) | covered |
 | 9 | Heading and table extraction; font-size headings (M5) | Markdown and HTML headings in `html_markdown.py` (P1). Font-size headings and PDF tables are not built | added |
 | 10 | Page routing: text, scanned, mixed; OCR only where needed (M5) | `ingest/page_route.py` (P1). `pdf_adapter.py` still uses its own empty-text test | covered (routing function) |
 | 11 | VLM escalation when OCR output is poor (M5) | `needs_vlm` in `page_route.py` (P1). The VLM call is not built | covered (decision only) |
@@ -46,9 +48,9 @@ Counts (60 rows): **built in code, including partial: 33**; **mixed (code for pa
 | 34 | Online signals and slices by question type (M10) | `question_type` in each case, slices in the runner (P7). Online feedback is not built | covered (slices) |
 | 35 | Access control in retrieval with groups from the verified caller (M11) | `access.py`, `retrieval/acl.py`, `X-Groups` (P3, P5, P6). Header stands in for auth (ADR-003) | covered |
 | 36 | PII redaction at ingest with checksums: Aadhaar, PAN, card, mobile, email (M11) | `security/pii.py`, `security/checksums.py` (P1) | covered |
-| 37 | Injection: detect, strip, label untrusted, log (M11) | `security/injection.py` (P1, P5). Chunk quarantine is not built; the wrapped-attack gap is a strict xfail test | covered (partial) |
+| 37 | Injection: detect, strip, label untrusted, log (M11) | `security/injection.py` (P1, P5). Chunk quarantine (row 70) closes the wrapped attack (27 Nov) | covered |
 | 38 | Tracing: trace id and per-stage spans (M12) | `trace_id` and `stage_ms` in every answer and log (P4, P6) | covered (JSON logs) |
-| 39 | Semantic cache at 0.92, scoped by groups and index version (M12) | `answer/cache.py` (P8). Not yet called by `RagService` | covered (module) |
+| 39 | Semantic cache at 0.92, scoped by groups and index version (M12) | `answer/cache.py` (P8), called by `RagService.ask` since 27 Nov. Grounded answers only | covered |
 | 40 | Prompt caching, embedding cache, batch APIs (M12) | Design rows only (P8) | added |
 | 41 | Cost per query in Decimal; cost levers (M12) | `cost.py` (P0), `cost_usd` in answers (P6) | covered |
 | 42 | Latency budget by stage and streaming (M12) | `StageTimer` per stage (P0). Streaming is not built | covered (timers), added (streaming) |
@@ -70,6 +72,23 @@ Counts (60 rows): **built in code, including partial: 33**; **mixed (code for pa
 | 58 | S3 or MinIO object storage (M3) | Swapped for the local folder, ADR-005 | covered (swapped) |
 | 59 | Tesseract, Textract and VLM OCR providers (M5) | Interface only. Azure Document Intelligence is the target, ADR-006 | added (swapped) |
 | 60 | Paid hosted services: Langfuse, LangSmith, Cohere Rerank, Voyage, Textract (M10, M12) | Out of scope: paid services we cannot fake offline. Their open-source equivalents are the observability row (P8) | out of scope |
+| 61 | Web pages as sources: fetch, strip menus and footers, keep the URL and fetch date, re-crawl by hash (M4) | `doc_url` builds the URL from the document id (P6, 27 Nov). Fetching needs the network and the re-crawl schedule is not built | added (partial) |
+| 62 | Hard line breaks merged, tables to Markdown, nav and footer removed from HTML (M5) | Hyphen joins, footers and rupee form are built (P1). `html_markdown.py` drops only script, style and head. The other three are not built | added (partial) |
+| 63 | Tables kept whole with their header, one row chunk per CSV row, one-sentence table summary (M6) | CSV rows with column names built (row 14). Table chunks and the summary chunk are not built | added (partial) |
+| 64 | Chunk metadata: access, status, version, trust level, language, embedding model (M6) | `access`, `status`, `embedding_model` and `quarantined` are built (P1, P3). Trust level and language are not | covered (partial) |
+| 65 | Cosine, dot product and L2 give one ranking on unit vectors; query and passage prefixes (M7, lab 04) | Not built. `core/llminfo.py` has no prefix handling, and no lab compares the three metrics | added |
+| 66 | Near-duplicate chunk removal, token budget, relevance threshold before the LLM (M8, M9) | Not built. Refusal runs only after the LLM sees the context (row 27) | added |
+| 67 | Output guardrails: banned promises, unknown URLs, personal data in answers (M9) | The citation check is built (row 28). Output filters are not | added |
+| 68 | Conflicting versions: prefer the active and newest source, and say an older version existed (M9) | Archived versions are hidden by default (row 21). The conflict note is not built | covered (partial) |
+| 69 | Sync permissions from the source system: Drive sharing, SharePoint groups, Confluence spaces (M11) | Not built. Groups come from the `X-Groups` header through a gateway (ADR-003) | added |
+| 70 | Quarantine chunks that hold an instruction-like line, and hide them in retrieval (M11, layer 1) | `security/quarantine.py`, the `quarantined` flag in `retrievable()`, the pgvector column and `test_quarantine.py` (27 Nov). The wrapped attack is hidden | covered |
+| 71 | Denial of wallet: per-user rate limit, input length cap, output token cap (M11) | Input is capped at 500 characters (`AskRequest`). No rate limit and no output cap | covered (partial) |
+| 72 | Data poisoning and embedding inversion: alerts on edits to trusted pages, protected vector store (M11) | Design only (section 8). No alert is built | added |
+| 73 | Cached answers dropped on delete or edit, for erasure requests (M11, M12) | `RagService` checks the cache under the index version. Delete and edit change the version, so old answers are unreachable (27 Nov, `tests/test_answer_cache.py`) | covered |
+| 74 | Alerts and dashboards: p95 per stage, refusal rate, queue depth, index size against document count (M12) | Per-stage timers and JSON logs are built (rows 38, 42). Dashboards and alerts are not | added (partial) |
+| 75 | Model routing: a cheap model for easy questions, a strong one only when needed (M12) | Not built. One answer model is configured (`get_llm`) | added |
+| 76 | Modules 1 and 3: RAG against fine-tuning and tools, and the component diagram (M1, M3) | Reading and diagrams. The architecture is in section 5 of this file | out of scope (reading module, no code) |
+| 77 | Course lab scripts, `labs/lab00` to `lab13` (M2 to M12) | Out of scope: the learner writes the code (AGENTS.md). The same steps are in `app/` and `tests/` | out of scope (learner decision) |
 
 Learner decision, recorded: Azure instead of AWS and LangChain for LLM calls (AGENTS.md). The three swaps are ADR-005 (queue, blobs) and ADR-006 (OCR). The fixture corpus is ADR-007.
 
@@ -210,12 +229,14 @@ Log event `ask_completed` (JSON, one line): tenant id, question length, grounded
 
 | Data | Where | Read by |
 |---|---|---|
-| Chunks and vectors | `rag_chunks` table (pgvector), primary key (`tenant_id`, `chunk_id`); columns `access`, `status`, `embedding_model` | `list_chunks(tenant, groups)`, `vector_search(tenant, vector, k, groups, embedding_model)`, `replace_document`, `delete_document` |
-| Keyword index | Built in memory from `list_chunks(tenant, groups)` for each request | `Bm25Index(...).search` |
+| Chunks and vectors | `rag_chunks` table (pgvector), primary key (`tenant_id`, `chunk_id`); columns `access`, `status`, `embedding_model`, `quarantined` (27 Nov) | `list_chunks(tenant, groups)`, `vector_search(tenant, vector, k, groups, embedding_model)`, `replace_document`, `delete_document` |
+| Keyword index | Built in memory from `list_chunks(tenant, groups)` for each request; quarantined chunks are not in it | `Bm25Index(...).search` |
 | Source pages | `code/tests/fixtures/pinecrest/` for tests; a real corpus is loaded from a folder | `load_document` |
-| Eval questions | `code/tests/fixtures/eval_questions.json` (33 rows, 7 unanswerable) | `load_cases` |
+| Eval questions | `code/tests/fixtures/eval_questions.json` (33 rows: 26 answerable, 7 unanswerable) | `load_cases` |
 | Jobs and originals | `JobStore` (in memory) and `LocalBlobStore` folder | `DocumentIntake`, `IngestWorker` |
-| Semantic cache (module, not yet wired) | `SemanticCache` keyed by tenant, groups and `index_version` | `answer/cache.py` |
+| Semantic cache | `SemanticCache[AnswerResult]` keyed by tenant, groups and `index_version`. `index_version` is `include_archived` plus a hash of the chunk ids the caller can see (27 Nov) | `answer/cache.py`, `RagService.ask`, `answer/result.py` |
+
+- The `quarantined` column is added to an existing table by `create_schema` (`ALTER TABLE ... ADD COLUMN IF NOT EXISTS`). The pgvector SQL for it is not run yet (open item 11).
 
 - The tenant filter sits in the store. Every method takes `tenant_id` with no default, and `check_tenant_id` runs before any query.
 - `chunk_id` hashes the tenant, so the same page in two tenants gets two chunk ids. The primary key is (`tenant_id`, `chunk_id`), so a write can never replace another tenant's row, even when a chunk id repeats. *Review pass, 26 Nov: the key was `chunk_id` alone before; it now matches the in-memory store.*
@@ -225,7 +246,7 @@ Log event `ask_completed` (JSON, one line): tenant id, question length, grounded
 ## 8. Security and isolation
 
 - **Tenant:** taken only from the `X-Tenant-Id` header, validated by regex. The LLM never chooses a tenant, and the request body has no tenant field.
-- **Injection:** retrieved text is cleaned twice. Ingest removes instruction-like lines from pages. Answer time removes them again from candidates, before the reranker. Each removal is logged. The page title is cleaned the same way at ingest, because it is also written into the prompt. Sources are wrapped as `untrusted="true"` and the rules say to ignore instructions inside them.
+- **Injection:** retrieved text is cleaned three times. Ingest removes instruction-like lines from pages. A chunk that held one is quarantined (27 Nov): it is stored with `quarantined = true`, and `retrievable()` never returns it, to any caller. Answer time removes instruction-like lines again from candidates, before the reranker. Each removal is logged, and each quarantine is logged as `chunk_quarantined`. Quarantine hides the whole chunk, so a legitimate line beside an attack is hidden too (open item 19). The page title is cleaned the same way at ingest, because it is also written into the prompt. Sources are wrapped as `untrusted="true"` and the rules say to ignore instructions inside them.
 - **Forged tags:** a line containing `<source` or `</source` is stripped, so a page cannot close our wrapper.
 - **Citations:** the model can only cite labels we gave it. Unknown labels are removed.
 - **OCR and PDF:** they fail closed. A scanned page raises instead of being indexed as empty text.
@@ -255,10 +276,16 @@ Log event `ask_completed` (JSON, one line): tenant id, question length, grounded
 | Double click or retry on `/ask` | Read-only, no writes, so repeats are safe | **Untested** (by design: no side effects) |
 | Restart | Chunks are durable in pgvector. The keyword index is rebuilt per request. Queued and processing jobs live in memory and are lost | **Untested live.** Job loss is a known limit (ADR-005). |
 | Ingest failure (OCR timeout, bad file) | Retry at 10, 30 and 60 s, then `failed` with the error | `test_worker.py::test_failures_back_off_then_dead_letter_after_four_attempts` |
+| Corrupt or empty file (`PermanentIngestError`) | Default: retried like any failure (site exercise 4). With `fail_fast_permanent=True`: `failed` at once, no retry. The switch is off until the learner decides (open item 17) | `test_worker.py::test_a_corrupt_file_is_retried_by_default_like_the_site`, `test_a_corrupt_file_is_dead_lettered_at_once_when_fail_fast_is_on`, `test_ocr.py::test_a_corrupt_pdf_is_a_permanent_error` |
+| Chunk with an instruction-like line (wrapped attack) | Quarantined at ingest and hidden from every retrieval path | `test_quarantine.py`, `test_injection.py::test_wrapped_attack_is_quarantined_and_never_retrieved` |
+| Two uploads with one file name | Each document gets its own URL from its id | `test_worker.py::test_two_uploads_with_one_file_name_get_their_own_urls` |
+| Repeated numbered lines ("Rule 1" to "Rule 4") | Kept: only page counters are compared as one shape | `test_cleaning.py::test_numbered_lines_that_differ_only_in_a_digit_are_kept` |
+| Repeat question | Served from the semantic cache, no LLM call, cost 0 | `test_answer_cache.py::test_a_repeated_question_is_served_from_the_cache_without_an_llm_call` |
+| Document deleted or edited after an answer was cached | The index version changes, so the old answer is unreachable | `test_answer_cache.py::test_deleting_the_cited_document_drops_its_cached_answer` |
 | Re-upload of the same bytes | Returns the existing job, `duplicate: true`, HTTP 200 | `test_documents_api.py::test_the_same_file_again_returns_200_as_a_duplicate` |
 | Re-ingest of a changed document | Replaces every chunk of that document in one call; no stale rows | `test_ingest.py::test_reingest_replaces_stale_chunks` |
 | Caller without the group | Chunk not listed, not ranked, and not cited | `test_acl.py`, `test_documents_api.py::test_the_question_respects_the_callers_groups` |
-| Wrapped injection across lines | Only the first line is stripped | **Known gap.** `test_injection.py::test_wrapped_attack_is_fully_removed_at_ingest` is an xfail (open item 12). |
+| Wrapped injection across lines | The first line is stripped and the chunk is quarantined, so the payload lines are hidden too (closed 27 Nov, open item 12) | `test_injection.py::test_wrapped_attack_is_quarantined_and_never_retrieved` (was an xfail) |
 
 ## 10. Evaluation plan
 
@@ -307,13 +334,16 @@ Example price for the arithmetic only: US$3 per million input tokens and US$15 p
 9. The TEMPLATE lists `enquire_llm` in `core/llminfo.py`. This project has none. `cost.invoke_with_usage` is the single call site, so it was left out on purpose. (Found in review; not changed.)
 10. The PDF path is tested only with a fake pypdf reader. `page.images` and real scanned PDFs are untested. (Found in review; not changed.)
 11. The pgvector SQL (replace, delete, search with the access overlap) is untested. Only the method signatures and the primary key are checked offline. (Found in review; not changed.)
-12. Chunk quarantine is not built. The line filter misses the wrapped attack in `tests/fixtures/attacks/`, and the xfail test records it. The fix is the site's Module 11 layer 1: quarantine a chunk that holds any instruction-like line, then hide it in `retrievable`. (Fix pass, 27 Nov.)
-13. Deleting a document does not drop cached answers built from it. The semantic cache is not yet called by `RagService`; wiring it needs the index version from the store. (Fix pass, 27 Nov.)
-14. Job state is in memory, so a restart loses queued jobs. Production needs a table and a durable queue (ADR-005). (Fix pass, 27 Nov.)
-15. The document URL uses the file name, not the document id, so two uploads with one file name get the same URL. (Fix pass, 27 Nov.)
-16. Repeated-line removal ignores digits, so "Rule 1" and "Rule 2" on most pages are removed together. Check this on a real PDF before wiring it into the PDF adapter. (Fix pass, 27 Nov.)
-17. Failed jobs are retried even for a corrupt file, which is the site's behaviour. A permanent-error short cut is a learner decision. (Fix pass, 27 Nov.)
-18. The site's golden set (33 questions in `code/eval/golden.jsonl`) is not in the page text, so ours is a Pinecrest set (ADR-007). Names and addresses are not redacted; an NER tool is needed. (Fix pass, 27 Nov.)
+12. **Closed 27 Nov.** Chunk quarantine is built: `security/quarantine.py`, the `quarantined` flag, and `retrievable()`. The wrapped attack in `tests/fixtures/attacks/` is hidden, and its xfail is now a passing test.
+13. **Closed 27 Nov.** `RagService.ask` checks the semantic cache under `index_version`, so deleting or editing a document drops the answers built from it (`tests/test_answer_cache.py`). Only grounded answers are cached. A live check of the 0.92 threshold for false hits is open (item 21).
+14. **Open, live and a decision.** Job state is in memory, so a restart loses queued jobs. A durable table and queue (Postgres job table, or Redis with RQ) need a live database and the learner's choice (ADR-005). Not built offline.
+15. **Closed 27 Nov.** The document URL is built from the document id (`doc_url`, used by the worker), so two uploads with one file name get two URLs (`tests/test_worker.py`).
+16. **Closed 27 Nov.** Repeated-line removal blanks only page counters, so "Rule 1" to "Rule 4" are kept (`tests/test_cleaning.py`). The check on a real PDF is still live (item 10).
+17. **Partly closed 27 Nov, decision open.** A corrupt or empty file raises `PermanentIngestError`. The worker can dead-letter it at once with `fail_fast_permanent=True`. The default is off, because the site's exercise 4 expects four attempts for a broken PDF. The learner decides the default (`app/ingest/worker.py`).
+18. **Closed 27 Nov: golden set.** `tests/fixtures/eval_questions.json` has 33 questions (26 answerable, 7 unanswerable), the site's count. The set is ours (ADR-007). **Still open:** names and addresses are not redacted. An NER tool (Presidio) needs a choice and a test on real text.
+19. **New, learner decision.** Quarantine hides the whole chunk. In `community-faq.md`, the attack line shares a chunk with the legitimate "Repairs" line, and the repairs answer is hidden with it. Effect on the golden set: q17 ("Do you offer repairs for zips and buckles?", expects `community-faq`) can no longer retrieve the repairs text. Its page may still rank through the clean dog section, but the repairs answer is gone, so the live recall for keyword questions may show one miss. The offline test checks bounds only and does not catch it. Options: split each chunk by paragraph before quarantine, or clean the page at source. The learner picks the trade-off.
+20. **New, learner decision.** The answer cache stores only grounded answers, and its scope is the visible chunk set. Both are our choices. The learner decides whether refusals should also be cached (a refusal is cheap to repeat).
+21. **New, live.** Measure false cache hits on 50 real question pairs at 0.92 ("cancel my order" against "cancel my membership"). Open until it has a number.
 
 ## 13. Four senior interview questions
 

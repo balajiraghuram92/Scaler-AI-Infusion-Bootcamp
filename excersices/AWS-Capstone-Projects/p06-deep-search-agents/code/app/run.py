@@ -51,7 +51,7 @@ def build_default_deps() -> Deps:
         half_lives=half_lives,
         default_half_life=default,
         as_of=as_of_from_env(),
-        budget=budget_from_env(),
+        budget=budget_from_env().with_usd_cap(usd_per_mtok_from_env()),
         usd_per_mtok=usd_per_mtok_from_env(),
     )
 

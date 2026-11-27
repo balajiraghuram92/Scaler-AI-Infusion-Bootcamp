@@ -88,7 +88,7 @@ def test_pytest_asks_first_and_a_no_never_starts_it(workspace: Path, monkeypatch
     def must_not_run(*_args: Any, **_kwargs: Any) -> None:
         raise AssertionError("pytest started without approval")
 
-    monkeypatch.setattr(runner.subprocess, "run", must_not_run)
+    monkeypatch.setattr(runner.subprocess, "Popen", must_not_run)  # the runner starts processes with Popen since 27 Nov
     approvals = Approvals(answer=False)
     result = run_command(_ctx(workspace, approvals), "pytest -q")
     assert "REJECTED" in result

@@ -93,14 +93,22 @@ Nothing here has been run. Check these before you trust a result:
 - No UI and no HTTP API. This project is a CLI only.
 - Live model behaviour, the Tavily response shape, latency, and the real cost are untested. See `docs/PHASES.md` (P10) for the measurement plan.
 - Reference code not written: the labelled live set, routing accuracy, judge calibration, provider-usage token counts, and the conflict cases (DESIGN section 0, rows 15, 44, 53, 56). They need Azure access and a labelled set, so they have design rows and P10 stages, and no code.
-- Not built: the site's cross-encoder reranker, Self-RAG, FLARE, RAG-Fusion query rewrites, and the site's concurrent sub-questions (DESIGN section 0).
+- Not built: a live cross-encoder model (the interface is in `app/retrieval/reranker.py`), Self-RAG, FLARE, RAG-Fusion query rewrites, and the site's concurrent sub-questions (DESIGN section 0).
 - Nothing has been run yet. Treat the first `pytest` run as the first test of this code.
+
+## Closed in the 27 Nov open-items pass
+
+Nothing here has been run. Each item names its test; the test would fail on the pre-27 Nov code.
+
+- **Figure gate reads number words.** `app/evaluation/figures.py` maps "two" to 2, "twenty-one" to 21 and "hundred" to 100 by value, in both the answer and the context. The pronoun "one" is not checked. Tests: `tests/test_figure_words.py` (five tests).
+- **Abstain at the cap, aligned to the site.** `app/patterns/tool_agent.py`: at `AGENT_MAX_STEPS`, one answer call from the evidence. The answer is `INCOMPLETE: ...` only if every figure is in the evidence and the draft is not an abstention. Otherwise `INSUFFICIENT_EVIDENCE`. With no evidence, no draft call. ADR-004 and DESIGN D15 and section 12 items 6 and 7 updated. Tests: `tests/test_tool_agent.py` (three cap tests; the old cap test was replaced).
+- **Reranker interface.** `app/retrieval/reranker.py`: a `Reranker` protocol and `CrossEncoderReranker`, which takes any scorer over (question, chunk text) pairs. Ties keep the original order. A scorer with the wrong number of scores is refused. `answer(..., reranker=...)` in `app/patterns/rerank_answer.py` skips the LLM rerank call when a reranker is given. Tests: `tests/test_cross_encoder.py` (five tests, fake scorer).
+
+**Still open after this pass:** the live models, judge calibration (DESIGN section 12, item 1), the Tavily request and response shape (`app/web/search.py`), a live cross-encoder model and its latency, the claim-level faithfulness gate (P10), and the golden set. "One and a quarter" as 1.25 is not mapped. The figure gate checks values only; it does not check which unit or period a figure belongs to.
 
 ## Open items
 
 - The citation gate proves that a cited id is in the retrieved context, not that the chunk supports the claim. The groundedness judge scores support, and the claim score is reported but does not gate yet (ADR-007).
-- The figure gate reads digits only. "two business days" fails when the source says "2" (DESIGN open question 7).
-- At the step cap the agent abstains. The site writes a labelled best answer (DESIGN D15, open question 6).
 - The agent sees domain names only. Descriptions are the routing lesson and are not in the prompt yet.
 - The judge is the same chat deployment as the answerer (`cli.py`). DESIGN open question 1.
 - Not run: the offline pytest suite, the Tavily shape against the live API, the import paths on the installed versions, the CLI, and the live models.

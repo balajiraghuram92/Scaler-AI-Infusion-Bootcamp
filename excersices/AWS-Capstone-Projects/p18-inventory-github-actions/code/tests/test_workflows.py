@@ -4,7 +4,8 @@ YAML 1.1 (which PyYAML follows) reads the bare key `on` as the boolean True. Git
 triggers() accepts both, so the tests work whichever way the key is parsed.
 
 A test skips when its workflow file is missing, so the file collects and runs phase by phase.
-Tests 1 to 8 are phase 3. Tests 9 to 14 are phase 4. Test 15 is phase 5.
+Tests 1 to 8 are phase 3. Tests 9 to 14 are phase 4. Test 15 is phase 5. The last four functions are phase 7
+(test job, production environment, announcement). Together: 19 functions, 22 cases.
 """
 
 from __future__ import annotations
@@ -103,11 +104,14 @@ def test_no_literal_azure_ids_appear_in_the_workflow_files(name):
 
 # ---- phase 4: deploy trigger, checks, smoke tests and diagnostics ----
 
-def test_deploy_smoke_tests_the_web_page_and_the_api():
+def test_deploy_smoke_tests_the_web_page_and_checks_the_api_revision():
+    # The API is private (p17 ADR-004), so the runner cannot call /health. The smoke test checks the web page,
+    # and the API check reads the revision state instead.
     body = text("deploy.yml")
 
-    assert "WEB_FQDN" in body and "API_FQDN" in body
-    assert "/health" in body
+    assert "WEB_FQDN" in body
+    assert "/health" not in body
+    assert "provisioningState" in body
 
 
 def test_deploy_has_a_paths_filter_for_app_changes():
@@ -158,3 +162,40 @@ def test_destroy_deletes_the_entra_identity_after_the_group_and_is_opt_in():
         assert needle in runs[identity]
     assert steps[identity]["if"] == "${{ inputs.delete_identity }}"
     assert triggers(doc)["workflow_dispatch"]["inputs"]["delete_identity"]["default"] is False
+
+
+# ---- phase 7: test job, production environment, announcement ----
+
+def test_deploy_needs_an_offline_test_job_first():
+    doc = load("deploy.yml")
+
+    assert "test" in doc["jobs"]
+    needs = doc["jobs"]["deploy"]["needs"]
+    assert needs == "test" or needs == ["test"]
+    assert "pytest" in str(doc["jobs"]["test"]["steps"])
+
+
+def test_deploy_and_destroy_wait_for_the_production_environment():
+    # A job with an environment gets a different OIDC subject (environment:production), so the reviewer gate
+    # needs its own federated credential. code/README.md, setup 2b, says how to add it.
+    assert load("deploy.yml")["jobs"]["deploy"]["environment"] == "production"
+    assert load("destroy.yml")["jobs"]["destroy"]["environment"] == "production"
+
+
+def test_test_job_installs_p15_test_requirements_and_never_logs_in():
+    doc = load("deploy.yml")
+    test_job = doc["jobs"]["test"]
+    body = str(test_job["steps"])
+
+    assert "requirements-dev.txt" in body
+    assert not any(str(s.get("uses", "")).startswith("azure/login@") for s in test_job["steps"])
+
+
+def test_announcement_reads_an_optional_secret_and_skips_when_unset():
+    steps = load("deploy.yml")["jobs"]["deploy"]["steps"]
+    announce = next(s for s in steps if str(s.get("name", "")).startswith("Announce the deployment"))
+
+    assert announce["env"]["DEPLOY_WEBHOOK_URL"] == "${{ secrets.DEPLOY_WEBHOOK_URL }}"
+    assert 'if [ -z "$DEPLOY_WEBHOOK_URL" ]' in announce["run"]
+    assert "exit 0" in announce["run"]
+

@@ -106,6 +106,12 @@ class JobService:
             self.counters.incr("batches_dead")
             logger.error("batch %d gave up after %d attempts", batch_id, claim.attempts)
             return "dead"
+        except BaseException:  # cancelled mid-batch (CancelledError is not an Exception): never leave it 'running'
+            status = BATCH_QUEUED if claim.attempts < MAX_BATCH_ATTEMPTS else BATCH_DEAD
+            await asyncio.to_thread(ra.finish_batch, self.sf, batch_id, status, "interrupted mid-batch")
+            if status == BATCH_QUEUED:
+                self.queue.put(batch_id)
+            raise
         await asyncio.to_thread(ra.finish_batch, self.sf, batch_id, BATCH_DONE)
         self.counters.incr("batches_done")
         return "done"

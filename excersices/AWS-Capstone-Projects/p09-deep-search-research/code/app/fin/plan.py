@@ -13,13 +13,14 @@ PLANNER_RULES = (
     "Rules:\n"
     "1. Each task has a measurable outcome, for example 'Fetch AMD revenue, growth, margins and P/E'.\n"
     "2. Name the data_sources each task uses: financial_api (metrics), sec_filing (risk factors), web_search (news).\n"
+    "   For a task about one company, set its ticker to the exchange symbol (for example AMD); otherwise ticker is null.\n"
     "3. Mark dependencies by task id. A task waits only for the tasks it lists.\n"
     "4. Tasks with no dependencies run in parallel.\n"
     f"5. Use at most {MAX_TASKS} tasks.\n"
     "6. For a multi-company comparison, one metrics task per company.\n"
     "7. End with one synthesis task that depends on the data tasks, with an empty data_sources list.\n"
     'Reply with JSON only: {"sub_tasks": [{"id": 1, "description": "...", "data_sources": [...], '
-    '"dependencies": [...]}]}'
+    '"dependencies": [...], "ticker": null}]}'
 )
 
 

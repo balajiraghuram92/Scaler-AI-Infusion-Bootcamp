@@ -50,3 +50,32 @@ class RateGate:
             yield
         finally:
             self._slots.release()
+
+
+MAX_TOOL_CALLS = 24  # three attempts of the site's seven-task plan make 3 x 7 = 21 tool calls, plus three spare
+
+
+class ToolCapReached(RuntimeError):
+    """The run has used all its tool calls. The task fails before a request is sent."""
+
+
+class CallCap:
+    """Counts the tool calls of one run, across re-plans. Thread-safe. The check runs before the call, so a refused call sends nothing."""
+
+    def __init__(self, max_calls: int = MAX_TOOL_CALLS) -> None:
+        if max_calls < 1:
+            raise ValueError("max_calls must be at least 1")
+        self._max = max_calls
+        self._used = 0
+        self._lock = threading.Lock()
+
+    def take(self) -> None:
+        with self._lock:
+            if self._used >= self._max:
+                raise ToolCapReached(f"tool-call cap of {self._max} reached")
+            self._used += 1
+
+    @property
+    def used(self) -> int:
+        with self._lock:
+            return self._used

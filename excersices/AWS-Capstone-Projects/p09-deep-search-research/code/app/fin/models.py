@@ -28,6 +28,7 @@ class SubTask(BaseModel):
     description: str = Field(min_length=1, max_length=300)
     data_sources: list[DataSource] = Field(default_factory=list)
     dependencies: list[int] = Field(default_factory=list)  # ids that must be COMPLETED first
+    ticker: str | None = Field(default=None, pattern=r"^[A-Z]{1,5}$")  # set when the task is about one company
     status: TaskStatus = TaskStatus.PENDING  # only our code moves this
 
 

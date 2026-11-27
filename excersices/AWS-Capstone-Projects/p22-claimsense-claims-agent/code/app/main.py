@@ -16,6 +16,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from app.api.claims import router as claims_router
 from app.core.llminfo import get_llm
 from app.domain.policy import load_policy
+from app.domain.readers import DocumentReader
 from app.graph.build import build_claim_graph
 from app.graph.deps import Deps
 from app.store import ClaimRepository
@@ -25,6 +26,7 @@ def create_app(
     llm: BaseChatModel | None = None,
     policy_path: Path | None = None,
     db_path: str | None = None,
+    reader: DocumentReader | None = None,
 ) -> FastAPI:
     """Missing config raises ValueError at startup (fail fast), not on the first claim.
 
@@ -39,7 +41,8 @@ def create_app(
         policy_path = Path(raw_path)
     if db_path is None:
         db_path = os.environ.get("CLAIMSENSE_DB_PATH", "").strip() or ":memory:"
-    deps = Deps(llm=llm, repo=ClaimRepository(db_path), policies=load_policy(policy_path))
+    # reader=None is allowed: general claims still work, and a motor claim fails fast until a reader is passed in.
+    deps = Deps(llm=llm, repo=ClaimRepository(db_path), policies=load_policy(policy_path), reader=reader)
 
     app = FastAPI(title="ClaimSense")
     app.state.deps = deps

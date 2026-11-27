@@ -23,7 +23,7 @@ def test_build_claims_keeps_grounded_claims_and_counts_the_rest():
         {"value": "Ananya Rao", "quote": "Ananya Rao as CEO"},
         {"value": "Daniel Hughes", "quote": "Daniel Hughes is CEO"},
     ]})
-    claims, dropped = build_claims(reply, "Ananya Rao as CEO, effective January 2026.", "c2", _page(), 2, "fresh", 0.8)
+    claims, dropped = build_claims(reply, "Ananya Rao as CEO, effective January 2026.", "c2", _page(), 2, lambda basis: ("fresh", 0.8))
     assert [c.value for c in claims] == ["ananya rao"]
     assert dropped == 1
 

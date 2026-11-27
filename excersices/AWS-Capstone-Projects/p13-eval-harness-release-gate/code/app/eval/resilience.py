@@ -1,10 +1,17 @@
-"""Retries with exponential backoff, in plain Python. Only transient errors are retried."""
+"""Retries with exponential backoff, in plain Python. Only transient errors are retried.
+
+A transient error is a RetryPolicy.retry_on class, or an SDK exception whose class name is in SDK_TRANSIENT_NAMES.
+The Anthropic SDK raises these under ChatAnthropic. We match by name so this module imports without the SDK."""
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TypeVar
 
 T = TypeVar("T")
+
+# Anthropic SDK classes worth retrying: timeouts, connection drops, HTTP 429 and HTTP 5xx.
+# Auth (401/403), bad request (400) and not-found (404) are NOT here: retrying them only wastes budget.
+SDK_TRANSIENT_NAMES = frozenset({"APITimeoutError", "APIConnectionError", "RateLimitError", "InternalServerError"})
 
 
 @dataclass(frozen=True)
@@ -23,6 +30,13 @@ class RetryPolicy:
         return [min(self.max_delay_s, self.base_delay_s * 2**n) for n in range(self.max_attempts - 1)]
 
 
+def is_transient(exc: BaseException, policy: RetryPolicy) -> bool:
+    """True for the policy's own classes, and for SDK exceptions named in SDK_TRANSIENT_NAMES (checked along the MRO)."""
+    if isinstance(exc, policy.retry_on):
+        return True
+    return any(cls.__name__ in SDK_TRANSIENT_NAMES for cls in type(exc).__mro__)
+
+
 def call_with_retries(
     fn: Callable[[], T],
     policy: RetryPolicy,
@@ -32,8 +46,8 @@ def call_with_retries(
     for attempt in range(policy.max_attempts):
         try:
             return fn()
-        except policy.retry_on:
-            if attempt == policy.max_attempts - 1:
+        except Exception as exc:
+            if not is_transient(exc, policy) or attempt == policy.max_attempts - 1:
                 raise
             sleep(delays[attempt])
     raise AssertionError("unreachable: the loop always returns or raises")

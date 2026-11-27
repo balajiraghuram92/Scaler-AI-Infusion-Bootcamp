@@ -1,8 +1,13 @@
 """Waves: independent tasks run together, dependants wait, a failed tool is recorded (not raised), and the clock stops a run."""
 import json
+from dataclasses import replace
+
+import pytest
+from pydantic import ValidationError
 
 from app.fin.execute import execute_plan
-from app.fin.models import FinancePlan, TaskStatus
+from app.fin.models import FinancePlan, SubTask, TaskStatus
+from app.fin.ratelimit import CallCap
 from tests.fin_fakes import FakeFilings, FakeMetrics, FakeNews, ManualClock, load_fixture, make_ctx
 
 QUESTION = "Compare NVIDIA, AMD and Intel."
@@ -70,3 +75,43 @@ def test_a_thinking_task_gets_the_earlier_results_in_its_prompt():
     results, _ = execute_plan(_plan(), ctx)
     assert results[6] == COMPARE
     assert results[7] == DRAFT
+
+
+def test_the_tool_call_cap_refuses_calls_before_any_request_is_sent():
+    metrics, filings, news = FakeMetrics(), FakeFilings(), FakeNews()
+    ctx = replace(make_ctx([COMPARE, DRAFT], metrics=metrics, filings=filings, news=news), calls=CallCap(max_calls=2))
+
+    results, _ = execute_plan(_plan(), ctx)
+
+    assert ctx.calls.used == 2
+    assert len(metrics.calls) + len(filings.calls) + len(news.queries) == 2  # only admitted calls reached a provider
+    assert "ERROR: ToolCapReached" in results.values()
+
+
+def test_the_planner_ticker_names_the_company_when_the_text_does_not():
+    plan = FinancePlan(
+        question=QUESTION,
+        sub_tasks=[SubTask(id=1, description="Fetch metrics for the company that sells Radeon GPUs",
+                           data_sources=["financial_api"], ticker="AMD")],
+    )
+    metrics = FakeMetrics()
+    results, _ = execute_plan(plan, make_ctx([COMPARE], metrics=metrics))
+    assert metrics.calls == ["AMD"]
+    assert plan.sub_tasks[0].status == TaskStatus.COMPLETED
+
+
+def test_a_ticker_outside_this_runs_companies_fails_the_task_without_a_call():
+    plan = FinancePlan(
+        question=QUESTION,
+        sub_tasks=[SubTask(id=1, description="Fetch Tesla metrics", data_sources=["financial_api"], ticker="TSLA")],
+    )
+    metrics = FakeMetrics()
+    results, _ = execute_plan(plan, make_ctx([COMPARE], metrics=metrics))
+    assert results[1] == "ERROR: ValueError"
+    assert metrics.calls == []
+
+
+@pytest.mark.parametrize("ticker", ["amd", "BRK.B", "TOOLONGX"])
+def test_a_ticker_must_be_one_to_five_upper_case_letters(ticker):
+    with pytest.raises(ValidationError):
+        SubTask(id=1, description="Fetch metrics", data_sources=["financial_api"], ticker=ticker)

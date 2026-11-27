@@ -21,9 +21,13 @@ def normalise_text(text: str) -> str:
     return _PAGE_FOOTER.sub("", text)
 
 
+_PAGE_COUNTER = re.compile(r"\bPage \d+ of \d+\b")
+
+
 def _shape(line: str) -> str:
-    """Digits are ignored, so 'Page 2 of 7' and 'Page 3 of 7' compare equal."""
-    return re.sub(r"\d+", "#", line.strip())
+    """Only page counters are blanked, so 'Page 2 of 7' and 'Page 3 of 7' compare equal. Other digits
+    count: 'Rule 1' and 'Rule 2' are different lines, and must not be removed as one repeated footer."""
+    return _PAGE_COUNTER.sub("Page # of #", line.strip())
 
 
 def strip_repeated_lines(pages: list[str], min_share: float = 0.5, max_len: int = 80) -> list[str]:

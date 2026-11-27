@@ -14,6 +14,8 @@ class CheckSpec(BaseModel):
     key: str = Field(pattern=r"^[a-z][a-z0-9_]{2,40}$")  # field name; picks the freshness half-life
     description: str = Field(min_length=5, max_length=300)  # also used as the search query
     asserted_value: str = Field(min_length=1, max_length=120)
+    lens: Literal["entity", "claim", "time", "source_type", "decision"] = "claim"  # which decomposition lens (course Module 3)
+    priority: Literal["high", "medium", "low"] = "medium"  # the planner's cap keeps high priority checks first
 
 
 class DiligencePlan(BaseModel):
@@ -60,16 +62,23 @@ class FetchedPage(BaseModel):
     domain: str
     fetched: date
     published: date | None = None
+    last_updated: date | None = None  # from the Last-Modified header, when the server sends one
     text: str
 
 
 class ClaimDraft(BaseModel):
-    """One claim as the model reports it: a value and the quote it was read from."""
+    """One claim as the model reports it: a value, the quote it was read from, and the date the fact happened if the quote gives one."""
 
     model_config = ConfigDict(extra="forbid")
 
     value: str = Field(min_length=1, max_length=120)
     quote: str = Field(min_length=1, max_length=400)
+    event_date: date | None = None  # kept only when its year appears in the quote (extract.py)
+
+    @field_validator("event_date", mode="before")
+    @classmethod
+    def _null_text_is_none(cls, value: object) -> object:
+        return None if value in (None, "", "null", "None") else value
 
 
 class ClaimReply(BaseModel):
@@ -106,7 +115,9 @@ class Claim(BaseModel):
     domain: str
     origin: str = ""  # domain of the origin page; copies carry their origin's domain
     tier: Literal[1, 2, 3]
-    published: date | None
-    freshness: Literal["fresh", "stale", "undated", "future"]
+    published: date | None  # publication date (the page's first appearance)
+    event_date: date | None = None  # when the fact happened, if the quote says so
+    last_updated: date | None = None  # when the page last changed, if the server says so
+    freshness: Literal["fresh", "stale", "undated", "future"]  # judged on event, then last-updated, then published date
     freshness_score: float = 0.0  # 0.5 ** (age / half-life); 0.0 when undated or future
     superseded_by: str | None = None  # source_id of the newer claim that replaced this one

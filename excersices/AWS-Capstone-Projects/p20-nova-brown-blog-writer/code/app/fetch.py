@@ -33,3 +33,13 @@ class HttpxPageFetcher:
 
     async def aclose(self) -> None:
         await self._client.aclose()
+
+
+async def close_fetcher(fetcher: object | None) -> None:
+    """Close a fetcher that holds a connection pool (27 Nov pass). Fetchers without aclose are skipped.
+
+    app/graph.py calls this in a finally block after every run, so the client closes even when a run fails.
+    """
+    close = getattr(fetcher, "aclose", None)
+    if close is not None:
+        await close()

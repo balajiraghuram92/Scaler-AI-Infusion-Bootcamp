@@ -177,7 +177,10 @@ None in the pipeline. Images accumulate in the registry (Basic tier, no automati
 - Minimal `permissions:` at the top of each file: `contents: read`, `id-token: write`.
 - Actions are referenced by major version (`@v4`, `@v2`). Pinning to commit SHAs is phase 7.
 - Limit of this design: one federated credential serves both workflows, so one identity can deploy and destroy. Split them in open question 1.
-- Deleting the app registration (`delete_identity`) needs a Microsoft Graph directory permission for the identity that runs destroy, and admin consent for it. Verify it in your tenant before relying on the automated step. Without it, use the manual steps in `code/README.md`.
+- Deleting the app registration (`delete_identity`) needs a Microsoft Graph directory permission for the identity that runs destroy, and admin consent for it. The course choice is `Application.ReadWrite.All`; `Application.ReadWrite.OwnedBy` works only if the app owns itself. Check it with the read-only commands in `code/README.md` ("Permissions needed for the identity cleanup") before relying on the automated step. Without it, use the manual steps in the same README.
+- The `production` environment changes the OIDC subject for the jobs that use it to `repo:OWNER/REPO:environment:production`. Both workflows use it, so one extra federated credential covers both. Without it, login fails. Added on 27 Nov (code/README.md setup 2b).
+- The API is private (p17 ADR-004), so the pipeline never calls it over HTTP. It checks the revision state instead, and the health proof stays in p17.
+- The announcement webhook URL is a credential. It is a secret, read through `env:`, and printed nowhere.
 - Docker build context is p15's `code/`, and its `.dockerignore` keeps `.env` out of the image.
 
 ## 9. Failure modes
@@ -190,7 +193,14 @@ None in the pipeline. Images accumulate in the registry (Basic tier, no automati
 | Repository secret or variable missing, or `CAPSTONE_ROOT` wrong | Run fails before login, with the missing name or folder | Pre-flight step names it | Test 12, phase 4.1 |
 | Only docs changed | No run starts | Paths filter | Test 10, phase 4.1 |
 | New image does not start | Smoke test fails, job is red, diagnostics prints revisions and logs | Read the diagnostics. Roll back: revert the commit, or activate the previous revision | Phase 4.3 and phase 6 exercise (a) |
-| Web page or `/health` never answers 200 | Smoke test fails after 20 attempts for that URL | Diagnostics shows the last 80 log lines of each app | Phase 4.3 |
+| Web page never answers 200 | Smoke test fails after 20 attempts | Diagnostics shows the last 80 log lines of each app | Phase 4.3 |
+| API has external ingress (p17 not fixed) | The API check step fails with a message that names p17 ADR-004 | Fix the API in p17 stage 6.2, then re-run | Phase 4.3, phase 7 |
+| API revision not Provisioned after 20 attempts | The new revision failed to provision | Diagnostics prints the revision list. Roll back (phase 6) | Phase 4.3 |
+| The API health route checked from GitHub | Fails every run, because the API is private | The 27 Nov pass removed the check. The runner checks the revision state instead | Test `test_deploy_smoke_tests_the_web_page_and_checks_the_api_revision` |
+| Test job fails (p15 tests) | `deploy` never starts. No Azure login happens | Read the red run. Fix p15 or the test, push again | Phase 7.1 exercise |
+| Deploy waits at the reviewer gate, or login says "No matching federated identity" for `environment:production` | The job's OIDC subject is now `environment:production`, not the `main` subject | Add the second federated credential (code/README.md, setup 2b), and add the reviewer | Phase 7.2 |
+| Announcement webhook fails | The announcement step warns. The deploy is already green | Check the URL and the channel, and re-run the workflow to announce again | Phase 7.3 |
+| Announcement secret not set | The step prints a skip line and exits 0 | Expected until phase 7.3 is done | Phase 7.3 |
 | Cold start longer than the retries | Smoke test fails although the app is fine | 20 attempts, 15 seconds apart, is about 5 minutes (up to about 8 with timeouts). Raise the count if needed | Phase 4.3 |
 | Two pushes in quick succession | Second deploy waits for the first | Concurrency group queues, never cancels | Phase 4.1 (push twice) |
 | Destroy with a wrong word | Step 1 fails. No Azure login happens | Check runs first | Test 7, phase 3 |
@@ -203,28 +213,28 @@ None in the pipeline. Images accumulate in the registry (Basic tier, no automati
 
 ## 10. Evaluation plan
 
-- Offline: 18 test cases from 15 functions in `code/tests/test_workflows.py`. Phase 3 runs 10 cases, phase 4 brings it to 17, phase 5 to 18. A case skips if its file is missing. Run with `pytest` before each push.
+- Offline: 22 test cases from 19 functions in `code/tests/test_workflows.py` (after the 27 Nov pass; it was 18 from 15). Phase 3 runs 10 cases, phase 4 brings it to 17, phase 5 to 18, and phase 7 to 22. A case skips if its file is missing. Run with `pytest` before each push. Nothing has been run yet.
 - Live: three pushes to `main` that change app code. Record duration, result, and the revision name for each. Targets: all three green, each under 10 minutes.
 - Live: one push that changes only `docs/` does not start a run. Record the Actions tab showing no run.
 - Live: one destroy with a wrong word (must fail at step 1). Then one destroy with the right word on a throwaway environment (must delete the group, and must print the verification list).
 
 ## 11. Cost and latency budget
 
-Figures were read from the pricing pages named below. They were not measured on this project. Verify on the day before relying on them.
+**Status of every figure below: an estimate.** Nothing here was measured on this project, and no rate was checked against a live pricing page on the day of this pass. Each line gives the formula, so the learner can put in today's rate and their own counts. Verify every rate before relying on it.
 
-- **GitHub Actions runner time.** A deploy takes about 6 to 10 minutes on a standard Linux runner. Public repositories get standard runners free. A private repository on the Free plan gets 2,000 included minutes a month (verify at github.com/pricing). At 8 minutes a deploy, that is about 250 deploys a month before any paid minutes. A destroy takes a few minutes more because of the 60-second gaps between attempts.
-- **Azure while the environment is up.** The pipeline creates no resources, so it adds no fixed cost. The running cost is p17's: PostgreSQL B1ms is about US$12.41 a month before storage and backup (p17 DESIGN section 11, pricing page 23 Nov 2026). Verify with the Azure pricing calculator.
-- **Registry storage.** Each deploy adds two images. Basic tier storage is included up to a limit, and each image adds to the total. Check the registry's size once a month (`az acr show-usage --name "$ACR_NAME"`, verify flags with `--help`).
-- **Per deploy, Azure side.** An update costs almost nothing beyond the image storage. Container Apps usage follows traffic, and p17's apps stay inside the free grant at low traffic (verify).
-- **Latency.** Push to live is the build and push time, plus the two revision updates, plus the smoke tests. Target under 10 minutes.
-- **Entra ID.** App registrations and federated credentials have no charge.
+- **GitHub Actions minutes (estimate).** Formula: `billable minutes = max(0, deploys x minutes per run + destroys x minutes per run - included minutes)`. Estimate inputs: a deploy takes about 6 to 10 minutes on a standard Linux runner (measure in phase 8.1; 8 is the planning value), a destroy takes a few minutes more because of the 60-second gaps, and the Free plan includes 2,000 minutes for private repositories (rate and allowance: verify at github.com/pricing). Public repositories use standard runners at no charge. At 8 minutes a run, 2,000 minutes is about 250 runs. The deploy job's `test` job adds its own minutes (about 1 to 3 minutes, estimate), so add them to the count.
+- **Azure while the environment is up (estimate).** The pipeline creates no resources, so it adds no fixed cost. The running cost is p17's. Formula for PostgreSQL Flexible Server: `monthly = compute hourly rate x 730 + storage GB x storage rate per GB-month + backup`. p17 DESIGN section 11 gives US$12.41 a month for B1ms before storage and backup, on the pricing page checked 23 Nov 2026. That figure is p17's estimate, and it is not re-checked here. Use the Azure pricing calculator with the rates for your region.
+- **Registry storage (estimate).** Formula: `monthly = Basic daily fee x 30 + max(0, stored GB - included GB) x storage rate`. Each deploy adds two images, so stored GB grows by about `2 x image size` per run unless old tags are deleted. Check the size once a month (`az acr show-usage --name "$ACR_NAME"`, verify flags with `--help`). The included storage and the fee are rates to verify.
+- **Per deploy, Azure side (estimate).** An update creates a new revision, and the only per-run cost is the image storage above. Container Apps usage follows traffic. p17's apps are expected to stay inside the free grant at low traffic. That is an expectation, not a measured result.
+- **Latency (estimate).** Push to live = test job + build and push + two revision updates + smoke test + API revision check. Planning target: under 10 minutes for one run. Measure it in phase 8.1.
+- **Entra ID.** App registrations and federated credentials have no charge at the time of this pass (verify).
 
 ## 12. Open questions
 
 1. Split the identity. A narrow app registration for deploy (update images only), and a separate one for destroy, each with its own federated credential.
-2. Add GitHub environments (`production`) with required reviewers for destroy and deploy. The subject claim then becomes `repo:OWNER/REPO:environment:production`, which needs its own federated credential.
-3. Add a test job (`pytest` for p15) that the deploy job needs, so a failing test blocks the deploy.
-4. Pin the third-party actions to commit SHAs.
+2. Environments (`production`) with a required reviewer for deploy and destroy: **written into both workflows on 27 Nov** (`environment: production`). The reviewer and the second federated credential (`repo:OWNER/REPO:environment:production`) are set up by hand (code/README.md, setup 2b). Still open: the reviewer is not yet tested live.
+3. A test job (`pytest` for p15) that the deploy job needs: **written on 27 Nov** (`deploy.yml` job `test`, `needs: test`). Still open: p15's tests have not been run offline in CI, and may need changes.
+4. Pin the third-party actions to commit SHAs: **guidance written on 27 Nov** (note at the top of `deploy.yml`). The SHAs are not filled in, because they cannot be checked offline. Still open until the learner pins them.
 5. Move from `az containerapp update` to Bicep, so the image and the platform config change together (ADR-003 lists the alternative).
 6. A rollback workflow with an input for a revision name.
 7. Decide whether the destroy identity should be a separate app with `Application.ReadWrite.OwnedBy`, so the deploy identity never needs directory rights.

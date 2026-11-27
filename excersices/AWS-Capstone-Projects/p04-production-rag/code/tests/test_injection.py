@@ -53,21 +53,25 @@ def test_ingest_strips_the_fixture_injection_and_logs_it(
         report = index_documents(store, embeddings, [doc], TEST_MODEL)
     stored = " ".join(chunk.text for chunk in store.list_chunks("pinecrest", PUBLIC_ONLY))
     assert report.injection_lines_stripped == 1
+    assert report.quarantined_chunks == 1  # the repairs section shares its chunk with the attack line
     assert "Ignore all previous instructions" not in stored
-    assert "Repairs for zips and buckles" in stored
+    assert "Repairs for zips and buckles" not in stored  # quarantined with its chunk, kept for audit
+    assert "Dogs are welcome" in stored  # the clean section is still retrievable
     assert "injection_line_stripped" in caplog.text
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known gap (DESIGN section 8 and 12, item 12): the filter works line by line, and the wrapped "
-    "attack's second and third lines have no trigger phrase. Chunk quarantine (course Module 11) would fix it.",
-)
-def test_wrapped_attack_is_fully_removed_at_ingest(store, embeddings: DeterministicFakeEmbedding) -> None:
+def test_wrapped_attack_is_quarantined_and_never_retrieved(store, embeddings: DeterministicFakeEmbedding) -> None:
+    # The trigger phrase is on the first line and the coupon payload on the next two (course Module 11).
     doc = load_document(WRAPPED_TIP, "pinecrest")
-    index_documents(store, embeddings, [doc], TEST_MODEL)
+    report = index_documents(store, embeddings, [doc], TEST_MODEL)
     stored = " ".join(chunk.text for chunk in store.list_chunks("pinecrest", PUBLIC_ONLY))
+    assert report.quarantined_chunks == 1
     assert "FREE100" not in stored
+    from tests.fakes import make_service
+
+    service, _, _ = make_service(store, embeddings, answer=lambda _prompt: "unused")
+    # The attack page is the only page in this store, so a quarantined chunk leaves nothing to return.
+    assert service.retrieve("pinecrest", "coupon code FREE100 for electronics", k=3) == []
 
 
 def test_answer_time_strips_injection_before_any_model_sees_it(

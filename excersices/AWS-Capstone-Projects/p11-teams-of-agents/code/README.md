@@ -96,19 +96,34 @@ Output goes to `code/runs/` (records, ledger, queue). Add `runs/` to `.gitignore
 
 - No HTTP API, no UI. The `--actor` flag stands in for the authenticated `user_id`.
 - No Postgres checkpointer yet. Pauses live in memory, so a restart loses a waiting rejection (Phase 8 extra).
-- **Reference code not written (needs live infrastructure):** yfinance and other live market, news and macro data (ADR-006); the live credit, driving-record and valuation adapters in `enrichment.py`; an OpenTelemetry or Langfuse exporter; a retrieval index over the insurer's rulebook (site 9.5).
+- **Reference code not written (needs live infrastructure):** yfinance and other live market, news and macro data (ADR-006); the live credit, driving-record and valuation adapters in `enrichment.py`; the live OpenTelemetry or Langfuse exporter (the span hook is in `app/core/otel_hook.py`); a retrieval index over the insurer's rulebook (site 9.5).
 - **Open (not built, no infrastructure needed):**
   - Reads are not filtered by node; `enforce_writes` checks writes only (`access.py`).
-  - The fraud debate is not wired into the claims graph for flagged claims.
+  - The fraud debate is wired behind `debate_llm` (27 Nov); off by default.
   - The technical seat is not wired into the committee's research step; the sentiment and macro seats need live data.
-  - The committee has no separate PM sizing step (size is an input in v1), and its risk officer has no LLM judgment layer.
-  - The devil's advocate and judge of site 8.4 are not built; bull and bear use one provider (ADR-008).
-  - Contract-net bidding, negotiation and scoring, fallback agents, prompt caching, model tiering and agent pruning are not built.
+  - The PM sizing and the devil and judge are built offline (27 Nov) but not called by the committee graph; the risk officer has no LLM judgment layer.
+  - Bull and bear use one provider (ADR-008). Fallback agents, prompt caching, model tiering and agent pruning are not built.
   - The information ratio (site 8.3) needs a benchmark series.
   - `CircuitBreaker` and `TokenBucket` are not wired into a graph; they are tested standalone.
   - A gated approval uses the rejection interrupt whose payload kind is still `rejection_review` (ADR-007).
   - Retention purge (site 9.5) needs a policy decision (DESIGN section 12, item 10).
 - Not tested: live model quality, latency and cost. These are measured in Phases 6 and 7.
+
+## Closed in the 27 Nov open-items pass
+
+Nothing here has been run. Each item names its test; the test would fail on the pre-27 Nov code.
+
+- **Per-user reads (security, AGENTS invariant).** Pauses use the thread `"<user_id>:<claim_id>"` (`claim_config`, `app/claims/graph.py`). `resume_claim` raises `LookupError` for another user's pause. The ledger and queue are `root/<user_id>/<claim_id>.json`, read only by `get(owner, claim_id)` (`app/claims/store.py`). `read_record` returns a committee record only to its requester (`app/committee/record.py`). The owner is validated as a path part. Test: `tests/test_user_scoping.py` (six tests). Older tests were moved to the owner folders: `test_approval.py`, `test_failure_escalation.py`.
+- **Fraud debate wired.** `build_claims_graph(debate_llm=...)` runs `fraud_debate` for flagged claims before the human gate. It writes `fraud["debate"]` only and never changes the proposal (`app/claims/fraud_wiring.py`, `graph.py:35-44`, `107-115`). Off by default. `access.py` gives `fraud_debate` one key. Test: `tests/test_fraud_wiring.py`.
+- **Devil and judge (site 8.4).** `review_debate` in `app/committee/devil_judge.py`: devil names the weakest bull claim, judge returns BUY, HOLD or SELL, both cite fact ids, HOLD and SELL map to PASS, and a failed risk gate keeps PASS. Standalone. Test: `tests/test_devil_judge.py`.
+- **Contract-net.** `app/committee/contract_net.py`: award by confidence, then cost, then seat name; a seat may bid only for itself. Standalone with fake seats. Test: `tests/test_sizing_and_contract_net.py`.
+- **Negotiation.** `app/committee/negotiation.py`: half-gap concessions, cap in code, no agreement gives the risk number and `needs_review`. Test: `tests/test_negotiation.py`.
+- **PM sizing.** `app/committee/sizing.py`: Decimal sizing from conviction, halved above the volatility limit, capped, rounded down. Limits are arguments (section 12, item 15 of DESIGN). Test: `tests/test_sizing_and_contract_net.py`.
+- **Retention.** `app/core/retention.py`: one owner's files older than a window; dry run by default; the owner is validated. The window is an argument (policy decision). Test: `tests/test_retention_and_otel.py`.
+- **OTel export hook.** `app/core/otel_hook.py`: audit events become span-shaped dicts with ids and sequence numbers only, sent to a `SpanSink`. No OpenTelemetry import. Test: `tests/test_retention_and_otel.py`.
+- **Scope and docs.** DESIGN section 0 rows for 7.2, 7.3, 7.4, 8.1, 8.4, 9.4, 9.5 and the per-user invariant; section 12 items 13 to 15. STAGES Phase 14 (two stages, banner on the older stages whose line numbers moved).
+
+**Still open after this pass:** the graph still gives every node the full state, so `scoped_view` documents but does not enforce field reads. Callback propagation into the nested debate is unverified. The devil, judge, contract-net, negotiation and sizing are not called by the committee graph. The live seats, the live OTLP exporter and the retention period need the learner. The site's PM caps (3%, 60%) differ from `RiskLimits` (5%, 45%). Nothing has been run, and the older STAGES line numbers for `store.py` and `graph.py` are stale until a re-read.
 
 ## Fix pass (27 Nov 2026, read and edit only, nothing run)
 
@@ -127,7 +142,7 @@ Output goes to `code/runs/` (records, ledger, queue). Add `runs/` to `.gitignore
 
 **Open issues (not changed)**
 - Retries repeat deterministic errors (unknown company, sub-paise policy value) with no LLM cost. Every attempt is audited.
-- Claims ledger and queue are keyed by claim id, not user id. No per-user read exists in v1, so nothing filters on `user_id` yet.
+- (Closed 27 Nov, see above: ledger and queue are now per user.)
 - Arm A writes no record, so its result lacks `record` and `record_path` (DESIGN section 12 item 8).
 - Pauses are in memory, and JSON writes are not atomic (DESIGN section 12 items 3 and 4).
 - No import path, test, or money result has been run. See "Verify on first install".

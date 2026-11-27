@@ -42,13 +42,30 @@ def test_agent_searches_two_sources_then_answers_with_citations(acme_docs, acme_
     assert result.citations_valid
 
 
-def test_the_step_cap_stops_a_loop_and_the_agent_abstains(acme_case, acme_retriever):
-    model = ScriptedChatModel(responses={"agent_step": SEARCH_POLICY})
+def test_the_step_cap_writes_an_incomplete_answer_when_its_figures_are_in_the_evidence(acme_case, acme_retriever):
+    draft = "The Q3 quick ratio is still missing from the evidence, so this answer is incomplete."
+    model = ScriptedChatModel(responses={"agent_step": SEARCH_POLICY, "answer": draft})
     result = answer(acme_case.question, acme_retriever, model)
-    assert result.llm_calls == AGENT_MAX_STEPS
+    assert result.llm_calls == AGENT_MAX_STEPS + 1  # the step budget plus one answer call after the cap
     assert result.retrieval_calls == AGENT_MAX_STEPS
-    assert result.abstained is True  # ADR-004: no best-effort answer at the cap
+    assert result.answer.startswith("INCOMPLETE:")
+    assert result.abstained is False
     assert any("step cap" in step for step in result.steps)
+
+
+def test_the_step_cap_abstains_when_the_draft_has_a_figure_no_evidence_contains(acme_case, acme_retriever):
+    model = ScriptedChatModel(responses={"agent_step": SEARCH_POLICY, "answer": "The Q3 quick ratio is 1.25."})
+    result = answer(acme_case.question, acme_retriever, model)
+    assert result.abstained is True  # the figure gate beats the cap's best-effort answer (site: fail safe)
+    assert result.unsupported_figures == ["1.25"]
+
+
+def test_the_step_cap_with_no_evidence_abstains_without_a_draft_call(acme_case, acme_retriever):
+    bad = '{"action": "search", "domain": "made_up_domain", "query": "quick ratio"}'
+    model = ScriptedChatModel(responses={"agent_step": bad})
+    result = answer(acme_case.question, acme_retriever, model)
+    assert result.llm_calls == AGENT_MAX_STEPS  # no answer call: there is nothing to draft from
+    assert result.abstained is True
 
 
 def test_a_domain_outside_the_corpus_is_rejected_without_a_search(acme_case, acme_retriever):

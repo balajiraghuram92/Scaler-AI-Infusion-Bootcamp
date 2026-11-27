@@ -29,6 +29,9 @@ code/
     tools/runner.py    run_tests (approval first, fixed argv, no shell)
     tools/dispatch.py  routes a validated action to its tool
     tools/common.py    cap() for long output
+    tools/runner.py    pytest and run_captured: process-tree kill, opt-in sandbox (27 Nov)
+    tools/newlines.py  CRLF and LF helpers for the file tools (27 Nov)
+    tools/web_search.py  phase 8 hosted-search reference, live only, not wired (27 Nov)
   tests/
     helpers.py         scripted fake model, action builders, Approvals
     conftest.py        fresh copy of the sample project per test
@@ -102,10 +105,10 @@ Nothing here has been run. Check these first, because the offline suite depends 
 
 ## Not built (reference code not written)
 
-- **Hosted web search (acceptance 4, DESIGN S9, S27, Phase 8):** needs the provider's hosted tool and a live model. `test_4_checks_the_latest_pytest_version_with_web_search` is a skipped placeholder.
+- **Hosted web search (acceptance 4, DESIGN S9, S27, Phase 8):** the reference is written, live only and flagged: `app/tools/web_search.py` (not wired into `dispatch.py`; never run against a provider). Offline tests cover only reading a reply (`tests/test_web_search.py`). `test_4_checks_the_latest_pytest_version_with_web_search` stays a skipped placeholder.
 - **Terminal transcripts and the GIF (S33, S35):** a live run and a recording by the learner.
 - **Stretch goals (Phase 10):** `edit_file`, token streaming, git checkpoints, a Docker container for pytest, AST code search.
-- **Sandbox for pytest (open question 1):** not built.
+- **Sandbox for pytest (open question 1):** an opt-in wrapper exists since 27 Nov (`MINI_CURSOR_TEST_SANDBOX`, see "Closed" below). No container image is built, and it is off by default.
 
 ## Evidence
 
@@ -150,13 +153,30 @@ Read statically only. Nothing was run in this pass.
 ## Open items
 
 - **Live runs:** none yet (P7). The first live run may show a bug in this code or in the reference; record it as a finding.
-- **Consecutive human messages:** after a step limit or model error, the next question adds a second human message in a row. Check on the first live run (ADR-004).
+- **Consecutive human messages:** closed 27 Nov in code (a short assistant note); still check the provider's behaviour on the first live run (ADR-004).
 - **Context budget:** the message list grows with every turn (DESIGN open question 3).
 - **Output size versus the read cap:** the default `--max-tokens` of 1,024 may cut a large write (DESIGN open question 8).
-- **CRLF:** text-mode read and write turn CRLF into LF (DESIGN open question 9).
-- **Windows timeout:** a grandchild process holding the pipe can block the timeout path (DESIGN open question 10).
+- **CRLF:** closed 27 Nov in code (see below). Not yet tested on a real Windows checkout.
+- **Windows timeout:** closed 27 Nov in code: the tree is killed. Read statically only; not run on Windows.
 - **Denylist false positive:** `tokenizer.py` matches `token` (DESIGN open question 6).
-- **Test length:** `tests/test_loop.py` is about 165 lines, slightly over the 150-line guide. Split it if it grows.
+- **Test length:** closed 27 Nov: `tests/test_loop.py` (141 lines) and `tests/test_chat.py` (55 lines).
+
+## Closed in the 27 Nov open-items pass
+
+- **Process tree on timeout:** `app/tools/runner.py` starts pytest and `run_command` through `run_captured` (`Popen`, own process group, `kill_tree` on timeout, then a bounded drain). Tests: `tests/test_runner_tree.py` (a real grandchild that holds the pipe; the run must return inside 40 seconds). Before the fix the run never returned.
+- **Opt-in sandbox:** `MINI_CURSOR_TEST_SANDBOX` holds a wrapper command (for example `firejail --net=none`). It is split into words and put in front of the pytest argv, never run through a shell. Unset by default. A bad value is a reported error. Tests: `tests/test_runner_tree.py`. The wrapper itself is the learner's choice and is not tested here.
+- **CRLF:** `app/tools/newlines.py` keeps the file's line endings. `read_file` and `write_file` work in LF, `_atomic_write` writes bytes, so no doubled CR on Windows. Tests: `tests/test_newlines.py` (fail on the old text-mode code: every line of a CRLF file showed in the diff).
+- **Consecutive human turns:** `ChatSession.ask` adds an assistant note after a step limit or model error. Test: `tests/test_chat.py::test_no_two_human_turns_in_a_row_after_the_step_limit`.
+- **Test file length:** `tests/test_loop.py` split; chat memory, `new`, the step limit and consecutive turns are in `tests/test_chat.py`.
+- **Web search reference (phase 8):** `app/tools/web_search.py` with `extract_answer` (reads text and cited URLs) and `ask_with_web_search` (one hosted-tool call). LIVE ONLY, flagged; the tool type string must be checked on first install. Tests: `tests/test_web_search.py` (reading and the empty-question check only).
+- `app/agent.py` 148 lines; `app/tools/runner.py` 114; `app/tools/files.py` 129; `app/tools/newlines.py` 28; `app/tools/web_search.py` 56.
+
+## Still open after the 27 Nov pass
+
+- Not run: everything. No pytest, no live model, no Windows run.
+- `run_command` for `grep -r` and `find` on large trees still has no file-count cap (only the output cap).
+- The denylist is a name rule (`tokenizer.py` false positive).
+- The web search reference is not wired to the agent and has no live run.
 
 ## Review pass (26 Nov 2026, static reads only, nothing run)
 

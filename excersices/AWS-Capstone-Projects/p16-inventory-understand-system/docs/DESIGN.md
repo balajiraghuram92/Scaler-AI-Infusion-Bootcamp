@@ -1,6 +1,6 @@
 # p16: Understand the system before you deploy it (system design)
 
-**Status:** designed and written, not run. Fix pass 27 Nov 2026: scope table added (section 0), site decision maths added (Phase 5). Course: "Understand the system before you deploy it". Cloud target is Azure, per [`TRIP_BUDDY_HANDOFF.md`](../../../../TRIP_BUDDY_HANDOFF.md).
+**Status:** designed and written, not run. Fix pass 27 Nov 2026: scope table added (section 0), site decision maths added (Phase 5). Open-items pass 27 Nov 2026 (read statically): the reorder package split into three modules under 150 lines, the zero-demand choice stated (section 12, item 4), TOUR Part 1 and Part 3 re-checked against p15's code. Course: "Understand the system before you deploy it". Cloud target is Azure, per [`TRIP_BUDDY_HANDOFF.md`](../../../../TRIP_BUDDY_HANDOFF.md).
 **Architecture:** not repeated here. Read [p15's DESIGN](../../p15-inventory-start-here/docs/DESIGN.md) first. This project covers three things: the reorder maths in `code/reorder/maths.py` (including the site's decision, quantity and days-left formulas), a tour of p15's code in [`TOUR.md`](TOUR.md), and the site's AWS-to-Azure mapping (TOUR Part 3).
 
 ## 0. Scope from the site page
@@ -34,7 +34,7 @@ Source: the full "Understand the system before you deploy it" page (Project 16, 
 | 23 | Teaching tip: find inputs where the answer looks wrong (long lead time, short lead time) and name the real events the formula misses | Phase 5, Stage 5.2 exercise | Added |
 | 24 | "Be honest with learners": forecasting, seasonality, minimum order quantities, economic order quantity, many warehouses | Open questions in section 12 cover quantiles, pack sizes and demand. Forecasting is a later project | Covered (open questions) |
 | 25 | Code tour file tree: backend, frontend, schema, compose, infra, workflows | TOUR Part 1 and 1b for p15's files | Covered (p15 files) |
-| 26 | Backend's four doors: GET /health, POST /chat, GET /inventory/SKU001, POST /inventory; 403 and 502 errors | GET /health and POST /chat are in TOUR Parts 1 and 2. The two inventory routes are not in p15's `api.py` as TOUR Part 1 lists it | Covered (two doors) |
+| 26 | Backend's four doors: GET /health, POST /chat, GET /inventory/SKU001, POST /inventory; 403 and 502 errors | All four routes are in p15's `api.py` (POST /inventory added in p15's 27 Nov pass). TOUR Part 1 and Part 2 describe them. The 403 and 502 differences are in p15 DESIGN section 0 (401 and a generic 500) | Covered (all four doors) |
 | 27 | Settings table (OPENAI_API_KEY, API_KEY, OPENAI_MODEL, DB_PATH, BACKEND_URL) and the rule that `.env` is never committed | TOUR Part 1b (`.env.example`, `.dockerignore`). The variable names are p15's and differ | Covered |
 | 28 | Why containers; the "works on my machine" problem | p17 (deploy by hand) | Out of scope (p17) |
 | 29 | The eight needs and their AWS services (ECR, Fargate, VPC, ALB, Cloud Map, EFS, SSM, CloudWatch), plus IAM and CloudFormation | TOUR Part 3 mapping table | Added (mapping) |
@@ -120,7 +120,7 @@ The full mapping is in [p15's DESIGN](../../p15-inventory-start-here/docs/DESIGN
 | D5 | EOQ rounding | Round to a supplier pack size | Ceiling to a whole unit | Pack sizes need supplier data we do not have |
 | D6 | Where it lives | Inside p15 | A separate pure package | p15 stays unchanged. Wiring in is a later phase |
 | D7 | Days left | Rounded to 1 decimal place | Exact `Decimal` | The site shows "about 1.2" for 1.25. The number stays exact and the display rounds, so an agent can format it either way |
-| D8 | Where the site decision lives | A new module | Same `reorder/maths.py` as the other formulas, with its own test file | The user asked for it there. `maths.py` is about 190 lines, above the 150-line guide. Split it into `reorder/decision.py` if it grows |
+| D8 | Where the site decision lives | A new module | `reorder/decision.py`, with its own test file. The shared pieces moved to `reorder/common.py` | The first draft put it in `maths.py`, which reached 188 lines. The 27 Nov pass split the package into three modules, each under 150 lines. `test_each_reorder_module_is_under_the_150_line_guide` checks the counts |
 
 ## 5. Architecture
 
@@ -132,10 +132,13 @@ flowchart LR
 ```
 
 **Components**
-- `code/reorder/maths.py`: three formula functions and `reorder_decision` (the site's decision), one `Result` type, one `Decision` type, three private helpers (`_to_decimal`, `_prepare`, `_round_up`). Review pass: the old text said two helpers.
-- `code/tests/test_reorder_maths.py`: 14 tests. Three are worked examples. Eleven cover edge cases and error values. Review pass: one non-numeric-text test was added (13 before), because N5 claims every error branch is tested.
-- Fix pass (27 Nov 2026): `code/reorder/maths.py` adds the `Decision` dataclass and `reorder_decision` (the site's formulas). The module is now about 190 lines.
+- `code/reorder/common.py` (27 Nov split): the `Result` type and the private helpers `_to_decimal`, `_prepare`, `_round_up`.
+- `code/reorder/maths.py`: the three formula functions `reorder_point`, `safety_stock`, `economic_order_quantity`.
+- `code/reorder/decision.py` (27 Nov split): the `Decision` type and `reorder_decision` (the site's decision).
+- `code/tests/test_reorder_maths.py`: 15 tests. Three are worked examples. Eleven cover edge cases and error values. One is the 150-line guard (27 Nov). Review pass: one non-numeric-text test was added (13 before), because N5 claims every error branch is tested.
+- Fix pass (27 Nov 2026): `Decision` and `reorder_decision` (the site's formulas) were added, then moved to `reorder/decision.py` in the open-items pass.
 - `code/tests/test_site_decision.py`: 9 tests for `reorder_decision`, using the site's numbers. It is a separate file so the Phase 1 to 4 tests collect before Phase 5 exists.
+- `code/tests/test_reorder_maths.py`: 14 tests, plus one line-count guard (15 in the file).
 
 Review pass, hand check (26 Nov 2026): the three worked examples were recomputed. ROP: 12 x 5 = 60, +20 = 80. SS: 1.65 x 4 = 6.6, x sqrt(9) = 3, so 19.8, ceiling 20. EOQ: 2 x 1200 x 50 / 6 = 20000, sqrt = 141.42..., ceiling 142. Every docstring and test value matches. No number needed changing.
 - `docs/TOUR.md`: the map of p15 and one traced request.
@@ -147,9 +150,9 @@ Review pass, hand check (26 Nov 2026): the three worked examples were recomputed
 Each function takes plain values and returns `Result`:
 
 ```python
-@dataclass(frozen=True)
+@dataclass(frozen=True)  # reorder/common.py
 class Result:
-    value: Decimal | None = None
+    value: Any = None  # a Decimal, or a Decision for reorder_decision
     error: str | None = None
     @property
     def ok(self) -> bool: ...
@@ -188,7 +191,7 @@ None. The module keeps no state and reads no files. Inputs come in as arguments.
 
 ## 10. Evaluation plan
 
-- Offline pytest: 14 tests in `test_reorder_maths.py` (13 before the review pass) and 9 in `test_site_decision.py`, 23 in total. The worked examples prove the formulas. The edge cases prove the error values. The site's three SKUs prove the decision numbers.
+- Offline pytest: 15 tests in `test_reorder_maths.py` (14 formula and edge-case tests, and the 150-line guard) and 9 in `test_site_decision.py`, 24 in total. The worked examples prove the formulas. The edge cases prove the error values. The site's three SKUs prove the decision numbers.
 - Hand check: you recompute the three worked examples on paper, then compare with the test output. A mismatch means the docstring or the code is wrong.
 - No live eval: nothing here calls a model.
 
@@ -199,9 +202,10 @@ None. The module keeps no state and reads no files. Inputs come in as arguments.
 
 ## 12. Open questions
 
-1. Should `draft_reorder` in p15 call `reorder_point` and `economic_order_quantity` instead of reading a stored reorder point? That is a real design change with its own tests and an ADR.
+1. p15 now computes the reorder point with its own copy of the formula (`app/agent/reorder.py`, its ADR-006), and this package has a second copy. Which copy is the source of truth, and how are the two kept equal? The two differ on zero demand (p15 refuses it, this package returns 0) and on the rounding of days (p15 rounds to one decimal). Choosing the source and the cross-check tests is a design change with its own tests and an ADR. Adding EOQ to `draft_reorder` is a further change, and it needs the order and holding costs, which p15 does not store.
 2. Supplier pack sizes: round EOQ to a multiple of the pack size. Where does the pack size live: the products table or the supplier?
 3. Demand variation: replace the z-score with the empirical quantile of daily sales once there is history.
+4. **Stated choice (27 Nov pass): zero demand with stock above the reorder point is an error value, not a number.** `reorder_decision` cannot compute days left, because it would divide by zero. The alternatives were: (a) infinite days left, (b) a sentinel such as 9999, and (c) an error value, which we chose: `Result(error="avg_daily_demand must be above zero to count days left")`. Reasons: an infinite or sentinel number looks like data to an agent or a user, and a model that reads "9999 days" may quote it. An error value is explicit, and the caller can say "days left is undefined because nothing sells". The site is silent on this case. Test: `test_zero_demand_with_stock_above_rop_has_no_days_left` (`tests/test_site_decision.py`). Revisit it if a live caller needs a number.
 
 ## 13. Four senior interview questions
 

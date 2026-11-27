@@ -537,7 +537,7 @@ Delivers the analyst specs and runner, the graph wiring (parallel edges out of `
 
 **Files the learner creates or edits:** `app/analysts.py`, `tests/fakes.py`.
 
-**Reference:** `code/app/analysts.py:25-31` (`AnalystSpec`), `:34-62` (`ANALYSTS`; the news spec at 56-61 comes in P9, so in P4 use the first four), `:65-94` (`analyst_report`; the guards at the top and the try at 69-77 are for Stage 4.1's error path and Stage 5.2), `:97-101` (`analyst_node`). `code/tests/fakes.py:13-38` (`ScriptedFakeChatModel`), `:25-38` (`_generate`, ROLE routing at 32).
+**Reference:** `code/app/analysts.py:28-34` (`AnalystSpec`), `:37-65` (`ANALYSTS`; the news spec at 59-64 comes in P9, so in P4 use the first four), `:68-105` (`analyst_report`; the guards at the top (69-73) are for Stage 5.2, and the retry loop from 80 is for Stage 5.3), `:108-112` (`analyst_node`). Line numbers re-checked 27 Nov 2026 after the open-items pass. `code/tests/fakes.py:13-38` (`ScriptedFakeChatModel`), `:25-38` (`_generate`, ROLE routing at 32).
 
 **Concepts to look up:** `dataclasses.dataclass(frozen=True)`; `collections.abc.Callable`; `typing.Awaitable`; `langchain_core.language_models.chat_models.BaseChatModel`; `ChatResult`; `ChatGeneration`; `AIMessage`.
 
@@ -713,7 +713,7 @@ Delivers the PM's error branches and the analyst error paths. Done when: `test_m
 
 **Files the learner creates or edits:** `app/analysts.py` (the error branches in `analyst_report`), `tests/test_graph.py` (`test_missing_input_gives_five_error_reports_and_no_llm_calls`, `test_missing_market_data_fails_only_the_valuation_analyst`, `test_bad_json_from_one_analyst_is_an_error_report`, `test_provider_exception_in_one_analyst_is_isolated`).
 
-**Reference:** `code/app/analysts.py:65-94`: the input_error guard and the no-financials guard at the top (66-69), the compute try with `except (ValueError, ArithmeticError)` (71-75), the narrative try with `except Exception` (77-85). `code/tests/test_graph.py:58-66`, `:68-81`, `:102-112`, `:114-121`.
+**Reference:** `code/app/analysts.py:68-105`: the input_error guard and the no-financials guard at the top (69-73), the compute try with `except (ValueError, ArithmeticError)` (74-78), the narrative try with `except Exception` (83-91, now inside the retry loop from Stage 5.3). `code/tests/test_graph.py:58-66`, `:68-81`, `:102-112`, `:114-121`.
 
 **Concepts to look up:** `try` and `except` with a tuple of exception types; `AnalystReport.failed`; `MissingInputError`; `ArithmeticError`; `copy.deepcopy`; `del` on a dict key.
 
@@ -750,8 +750,8 @@ Delivers the PM's error branches and the analyst error paths. Done when: `test_m
 **Verify:** `python -m pytest tests/test_graph.py -q`. Pass: the graph tests pass. Then `python -m pytest -q` for the whole offline suite. Check the count against the file list before reporting it.
 
 **Known reference issues:**
-- `code/app/analysts.py:71-75` catches only ValueError and ArithmeticError in the compute try. Any other exception in compute fails the whole run. The reference README calls this deliberate and asks for a review.
-- `code/app/analysts.py:77-85` catches `Exception` around the LLM call. The reference README calls this deliberate.
+- `code/app/analysts.py:74-78` catches only ValueError and ArithmeticError in the compute try. Any other exception in compute fails the whole run. The reference README calls this deliberate and asks for a review.
+- `code/app/analysts.py:90` catches `Exception` around the LLM call. The reference README calls this deliberate. Since 27 Nov the call is retried once (Stage 5.3).
 - No request timeout (`code/app/core/llminfo.py:27`). DESIGN section 9 lists the timeout as not covered offline, and section 12, item 4 leaves retries and timeouts open.
 
 **Recall questions after the stage:**
@@ -762,6 +762,62 @@ Delivers the PM's error branches and the analyst error paths. Done when: `test_m
 </details>
 
 **Done when:** the isolation tests pass, and the whole offline suite passes.
+
+### Stage 5.3: Narrative number check and one retry
+
+**Goal:** no number in an analyst's words is one the Python metrics do not hold, and a failed call gets one retry before the lens reports an error. Added in the 27 Nov open-items pass.
+
+**Files the learner creates or edits:** `app/numbercheck.py` (new), `app/analysts.py` (the retry loop in `analyst_report`), `tests/test_numbercheck.py` (new), `tests/test_analyst_retry.py` (new). `tests/test_graph.py::test_provider_exception_in_one_analyst_is_isolated` now expects two calls for the failing lens.
+
+**Reference:** `code/app/numbercheck.py:14` (`NUMBER`), `:17-23` (`allowed_values`), `:26-35` (`unmatched`). `code/app/analysts.py:25` (`MAX_ATTEMPTS`), `:80-105` (the allowed set, the retry loop, the number check and the ok return). `code/tests/test_numbercheck.py:8-34`, `code/tests/test_analyst_retry.py:18-50`.
+
+**Concepts to look up:** a regex lookbehind `(?<![\w.])`; `Decimal.scaleb`; `Decimal` quantize with `ROUND_HALF_EVEN` (`app/ratios.py:round_to`); a `for` loop with `continue` and early `return`; `str.join`.
+
+**Concept questions before coding:**
+1. Why compare numbers at the precision the text uses, not at full precision? <details><summary>Answer key (tutor only)</summary>The text says "17 percent" for a metric of 16.9. Full-precision equality would reject every honest rounding. Matching at the written precision accepts the rounding and still rejects a wrong figure.</details>
+2. Why do the fiscal years and the 20% stress go into the allowed set? <details><summary>Answer key (tutor only)</summary>They are not metrics, but the prompt uses them. Without them, correct prose about the years or the stress test would fail the check.</details>
+3. Why one retry and not three? <details><summary>Answer key (tutor only)</summary>Each retry is another paid call and more delay. One retry covers a transient fault or one bad sample. A repeated miss is usually a prompt problem, and more calls will not fix it.</details>
+
+**Pseudocode:**
+1. Build the allowed list: every metric and that metric times 100, each fiscal year, and the stress percent (the `allowed_values` call in `analyst_report`).
+2. Loop up to `MAX_ATTEMPTS` times.
+3. Call `ask_json`. On any exception, remember the message and go round again.
+4. Join the narrative and key points with spaces, then find the numbers that no allowed value explains (`unmatched`).
+5. If none are missed, return the ok report. Otherwise remember "narrative number not in the metrics: ..." and go round again.
+6. After the loop, return the failed report with the last remembered problem.
+
+**Learner writes:**
+- `allowed_values` and `unmatched` in `app/numbercheck.py`.
+- The loop in `analyst_report`.
+- The two new test files.
+
+**Review checklist (tutor):**
+1. The rounding uses the places of each token, not a fixed 2 dp (`numbercheck.py:30-31`).
+2. The loop returns on the first success, so a good first reply is never retried.
+3. The scripted fixture narratives pass with no retry, so the happy-path count stays one per lens (`test_fan_out_runs_each_analyst_once_then_the_pm_once`).
+4. The error text names the missed numbers and does not print metric values.
+5. The stress constant comes from `app/risk.py`, not a retyped 20.
+
+**Common mistakes:**
+- Comparing a rounded token with an unrounded metric using `==` on the raw value. Spot: `numbercheck.py:33`. Then "17" never equals 16.9.
+- Forgetting the `* 100` for fraction metrics, so "40 percent" is rejected. Spot: `numbercheck.py:20`.
+- Retrying after a success. Spot: a missing `return` before the ok report in the loop.
+
+**Verify:** `python -m pytest tests/test_numbercheck.py tests/test_analyst_retry.py tests/test_graph.py -q`. Pass: all three files pass. By hand: "about 17 percent" passes against 16.9, and "45 percent" for a gross margin of 40 fails.
+
+**Known reference issues:**
+- `unmatched` reads digits only. A figure written as a word ("three") is not checked.
+- The portfolio manager's thesis is not checked (`code/app/synthesis.py`).
+- The retry has no backoff and no per-call timeout (DESIGN section 12, item 4).
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): recall questions after Stage 5.3</summary>
+1. Why does "17 percent" pass against a metric of 16.9? Good answer: the number is compared at its own precision (0 places), and 16.9 rounds to 17.
+2. Why does a number miss on the first call get one more chance? Good answer: `MAX_ATTEMPTS = 2` covers one transient fault or one bad sample. It does not cover a prompt that keeps producing the wrong number.
+3. What does the check not catch? Good answer: words written as numbers, and the portfolio manager's thesis. Name both as open.
+</details>
+
+**Done when:** the three test files pass, and the whole offline suite passes.
 
 ### Phase end: Evidence Ledger and interview questions (P5)
 
@@ -1050,7 +1106,7 @@ Delivers rule-based DCF inputs with reasons, the five-year DCF, bear, base and b
 **Verify:** `python -m pytest tests/test_dcf.py -q`. Pass: all tests in the file pass, including `test_fixture_dcf_value_is_hand_worked` (30.92).
 
 **Known reference issues:**
-- The hand-worked value 30.92 was checked by hand to about 0.001 and has not been run. If the test fails, check the arithmetic by hand before changing the expected value (REMEMBER.md, testing rules).
+- The hand-worked value 30.92 was re-worked by hand on 27 Nov 2026. The steps are in DESIGN section 12, "Hand check of the golden values": explicit PV 705.68, terminal PV 2556.15, per share 30.92. The value holds. Not run. If the test fails, check the arithmetic by hand before changing the expected value (REMEMBER.md, testing rules).
 - The growth cap, the shrinking value, the 10% discount and the 6% floor are our choices, not the site's. DESIGN section 12, item 9, and ADR-003 say so.
 
 **Recall questions after the stage:**

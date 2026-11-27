@@ -98,6 +98,39 @@ def test_runner_recovers_when_a_later_attempt_succeeds():
     assert results[0].latency_s is not None
 
 
+class RateLimitError(Exception):
+    """Same class name as the Anthropic SDK's. Matched by name, so the test needs no SDK import."""
+
+
+class AuthenticationError(Exception):
+    """Same class name as the SDK's 401 error. Not transient: retrying a bad key only wastes budget."""
+
+
+def test_sdk_rate_limit_is_retried_by_class_name():
+    calls, sleeps = [], []
+
+    def limited():
+        calls.append(1)
+        if len(calls) < 2:
+            raise RateLimitError("429")
+        return "ok"
+
+    assert call_with_retries(limited, RetryPolicy(max_attempts=3), sleep=sleeps.append) == "ok"
+    assert sleeps == [0.5]
+
+
+def test_sdk_auth_error_is_not_retried():
+    calls = []
+
+    def denied():
+        calls.append(1)
+        raise AuthenticationError("401")
+
+    with pytest.raises(AuthenticationError):
+        call_with_retries(denied, RetryPolicy(max_attempts=3), sleep=NO_WAIT)
+    assert len(calls) == 1
+
+
 def test_cost_cap_stops_the_run_and_is_not_retried():
     from app.eval.runner import run_cases
 
@@ -107,3 +140,14 @@ def test_cost_cap_stops_the_run_and_is_not_retried():
     with pytest.raises(CostCapExceeded):
         run_cases(load_fixture_cases()[:2], build_test_graph(llm), meter=meter, retry=RetryPolicy(), sleep=NO_WAIT)
     assert llm.calls == 1
+
+
+def test_runner_stops_on_a_non_transient_sdk_error_instead_of_recording_it():
+    from app.eval.runner import run_cases
+
+    class BrokenGraph:
+        def invoke(self, payload, config):
+            raise AuthenticationError("401")
+
+    with pytest.raises(AuthenticationError):  # re-raised: an error row would let a bad key look like a model result
+        run_cases(load_fixture_cases()[:1], BrokenGraph(), meter=make_meter(), retry=RetryPolicy(), sleep=NO_WAIT)

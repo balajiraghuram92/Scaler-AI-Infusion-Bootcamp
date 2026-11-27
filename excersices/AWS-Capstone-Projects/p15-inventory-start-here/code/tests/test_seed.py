@@ -20,6 +20,27 @@ def test_fixture_rows_are_valid_and_unique():
     assert len({row.sku for row in rows}) == 3
 
 
+def test_seed_uses_the_admin_url_when_it_is_set(monkeypatch):
+    from app.db import seed
+
+    monkeypatch.setattr(seed, "load_env", lambda: None)
+    monkeypatch.setenv("SEED_DATABASE_URL", "postgresql+psycopg://admin:x@h:5432/db?sslmode=require")
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://app:x@h:5432/db?sslmode=require")
+
+    assert seed.seed_url() == "postgresql+psycopg://admin:x@h:5432/db?sslmode=require"
+
+
+def test_seed_falls_back_to_database_url_and_names_it_when_both_are_missing(monkeypatch):
+    from app.db import seed
+
+    monkeypatch.setattr(seed, "load_env", lambda: None)
+    monkeypatch.delenv("SEED_DATABASE_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+
+    with pytest.raises(ValueError, match="DATABASE_URL"):
+        seed.seed_url()
+
+
 @pytest.fixture
 def pg_session_factory():
     from app.db.models import Base

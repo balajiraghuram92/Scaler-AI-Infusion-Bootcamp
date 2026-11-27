@@ -132,7 +132,7 @@ Delivers: cleaned pages, heading-aware chunks that never split a code block, and
 
 1. **Goal:** `pipeline/chunking.py` cuts pages into chunks of up to 600 tokens that never split a fence; `pipeline/corpus.py` writes `documents.jsonl` and `chunks.jsonl`.
 2. **Files the learner creates or edits:** `app/pipeline/chunking.py`, `app/pipeline/corpus.py`, `tests/test_chunking.py`, `tests/test_corpus.py`.
-3. **Reference:** `code/app/pipeline/chunking.py:15` (MIN_CHUNK_TOKENS), `18-21` (`count_tokens`), `24-26` (`Section`), `35-58` (`split_sections`, fence and H2 logic 39-56), `61-64` (`_flush`), `67-87` (`_units`), `90-105` (`_split_big`), `108-121` (`_pack`), `124-140` (`pack_sections`, merge 131-140), `143-161` (`chunk_page`, search_text 155-156). `code/app/pipeline/corpus.py:18-43` (`read_documents`), `46-51` (`chunk_documents`), `54-60` (`count_pages`), `63-67` (`_write_jsonl`), `70-81` (`build_corpus`).
+3. **Reference (re-checked 27 Nov after the split):** `code/app/pipeline/chunking.py:18` (MIN_CHUNK_TOKENS), `21-25` (`Section`), `33-56` (`split_sections`, fence and H2 logic 41-54), `59-75` (`pack_sections`, merge 69-75), `78-96` (`chunk_page`, search_text line 93). `code/app/pipeline/packing.py:11-13` (`count_tokens`), `16-19` (`_flush`), `22-42` (`split_units`), `45-60` (`split_big`), `63-77` (`pack_units`). `code/app/pipeline/corpus.py:18-43` (`read_documents`), `46-51` (`chunk_documents`), `54-60` (`count_pages`), `63-67` (`_write_jsonl`), `70-81` (`build_corpus`).
 4. **Concepts to look up:** `@dataclass(frozen=True)`, `str.splitlines`, `enumerate`, `zip`, `json.dumps(ensure_ascii=False)`, `Path.rglob`, `Path.relative_to`, `as_posix`.
 5. **Concept questions before coding:**
    - Why is a fenced block one unit, even when it is bigger than 600 tokens?
@@ -145,9 +145,9 @@ Delivers: cleaned pages, heading-aware chunks that never split a code block, and
 
 6. **Pseudocode:**
    1. `split_sections(markdown)`: walk the lines, toggling `in_fence`; an H2+ line outside a fence starts a section; keep the heading path in a stack.
-   2. `_units(text)`: a fenced block is one unit; prose splits at blank lines.
-   3. `_split_big(units, target)`: cut a prose unit over the target at line boundaries; never cut a code unit.
-   4. `_pack(units, target)`: add units while the total fits; start a new chunk otherwise.
+   2. `split_units(text)` in `packing.py`: a fenced block is one unit; prose splits at blank lines.
+   3. `split_big(units, target)` in `packing.py`: cut a prose unit over the target at line boundaries; never cut a code unit.
+   4. `pack_units(units, target)` in `packing.py`: add units while the total fits; start a new chunk otherwise.
    5. `pack_sections(sections, target)`: pack per section, then merge neighbouring pieces while they fit; keep the first heading.
    6. `chunk_page(doc, markdown)`: one row per chunk with `chunk_id`, `doc_id`, `source`, `title`, `url`, `heading`, `text`, `search_text`, `tokens`; skip chunks under 15 tokens.
    7. `read_documents(docs_root, sources)`: for each source, read `.md` and `.mdx` files in sorted order, skip excluded prefixes and empty pages, build the document dict.
@@ -159,23 +159,23 @@ Delivers: cleaned pages, heading-aware chunks that never split a code block, and
    - [ ] `tests/test_chunking.py`: a long code block stays whole; each chunk has an even number of fences; a `#` comment inside a fence is not a heading; `search_text` starts with the label.
    - [ ] `tests/test_corpus.py`: `build_corpus` on a tmp folder with two pages writes two documents and at least two chunks; a second run gives the same counts.
 8. **Review checklist (tutor):**
-   1. The fence toggle runs before the heading test (`chunking.py:39-41`).
-   2. `_units` closes a fence block as one unit (`chunking.py:72-75`).
-   3. `_split_big` never cuts a unit that starts with a fence (`chunking.py:95`).
-   4. Merged chunks keep the first piece's heading (`chunking.py:131-140`).
-   5. `search_text` joins the label, title and heading with `" > "` and skips empty parts (`chunking.py:155-156`).
+   1. The fence toggle runs before the heading test (`chunking.py:41-42`, then the heading test at 45).
+   2. `split_units` closes a fence block as one unit (`packing.py:28-34`).
+   3. `split_big` never cuts a unit that starts with a fence (`packing.py:49`).
+   4. Merged chunks keep the first piece's heading (`chunking.py:69-75`).
+   5. `search_text` joins the label, title and heading with `" > "` and skips empty parts (`chunking.py:93`).
    6. `build_corpus` overwrites both files (`corpus.py:70-81`).
 9. **Common mistakes:**
    - Splitting on every `#` line, not H2+: the H1 title becomes a section. Spot: a section named after the page title.
    - Counting tokens after merging, not before: a merged chunk goes over 600. Spot: `count_tokens` on the merged text only.
    - Forgetting `ensure_ascii=False`: non-ASCII characters are escaped and hard to read. Spot: `json.dumps` in `_write_jsonl`.
 10. **Verify:** `pytest tests/test_chunking.py tests/test_corpus.py -q`. Hand check: run `build_corpus` on `tests/fixtures/docs` with a tmp output folder and open `chunks.jsonl`: each line has a `url` and an even count of "```".
-11. **Known reference issues:** the chunk is 161 lines, above the 150-line guideline (`code/README.md`, open items). The split is not yet moved to its own module. `count_tokens` is an estimate; the real token count differs for code.
+11. **Known reference issues:** closed in the 27 Nov open-items pass. The chunker is split: `chunking.py` (96 lines) and `packing.py` (77 lines), both under 150. `count_tokens` is still an estimate; the real token count differs for code.
 12. **Recall questions after the stage:**
     <details><summary>Recall questions (tutor asks; compare with points)</summary>
-    1. Why can a chunk be bigger than 600 tokens? Points: a code block is never cut; the target is a goal, not a limit for code (`chunking.py:90-105`).
-    2. What does the merge step save? Points: short sections become one chunk, so the index holds fewer small pieces.
-    3. Why are chunks under 15 tokens dropped? Points: a lone heading gives no answer text (`chunking.py:15`, `143-161`).
+    1. Why can a chunk be bigger than 600 tokens? Points: a code block is never cut; the target is a goal, not a limit for code (`packing.py:45-60`).
+    2. What does the merge step save? Points: short sections become one chunk, so the index holds fewer small pieces (`chunking.py:69-75`).
+    3. Why are chunks under 15 tokens dropped? Points: a lone heading gives no answer text (`chunking.py:18`, `78-96`).
     </details>
 13. **Done when:** the chunking and corpus tests pass, and the learner can show one chunk whose text holds a whole code block.
 
@@ -442,8 +442,8 @@ Delivers: a guard that validates one command and a runner with `shell=False`, a 
 ### Stage S5.1: The guard: allow-list, options and path jail
 
 1. **Goal:** `kbshell/guard.py` accepts one command and returns the argument list and the raw pages it reads, or refuses with the allowed forms.
-2. **Files the learner creates or edits:** `app/kbshell/guard.py`, `tests/test_kb_guard.py`.
-3. **Reference:** `code/app/kbshell/guard.py:18` (`FORBIDDEN_CHARS`), `19` (`PROGRAMS`), `20-25` (`USAGE`), `27-33` (`FLAGS`, `VALUE_OPTIONS`), `34-36` (`FIND_OPTIONS`, `SED_RANGE`, `SED_MAX_LINES`), `39-44` (`GuardError`, `_reject`), `47-54` (`jail_path`), `57-80` (`split_options`), `83-96` (`_search`; broad check 88-90), `99-122` (`_find`; directory rule 120-121), `125-127` (`_ls`), `130-139` (`_sed`), `142-149` (`_head`), `152-156` (`_cat`), `159-164` (`_wc`), `166-175` (`HANDLERS`), `178-188` (`validate`).
+2. **Files the learner creates or edits:** `app/kbshell/options.py` (error, usage, option parsing, path jail), `app/kbshell/guard.py` (handlers and `validate`), `tests/test_kb_shell.py` (the attack and allowed-form lists). `tests/test_module_split.py` checks the public names after the split.
+3. **Reference (re-checked 27 Nov after the split):** `code/app/kbshell/options.py:9-15` (`USAGE`), `16-22` (`FLAGS`, `VALUE_OPTIONS`), `25-26` (`GuardError`), `29-30` (`reject`), `33-40` (`jail_path`; leading `/` or `~` at 35, resolve check 38), `43-64` (`split_options`; `--` at 50, flag test 54, `-m` digit test 57). `code/app/kbshell/guard.py:24` (`FORBIDDEN_CHARS`), `25` (`PROGRAMS`), `26` (`FIND_OPTIONS`), `27-28` (`SED_RANGE`, `SED_MAX_LINES`), `31-44` (`_search`; broad check 37-38, grep stdin rule 40-42), `47-70` (`_find`; directory rule 68-69), `73-75` (`_ls`), `78-88` (`_sed`), `90-98` (`_head`), `100-104` (`_cat`), `107-111` (`_wc`), `114-124` (`HANDLERS`), `126-136` (`validate`; forbidden characters 130, shlex 132, PROGRAMS 134).
 4. **Concepts to look up:** `shlex.split`, `Path.resolve()`, `Path.is_relative_to` (3.9+), `re.fullmatch`, `str.isdigit`, `dict` of handler functions, `lambda` in a dict.
 5. **Concept questions before coding:**
    - Why is the forbidden-character check before `shlex`?
@@ -451,7 +451,7 @@ Delivers: a guard that validates one command and a runner with `shell=False`, a 
    - Why does a broad search need `-m` even when the pattern is short?
 
    <details><summary>Answer key (tutor only)</summary>
-   Characters like `|` and `;` are refused before any parsing, so no later step can be tricked into them (`guard.py:178-188`). Both sides resolve so symlinks and `..` compare on real paths (`guard.py:47-54`). A broad search with no `-m` can return thousands of lines from `raw/`; the cap stops the output, `-m` stops the search (site section 4).
+   Characters like `|` and `;` are refused before any parsing, so no later step can be tricked into them (`guard.py:130`). Both sides resolve so symlinks and `..` compare on real paths (`options.py:33-40`). A broad search with no `-m` can return thousands of lines from `raw/`; the cap stops the output, `-m` stops the search (site section 4).
    </details>
 
 6. **Pseudocode:**
@@ -464,23 +464,23 @@ Delivers: a guard that validates one command and a runner with `shell=False`, a 
    7. `_head`, `_cat`, `_wc`, `_ls`: the rules in `USAGE`.
 7. **Learner writes:**
    - [ ] `validate`, `jail_path`, `split_options`, `_search`, `_find`, `_sed`, `_head`, `_cat`, `_wc`, `_ls`, and the `HANDLERS` dict.
-   - [ ] `tests/test_kb_guard.py`: an allowed form returns an argv starting with the program; `sed -i` raises `GuardError` naming `sed -n START,ENDp FILE`; `../../.env` raises; `rg LoraConfig raw/docs` raises for the missing `-m`.
+   - [ ] `tests/test_kb_shell.py`: an allowed form returns an argv starting with the program; `sed -i` raises `GuardError` naming `sed -n START,ENDp FILE`; `../../.env` raises; `rg LoraConfig raw/docs` raises for the missing `-m`. (Real file in this repo; the older name `test_kb_guard.py` is not used.)
 8. **Review checklist (tutor):**
-   1. The forbidden-character test is first (`guard.py:182-183`).
-   2. `jail_path` refuses `/` and `~` before any resolve (`guard.py:48-49`).
-   3. `split_options` refuses an option not on the program's list (`guard.py:77-78`).
-   4. `_search` uses `broad` before `-m` (`guard.py:88-90`).
-   5. `_find` refuses a folder start with no `-maxdepth` (`guard.py:120-121`).
-   6. `validate` passes the program name through `PROGRAMS` before the handler (`guard.py:185-187`).
+   1. The forbidden-character test is first (`guard.py:130`).
+   2. `jail_path` refuses `/` and `~` before any resolve (`options.py:35`, then 38).
+   3. `split_options` refuses an option not on the program's list (`options.py:54-62`).
+   4. `_search` uses `broad` before `-m` (`guard.py:37-38`).
+   5. `_find` refuses a folder start with no `-maxdepth` (`guard.py:68-69`).
+   6. `validate` passes the program name through `PROGRAMS` before the handler (`guard.py:134-136`).
 9. **Common mistakes:**
    - Checking the forbidden characters after `shlex` splits them: `$(` is in one token. Spot: the check moved below the split.
    - Using `startswith(kb_root)` as the jail: `/data/kb-evil` passes. Spot: a string prefix test.
    - Allowing `grep` without a path: it reads stdin and hangs until the timeout. Spot: `paths` empty and no `"."`.
 10. **Verify:** `pytest tests/test_kb_guard.py -q`. Expected: green. No program runs in these tests.
-11. **Known reference issues:** `guard.py` is 188 lines, above the 150-line guideline; the next pass moves option parsing into its own module (`code/README.md`, known gaps). `-g` (rg glob) is allowed but not tested.
+11. **Known reference issues:** closed in the 27 Nov open-items pass. The guard is split: `options.py` (66 lines) and `guard.py` (137 lines), both under 150. `-g` (rg glob) is allowed but not tested.
 12. **Recall questions after the stage:**
     <details><summary>Recall questions (tutor asks; compare with points)</summary>
-    1. Why is `sed -i` refused by the shape check, not by a list of bad options? Points: `_sed` accepts exactly one form; anything else fails the shape (`guard.py:130-133`).
+    1. Why is `sed -i` refused by the shape check, not by a list of bad options? Points: `_sed` accepts exactly one form; anything else fails the shape (`guard.py:78-88`).
     2. What does `resolve()` do to `raw/../../etc`? Points: it resolves to a path outside the root, so the jail refuses it.
     3. Why is `--` special? Points: after it, every word is a pattern or a path, so `--pre` as a pattern is harmless.
     </details>

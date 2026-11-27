@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.db.models import OutboxEvent
 from app.observability.traceparent import format_traceparent, parse_traceparent
 from app.observability.tracing import ListTracer, NoopTracer
-from app.services.bidding import place_bid
+from app.services.bid_events import place_bid_with_outbox as place_bid
 from app.services.relay import OutboxRelay
 
 MEERA = "bidder-fictional-meera"

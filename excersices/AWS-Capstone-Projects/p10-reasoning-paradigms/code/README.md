@@ -16,7 +16,7 @@ code/
     core/
       schemas.py         Pydantic contracts (Task has no answer key)
       fixture.py         load and check the fixture; to_task; answer_key
-      llminfo.py         get_llm(max_tokens, temperature): Azure AI Foundry Claude via ChatAnthropic
+      llminfo.py         get_llm(max_tokens, temperature, top_p, top_k): Azure AI Foundry Claude via ChatAnthropic
       meter.py           counts LLM calls, estimates tokens, times the run, joins content blocks
       parsing.py         pull JSON out of model text, validate it
       prompts.py         shared answer format and task rendering
@@ -26,8 +26,10 @@ code/
     tools/desk_tools.py  lookup_company and surprise_pct (used by ReAct only)
     paradigms/           direct, chain_of_thought, self_refine, self_consistency, react,
                          critic, reflexion, tree_of_thoughts, plan_execute
-    lats/                trim_env.py (toy environment), tree.py (UCT, select, backprop),
-                         prompts.py, parse.py, search.py (lats_search)
+    lats/                trim_env.py (toy environment), tree.py (UCT, select, backprop, tree_lines),
+                         prompts.py, parse.py, search.py (lats_search; LatsRun.tree carries tree_lines)
+    hedge/               task.py (NVDA hedge task, contracts_needed), tot.py (13-call tree of thoughts)
+    thesis/              facts.py (AAPL figures and their source), self_refine.py (thesis with a code figure check)
   config/prices.json     PLACEHOLDER prices per 1K tokens
   tests/                 offline pytest; fakes.py holds the scripted models
     fixtures/earnings_week.json        fictional facts and answer key
@@ -55,7 +57,7 @@ Pin exact versions after the first successful install.
 python -m pytest
 ```
 
-What the suite covers: each desk paradigm reaches the key with the exact number of LLM calls (scripted with `GenericFakeChatModel`); the failure modes in `docs/DESIGN.md` section 9; scoring with ties; the 5-0, 4-1 and 3-2 vote readings; CRITIC's number check on the site's Coca-Cola numbers at two tolerances; LATS tree maths, the site's replayed tree and its early stop; tool arithmetic; parsing; price config; fail-fast config; harness isolation; a perfect fake scores 1.0 on all nine.
+What the suite covers: each desk paradigm reaches the key with the exact number of LLM calls (scripted with `GenericFakeChatModel`); the failure modes in `docs/DESIGN.md` section 9; scoring with ties; the 5-0, 4-1 and 3-2 vote readings; CRITIC's number check on the site's Coca-Cola numbers at two tolerances; LATS tree maths, the site's replayed tree and its early stop; tool arithmetic; parsing; price config; fail-fast config; harness isolation; a perfect fake scores 1.0 on all nine; the hedge tree makes exactly 13 calls and keeps the two best hedges; the AAPL thesis's code check forces a revise that the critic accepted; top_p and top_k are range-checked and refused with temperature; LATS's tree lines.
 
 ## Live run (needs a real model)
 
@@ -72,7 +74,7 @@ LATS does not run from the harness. Its live call is a second step: build the mo
 
 ## Prices
 
-`config/prices.json` holds placeholder values, labelled PLACEHOLDER. Replace them with your provider's current rate before you quote any cost.
+`config/prices.json` holds placeholder values, labelled PLACEHOLDER. Replace them with your provider's current rate before you quote any cost. **Sign-off needed:** the learner confirms the rate card. The hedge and thesis tasks use the same placeholder config and have no cost figure of their own.
 
 ## Known limits
 
@@ -93,16 +95,15 @@ The full scope table is `docs/DESIGN.md` section 0 (67 rows). Mapping from the s
 | `react_agent.py` | `app/paradigms/react.py` and `app/tools/desk_tools.py` (fixture tools, no live data) |
 | `critic_sketch.py` | `app/core/numbers_check.py` and `app/paradigms/critic.py` |
 | `reflexion_shape.py` | `app/paradigms/reflexion.py` |
-| `tot_hedge.py` | `app/paradigms/tree_of_thoughts.py` (desk task, batch scoring) |
+| `tot_hedge.py` | `app/paradigms/tree_of_thoughts.py` (desk task, 5 calls) and `app/hedge/tot.py` (the hedge task, 13 calls) |
 | `lats/lats_trim.py` | `app/lats/` |
+| AAPL thesis in `self_refine.py` | `app/thesis/self_refine.py` (figures checked in code) |
 
-**Reference code not written** (needs live infrastructure or a second task):
+**Reference code not written** (needs live infrastructure):
 
 - Live market tools for ReAct: valuation ratios, sector medians of ten peers, balance-sheet net cash (site 6.4). The design is `docs/PHASES.md` Phase 11 and `docs/DESIGN.md` section 0 rows 20 to 22. No file exists.
-- The NVDA hedge task for tree of thoughts (site 6.7), with the 13-call per-candidate scoring. Rows 41, 42 and 45 of section 0.
-- The AAPL thesis task for self-refine (site 6.2), with the sentinel protocol. Row 11.
 - The Claude Agent SDK loop, skills and in-process MCP server. Out of scope (ADR-004).
-- The interactive simulations and the quiz on the site. UI, out of scope.
+- The interactive simulations and the quiz on the site, including the sampling lab. UI, out of scope.
 
 ## Docs
 
@@ -146,15 +147,30 @@ Static read only. Nothing was run, installed or tested. One line per change:
 - `tests/test_meter.py`: check that `GenericFakeChatModel` returns a list-of-blocks `content` unchanged. If it does not, the test is wrong, not the fix.
 - `tests/test_lats_replay.py`: check the floating-point rounding on `round(value, 2)`. The site rounds the same way.
 
+## Closed in the 27 Nov open-items pass
+
+Static changes only. Each item has a test that would fail without the change, and `docs/STAGES.md` covers it (Phases 13 and 14, and Stage 1.4).
+
+- Hedge task and 13-call tree: `app/hedge/task.py` (`HedgeTask`, `NVDA_HEDGE`, `contracts_needed`) and `app/hedge/tot.py` (`run_hedge_tree`). Level 1 proposes 4 hedges, scores each in its own call and keeps 2; level 2 proposes 3 sizings per kept hedge and scores each. 1 + 4 + 2 x (1 + 3) = 13 calls. Tests: `tests/test_hedge.py` (4).
+- AAPL thesis: `app/thesis/self_refine.py` (`run_thesis`) with the figures in `app/thesis/facts.py`. The critic can accept a wrong figure, and the code check then forces a revise. At most 5 calls. Tests: `tests/test_thesis.py` (3).
+- Top-k and top-p: `get_llm(top_p=..., top_k=...)` in `app/core/llminfo.py`. Out of range is refused, and top_p with temperature is refused (the provider advises changing one). Tests: `tests/test_llminfo.py` (+3).
+- `tree_lines`: `app/lats/search.py` puts `tree_lines(root)` into `LatsRun.tree`, so the search output is the site's `print_tree`. Test: `tests/test_lats_replay.py` (+2 assertions).
+- Scope: `docs/DESIGN.md` section 0 rows 11, 13, 41, 42, 45 and 58, and section 12 questions 6 and 7. Counts: covered 23, changed 17, concept 11, out of scope 13, open 3 (the live rows 20 to 22).
+
+### Verify on first install
+
+- `app/core/llminfo.py`: check that `ChatAnthropic` accepts `model`, `api_key`, `base_url`, `max_tokens` and `temperature` as keyword arguments in your installed `langchain-anthropic` version. Check that a model built with `temperature=None` is accepted by your deployment.
+- `app/core/llminfo.py`: check that `ChatAnthropic` accepts `top_p` and `top_k`, and that your deployment accepts `top_p` without `temperature`. The offline test reads `model.top_p` and `model.top_k` from the built object.
+- `tests/fakes.py`: check that `GenericFakeChatModel` imports from `langchain_core.language_models.fake_chat_models` on your `langchain-core` version.
+- `tests/test_meter.py`: check that `GenericFakeChatModel` returns a list-of-blocks `content` unchanged. If it does not, the test is wrong, not the fix.
+- `tests/test_lats_replay.py`: check the floating-point rounding on `round(value, 2)`. The site rounds the same way.
+
 ### Open items
 
 - Token counts are estimates until phase 12 (ADR-003).
-- Prices are placeholders, so no cost target is set (DESIGN section 12, question 6).
+- Prices are placeholders and need the learner's sign-off, so no cost target is set (DESIGN section 12, question 6).
 - An error row reports `llm_calls = 0` (DESIGN section 9, known gap).
 - A zero consensus in the fixture is not refused at load. It raises inside reflexion's and CRITIC's check, and the harness shows an error row.
 - Native tool calling for ReAct is not tested (ADR-001).
-- Live market tools for ReAct: reference code not written (Phase 11, design only).
-- Hedge task for tree of thoughts, and the site's 13-call variant: not built (DESIGN section 0 rows 41, 42 and 45).
-- AAPL thesis task for self-refine: not built (row 11).
-- The site's sampling lab (top-k and top-p): not exposed by `get_llm` (row 13).
-- `app/lats/tree.py` `tree_lines` is for printing and is not used by the tests.
+- Live market tools for ReAct (rows 20 to 22): reference code not written (Phase 11, design only). Decision for the learner: build them, or mark them out of scope for good.
+- The hedge and thesis tasks are scripted, not live. Their replies are not measured against a real model.

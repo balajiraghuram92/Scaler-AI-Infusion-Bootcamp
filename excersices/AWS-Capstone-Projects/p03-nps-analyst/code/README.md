@@ -15,7 +15,7 @@ app/
   nodes/analysts.py    settings card + score, voice of customer, churn analysts
   nodes/team.py        planner, alert, writer, fact check, approval gate, save
   prompts.py           one system prompt per agent (ROLE:<node> markers)
-  core/llminfo.py      get_llm (fail fast), enquire_llm / enquire_text (LangChain only)
+  core/llminfo.py      get_llm (fail fast; 60 s timeout, 2 retries), enquire_llm / enquire_text (LangChain only)
   store.py             SQLAlchemy 2.0 models: nps_runs, nps_callbacks
   graph.py             fixed-edge StateGraph wiring
   trace.py             LangChain callback: CALL and OUTPUT lines per model call
@@ -56,6 +56,8 @@ Test files follow the phases, so a phase's file collects with the phases before 
 | `test_fact_check.py` | P5 | sign, Unicode minus, label-aware matching, retry route |
 | `test_graph_flow.py` | P4 to P6 | pause on cards, save only after approve, retry, banner, stale and reject |
 | `test_api.py` | P7 | 401 without the header, round trip, per-user runs, 502 on bad output |
+| `test_llminfo.py` | P3 | missing config fails fast; default 60 s timeout and 2 retries; `LLM_TIMEOUT_SECONDS` override and bad values |
+| `test_provider_failure.py` | P4 to P6 | a provider timeout in an analyst raises and saves nothing (`FailingChat`) |
 | `test_scripts.py` | P8 | M0 and M1 scripts on the fixture |
 | `test_cli.py` | P8 | approve and reject through the CLI, trace order, log file |
 
@@ -79,9 +81,9 @@ Then answer the input card and the approval card with `POST /nps/resume`. The ap
 
 ## Not built and not tested here
 
-- **Not built:** a Postgres checkpointer. The checkpointer is in-memory (`MemorySaver`), so a restart loses open approvals. This is the production swap (DESIGN section 4, C4).
+- **Not built:** a Postgres checkpointer. The checkpointer is in-memory (`MemorySaver`), so a restart loses open approvals. This is the production swap (DESIGN section 4, C4). `docs/PHASES.md` Phase 10 holds the plan; the reference code is not written because the check needs a live Postgres.
 - **Not built:** follow-up Q&A on a finished brief (learner's N7). See DESIGN section 4, C3.
-- **Not built:** per-user memory (`BaseStore`).
+- **Not built:** per-user memory (`BaseStore`); learner decision, DESIGN open question 11.
 - **Not built:** `--stream` (token streaming, DESIGN C7), the M5 slide, and the stretch picks beyond the two chosen (DESIGN section 0, S35, S41, S43 to S46).
 - **Not run:** the live run on the course CSV, the live eval table, the trace file from a live run and the latency and cost numbers. Those need real values in `.env`.
 - Gradio, Streamlit and React screens are not part of this code and are not tested.
@@ -90,7 +92,7 @@ Then answer the input card and the approval card with `POST /nps/resume`. The ap
 
 These are the lines I could not confirm by reading alone. If one fails on import or construction, check the installed version first.
 
-- `ChatAnthropic(model=..., api_key=..., base_url=..., max_tokens=...)` in `app/core/llminfo.py`: the constructor takes these as field aliases in langchain-anthropic 0.3.x.
+- `ChatAnthropic(model=..., api_key=..., base_url=..., max_tokens=..., timeout=..., max_retries=...)` in `app/core/llminfo.py`: the constructor takes these as field aliases in langchain-anthropic 0.3.x. `tests/test_llminfo.py` reads `llm.default_request_timeout` and `llm.max_retries`; if the attribute name differs, fix the test with the README.
 - `from langgraph.types import Command, interrupt` in `app/nodes/`, `app/api.py` and `app/cli.py`: needs langgraph 0.2.57 or later (`requirements.txt` pins 0.2.60+).
 - `from sqlalchemy import Engine` in `app/store.py`: SQLAlchemy 2.0 exports it at the top level.
 - `app/trace.py` reads the node name from the callback metadata key `langgraph_node`. If `python -m app.cli --trace` prints `?` instead of a node name, the installed LangGraph uses another key: print the metadata of one `on_chat_model_start` call and update `TraceHandler._node`.
@@ -125,10 +127,19 @@ One line per change:
 - `docs/adr/ADR-004` (LangGraph instead of the Agents SDK), `ADR-005` (Claude Haiku on Azure instead of gpt-4o).
 - `docs/STAGES.md`: test references and line ranges updated for the changed files; Stage 3.2, 4.1, 4.2, 5.1, 5.2 fixed; Stage 5.3 (label-aware check) added; Phase 8 (scripts and CLI, Stages 8.1 and 8.2) added; old Phase 8 is Phase 9 (Stages 9.1 and 9.2).
 
-## Open items
-- Live run, trace file, eval table, latency and cost are not run (DESIGN section 10, PHASES P9).
-- Postgres checkpointer, `BaseStore` memory and N7 follow-ups are not built.
-- `X-User-Id` is still trusted as given (DESIGN section 8).
-- Provider timeouts and retries are still open (DESIGN open question 2).
-- Label anchors in `fact_check.py` are a heuristic (STAGES 5.3).
-- Churn thresholds (10%, 5%) are house assumptions (DESIGN open question 10).
+
+## Closed in the 27 Nov open-items pass
+
+- **Provider timeout and retries set.** `get_llm` passes a 60 s timeout (`LLM_TIMEOUT_SECONDS` overrides it) and 2 SDK retries; a bad timeout fails fast. Tests: `tests/test_llminfo.py`. `.env.example` names the variable.
+- **Provider outage tested.** A timeout in an analyst raises to the caller and saves no run; no canned text. Tests: `tests/test_provider_failure.py` (uses `FailingChat` in `tests/fakes.py`).
+- **Open questions added to DESIGN section 12:** 11 (per-user memory, a learner decision) and 12 (low-sample guard, a learner decision).
+- **Phase 10 added (plan only):** Postgres checkpointer in `docs/PHASES.md` and `docs/STAGES.md` Stage 10.1. Reference code not written: it needs a live Postgres.
+- **Stage line numbers updated** for `llminfo.py` (Stage 3.1) and the verify steps for Stage 6.2 added.
+
+## Open items after the 27 Nov pass
+
+- **Needs a live run (not run):** the course-CSV run, the three-run eval table, the trace file, latency and cost (PHASES P9, Phase 10).
+- **Needs a learner decision (DESIGN section 12):** identity in place of `X-User-Id` (3); retention (4); idempotency of a double click (5); the timeout numbers and the 503 mapping (2); quotes in the saved brief (9); churn thresholds (10); follow-up Q&A (8); per-user memory (11); the low-sample guard (12).
+- **Durability:** Postgres checkpointer, Phase 10, reference code not written (1).
+- **Known limit:** the fact check's label anchors are a heuristic (STAGES 5.3). The "fix" anchor matches any line with that word.
+- **Stretch picks:** two are chosen (the guardrail and the label-aware check), as the site asks. The older note that three picks are open is out of date.

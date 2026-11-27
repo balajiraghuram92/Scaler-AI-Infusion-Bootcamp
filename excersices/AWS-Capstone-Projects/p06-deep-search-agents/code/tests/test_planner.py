@@ -39,7 +39,7 @@ def test_cap_keeps_the_first_five_and_says_so():
     checks = parse_plan(json.dumps(FIVE_CHECKS)).checks
     kept, notes = cap_checks(checks, 5)
     assert len(kept) == 5
-    assert notes == ["planner proposed 7 checks; kept the first 5"]
+    assert notes == ["planner proposed 7 checks; kept the 5 with the highest priority"]
 
 
 def test_value_match_is_whole_word_and_ignores_case():

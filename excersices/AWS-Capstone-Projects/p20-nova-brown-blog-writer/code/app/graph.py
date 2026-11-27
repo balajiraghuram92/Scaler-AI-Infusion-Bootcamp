@@ -5,6 +5,7 @@ Routing rules live here, not in prompts, so the limits hold even when the model 
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from langgraph.graph import END, START, StateGraph
@@ -14,11 +15,12 @@ from app.core.callbacks import TraceCallback
 from app.core.llminfo import get_llm
 from app.core.schemas import ArticleResult
 from app.core.tracing import build_tracer
-from app.fetch import HttpxPageFetcher
+from app.fetch import HttpxPageFetcher, close_fetcher
 from app.nodes import nova_compile_node, nova_round_node
 from app.nodes_brown import brown_edit_node, brown_media_node, brown_review_node, brown_write_node
 from app.nodes_check import citation_check_node
 from app.search.factory import get_search_client
+from app.tools.media_clients import HttpxRepoReader, UnwiredTranscriptReader
 from app.state import BlogState, Deps
 
 
@@ -66,6 +68,14 @@ def build_blog_graph(deps: Deps):
 
 
 async def run_blog(deps: Deps, topic: str, brief: str) -> ArticleResult:
+    try:
+        return await _run(deps, topic, brief)
+    finally:
+        await close_fetcher(deps.fetcher)  # the page fetcher holds a connection pool; close it on every path
+        await close_fetcher(deps.repos)    # the GitHub reader holds one too
+
+
+async def _run(deps: Deps, topic: str, brief: str) -> ArticleResult:
     graph = build_blog_graph(deps)
     state = await graph.ainvoke(
         {
@@ -110,4 +120,6 @@ def build_live_deps(article_dir: Path | None = None) -> Deps:
         tracer=tracer,
         fetcher=HttpxPageFetcher() if settings.fetch_enabled else None,
         article_dir=article_dir,
+        repos=HttpxRepoReader(os.getenv("GITHUB_TOKEN") or None),  # public repos work without a token
+        videos=UnwiredTranscriptReader(),  # YouTube links are listed as "not read" until a client is chosen
     )

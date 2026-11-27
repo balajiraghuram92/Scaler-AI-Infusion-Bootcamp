@@ -355,16 +355,38 @@ Latency: prepare and maths take under 50 ms. The five lenses run in parallel, so
 
 ## 12. Open questions
 
-1. **Number check.** Should the code flag narrative numbers that are not in the metrics? Draft idea: pull the numbers out of the narrative and compare them with the metric values. Flag them and do not block the run.
+1. **Number check (closed 27 Nov).** `app/numbercheck.py` pulls the numbers out of each narrative and key point and compares them with the metric values: each metric, the same metric times 100, the fiscal years and the 20% stress. A number the metrics do not hold fails that analyst's report with `narrative number not in the metrics: ...`. Other lenses still run. A rounded number is accepted at its own precision (17 matches 16.9). Still open: words such as "three" are not checked, and the portfolio manager's thesis is not checked.
 2. **Real data.** Which licensed source replaces the fixture (site: Yahoo Finance through `yfinance`, free but unofficial)? How are its currency, fiscal calendar and units handled? Sector peer lists come from the same source (row 32).
 3. **Stance and label thresholds.** Are the teaching thresholds sensible across sectors? Banks and insurers need different ratios. The site's ±15 and ±30 bands and our risk and sentiment bands are all teaching values.
-4. **Retries and timeouts.** How many retries per lens, with what backoff, and what cost cap?
+4. **Retries and timeouts (partly closed 27 Nov).** Each lens gets one retry (`analysts.MAX_ATTEMPTS = 2`), covering a provider error, a bad JSON reply and a number the metrics do not hold. Still open: backoff, a per-call timeout, and a USD cap per run. The learner picks those values.
 5. **Verdict rule.** Should "incomplete" still show a partial verdict? Today the rating is withheld.
 6. **PM inputs.** Should the portfolio manager also see the raw metrics, or only the reports and labels?
 7. **Hosting.** Stay a CLI, or add a FastAPI router like Trip Buddy's? An API brings the `user_id` rules into scope.
 8. **Peer weighting.** The ±100% cap stops one extreme multiple. Should the peer median replace the average instead? Compare the two on the fixture and on the live peer lists.
 9. **Our own choices that the site does not give.** The growth cap at 12% and the floor at 6%, the 3% growth when revenue falls twice, the 10% discount rate when leverage and FCF both worsen, the recency rule for sentiment confidence, and the risk and register thresholds. Each needs a sensitivity check before a learner relies on it (ADR-003).
 10. **Forward P/E and eps_forward.** The site's ratio dictionary includes forward P/E. Our fixture supplies it, but a live feed may not. The metric is optional, so the peer premium then drops that weight.
+
+**Stated choices in item 9 (27 Nov, values as in the code).** Growth cap 12% and floor 6% (`dcf.py` `GROWTH_CAP`, `GROWTH_FLOOR`). Growth moves only when the FCF CAGR is more than 3 points from 8% (`CAGR_GAP`). Growth 3% when revenue fell in both latest years (`SHRINKING_GROWTH`). Discount 10% when debt/equity is above 3.0 and FCF fell (`LEVERAGE_TRIGGER`, `RAISED_DISCOUNT`). Base discount 9%, terminal growth fixed at 3% (`MAX_TERMINAL`). Bull and bear move growth by 2 points and discount by 1 point (`GROWTH_STEP`, `DISCOUNT_STEP`). Peer weights 30, 25, 20, 15 and 10. Peer premium cap ±100%. **Sensitivity: not run.** The only check on these values is the hand check below.
+
+### Hand check of the golden values (27 Nov open-items pass)
+
+Worked by hand from `tests/fixtures/kestrel_financials.json`. No code was run. Units: USD millions, per-share in USD.
+
+**DCF (`test_fixture_dcf_value_is_hand_worked`, expects 30.92).**
+- Inputs. FCF 130.00 (FY2025). Net debt 360 − 190 = 170. Shares 100. Growth 12%: FCF went from 90 to 130 over two years, a CAGR of √(130/90) − 1 = 20.2%, which is more than 3 points from 8% and so is capped at 12%. Discount 9%: debt/equity 360 / 1100 = 0.33 is below 3.0, so no raise. Terminal 3%.
+- Five explicit years, FCF × 1.12 each year: 145.600, 163.072, 182.641, 204.558, 229.104.
+- Discount factors 1.09¹ to 1.09⁵: 1.09, 1.1881, 1.2950, 1.4116, 1.5386.
+- Present values: 133.578, 137.254, 141.033, 144.914, 148.902. Sum 705.681 (the test comment said 705.67; corrected).
+- Terminal value at year 5: 229.104 × 1.03 / (0.09 − 0.03) = 3932.96. Present value 3932.96 / 1.5386 = 2556.15.
+- Enterprise value 705.68 + 2556.15 = 3261.83. Equity 3261.83 − 170 = 3091.83. Per share 3091.83 / 100 = 30.92. Terminal share 2556.15 / 3261.83 = 78.4%, which is inside the test's 75% to 80% band.
+
+**Peer premium (`test_fixture_weighted_premium_uses_all_five_multiples`, expects 16.9).**
+- Company multiples at price 30.00, market cap 3000 (30 × 100). P/E 30 / 1.65 = 18.18. Forward P/E 30 / 1.80 = 16.67. EV 3000 + 360 − 190 = 3170, EBITDA 242 + 60 = 302, so EV/EBITDA 3170 / 302 = 10.50. P/B 3000 / 1100 = 2.73. P/S 3000 / 1210 = 2.48.
+- Peer averages from the fixture: P/E 15, forward P/E 16, EV/EBITDA 9, P/B 2, P/S 2.
+- Premiums: forward 16.67 / 16 − 1 = 4.19%. EV/EBITDA 10.50 / 9 − 1 = 16.67%. P/E 18.18 / 15 − 1 = 21.2%. P/S 2.48 / 2 − 1 = 24.0%. P/B 2.73 / 2 − 1 = 36.5%. None reaches the ±100% cap.
+- Weighted: 0.30 × 4.19 + 0.25 × 16.67 + 0.20 × 21.2 + 0.15 × 24.0 + 0.10 × 36.5 = 1.26 + 4.17 + 4.24 + 3.60 + 3.65 = 16.91. Weights sum to 1.00, so the result is 16.9.
+
+**Result.** Both expected values are correct, so no test value changed. The test comment for the DCF was corrected to 705.68.
 
 ## 13. Four senior interview questions
 

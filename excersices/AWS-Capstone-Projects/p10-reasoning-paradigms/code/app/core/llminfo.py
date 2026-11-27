@@ -13,12 +13,25 @@ def _env(name: str) -> str:
     return (os.getenv(name) or "").strip()
 
 
-def get_llm(max_tokens: int = DEFAULT_MAX_TOKENS, temperature: float | None = DEFAULT_TEMPERATURE) -> ChatAnthropic:
-    """Build the chat model. It makes no network call until it is invoked."""
+def get_llm(
+    max_tokens: int = DEFAULT_MAX_TOKENS,
+    temperature: float | None = DEFAULT_TEMPERATURE,
+    top_p: float | None = None,
+    top_k: int | None = None,
+) -> ChatAnthropic:
+    """Build the chat model. It makes no network call until it is invoked.
+    Sampling knobs (site 6.3): temperature, or top_p (nucleus) and top_k. The provider advises changing one of
+    temperature and top_p, not both, so this refuses both. None leaves a knob out."""
     if max_tokens <= 0:
         raise ValueError("max_tokens must be a positive integer")
     if temperature is not None and not 0.0 <= temperature <= 1.0:
         raise ValueError("temperature must be between 0.0 and 1.0, or None to leave it out")
+    if top_p is not None and not 0.0 < top_p <= 1.0:
+        raise ValueError("top_p must be above 0.0 and at most 1.0, or None to leave it out")
+    if top_k is not None and top_k < 1:
+        raise ValueError("top_k must be a whole number of at least 1, or None to leave it out")
+    if top_p is not None and temperature is not None:
+        raise ValueError("set temperature or top_p, not both: pass temperature=None with top_p")
     load_dotenv()  # reads code/.env if present; never overrides variables already set
     endpoint = _env("AZURE_HAIKU_ENDPOINT").rstrip("/").removesuffix("/v1/messages")
     model_name = _env("AZURE_HAIKU_MODEL_NAME")
@@ -36,4 +49,8 @@ def get_llm(max_tokens: int = DEFAULT_MAX_TOKENS, temperature: float | None = DE
     }
     if temperature is not None:
         settings["temperature"] = temperature
+    if top_p is not None:
+        settings["top_p"] = top_p
+    if top_k is not None:
+        settings["top_k"] = top_k
     return ChatAnthropic(**settings)  # type: ignore[arg-type]

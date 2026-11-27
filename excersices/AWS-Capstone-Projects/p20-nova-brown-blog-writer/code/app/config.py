@@ -66,7 +66,11 @@ def profiles_path() -> str:
 
 
 def load_profiles(path: str) -> dict[str, str]:
-    """Read the six required profiles (<name>.md) from a folder. Fails fast on a missing folder or file."""
+    """Read the six required profiles (<name>.md) from a folder. Fails fast on a missing folder or file.
+
+    27 Nov pass: an optional style_guide.md in the same folder is read too, as a seventh profile named
+    "style_guide". Writer and reviewer then check the house style against the same rules as the others.
+    """
     if not path:
         raise ValueError("PROFILES_DIR is not set. Point it at the folder with the six profile files.")
     folder = Path(path)
@@ -75,7 +79,11 @@ def load_profiles(path: str) -> dict[str, str]:
     missing = [name for name in REQUIRED_PROFILES if not (folder / f"{name}.md").is_file()]
     if missing:
         raise ValueError(f"Missing profile file(s): {', '.join(missing)}.")
-    return {name: (folder / f"{name}.md").read_text(encoding="utf-8") for name in REQUIRED_PROFILES}
+    profiles = {name: (folder / f"{name}.md").read_text(encoding="utf-8") for name in REQUIRED_PROFILES}
+    style_guide = folder / "style_guide.md"
+    if style_guide.is_file():
+        profiles["style_guide"] = style_guide.read_text(encoding="utf-8")
+    return profiles
 
 
 def profiles_block(profiles: dict[str, str]) -> str:

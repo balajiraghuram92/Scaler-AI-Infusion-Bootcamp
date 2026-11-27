@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from app.research.catalog import check_query, is_trusted_url, load_checks, load_trusted_domains, months_before
-from app.research.check import STOP_SEARCH_CAP, STOP_WALL_CLOCK, run_checks
+from app.research.check import STOP_PAGE_CAP, STOP_SEARCH_CAP, STOP_WALL_CLOCK, run_checks
 from app.research.search import StubSearchClient
 from app.schemas import Budget, SearchHit, Vendor, VendorCheck
 
@@ -149,3 +149,14 @@ def test_wall_clock_limit_stops_the_run_and_says_so():
     assert run.searches_used == 1
     assert run.stopped_reason == STOP_WALL_CLOCK
     assert all(c.verdict == "unknown" for c in run.checks[1:])
+
+
+def test_page_cap_stops_the_run_and_says_so():
+    # Each check has two hits. With a cap of 3 pages: check 1 reads 2, check 2 reads 1, check 3 never runs (27 Nov).
+    client = StubSearchClient({check_query(VENDOR, spec): [_hit("x", AS_OF), _hit("y", AS_OF)] for spec in load_checks()})
+    run = run_checks(VENDOR, client, as_of=AS_OF, budget=Budget(max_searches=4, max_pages=3, timeout_s=60.0))
+    assert run.pages_used == 3
+    assert len(client.calls) == 2
+    assert run.stopped_reason == STOP_PAGE_CAP
+    assert len(run.checks) == len(load_checks())
+    assert all(c.verdict == "unknown" for c in run.checks[2:])

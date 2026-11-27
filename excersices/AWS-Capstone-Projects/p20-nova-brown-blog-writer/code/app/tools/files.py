@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
-NOVA_DIR = ".nova"
+NOVA_DIR = ".nova"  # hidden run folder inside the article folder (27 Nov pass; site milestone M4)
 
 
 def safe_child(folder: Path, name: str) -> Path:
@@ -32,3 +33,18 @@ def version_name(n: int) -> str:
     if n < 0:
         raise ValueError("Version number must be 0 or more.")
     return f"article_{n:03d}.md"
+
+
+def nova_folder(article_dir: Path) -> Path:
+    """The .nova/ folder inside the article folder. Created on first use; the name cannot escape the folder."""
+    target = safe_child(article_dir, NOVA_DIR)
+    target.mkdir(parents=True, exist_ok=True)
+    return target
+
+
+def record_round(article_dir: Path, round_no: int, query: str, urls: list[str]) -> Path:
+    """Write .nova/round_NN.json: the query Nova ran and the URLs it kept, so a run can be read after it ends."""
+    if round_no < 1:
+        raise ValueError("Round numbers start at 1.")
+    payload = json.dumps({"round": round_no, "query": query, "kept": urls}, indent=2)
+    return write_text(nova_folder(article_dir), f"round_{round_no:02d}.json", payload)

@@ -10,6 +10,7 @@
 - **Why:** The guard must exist before the first call that can reach a host. (c) is still advisable, but it is not part of the code we can test.
 - **Consequences:**
   - DNS rebinding is not closed: the address is checked, then the connection is made, and the answer could change in between. DESIGN section 12 lists it as a known gap.
+- **Amended by ADR-011 (27 Nov 2026):** the connection is pinned to the checked address and every redirect hop is checked by hand. The live TLS check is open (DESIGN section 12, item 1).
   - Every fetch resolves DNS once more, which adds a small delay.
 - **Tests:** `tests/test_ssrf.py` (loopback, link-local, private, IPv4-mapped, scheme and hostname cases).
 - **Revisit when:** the live run needs hosts that resolve through a proxy, or DNS rebinding is seen in practice.

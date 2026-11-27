@@ -50,7 +50,7 @@ Source: the three site pages for Live Auction House (Parts 1 to 8): `balajiraghu
 | 38 | Part 4: Redis as a backplane for several API copies | `PubSub` port is the seam; `RedisPubSub` stub | Out of scope: live infrastructure |
 | 39 | Part 4: events sent only after COMMIT; rejected bids publish nothing | Relay reads committed outbox rows; `test_rejected_bid_writes_no_outbox_row` | Covered |
 | 40 | Part 4: a publish failure never fails the bid | Relay runs after the bid commits; `test_broker_failure_leaves_rows_unpublished` | Covered |
-| 41 | Part 4: the event carries only `{slug, bidId}` (doorbell) | Envelope carries the full payload | Out of scope for now: open item (section 12, item 13) |
+| 41 | Part 4: the event carries only `{slug, bidId}` (doorbell) | `relay.py::_doorbell` sends ids and type only; the broker message keeps the full envelope. `tests/test_relay.py::test_pubsub_receives_live_update_through_subscription` | Added (27 Nov, section 12 item 13) |
 | 42 | Part 4: re-fetch after reconnect; Redis starts before the API | Socket and UI behaviour | Out of scope: UI and live infrastructure |
 | 43 | Part 4: live Playwright test in two windows | None | Out of scope: browser UI |
 | 44 | Part 5: hidden-defect hunt with a fresh agent | Process exercise. The tests that would catch the planted bug (lock order, no-bid close) exist | Out of scope: process exercise for a second agent |
@@ -66,18 +66,18 @@ Source: the three site pages for Live Auction House (Parts 1 to 8): `balajiraghu
 | 54 | Part 6: pop-up wording | UI copy | Out of scope: UI |
 | 55 | Part 6: offline users get nothing later | The inbox keeps the record; delivery is a UI decision | Out of scope: UI delivery rule |
 | 56 | Part 6: auction page shows the final outcome after close | `AuctionOut` carries `winner_id` and `winning_amount_minor` | Covered (page is UI) |
-| 57 | Part 6: dead-letter queue and retry backoff (stretch) | None. The site defers both | Out of scope: stretch, open item (section 12, item 14) |
+| 57 | Part 6: dead-letter queue and retry backoff (stretch) | Retry limit (`max_attempts`, default 5) and the `outbox_dead_letters` table. `tests/test_relay.py::test_poison_row_is_dead_lettered_and_the_rest_still_publish`. Backoff timer not built | Added (27 Nov, ADR-007). Backoff out of scope: broker retries are the live phase |
 | 58 | Part 6 working-like-a-team: GitHub issues, worktrees, goals, PRs | Repository workflow | Out of scope: repository process |
 | 59 | Part 7: winner-only checkout, only after the close exists | `_reserve_in` checks `closed` and winner; `test_checkout::test_non_winner_cannot_checkout` | Covered |
 | 60 | Part 7: the server sets the amount; the browser sends no amount | Amount from `winning_amount_minor`; request body has no amount | Covered |
-| 61 | Part 7: proof of payment is a signed webhook only | `app/services/webhooks.py`; `tests/test_webhooks.py` | Added |
+| 61 | Part 7: proof of payment is a signed webhook only | `app/services/webhooks.py`; HTTP route `POST /api/webhooks/payments` in `app/api/checkout_routes.py`; `tests/test_webhooks.py`, `tests/test_webhook_route.py` | Added (route added 27 Nov) |
 | 62 | Part 7: duplicate and replayed webhooks change nothing | `payment_webhook_events` primary key; `test_replayed_event_changes_nothing` | Added |
 | 63 | Part 7: repeated clicks give one purchase | `orders` unique `auction_id`; `test_repeated_checkout_does_not_double_charge` | Covered |
 | 64 | Part 7: no provider call inside an open transaction | `checkout.py` (reserve, charge, mark) | Covered (ADR-003) |
 | 65 | Part 7: declines and cancels as business states | Hosted page is the provider's. Orders stay `pending` | Out of scope: hosted page and paid third-party surface |
 | 66 | Part 7: Mock Stripe service, test cards, its eight fixes | Separate Node service | Out of scope: paid third-party surface (mock is not in this repo) |
 | 67 | Part 7: mock restarts and forgets a session; checkout recovers | Session creation is outside this pass | Out of scope: hosted session (paid third-party) |
-| 68 | Part 7: seller sees "Awaiting payment" or "Paid"; others see nothing | No role-based payment view | Out of scope: UI view. Open item (section 12, item 15) |
+| 68 | Part 7: seller sees "Awaiting payment" or "Paid"; others see nothing | `app/services/payment_view.py`; `GET /api/auctions/{id}/payment` in `checkout_routes.py`; `tests/test_payment_view.py` (seller gets status only, others `{"role": "none"}`) | Added (27 Nov, section 12 item 15) |
 | 69 | Part 7: timestamped webhook signatures (stretch) | Signature covers the raw body only | Out of scope: stretch, open item (section 12, item 16) |
 | 70 | Part 8: Jaeger UI, four services, one trace | `Tracer` port; no exporter | Out of scope: live infrastructure (ADR-005, ADR-006) |
 | 71 | Part 8: span names `auction.*`, `winner.*`, `mock-stripe.*` | Our names: `bid.place`, `auction.close`, `checkout.winner`, `outbox.relay` | Covered with our names (ADR-006) |
@@ -89,7 +89,9 @@ Source: the three site pages for Live Auction House (Parts 1 to 8): `balajiraghu
 | 77 | Part 8: redactor matches the database name (stretch) | None | Out of scope: stretch |
 | 78 | Site: quiz, checkpoints, watch lists, "what to remember" | Teaching material on the site | Out of scope: site presentation |
 
-**Totals:** 78 rows. Covered: 33. Added in this pass: 12. Out of scope: 33, each with a reason. Open items that the out-of-scope rows point to are in section 12 (items 12 to 16).
+**Totals (counted 27 Nov, after the open-items pass):** 78 rows. Covered: 33. Added: 15 (12 in the first fix pass, 3 in the open-items pass: rows 41, 57 and 68; row 61 gained the HTTP route). Out of scope: 30, each with a reason. Open items that the out-of-scope rows point to are in section 12 (items 12, 16 and 17).
+
+**Not in the site, but in this pass:** import order (`tests/test_import_order.py`: Phase 1 and Phase 2 modules load no later phase) and the split of the API into `routes.py`, `bid_routes.py` and `checkout_routes.py`. These are for the phase-by-phase build, and they are in `docs/PHASES.md`.
 
 ## Questions to answer before building (grill step)
 
@@ -371,10 +373,11 @@ The offline tests are the real acceptance for this pass. They use a SQLite file,
 10. The SQLite race test is weaker than PostgreSQL (section 10). The live 50-thread PostgreSQL race is Phase 8 and has not been run.
 11. ADR-002 (compare-and-set) is cited here and in `bidding.py`. Resolved in the fix pass: the file is `docs/adr/ADR-002-optimistic-cas-vs-select-for-update.md`.
 12. Trace context is stored only on the outbox row. The site also stores it on the auction, the close row and the provider session, so the trace can join across the close and the checkout. Decide the columns in the live phase.
-13. The `PubSub` envelope carries the full payload. The site sends a doorbell (`{slug, bidId}`) and makes the page re-fetch. Decide which one the live page uses before the UI exists.
-14. Dead-letter queue and retry limit for a message that always fails. The site defers both. Design as ADR-007 before the live phase.
-15. The seller should see only "pending" or "paid" for an order, and the winner the checkout actions. No role-based view exists. Needs an API decision before the UI.
-16. Webhook signatures cover the body only. Real providers also sign a timestamp and reject old events. Add when the hosted checkout is wired.
+13. **Closed (27 Nov).** Pub/sub now carries a doorbell (`relay.py::_doorbell`: ids and type). The page re-reads over HTTP. The broker message keeps the full envelope, because the notification consumer needs `data`.
+14. **Closed (27 Nov), retry limit only.** A row that fails to publish `max_attempts` times is dead-lettered (`outbox_dead_letters`, ADR-007). Backoff timers are still not built.
+15. **Closed (27 Nov).** `GET /api/auctions/{id}/payment` returns a role view: winner (status and amount), seller (status only), others (`role: none`). See `app/services/payment_view.py`.
+16. Webhook signatures cover the body only. Real providers also sign a timestamp and reject old events. Still open. The HTTP route (27 Nov) is wired; the timestamp is not.
+17. **Live only.** `FOR UPDATE SKIP LOCKED` for the close claim and the PostgreSQL race. Offline tests use SQLite and a conditional update (section 10, ADR-002).
 
 ## 13. Four senior interview questions
 

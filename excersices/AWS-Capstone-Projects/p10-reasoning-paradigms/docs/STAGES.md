@@ -236,6 +236,58 @@ Delivers: the folder, the fixture, the typed contracts, the scorer, and the fail
 
 ---
 
+### Stage 1.4: Sampling knobs (top-p and top-k), added in the open-items pass
+
+**Goal:** `get_llm` takes `top_p` and `top_k` next to `temperature`, range-checks both, and refuses `top_p` together with `temperature`. This is the site's sampling lab (6.3) without the interactive part.
+
+**Files the learner creates or edits:** `app/core/llminfo.py`, `tests/test_llminfo.py` (three new cases).
+
+**Reference:** `code/app/core/llminfo.py:16-24` (the signature with `top_p` and `top_k`, and the docstring on the one-knob rule), `:25-34` (the range checks and the not-both rule), `:51-55` (the knobs added to `settings` only when set), `:56` (`ChatAnthropic`); `code/tests/test_llminfo.py` (the three knob tests at the end of the file, `_configure` helper first).
+
+**Concepts to look up:** nucleus sampling (top-p), top-k, keyword arguments with `None` defaults, `pytest.raises(..., match=...)`, `monkeypatch.setenv`, the ChatAnthropic fields `top_p` and `top_k`.
+
+**Concept questions before coding:**
+1. What does `top_k=3` do to the next-word distribution?
+<details><summary>Answer key (tutor only)</summary>It keeps only the three most likely words, rescales their probabilities to sum to 1, and drops the rest. Nothing else changes.</details>
+2. Why does `get_llm(top_p=0.9)` fail with the default temperature?
+<details><summary>Answer key (tutor only)</summary>The default temperature is 0.0, which is set. The provider advises changing one of temperature and top_p, so the code makes the caller pass `temperature=None` with `top_p`. The error names that choice.</details>
+
+**Pseudocode:**
+1. Add `top_p: float | None = None` and `top_k: int | None = None` after `temperature`.
+2. Refuse `top_p` outside (0, 1]; refuse `top_k` below 1; refuse `top_p` when `temperature` is not None.
+3. Put each knob into the `settings` dict only when it is not None, next to the temperature.
+4. Tests: a pass-through test reads `.top_p` and `.top_k` from the built object; the refusal tests match the words `top_p`, `top_k` and `not both`.
+
+**Learner writes:**
+- `get_llm` with the two parameters, the three checks and the two settings lines.
+- The three test functions and the `_configure` helper.
+
+**Review checklist (tutor):**
+1. Each check runs before `load_dotenv` and before `ChatAnthropic`, so a bad value fails before any call.
+2. The not-both check sees the value after the default is applied: `get_llm(top_p=0.9)` must fail.
+3. `top_k=0` is refused with a message that says `top_k`.
+4. The settings dict gains a key only when the knob is set.
+5. Nothing reads `.env` in the tests; they set the three variables with `monkeypatch`.
+
+**Common mistakes:**
+- Passing `top_p` into `ChatAnthropic` while `temperature` stays at 0.0, so the provider rejects the call. Check the not-both rule.
+- Writing `top_p` as a percent (90). The range is 0 to 1.
+- Forgetting `temperature is not None` in the not-both check, which refuses `temperature=None` with `top_p`.
+
+**Verify:** `python -m pytest -q tests/test_llminfo.py` gives `7 passed`.
+
+**Known reference issues:** the field names `top_p` and `top_k` on `ChatAnthropic` are checked on the first install (`code/README.md`, "Verify on first install"). The interactive sampling lab stays out of scope (DESIGN row 13).
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): the three questions</summary>
+
+1. Why refuse top_p with temperature instead of sending both? Points: the provider advises one knob; the caller must choose, and the refusal happens before any call.
+2. Why is top_k a whole number? Points: it counts the words kept; 2.5 has no meaning.
+3. What does a `None` knob mean in `get_llm`? Points: the setting is left out of the request, so the provider's default applies.
+</details>
+
+**Done when:** `test_llminfo.py` gives `7 passed`.
+
 **Phase 1 end**
 
 - **Evidence Ledger prompt:** ask the learner to list what ran and passed (the four Phase 1 test files, with the command), what was only read (the `get_llm` env names and the price placeholder rule), and what is untested (a live Foundry call, which Phase 12 covers).
@@ -1469,7 +1521,7 @@ Delivers: a toy trim environment, a UCT tree with selection and backpropagation,
 
 **Verify:** `python -m pytest tests/test_trim_env.py tests/test_lats_tree.py -q` from the learner folder. A pass shows all green. By hand: 40.0 minus 8 times 2 times 0.4 is 33.6.
 
-**Known reference issues:** Fix pass: `tree_lines` is for printing and is not used by the tests (README open items). Fine to delete in your copy.
+**Known reference issues:** `tree_lines` is used since the open-items pass: `LatsRun.tree` carries its lines out of `lats_search` (`code/app/lats/search.py:70`), and `tests/test_lats_replay.py` checks the root line and the first child line (Stage 10.2).
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only)</summary>
@@ -1771,6 +1823,204 @@ Prices are placeholders, so the cost column is a formula only (open-items table,
   <details><summary>Answer key (tutor only)</summary>CRITIC: its check is exact for numbers and costs at most three calls, while the vote needs five and only measures disagreement. Say which failure each one catches.</details>
   4. How does the design stop the answer key from reaching a paradigm, and why does that matter?
   <details><summary>Answer key (tutor only)</summary>`Task` has no key field, and only the scorer reads the key. A leak inflates scores silently (contamination). A test checks the type, so the rule is enforced in code (DESIGN section 13, question 4).</details>
+
+---
+
+## Phase 13: Hedge tree of thoughts, 13 calls (extra, site 6.7, open-items pass)
+
+Delivers: the hedge task with its contract arithmetic, and the 13-call tree of thoughts with a beam of two. Done when (PHASES.md): the tree makes exactly 13 calls with readable replies; the beam keeps the two best hedges, each with its best sizing; an unreadable score counts as zero; 5,000 shares give 50 contracts and a partial lot is refused. Offline, with scripted replies.
+
+### Stage 13.1: The hedge task and the contract arithmetic
+
+**Goal:** `app/hedge/task.py` holds the hedge task (the site's 5,000-share NVDA position, illustrative) and `contracts_needed`, which turns a share count into option contracts and refuses a partial lot.
+
+**Files the learner creates or edits:** `app/hedge/__init__.py`, `app/hedge/task.py`, `tests/test_hedge.py` (the last case only, at this stage).
+
+**Reference:** `code/app/hedge/task.py:7` (`SHARES_PER_CONTRACT`), `:10-18` (`HedgeTask`, with `position_value` at `:16-18`), `:21-25` (`contracts_needed`), `:28-33` (`NVDA_HEDGE`); `code/tests/test_hedge.py:52-56` (the contracts test).
+
+**Concepts to look up:** `pydantic.BaseModel` with `Field(gt=0)`, `Decimal` multiplication, `@property`, integer floor division `//`, the modulo `%` test for a whole lot, `pytest.raises(..., match=...)`.
+
+**Concept questions before coding:**
+1. Why is the price a `Decimal` and not a `float`?
+<details><summary>Answer key (tutor only)</summary>A notional of $5M must come out exact. `Decimal("1000") * 5000` is exactly `5000000`. A float can carry a small error into a figure that a desk quotes to the dollar.</details>
+2. Why refuse 5,050 shares instead of rounding to 50 contracts?
+<details><summary>Answer key (tutor only)</summary>A contract covers 100 shares. Rounding would leave 50 shares unhedged without saying so. The code makes the caller decide how to handle a partial lot.</details>
+
+**Pseudocode:**
+1. `HedgeTask`: the portfolio and scenario text, `shares` as a positive integer, `price` as a positive `Decimal`.
+2. `position_value`: shares times price.
+3. `contracts_needed(shares)`: refuse zero, negative, or a count that is not a multiple of 100 with `ValueError`; otherwise return shares divided by 100.
+4. Test: 5,000 shares give 50 contracts and a $5,000,000 position; 5,050 raises with the word `100-share`.
+
+**Learner writes:**
+- `app/hedge/task.py` with `HedgeTask`, `contracts_needed` and `NVDA_HEDGE`.
+- The contracts test in `tests/test_hedge.py`.
+
+**Review checklist (tutor):**
+1. `shares` and `price` both refuse zero.
+2. `contracts_needed` checks the lot before dividing.
+3. The error message names the 100-share contract, so a learner can read it.
+4. `NVDA_HEDGE` is labelled illustrative in the code and in the README.
+
+**Common mistakes:**
+- Using `/` instead of `//`, so the result is a float such as `50.0`. Check the return type.
+- Checking `shares > 0` after dividing. Check the order.
+- Hard-coding 50 in the test instead of testing the function. Use a second count such as 5,050.
+
+**Verify:** `python -m pytest -q tests/test_hedge.py::test_a_desk_position_of_5000_shares_needs_fifty_contracts` gives `1 passed`.
+
+**Known reference issues:** the position price of $1,000 is the site's illustrative figure chosen to make $5M. The desk's real price is not used. The sizing and the option prices are not checked against a market.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): the three questions</summary>
+
+1. Why is a partial lot an error and not a rounding? Points: the hedge would silently cover less than the position; an explicit error forces a decision.
+2. What is the notional of the hedge at 50 contracts? Points: 50 contracts times 100 shares times the price; the notional equals the position when the strike is at the money.
+3. Why keep `SHARES_PER_CONTRACT` as a named constant? Points: the number is a market rule, and a reader can find and check it.
+</details>
+
+**Done when:** the contracts test gives `1 passed`.
+
+### Stage 13.2: The 13-call tree of thoughts
+
+**Goal:** `app/hedge/tot.py` scores each hedge in its own call, keeps the beam of two, and asks for three sizings per kept hedge, scoring each in its own call. Every reply is scripted in the tests, so the call count is exact.
+
+**Files the learner creates or edits:** `app/hedge/tot.py`, `tests/test_hedge.py` (the first three cases).
+
+**Reference:** `code/app/hedge/tot.py:13-16` (`NAME`, `HEDGE_BRANCH`, `SIZING_BRANCH`, `BEAM_WIDTH`), `:19-23` (`HedgeRun`), `:26-37` (`run_hedge_tree`), `:40-43` (`top_k`), `:46-54` (`_propose`), `:57-64` (`_score`), `:67-95` (the prompt builders); `code/tests/test_hedge.py:16-30` (the scripted replies), `:32-49` (the call count, the beam and the zero score).
+
+**Concepts to look up:** breadth-first beam search, `sorted` with a tuple key `(-score, index)`, `dict` unpacking `{**option, "score": ...}`, `find_json_object` from `app/core/parsing.py`, `Meter.llm_calls`, `GenericFakeChatModel` with an iterator of replies.
+
+**Concept questions before coding:**
+1. Where do the 13 calls come from?
+<details><summary>Answer key (tutor only)</summary>1 proposal of 4 hedges, 4 scores (one per hedge), then for each of the 2 kept hedges 1 proposal of 3 sizings and 3 scores. That is 1 + 4 + 2 x 4 = 13.</details>
+2. Why score each candidate in its own call, and not all four in one call?
+<details><summary>Answer key (tutor only)</summary>A separate call scores each candidate on its own merits. One call that ranks four options can let the first option set the scale for the rest. The cost is more calls; the site accepts that trade.</details>
+
+**Pseudocode:**
+1. `_propose(prompt, key, limit)`: one call; read the JSON list under `key`; keep items that have a `name`; return at most `limit`. An unreadable list returns an empty list and a step note.
+2. `_score(prompt, option)`: one call; read `score` as a float; if the reply is unreadable or the value is not a number, score 0 and say so.
+3. `top_k(items, k)`: sort by `(-score, position)`; keep the first `k`.
+4. `run_hedge_tree`: propose 4 hedges; score each; keep 2; for each kept hedge, propose 3 sizings, score each, and keep the best as `best_sizing`.
+5. Tests: exactly 13 calls; the beam keeps the two best; an unreadable score counts as zero and the run goes on.
+
+**Learner writes:**
+- `app/hedge/tot.py` with the constants, `HedgeRun`, `run_hedge_tree`, `top_k`, the two helpers and the prompt builders.
+- The first three cases in `tests/test_hedge.py`, and the `_script` helper.
+
+**Review checklist (tutor):**
+1. The call count is 13 in the test, and it fails if a level makes an extra call.
+2. `top_k` breaks ties by position, so a rerun keeps the same beam.
+3. An unreadable score becomes 0, not an exception.
+4. Every kept hedge gets a `best_sizing`, or `None` when no sizings were read.
+5. The prompts ask for JSON only, and the parsers read a JSON object and nothing else.
+
+**Common mistakes:**
+- Scoring the four hedges in one call and getting 5 calls. Check that `_score` runs once per option.
+- Keeping `kept` as the strings rather than the dictionaries, so `best_sizing` cannot be attached. Check what `top_k` returns.
+- Sorting by score only and losing the tie order. Check the tuple key.
+
+**Verify:** `python -m pytest -q tests/test_hedge.py` gives `4 passed`.
+
+**Known reference issues:** the scripted replies in `tests/test_hedge.py` show the shape the model must follow. A real model reply is not measured. A reply that names a candidate the code did not propose is accepted; the score still applies to the option the code passed in.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): the three questions</summary>
+
+1. What does the beam width of two cost, and what does it save? Points: 2 kept hedges means 2 sizing calls and 6 scores; a width of 4 would double the level-2 cost.
+2. Why does an unreadable score count as zero? Points: the option is pruned instead of crashing the run, and a pruned option is visible in the steps.
+3. Why is the desk ToT still 5 calls? Points: it scores all options in one call (D16); the hedge variant is the site's per-candidate design, and both are tested.
+</details>
+
+**Done when:** `test_hedge.py` gives `4 passed`, including the contracts test.
+
+**Phase 13 end**
+
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_hedge.py` 4, and `test_llminfo.py` 7 with the earlier Phase 1 files); *Read statically* (the level-2 loop and the `top_k` tie order); *Untested* (a real model's candidate and score replies, and the cost of 13 calls per run).
+- **Senior interview questions (answer hints in the dropdown):**
+  1. Why 13 calls for one hedge, when the desk ranking uses 5?
+  <details><summary>Answer key (tutor only)</summary>The hedge decision is large and the options interact (instrument and size). Per-candidate scoring gives each option a judgement of its own. The cost is about 2.6 times the desk call count, which is acceptable for a $5M decision and not for a daily ranking.</details>
+  2. The model proposes a hedge that does not cover the position. What stops it?
+  <details><summary>Answer key (tutor only)</summary>Nothing in the tree checks coverage. The contract arithmetic in code is the check: a sizing that does not cover 5,000 shares in whole contracts is a fact the code can test, and the model should not decide it.</details>
+  3. What would make you cut the beam to 1?
+  <details><summary>Answer key (tutor only)</summary>A labelled set of hedge decisions in which the second-best hedge would have won, measured against outcomes. Without that evidence, the beam of 2 stays.</details>
+  4. Why is an unreadable score 0 and not a retry?
+  <details><summary>Answer key (tutor only)</summary>A retry adds calls and can loop. A zero prunes the option, and the steps show that it was pruned, so a reader can see the gap.</details>
+
+---
+
+## Phase 14: AAPL thesis with a code figure check (extra, site 6.2, open-items pass)
+
+Delivers: the AAPL thesis task, self-refine with one addition: every figure the thesis claims is checked against the source by code, and a wrong figure forces a revise even when the critic accepts. Done when (PHASES.md): the figure check forces a revise that the critic had accepted (4 calls); a clean draft takes 2 calls; a figure that never matches stops after two rounds with 5 calls and an error step.
+
+### Stage 14.1: The figures, the critique and the code check
+
+**Goal:** `app/thesis/self_refine.py` drafts a thesis with claimed figures, runs the code check before each critique, and refines until the figures match and the critic accepts, or two rounds have run.
+
+**Files the learner creates or edits:** `app/thesis/__init__.py`, `app/thesis/facts.py`, `app/thesis/self_refine.py`, `tests/test_thesis.py`.
+
+**Reference:** `code/app/thesis/facts.py:5-10` (`FACTS_TEXT`), `:13-21` (`SOURCE`, with net cash at `:20`); `code/app/thesis/self_refine.py:15-18` (`NAME`, `MAX_ROUNDS`, `THESIS_KEYS`, `FIGURE_RULES`), `:22-27` (`ThesisRun`), `:30-47` (`run_thesis`), `:50-56` (`_draft`), `:59-69` (`_critique`), `:72-82` (`_refine`), `:85-87` (`_claims`), `:90-96` (`_decimal`), `:99-100` (`_show`); `code/app/core/numbers_check.py:8-20` (`verify_numbers`, reused); `code/tests/test_thesis.py:14-17` (`_reply`), `:20-27` (the forced revise), `:30-34` (the clean draft), `:37-42` (the never-matching figure).
+
+**Concepts to look up:** `Decimal(str(value))` for a JSON number, a `bool` check before a number check, `dict` comprehension, a loop with an early `break`, the `dataclass` default fields, `verify_numbers` and the relative tolerance from ADR-006.
+
+**Concept questions before coding:**
+1. Why does the code check run before the critique and not after it?
+<details><summary>Answer key (tutor only)</summary>The critic can accept a wrong figure. If the check ran after the critic, its result would only be reported and the loop would already have stopped. Running the check first and forcing a revise makes the figure a rule, not an opinion.</details>
+2. The site's slip writes "net cash $62B". What number does the source give, and why is it not 62?
+<details><summary>Answer key (tutor only)</summary>Net cash is $52B: cash of $62B minus debt of $10B. The $62B is cash and equivalents. The source keeps both figures, so the check can tell them apart.</details>
+3. Why does the refine step get the code's issues in its problem text?
+<details><summary>Answer key (tutor only)</summary>The refiner needs to know which figure is wrong and what the source says. A vague instruction to "fix the figures" can repeat the same mistake.</details>
+
+**Pseudocode:**
+1. Draft: one call; read `thesis` and `claims` from the JSON; claims become `Decimal` values, and a missing or non-numeric claim becomes `None`.
+2. Each round: run `verify_numbers(claims, SOURCE)` in code; run the critique call; if there are issues, force the verdict to revise and add the issues to the problems.
+3. If the verdict is accept, stop. Otherwise, refine: one call, with the previous thesis, the claims and the problems.
+4. After the rounds, run the check once more; if issues remain, add the error step.
+5. Tests: the forced revise (4 calls, net cash corrected to 52); the clean draft (2 calls); the figure that never matches (5 calls and the error step).
+
+**Learner writes:**
+- `app/thesis/facts.py` with `FACTS_TEXT` and `SOURCE`.
+- `app/thesis/self_refine.py` with `run_thesis` and its helpers.
+- `tests/test_thesis.py` (three cases and the `_reply` helper).
+
+**Review checklist (tutor):**
+1. `SOURCE` has one `Decimal` per figure, and every key in `FIGURE_RULES` comes from `SOURCE`.
+2. The code check runs before the critique in each round, and its issues force the verdict to revise.
+3. The loop breaks on accept and never runs a third round.
+4. `_decimal` refuses a `bool` and an unreadable string, and returns `None` for both.
+5. An unreadable draft or rewrite is recorded in the steps and does not crash the run.
+
+**Common mistakes:**
+- Passing the code's issues to the critic and letting it decide. The check must force the revise, so the test can fail when the critic is wrong.
+- Comparing `float` claims with `Decimal` sources. Check `_decimal`.
+- Counting a final critique after the last refine. The run has 5 calls at most: draft, then critique and refine per round.
+
+**Verify:** `python -m pytest -q tests/test_thesis.py` gives `3 passed`.
+
+**Known reference issues:** the figures are the site's illustrative FY2023 numbers, not live data, and the thesis is not investment advice. The JSON protocol replaces the site's sentinel string (`NO_FURTHER_FEEDBACK`), as in Phase 3. The check covers the seven listed figures only; a figure the model does not claim is not checked (a missing claim counts as an issue, but a figure the model never mentions is not).
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): the three questions</summary>
+
+1. Why is the code check a rule and not a prompt? Points: a rule is repeatable and cannot be talked round; a prompt can be overruled by a confident critic (ADR-006).
+2. What does the loop do when the critic keeps accepting a wrong figure? Points: the code forces a revise each round, the figure stays wrong after two rounds, and the run ends with the error step instead of a clean memo.
+3. Why cap the rounds at two? Points: each round adds two calls, and the site's self-refine stops at a small number of rounds; more rounds rarely fix a figure that the refiner cannot see.
+</details>
+
+**Done when:** `test_thesis.py` gives `3 passed`.
+
+**Phase 14 end**
+
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_thesis.py` 3, and the Phase 1 to 13 files with the command); *Read statically* (the round loop and the `_decimal` guard); *Untested* (a real model's thesis and critique, and whether a real critic accepts a wrong figure as often as the script does).
+- **Senior interview questions (answer hints in the dropdown):**
+  1. A critic that accepts everything makes self-refine useless. How would you find out?
+  <details><summary>Answer key (tutor only)</summary>Seed known errors into drafts and count how often the critic rejects them. Keep the seeded set separate from the drafts the model wrote. A low rejection rate is the signal, and the code check is the backstop.</details>
+  2. Which part of this thesis is judgement, and which is arithmetic?
+  <details><summary>Answer key (tutor only)</summary>The valuation view and the risks are judgement, and the model writes them. The figures and their match to the source are arithmetic, and the code decides them. Keep that line visible in the design.</details>
+  3. What would you log for a thesis that reached the error step?
+  <details><summary>Answer key (tutor only)</summary>The draft, each claimed figure, the source value, each critique verdict and the issue list. That is enough to explain why the memo was not clean and to find which figure the model keeps getting wrong.</details>
+  4. Why is the check tolerance relative, and what does 0.05 percent mean for a figure in billions?
+  <details><summary>Answer key (tutor only)</summary>A fixed gap would be too strict for $383B and too loose for a small figure. At 0.05 percent, a $52B figure may differ by about $0.026B. A rounding of 52.0 to 52 passes; a $62B claim fails by a wide margin.</details>
 
 ---
 

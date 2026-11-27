@@ -1,0 +1,7 @@
+[
+  {"id": "U1", "question": "How do I deploy a LoRA adapter on AWS SageMaker with autoscaling?", "reason": "No deployment or cloud page in the three selected docs (site acceptance test 5).", "expected": "not_covered", "may_offer": ["merging adapters for inference (PEFT merge_and_unload)"]},
+  {"id": "U2", "question": "Which GPU should I buy for fine-tuning a 7B model?", "reason": "Hardware advice is not in any of the docs.", "expected": "not_covered", "may_offer": ["memory notes in the LoRA and quantization pages"]},
+  {"id": "U3", "question": "How much does the OpenAI Agents SDK charge per tool call?", "reason": "Pricing is not in the agents docs.", "expected": "not_covered", "may_offer": ["how tools and handoffs are defined in the SDK"]},
+  {"id": "U4", "question": "What are the Hugging Face Hub rate limits for uploading adapters?", "reason": "Hub limits belong to the Hub docs, which are not a selected source.", "expected": "not_covered", "may_offer": ["the push_to_hub option on the TRL trainers"]},
+  {"id": "U5", "question": "How do I run TRL SFT training with JAX and Flax instead of PyTorch?", "reason": "The TRL docs describe PyTorch training only.", "expected": "not_covered", "may_offer": ["the SFTTrainer and SFTConfig pages"]}
+]

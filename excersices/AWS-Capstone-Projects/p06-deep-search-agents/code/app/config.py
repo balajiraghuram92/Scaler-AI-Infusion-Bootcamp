@@ -46,6 +46,7 @@ def budget_from_env() -> Budget:
         timeout_s=_float_env("DILIGENCE_TIMEOUT_S", 90.0),
         max_tokens=_int_env("DILIGENCE_MAX_TOKENS", 200_000),
         max_rounds=_int_env("DILIGENCE_MAX_ROUNDS", 2),
+        max_usd=_float_env("DILIGENCE_MAX_USD", 0.0),
     )
 
 

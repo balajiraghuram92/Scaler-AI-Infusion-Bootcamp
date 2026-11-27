@@ -31,6 +31,7 @@ jobs:
   destroy:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: production # same reviewer gate as deploy; it also needs the environment federated credential (code/README.md, setup 2b)
     steps:
       - name: Check the typed confirmation (runs before any Azure login)
         env:
@@ -71,6 +72,9 @@ jobs:
           APP_ID: ${{ secrets.AZURE_CLIENT_ID }}
         run: |
           # Order: federated credential, then service principal, then app registration.
+          # Needs the Microsoft Graph permission Application.ReadWrite.All (or OwnedBy, if this app owns itself), with
+          # admin consent. Check it first with the commands in code/README.md ("Permissions needed for the identity cleanup").
+          # Without it this step fails with Authorization_RequestDenied; the manual fallback is in the same README.
           OBJECT_ID="$(az ad app show --id "$APP_ID" --query id -o tsv)"
           for cred in $(az ad app federated-credential list --id "$OBJECT_ID" --query "[].name" -o tsv); do
             az ad app federated-credential delete --id "$OBJECT_ID" --federated-credential-id "$cred"

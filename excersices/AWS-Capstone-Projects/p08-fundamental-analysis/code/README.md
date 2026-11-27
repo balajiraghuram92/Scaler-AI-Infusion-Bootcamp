@@ -21,12 +21,12 @@ code/
   app/
     schemas.py  ratios.py  valuation.py  quality.py  metrics.py  stance.py
     dcf.py  peers.py  news.py  risk.py  verdicts.py  costs.py
-    prompts.py  narrative.py  reports.py  state.py  analysts.py  synthesis.py
+    prompts.py  narrative.py  numbercheck.py  reports.py  state.py  analysts.py  synthesis.py
     graph.py  brief.py  cli.py  core/llminfo.py
   tests/
     conftest.py  fakes.py
     test_ratios.py  test_valuation_quality.py  test_metrics_stance.py  test_narrative.py
-    test_extra_ratios.py  test_dcf.py  test_peers.py  test_news.py
+    test_extra_ratios.py  test_dcf.py  test_peers.py  test_news.py  test_numbercheck.py  test_analyst_retry.py
     test_risk.py  test_verdicts.py  test_graph.py  test_costs.py  test_cli.py
     fixtures/kestrel_financials.json  fixtures/scripted_replies.json
   pytest.ini  requirements.txt  .env.example
@@ -73,10 +73,10 @@ Money is a JSON string in USD millions, for example `"1210.00"`, never a bare nu
 
 ## Limits
 
-- One company per run. No retries and no persistence.
+- One company per run. One retry per lens (`analysts.MAX_ATTEMPTS = 2`), no backoff, no per-call timeout and no persistence.
 - A ratio, CAGR, DCF or peer premium with a zero or negative denominator, or with a negative start, is reported as an error. It is never estimated.
 - The DCF terminal growth never goes above 3%, and the discount rate must be above it.
-- Narrative numbers are not yet checked against the metrics.
+- Narrative numbers are checked against the metrics (`app/numbercheck.py`), but words written as numbers and the portfolio manager's thesis are not.
 - Stance, label and rating thresholds are teaching values, not calibrated for any sector. Our own choices (growth cap 6% to 12%, shrinking growth 3%, 10% discount when leverage and FCF both worsen, the sentiment recency rule, the risk bands, the 20% stress) are listed in `docs/DESIGN.md` §12 item 9.
 - Live data (Yahoo Finance or a licensed feed), live peer lists and live headlines are not connected. See `docs/DESIGN.md` scope table rows 18, 32 and 41, and ADR-004.
 
@@ -118,14 +118,23 @@ Scope from the site page was added to `docs/DESIGN.md` (92 rows). Code, tests an
 4. `python -m pytest tests/test_verdicts.py -q` shows 20 rating cells passing.
 5. `python -m app.cli --brief tests/fixtures/kestrel_financials.json` with keys set prints the brief; it stays under 800 words.
 
+## Closed in the 27 Nov open-items pass
+
+- Hand check of the golden values. DCF per share 30.92 and peer premium 16.9 were re-worked by hand from the fixture. Both hold. The explicit PV in `tests/test_dcf.py` comment is 705.68, not 705.67. Steps: `docs/DESIGN.md` §12, "Hand check of the golden values".
+- Narrative number check: `app/numbercheck.py` (new). A number the metrics do not hold fails that lens, and the other lenses still run. Tests: `tests/test_numbercheck.py`, and `tests/test_analyst_retry.py` (fixture narratives pass).
+- One retry per lens in `app/analysts.py` (`MAX_ATTEMPTS = 2`) for a provider error, a bad JSON reply or a number miss. `tests/test_graph.py::test_provider_exception_in_one_analyst_is_isolated` now expects two calls.
+- Stated choices (growth cap and floor, discount rule, peer weights and cap) are listed with their constants in `docs/DESIGN.md` §12 item 9. Sensitivity is not run.
+- `docs/STAGES.md`: Stage 5.3 added. Line references for `analysts.py` and the DCF hand check updated.
+
 ## Remaining open items
 
 | Item | Where |
 |---|---|
-| Narrative number check (no narrative number absent from the metrics) | DESIGN §12 item 1 |
+| Words written as numbers are not checked; the PM thesis is not checked | DESIGN §12 item 1 |
 | Live data source and field mapping | DESIGN §12 item 2, ADR-004, P13 stage 13.1 |
 | Stance, label and rating thresholds per sector | DESIGN §12 item 3 |
-| Retries, timeouts and cost cap per lens | DESIGN §12 item 4 |
+| Backoff, per-call timeout and USD cap per run | DESIGN §12 item 4 |
+| Sensitivity of our stated choices | DESIGN §12 item 9 |
 | Peer median versus cap | DESIGN §12 item 8 |
 | Our own choices need a sensitivity check | DESIGN §12 item 9, ADR-003 |
 | Human approval of DCF inputs (`interrupt()`) and memory of past briefs | P13 stage 13.2 |
