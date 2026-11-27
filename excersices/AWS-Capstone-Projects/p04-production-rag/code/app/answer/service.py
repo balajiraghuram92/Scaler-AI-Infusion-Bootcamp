@@ -12,12 +12,11 @@ from app.access import PUBLIC, check_groups
 from app.answer.cache import CacheScope, SemanticCache, index_version
 from app.answer.citations import extract_citations
 from app.answer.prompt import REFUSAL, build_answer_prompt
+from app.answer.ranking import HybridRanker
 from app.answer.result import build_result, from_cache, new_trace_id
 from app.answer.sanitize import sanitize_chunks
 from app.cost import Pricing, Usage, add_usage, invoke_with_usage
 from app.obs import StageTimer
-from app.retrieval.bm25 import Bm25Index
-from app.retrieval.hybrid import fuse_hits
 from app.retrieval.reranker import Reranker
 from app.retrieval.store import ChunkStore
 from app.schemas import AnswerResult, Chunk, Citation
@@ -41,14 +40,12 @@ class RagService:
     ) -> None:
         if not embedding_model.strip():
             raise ValueError("embedding_model must name the model that makes the query vectors")
-        self._store = store
         self._embeddings = embeddings
-        self._model = embedding_model
         self._reranker = reranker
         self._llm = llm
         self._pricing = pricing
         self._candidate_k = candidate_k
-        self._rrf_k = rrf_k
+        self._ranker = HybridRanker(store, embedding_model, candidate_k, rrf_k)
         self._cache = cache
 
     def retrieve(
@@ -66,8 +63,8 @@ class RagService:
         timer = timer or StageTimer()
         with timer.stage("embed_query"):
             vector = self._embeddings.embed_query(question)
-        visible = self._visible(tenant_id, groups, include_archived, timer)
-        return self._rank(tenant_id, question, vector, visible, k, groups, include_archived, timer)
+        visible = self._ranker.visible(tenant_id, groups, include_archived, timer)
+        return self._ranker.rank(tenant_id, question, vector, visible, k, groups, include_archived, timer)
 
     def ask(
         self,
@@ -84,14 +81,14 @@ class RagService:
         usage = Usage()
         with timer.stage("embed_query"):
             vector = self._embeddings.embed_query(question)
-        visible = self._visible(tenant_id, groups, include_archived, timer)
+        visible = self._ranker.visible(tenant_id, groups, include_archived, timer)
         version = f"{int(include_archived)}-{index_version(c.chunk_id for c in visible)}"
         scope = CacheScope(tenant_id, groups, version)
         if self._cache is not None:
             cached = self._cache.get(scope, vector)
             if cached is not None:
                 return from_cache(cached, trace_id, tenant_id, question, timer.ms)
-        candidates = self._rank(tenant_id, question, vector, visible, self._candidate_k, groups, include_archived, timer)
+        candidates = self._ranker.rank(tenant_id, question, vector, visible, self._candidate_k, groups, include_archived, timer)
         if not candidates:
             return self._finish(trace_id, tenant_id, question, REFUSAL, [], 0, 0, False, usage, timer)
 
@@ -115,29 +112,6 @@ class RagService:
         if self._cache is not None and result.grounded:
             self._cache.put(scope, vector, result)  # refusals are not cached: they can be retried later
         return result
-
-    def _visible(self, tenant_id: str, groups: frozenset[str], include_archived: bool, timer: StageTimer) -> list[Chunk]:
-        with timer.stage("list_visible"):
-            return self._store.list_chunks(tenant_id, groups, include_archived)
-
-    def _rank(
-        self,
-        tenant_id: str,
-        question: str,
-        vector: list[float],
-        visible: list[Chunk],
-        k: int,
-        groups: frozenset[str],
-        include_archived: bool,
-        timer: StageTimer,
-    ) -> list[Chunk]:
-        depth = max(k, self._candidate_k)
-        with timer.stage("retrieve_vector"):
-            vector_hits = self._store.vector_search(tenant_id, vector, depth, groups, self._model, include_archived)
-        with timer.stage("retrieve_keyword"):
-            keyword_hits = Bm25Index(visible).search(question, depth)
-        with timer.stage("fuse_rrf"):
-            return fuse_hits(vector_hits, keyword_hits, limit=k, rrf_k=self._rrf_k)
 
     def _finish(
         self,

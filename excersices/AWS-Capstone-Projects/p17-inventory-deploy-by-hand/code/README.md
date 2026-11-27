@@ -139,3 +139,20 @@ Run these in order. Each one needs the previous one to pass. Nothing here has be
 - DESIGN section 8 and open items 5 and 6 added: the app uses the PostgreSQL admin login, and no script seeds Azure.
 - `docker/Dockerfile.web`: the comment said the image has no database code. `COPY app/` copies it, though the UI never imports it. Comment corrected.
 - Open: nothing run. The Azure CLI calls are read-checked only.
+
+## Closed in the 28 Nov build pass
+
+Run with pytest: 21 passed in `test_scripts.py` and `test_least_privilege.py` (the old suite plus four new least-privilege checks). Each line names the change and the test that would fail without it.
+
+- **The api uses the least-privilege login** (owner decision, 28 Nov 2026; DESIGN section 12 item 5). Script 03 writes `inventory-app-db-password` and `inventory-retention-db-password` to Key Vault and builds `database-url` for `inventory_app`. Test: `test_least_privilege.py::test_api_connects_as_the_least_privilege_login`.
+- **Script 09 creates the roles** from p15's `scripts/least_privilege.sql`, read through `APP_CODE_DIR` (not copied). Passwords go to psql on stdin, never on the command line. It stops if the seed tables are missing. Tests: `test_least_privilege_script_reads_p15_sql_and_hides_passwords`, `test_least_privilege_script_checks_the_tables_before_granting`, `test_no_copy_of_the_p15_sql_lives_in_this_project`. The numbered-script test now expects ten scripts, including 09.
+- **Seed uses the admin login** (stage 9.1 uses `SEED_DATABASE_URL` built from `pg-admin-password`). Stage 9.1b is the new stage for script 09.
+- **Script 07 no longer expects the api to create tables** (p15 changed this on 27 Nov). It checks the tables and stops with a message until the seed has run.
+- **Script 10 comments** now name `inventory-app-db-password` as the `database-url` password.
+
+## Still open after the 28 Nov build pass
+
+- Script 07 and the seed use the admin login on purpose. The app role cannot write `stock_movements` (DESIGN section 12 item 5).
+- Phase order: script 07 (phase 7) needs the seed (phase 9). A learner decision is needed on moving the seed earlier (DESIGN section 12 item 6).
+- Rotating `inventory-app-db-password` is not scripted (DESIGN section 12 item 9).
+- Nothing has been run against Azure. The offline suite and the static checks are the only evidence.

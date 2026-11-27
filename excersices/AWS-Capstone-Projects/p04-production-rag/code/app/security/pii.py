@@ -3,7 +3,10 @@
 Each pattern is checked: cards need a Luhn check digit, Aadhaar needs a Verhoeff check digit, and a
 PAN needs a valid holder-type letter. A random 12-digit order number is therefore not redacted.
 Placeholders name the type ([PII_PHONE]), so they never match a question about phones.
-Names and addresses need an NER tool (for example Presidio); regexes are not enough for them (DESIGN 8).
+Names are a light heuristic only: a capitalised name after an honorific (Mr, Dr, Shri) or after a label
+(Name:, Customer:, Contact:). It misses names with no honorific or label, and it can catch a capitalised
+phrase after "Customer:". Full names and addresses need an NER tool (for example Presidio) and a test on real
+text (DESIGN 8 and open item 18). Regexes are not enough for them.
 """
 
 import re
@@ -17,6 +20,10 @@ _AADHAAR = re.compile(r"(?<!\d)[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}(?!\d)")
 _CARD = re.compile(r"(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)")
 _PAN = re.compile(r"\b[A-Z]{3}[ABCFGHJLPT][A-Z]\d{4}[A-Z]\b")
 _PHONE = re.compile(r"(?<!\d)(?:\+91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\d)")
+_NAME = re.compile(
+    r"\b(?:Mr|Mrs|Ms|Mx|Dr|Shri|Smt)\.?\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2}\b"
+    r"|\b(?:Name|Customer|Contact)\s*:\s*[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2}\b"
+)
 
 
 def _only_digits(text: str) -> str:
@@ -38,6 +45,7 @@ _RULES: list[tuple[str, re.Pattern[str], Callable[[str], bool]]] = [
     ("CARD", _CARD, _card_ok),
     ("PAN", _PAN, lambda _m: True),
     ("PHONE", _PHONE, lambda _m: True),
+    ("NAME", _NAME, lambda _m: True),  # last: it is the weakest rule
 ]
 
 

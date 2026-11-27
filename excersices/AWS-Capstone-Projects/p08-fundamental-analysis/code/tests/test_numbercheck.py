@@ -33,3 +33,18 @@ def test_rule_numbers_are_allowed_without_being_metrics():
 
 def test_words_and_codes_are_not_read_as_numbers():
     assert unmatched("Q4 results and the three fiscal years", []) == []
+
+
+def test_number_words_with_a_unit_are_checked():
+    assert unmatched("growth of twenty-five percent a year", [Decimal("25")]) == []
+    assert unmatched("margin fell by three points", [Decimal("16.9")]) == ["three"]
+    assert unmatched("grew twenty-five percent", [Decimal("16.9")]) == ["twenty-five"]
+
+
+def test_a_number_word_without_a_unit_is_prose_and_is_not_checked():
+    assert unmatched("one of the reasons for the fall", []) == []
+    assert unmatched("two analysts agree", []) == []
+
+
+def test_number_words_keep_their_place_in_the_error_list():
+    assert unmatched("forty-five percent, then 31.5 and four times", []) == ["forty-five", "31.5", "four"]

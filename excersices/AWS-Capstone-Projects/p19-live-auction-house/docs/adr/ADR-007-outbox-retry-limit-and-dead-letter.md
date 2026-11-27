@@ -24,9 +24,23 @@ The relay (ADR-001) retries every unpublished row on each run. Rows go out in id
 | A separate broker dead-letter exchange | Right for live RabbitMQ (live phase). Offline there is no broker to configure |
 | Exponential backoff with `next_attempt_at` | More code for the same outcome at one-second ticks. Deferred |
 
+## Amendment (28 Nov 2026, owner decision: reference default; learner may change)
+
+- Backoff is now built. A failed row gets `next_attempt_at` = now + `min(2^(attempts-1), 60)` seconds (`app/services/backoff.py`: 1, 2, 4, 8, 16, 32, 60 ...). The relay loads only rows with `next_attempt_at` empty or due. Rows behind a waiting row still publish (`tests/test_backoff.py`).
+- The column `outbox_events.next_attempt_at` is new. A database created before this pass needs `ALTER TABLE outbox_events ADD COLUMN next_attempt_at TIMESTAMP;` (no migration tool in this project).
+- The 'no backoff timer' choice above is superseded. The table of options is kept as written on 27 Nov.
+
 ## Consequences
 
 - Good: a message that always fails is visible in one table, with its attempt count and last error. The other rows keep flowing (tested).
 - Cost: a broker outage counts against every row in the batch, so after five failed ticks a whole outage can park the batch. This is a known trade-off. The live fix is to count only the failures that come from a row (a 4xx from the broker), not from a connection error. Not built here.
 - Cost: nothing re-drives a dead-lettered row yet. An operator would reset `dead_lettered_at` and `attempts` by hand. A re-drive command is not built.
 - The DLQ is in the same database, so it is covered by the same transaction as the outbox row.
+
+## Amendment (29 Nov 2026, DESIGN section 12 item 18)
+
+- A broker outage is no longer charged to rows. `BrokerOutage` (a `ConnectionError`) opens a broker-wide circuit in `app/services/relay_circuit.py`, with waits of 1, 2, 4 ... 60 s. The batch stops, and no row's `attempts` moves. The first successful publish closes the circuit.
+- Only `MessageRejected` (the broker refuses one message) counts against that row. The relay goes on with the rest of the batch.
+- Re-drive is built: `redrive_dead_letters` in `app/services/redrive.py` resets a parked row (attempts 0, `next_attempt_at` cleared) and removes its `outbox_dead_letters` row. It is a function only, with no CLI or HTTP route.
+- The consequences above about outages and re-drive are superseded by this amendment. Tests: `tests/test_relay_circuit.py`, `tests/test_redrive.py`.
+

@@ -1,6 +1,6 @@
 # p21 AI tutor with agentic RAG (code)
 
-Two parts in one package. **Status: written, not run.** Design: `../docs/DESIGN.md`. Phases: `../docs/PHASES.md`. Decisions: `../docs/adr/`.
+Two parts in one package. **Status: offline suite run 28 Nov: 109 passed.** Nothing live has run. Design: `../docs/DESIGN.md`. Phases: `../docs/PHASES.md`. Decisions: `../docs/adr/`.
 
 - **Docs tutor (site scope, the main build).** Answers questions about PEFT/LoRA, TRL and the OpenAI Agents SDK from their docs. Uses a pipeline that builds a knowledge base, a hybrid search tool (vector plus BM25, RRF, source filter, token budget), a read-only KB shell, and a streamed API with URL citations. Modules: `app/docs_config.py`, `app/pipeline/`, `app/search/`, `app/kbshell/`, `app/agent/`, `app/site_api.py`, `ask.py`.
 - **Lesson-corpus tutor (extension).** Answers from the learner's own lesson files and private notes, with a grade and a citation check. Modules: `app/core/`, `app/ingest/`, `app/retrieval/`, `app/graph/`, `app/stream.py`, `app/api.py` (the `/tutor/*` routes). Reuse it for your own website.
@@ -143,3 +143,19 @@ Nothing has been run. These names were written from memory or from the site's co
 
 
 Test run 27 Nov: 89 passed. Fixed: numpy missing from the venv (now in requirements.txt, caused 24 NameError failures); kbshell/options.py now accepts bundled short flags like grep -rn; pipeline/clean.py strips [[autodoc]] lines that have trailing text.
+
+## Closed in the 28 Nov build pass
+
+Run offline: `pytest -q` from `code/` gives 109 passed (89 before, plus 20 new). Live steps are still not run.
+
+- Five unanswerable questions (DESIGN section 12, item 8): `tests/test_unanswerable.py`, 10 tests. Each case from `tests/fixtures/unanswerable_questions.json` gets a scripted refusal: the answer says the docs do not cover it, has no link and no numbered steps; a second test allows at most one `run_kb_command`. Scripted, so it checks wiring, not model quality (S9.2).
+- Planned unit tests (DESIGN section 12, item 9): `tests/test_planned_units.py`, 10 tests. Chunk token budget, RRF edge cases, the source filter before the limit (`MemoryDocIndex.dense`), the pinned retrieval and shell limits, and the source-list rule in `app/site_api.py`. The owner-filter test is the lesson's `test_user_a_cannot_read_user_b_thread_or_notes`.
+- Decisions recorded in DESIGN section 12a (28 Nov, reference default, learner may change): scope follows the site's six acceptance tests; the neuralascent.top tutor stays a labelled extension (Part B).
+- STAGES re-checked: 63 pointers in the site stages and 8 in the extension stages were checked for bounds and for the named symbol. No pointer was wrong; the flags were descriptive words in parentheses. New stages S7.3 and S7.4 cite the new tests with real line numbers.
+
+Verify on first install (from `code/`):
+1. `pytest tests/test_unanswerable.py tests/test_planned_units.py` (expect 20 passed, offline).
+2. `pytest` for the full run (expect 109 passed).
+
+Remaining open items: DESIGN section 12, items 1 to 7, 10 and 11 (thread durability, token streaming, notes format, auth, ingest at scale, pgvector versus Azure AI Search, judge agreement, re-upload keeps old chunks, timeout does not stop a provider call). Latency and cost are measured only in S9. Faithfulness of citations on the five unanswerable cases is a live check.
+

@@ -3,10 +3,12 @@
 import operator
 from typing import Annotated, Literal, TypedDict
 
+from app.core.deadline import RunDeadline
 from app.graph.schemas import DraftAnswer
 from app.retrieval.store import Passage
 
 REFUSAL_TEXT = "I could not find this in the Ardenvale handbook or on the web, so I will not guess."
+TIMEOUT_TEXT = "The run ran out of time before it could check an answer, so I will not reply with a guess."
 
 
 class AgentState(TypedDict, total=False):
@@ -25,11 +27,13 @@ class AgentState(TypedDict, total=False):
     reply: str
     citations: list[str]
     trace: Annotated[list[str], operator.add]  # node names in the order they ran
+    deadline: RunDeadline | None  # set by the runner per question; None in tests that set no budget
 
 
-def initial_state(question: str) -> AgentState:
+def initial_state(question: str, deadline: RunDeadline | None = None) -> AgentState:
     return {
         "question": question,
+        "deadline": deadline,
         "query": question,
         "web_used": False,
         "rounds": 0,

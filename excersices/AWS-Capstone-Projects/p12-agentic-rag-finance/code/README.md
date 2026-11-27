@@ -2,7 +2,7 @@
 
 Ten agentic RAG patterns answer one compliance question. Eight run over eight fictional Harbour Bank policies. Patterns 9 and 10 (a tool-using agent and hybrid-then-rerank) also run over the site's fictional Acme corpus (10-K excerpt, Q3 call, risk policy). Each pattern returns the same `Result`. Three judges score relevance and groundedness, a deterministic figure gate and citation gate check every number and id, and a Decimal cost is printed per question. Everything here is fictional.
 
-**Status:** written, not run. The offline tests have not been executed.
+**Status:** written. The offline suite last ran on 28 Nov (133 passed, see the notes at the end). The live models, the Tavily search and the CLI have not been run.
 
 ## What is in here
 
@@ -79,7 +79,7 @@ One line per change, against `excersices/AWS-Capstone-Projects/FIX_BRIEF.md`.
 
 ## Verify on first install
 
-Nothing here has been run. Check these before you trust a result:
+Nothing live has been run. Check these before you trust a live result:
 
 - **Tavily REST shape** (`app/web/search.py`): the request (`POST https://api.tavily.com/search`, `Authorization: Bearer <key>`, body `query` and `max_results`) and the reply (`results` with `title`, `url`, `content`) were written from memory. Compare them with Tavily's current docs and run one live search. A reply without a `results` list raises `ValueError`, and pattern 6 then abstains.
 - **Import paths**: `langchain_core.embeddings.DeterministicFakeEmbedding` (tests), `langchain_core.language_models.BaseChatModel`, `langchain_anthropic.ChatAnthropic` and `langchain_openai.AzureOpenAIEmbeddings`. Check each against the versions that `pip install -r requirements.txt` gives you.
@@ -94,11 +94,11 @@ Nothing here has been run. Check these before you trust a result:
 - Live model behaviour, the Tavily response shape, latency, and the real cost are untested. See `docs/PHASES.md` (P10) for the measurement plan.
 - Reference code not written: the labelled live set, routing accuracy, judge calibration, provider-usage token counts, and the conflict cases (DESIGN section 0, rows 15, 44, 53, 56). They need Azure access and a labelled set, so they have design rows and P10 stages, and no code.
 - Not built: a live cross-encoder model (the interface is in `app/retrieval/reranker.py`), Self-RAG, FLARE, RAG-Fusion query rewrites, and the site's concurrent sub-questions (DESIGN section 0).
-- Nothing has been run yet. Treat the first `pytest` run as the first test of this code.
+- Nothing live has been run. Treat the first live CLI run as the first test of the Azure and Tavily paths.
 
 ## Closed in the 27 Nov open-items pass
 
-Nothing here has been run. Each item names its test; the test would fail on the pre-27 Nov code.
+Nothing live has been run. Each item names its test; the test would fail on the pre-27 Nov code.
 
 - **Figure gate reads number words.** `app/evaluation/figures.py` maps "two" to 2, "twenty-one" to 21 and "hundred" to 100 by value, in both the answer and the context. The pronoun "one" is not checked. Tests: `tests/test_figure_words.py` (five tests).
 - **Abstain at the cap, aligned to the site.** `app/patterns/tool_agent.py`: at `AGENT_MAX_STEPS`, one answer call from the evidence. The answer is `INCOMPLETE: ...` only if every figure is in the evidence and the draft is not an abstention. Otherwise `INSUFFICIENT_EVIDENCE`. With no evidence, no draft call. ADR-004 and DESIGN D15 and section 12 items 6 and 7 updated. Tests: `tests/test_tool_agent.py` (three cap tests; the old cap test was replaced).
@@ -111,7 +111,7 @@ Nothing here has been run. Each item names its test; the test would fail on the 
 - The citation gate proves that a cited id is in the retrieved context, not that the chunk supports the claim. The groundedness judge scores support, and the claim score is reported but does not gate yet (ADR-007).
 - The agent sees domain names only. Descriptions are the routing lesson and are not in the prompt yet.
 - The judge is the same chat deployment as the answerer (`cli.py`). DESIGN open question 1.
-- Not run: the offline pytest suite, the Tavily shape against the live API, the import paths on the installed versions, the CLI, and the live models.
+- Not run: the Tavily shape against the live API, the import paths on a fresh install, the CLI, and the live models.
 
 ## Review pass (earlier, static)
 
@@ -123,3 +123,13 @@ Static review by reading only. Nothing was run.
 - Pattern 6: an unreadable web reply abstains, as an outage does. Test: `tests/test_corrective.py::test_unreadable_web_reply_abstains_like_an_outage`.
 - Loop caps: patterns 3, 4, 5, 6, 8 and 9 read their caps from `app/config.py`. Patterns 1, 2, 7 and 10 have no loop. Test: `test_patterns.py::test_query_lists_are_cut_to_the_query_cap` for patterns 3 and 8.
 Test run 27 Nov: 127 passed. Fixed: added numpy to requirements (langchain DeterministicFakeEmbedding needs it, caused 47 errors); figures.py now checks single-digit number words (two..nine); tool_agent abstain-on-figure keeps unsupported_figures; test_tool_agent step-cap test now uses 1.31 (1.25 is in the policy text, so it was wrong).
+
+## Closed in the 28 Nov build pass
+
+- Judge calibration harness: `app/evaluation/calibration.py` (`load_calibration`, `judge_agreement`, `MIN_ITEMS = 10`). Labelled fixture: `tests/fixtures/calibration/judge_calibration.json` (ten fictional items, hand-written labels, not a live human study). Offline test: `tests/test_calibration.py` (six tests, scripted judges).
+- The live judge run on the fixture stays reference not written (Stage 10.2).
+- Learner decisions recorded in `docs/DESIGN.md` section 12, each marked "Decided 28 Nov: reference default; learner may change".
+
+Test run on 28 Nov: `pytest -q -p no:cacheprovider .` from `code/`, 133 passed.
+
+- `Chunk.doc_id` is stem-style again (`web-<n>` for web results); the URL moved to the new `Chunk.url` field. Tests: `tests/test_web.py`. Test run: 133 passed (`pytest -q -p no:cacheprovider .`).

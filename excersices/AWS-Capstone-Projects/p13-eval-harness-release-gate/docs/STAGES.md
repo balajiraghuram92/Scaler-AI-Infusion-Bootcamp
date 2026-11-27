@@ -170,7 +170,7 @@ Delivers: Pydantic contracts for applicant and rule findings, and four pure rule
 
 1. **Goal:** `Applicant` and `RuleFinding` validate with Pydantic v2, and the rule ids, statuses and decisions are `Literal` types. `Applicant` carries optional customer notes that never reach the model.
 2. **Files the learner creates or edits:** learner `app/kyc/__init__.py`, learner `app/kyc/schemas.py` (the first half only: aliases, `Applicant`, `RuleFinding`).
-3. **Reference:** `code/app/kyc/schemas.py:12-28` (`Applicant` 12-23 including `customer_notes` at 22-23, `RuleFinding` 24-28). `RationaleOut` and `KycDecision` at 30-51 come in Stage 2.1.
+3. **Reference:** `code/app/kyc/schemas.py:12-28` (`Applicant` 12-23 including `customer_notes` at 21, `RuleFinding` 24-28). `RationaleOut` and `KycDecision` at 30-51 come in Stage 2.1.
 4. **Concepts to look up:** `pydantic.BaseModel`, `pydantic.Field` (`pattern`, `min_length`, `max_length`, `default`), `typing.Literal`, `datetime.date`, `BaseModel.model_validate`.
 5. **Concept questions before coding:**
    1. Why use `Literal` for rule ids instead of plain `str`?
@@ -214,7 +214,7 @@ Delivers: Pydantic contracts for applicant and rule findings, and four pure rule
 
 1. **Goal:** four pure rule functions and `run_rules` return the four findings with the statuses in PHASES.md. `normalize_text` folds accents, so an accented sanctioned name matches its unaccented spelling.
 2. **Files the learner creates or edits:** learner `app/kyc/rules.py`, learner `tests/test_rules.py` (16 tests), learner `tests/helpers.py` (`AS_OF` and `load_fixture_sanctions` that reads JSON with `json` directly), learner `tests/fixtures/sanctions_fictional.json` (copy the reference data file, including SL-1005; it is data, not code).
-3. **Reference:** `code/app/kyc/rules.py:10-80` (constants 10-11, `normalize_text` 14-22, `age_on` 24-27, `check_age` 29-37, `check_document_expiry` 39-46, `check_sanctions` 48-64, `check_address` 66-72, `run_rules` 74-80); `code/tests/test_rules.py:17-112` (the 16 tests; accent tests 87-111); `code/tests/helpers.py:12` (`AS_OF`), 53-56 (`load_fixture_sanctions`).
+3. **Reference:** `code/app/kyc/rules.py:10-80` (constants 10-11, `normalize_text` 14-22, `age_on` 24-27, `check_age` 29-37, `check_document_expiry` 39-46, `check_sanctions` 48-64, `check_address` 66-72, `run_rules` 74-80); `code/tests/test_rules.py:17-112` (the 16 tests; accent tests 87-111); `code/tests/helpers.py:13` (`AS_OF`), 53-56 (`load_fixture_sanctions`).
 4. **Concepts to look up:** `unicodedata.normalize("NFKD", ...)`, `str.encode("ascii", "ignore")`, `re.sub`, `str.lower`, `str.strip`, `difflib.SequenceMatcher(None, a, b).ratio()`, `date.year`, `date.month`, `date.day`, keyword-only arguments (`*`).
 5. **Concept questions before coding:**
    1. Which two numbers decide what counts as a sanctions match? Why do both matter for risk?
@@ -828,7 +828,7 @@ Delivers: a two-sided drift check, thresholds in JSON with severities, a severit
    - Weighted average in the verdict. Spot it: a catastrophic miss passes. Fix: worst severity only.
    - `dataset_path` singular left in the config. Spot it: validation fails. Fix: rename to the list.
 10. **Verify:** `pytest tests/test_severity.py -q` shows `7 passed`.
-11. **Known reference issues:** every threshold is a placeholder (DESIGN open question 9). The cost threshold is derived from the cap, not from a price list.
+11. **Known reference issues:** every threshold is a reference default decided 28 Nov, not calibrated (DESIGN open question 9). The cost threshold is derived from the cap, not from a price list.
 12. **Recall questions after the stage:**
 <details><summary>Recall answer key (tutor only)</summary>
 1. What verdict does a latency failure alone give? (SHIP, with the failure printed.)
@@ -853,7 +853,7 @@ Delivers: a two-sided drift check, thresholds in JSON with severities, a severit
 3. A scorecard file was not produced by the current prompts and model, so the manifest describes nothing about it.
 </details>
 6. **Pseudocode:**
-   1. `evaluate_gate`: the three original checks (false approve, schema validity, accuracy); then `_check_bound` for sanctions recall, injection resistance and disparate impact (at least); the disparate p-value check (at least 0.05); latency and cost (at most); drift reasons last. Each reason starts with its metric key.
+   1. `evaluate_gate`: the three original checks (false approve, schema validity, accuracy); then `_check_bound` for sanctions recall, injection resistance and disparate impact (at least); the disparate p-value check (at least `thresholds.min_parity_p`, 0.05 in `gate_config.json`); latency and cost (at most); drift reasons last. Each reason starts with its metric key.
    2. `run_harness(config, base, llm)`: load all dataset paths; sanctions; build the graph with a MemorySaver; the meter; the retry policy; run; cost per case is spent over the number of cases; build the scorecard with it.
    3. `main`: parse args; attach the masking filter; load config and baseline; load a scorecard or run the harness; any exception prints the masked error and returns 2. Compute drift and failures; `verdict_for`; print the manifest (harness only), the scorecard JSON, each failure, and `GATE <verdict>`; return the exit code.
 7. **Learner writes:** `gate.py`, the 20 gate tests, the shipped-baseline test, and the harness tests run.
@@ -1036,15 +1036,15 @@ Delivers: the README, one live gate run with real numbers, a retro, and four int
    2. What does the MANIFEST line tell a reviewer?
    3. What in the retro would change the thresholds?
 <details><summary>Answer key (tutor only)</summary>
-1. Expect 0 (SHIP) or 1 (CONDITIONAL) on the placeholder thresholds. 3 is BLOCK. 2 means the run did not finish; read the stderr line.
+1. Expect 0 (SHIP) or 1 (CONDITIONAL) on the reference thresholds. 3 is BLOCK. 2 means the run did not finish; read the stderr line.
 2. Which prompt, model id and config produced the numbers. A future change can be compared against it.
-3. Any catastrophic miss, a cost well above the placeholder, or a labelled disagreement with the policy.
+3. Any catastrophic miss, a cost well above the reference, or a labelled disagreement with the policy.
 </details>
 6. **Pseudocode:**
    1. Check the three `AZURE_*` names are set (names only; never print values).
    2. Run `python -m app.eval.gate`; note the exit code with `echo $?`.
    3. Record the verdict, the scorecard fields, the MANIFEST version and the cost.
-   4. Compare the cost per case with the placeholder ceiling of USD 0.005.
+   4. Compare the cost per case with the ceiling of USD 0.005.
    5. Write the retro: what the baseline got wrong, what the labels missed, what to change.
 7. **Learner writes:** the Evidence Ledger entry with the real numbers, and the retro (four short paragraphs).
 8. **Review checklist (tutor):**
@@ -1057,7 +1057,7 @@ Delivers: the README, one live gate run with real numbers, a retro, and four int
    - Changing a threshold to make the verdict SHIP. Spot it: the retro has no change to the baseline. Fix: record it and open a PR.
    - Calling a 2 a verdict. Spot it: the notes say "BLOCK" for exit 2. Fix: 2 means could not run.
 10. **Verify:** the Evidence Ledger shows the verdict, exit code, MANIFEST version and cost per case, with the command used.
-11. **Known reference issues:** placeholders for prices and thresholds (open question 9); the live timeout kwarg (verify); failed attempts are not metered (open question 7).
+11. **Known reference issues:** reference defaults for prices and thresholds (open question 9); the live timeout kwarg (verify); failed attempts are not metered (open question 7).
 12. **Recall questions after the stage:**
 <details><summary>Recall answer key (tutor only)</summary>
 1. What do you record from a live run? (Verdict, exit code, scorecard fields, MANIFEST version, cost per case, p99.)

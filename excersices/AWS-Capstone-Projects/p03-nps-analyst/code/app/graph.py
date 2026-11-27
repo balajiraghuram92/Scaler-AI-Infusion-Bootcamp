@@ -6,6 +6,8 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.store.base import BaseStore
+from langgraph.store.memory import InMemoryStore
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.fact_check import route_after_fact_check
@@ -25,9 +27,11 @@ def route_after_settings(state: NPSState) -> list[str] | str:
 
 def build_graph(model: BaseChatModel, session_factory: sessionmaker[Session],
                 writer_model: BaseChatModel | None = None,
-                checkpointer: BaseCheckpointSaver[Any] | None = None):
+                checkpointer: BaseCheckpointSaver[Any] | None = None,
+                store: BaseStore | None = None):
     analysts = AnalystNodes(model)
-    team = TeamNodes(model, writer_model or model, session_factory)
+    store = store if store is not None else InMemoryStore()
+    team = TeamNodes(model, writer_model or model, session_factory, store=store)
 
     # LangGraph rejects a node whose name is also a state key. `settings` and `fact_check`
     # are state keys (state.py), so the nodes are named `ask_settings` and `check_facts`.
@@ -54,4 +58,4 @@ def build_graph(model: BaseChatModel, session_factory: sessionmaker[Session],
     builder.add_edge("callback_approval", "save_run")
     builder.add_edge("save_run", END)
 
-    return builder.compile(checkpointer=checkpointer or MemorySaver())
+    return builder.compile(checkpointer=checkpointer or MemorySaver(), store=store)

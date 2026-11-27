@@ -98,7 +98,7 @@ Beyond the site: the senior quality bar (AGENTS.md) asks for offline tests, a nu
 - F5. Tree of thoughts uses beam width 2 and depth 2, with 3 candidate thoughts at depth 1.
 - F6. Plan-and-execute makes one plan, one step per company, then one synthesis.
 - F7. The harness runs the nine desk paradigms on the same `Task`, scores each one against the answer key, and prints a table.
-- F8. The price per 1K tokens comes from `config/prices.json`. Its default values are labelled PLACEHOLDER.
+- F8. The price per 1K tokens comes from `config/prices.json`. Its default values are labelled as reference assumptions.
 - F9. The answer key never reaches a paradigm. `Task` has no key field.
 - F10. Self-consistency draws five samples of the same prompt, votes on the ranking and on each call, and flags any vote below 0.8 agreement (ADR-005).
 - F11. CRITIC drafts with a `surprise_pct` claim per company, checks each claim and the ranking order in code against the fixture's surprise %, and makes at most two correction calls (ADR-006).
@@ -110,7 +110,7 @@ Beyond the site: the senior quality bar (AGENTS.md) asks for offline tests, a nu
 - N2. Each scripted run makes exactly the number of LLM calls in section 11. The tests check the count.
 - N3. Quality target, checked live in phase 12: ReAct's total score is at least 0.90, averaged over 5 runs. The other eight desk paradigms and LATS are reported, not gated.
 - N4. Latency targets (p95 per run, live, to be measured in phase 12, not yet measured): direct under 4 s; chain of thought under 8 s; self-refine under 15 s; self-consistency under 20 s; ReAct under 30 s; CRITIC under 15 s; reflexion under 20 s; tree of thoughts under 25 s; plan-and-execute under 30 s; LATS under 30 s.
-- N5. Calls for the nine desk paradigms together: at most 44 (the maximum in section 11). LATS on its own: 12. The hedge tree (site 6.7): 13 calls. The AAPL thesis (site 6.2): at most 5. Cost is reported in the config currency with placeholder prices. No cost target is set yet (section 12, question 6).
+- N5. Calls for the nine desk paradigms together: at most 44 (the maximum in section 11). LATS on its own: 12. The hedge tree (site 6.7): 13 calls. The AAPL thesis (site 6.2): at most 5. Cost is reported in the config currency with reference prices. No cost target is set yet (section 12, question 6).
 - N6. Data retention: none. The fixture is fictional and committed. The illustrative site numbers are committed too. No user data exists. A run writes nothing except printed output.
 
 ## 3. What we reuse from Trip Buddy
@@ -141,7 +141,7 @@ Beyond the site: the senior quality bar (AGENTS.md) asks for offline tests, a nu
 | D7 | Plan-and-execute shape | Executor with tools; executor with facts from Python | One LLM step per company, with that company's facts from Python | Gives a fixed call count (7) and keeps the executor simple. |
 | D8 | Scoring | Exact match; Kendall tau-b; pairwise accuracy | Pairwise accuracy with key ties excluded, plus call accuracy, equal weights (ADR-002) | Partial credit, clear tie rule, easy to explain. |
 | D9 | Token counts | Provider usage metadata; character estimate | `ceil(chars / 4)` on prompt and reply (ADR-003) | Works offline and for fakes. The same estimator is used for every paradigm, so the comparison is fair. |
-| D10 | Prices | Hard-coded; config file | `config/prices.json`, `Decimal` maths, PLACEHOLDER labels | Change a number without touching code. Money stays exact. |
+| D10 | Prices | Hard-coded; config file | `config/prices.json`, `Decimal` maths, reference-price labels | Change a number without touching code. Money stays exact. |
 | D11 | Orchestration | LangGraph; plain loops | Plain loops | LangGraph would hide the loop control this project is meant to show. |
 | D12 | Error handling | Let one failure stop the run; catch per paradigm | Harness catches per paradigm and records an error row. A missing model config is not caught: it stops the run before any call | One provider timeout must not hide the other results. A missing config must not print rows of zeros. |
 | D13 | Paradigm count | Nine desk paradigms and LATS in the same registry; LATS separate | Nine in `PARADIGMS`; LATS has its own entry point (ADR-007) | LATS plans a trim sequence, not a ranking, so the desk scorer cannot score it. |
@@ -236,7 +236,7 @@ Text protocol (what the model must return; all parsed with `find_json_object`, t
 | LATS tree | `Node` objects in `lats_search` | Selection and backprop | One search. Not persisted. |
 | LATS lessons | In-process list (`lats_search`) | Each proposal prompt | One search. Last five, distinct. |
 | Site illustrative numbers | `tests/fixtures/site_worked_examples.json` | CRITIC number tests; LATS replay | Committed. Labelled illustrative. |
-| Prices | `config/prices.json` | Harness only | Committed, placeholder values |
+| Prices | `config/prices.json` | Harness only | Committed, reference values |
 | Per-user filter | Not applicable | Not applicable | No users in this project |
 
 ## 8. Security and isolation
@@ -299,7 +299,7 @@ Known gap: an error row reports `llm_calls = 0`, because the `Meter` lives insid
 ## 10. Evaluation plan
 
 - **Dataset.** One fictional week, five companies, one answer key with one tie group. This is a smoke test, not a benchmark. One week cannot separate the paradigms statistically. The site's worked numbers are a second, illustrative set, used only for the CRITIC and LATS checks.
-- **Metrics.** Ranking score (pairwise, key ties excluded), call accuracy, total, LLM calls, input and output token estimates, latency in ms, cost (placeholder currency). For LATS: the best leaf's exposure and value, and calls.
+- **Metrics.** Ranking score (pairwise, key ties excluded), call accuracy, total, LLM calls, input and output token estimates, latency in ms, cost (reference currency). For LATS: the best leaf's exposure and value, and calls.
 - **Offline pytest (no network).** Each desk paradigm reaches the key with the exact call count. Failure-mode tests from section 9. Scoring with ties. Tool arithmetic. Parsing rules. Vote readings (5-0, 4-1, 3-2). Number checks with the site's Coca-Cola numbers at two tolerances. The LATS tree numbers from the site, replayed. Config and cost. Harness isolation and the perfect-fake score of 1.0.
 - **Live evals (phase 12).** Run `python -m app.harness` five times. Report the mean and the min-max of total per paradigm. Gate: ReAct mean at least 0.90. Self-consistency: check that the five paths differ at temperature 0.8 (count the distinct rankings across runs). LATS: run once and record the best leaf.
 - A pass for a live run is the score, not a yes or no.
@@ -324,7 +324,7 @@ LATS on the trim task: per round, 1 proposal call, K scoring calls (K = 2), and 
 
 Token estimate per run: `ceil(chars / 4)` on each prompt and reply. ReAct's input grows each turn because the scratchpad grows. Measure real sizes in phase 12.
 
-Cost per run (placeholder): `input_tokens / 1000 * input_per_1k + output_tokens / 1000 * output_per_1k`, in `Decimal`, rounded to 6 places. The prices are placeholders, so this is a formula only. No cost figure appears in this document. Token counts are estimates (see ADR-003).
+Cost per run (reference assumption): `input_tokens / 1000 * input_per_1k + output_tokens / 1000 * output_per_1k`, in `Decimal`, rounded to 6 places. The prices are reference assumptions, so this is a formula only. No cost figure appears in this document. Token counts are estimates (see ADR-003).
 
 ## 12. Open questions
 
@@ -333,8 +333,17 @@ Cost per run (placeholder): `input_tokens / 1000 * input_per_1k + output_tokens 
 3. Is one fixture week enough? The next step is about 20 fictional weeks with more ties and boundary cases.
 4. When should token counts switch from the estimate to provider usage metadata? ADR-003 says at phase 12, once real numbers exist.
 5. The policy is written as text, and the answer key is written by hand. They can disagree. Keep it that way: a disagreement is a useful check on the fixture. LATS is the other side of this question: its environment is a toy, so a good LATS score says little about real execution. When is a multi-round search worth its calls? Only when a wrong plan costs more than the extra calls (site 6.8).
-6. What is the cost target per run? None is set, because the prices are placeholders. **Sign-off needed:** every price in `config/prices.json` is PLACEHOLDER, including the input and output rates the hedge and thesis tasks would use. After you confirm the rate card for your deployment, set a target in the config currency and add it to N5.
+6. **Decided 28 Nov: reference default; learner may change.** The shipped prices in `config/prices.json` are the cheap Claude-class tier (USD 1.00 and 5.00 per million input and output tokens). The rate card below gives the other tiers and an embedding model, as reference assumptions. USD to INR is 88 (reference assumption; check the rate on the day). Check each price on the vendor price page before quoting any cost. No cost target is set, because no live run has measured token use yet. After a live run, set a target in the config currency and add it to N5.
 7. Open rows from section 0: live market tools only (rows 20 to 22, Phase 11 design, no code). The AAPL thesis (row 11), the hedge tree and its 13-call count (rows 41, 42 and 45) and the top-k and top-p knobs (row 13) were built in the open-items pass. Decision for the learner: whether the live tools are built, or marked out of scope for good, because they need live market data.
+
+Rate card (decided 28 Nov, reference assumptions, check the vendor price page before quoting). USD per million tokens. USD to INR 88.
+
+| Tier | Model class | Input USD per M | Output USD per M | Used here |
+|---|---|---|---|---|
+| Cheap | Claude Haiku-class | 1.00 | 5.00 | Yes: `config/prices.json` (per 1K: 0.00100 and 0.00500) |
+| Mid | Claude Sonnet-class | 3.00 | 15.00 | Comparison only |
+| Strong | Claude Opus-class | 5.00 | 25.00 | Comparison only |
+| Embedding | Embedding-class (text-embedding-3-small-class) | 0.02 | 0.00 | Not used by this project |
 
 ## 13. Four senior interview questions
 

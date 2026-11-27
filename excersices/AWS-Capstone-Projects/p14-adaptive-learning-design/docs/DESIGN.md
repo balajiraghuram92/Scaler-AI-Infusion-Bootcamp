@@ -45,12 +45,12 @@ Every deliverable, lab, metric, table and rubric item on the site page (`AWS-Cap
 | Warm path: atomic LPOP from a playlist | `playlist.py` `PlaylistStore.pop` (phase 9) | Covered in process; Redis form in ADR-006 |
 | Cold path: rule-based query, then refill | `repository_learning.cold_candidates`, `adaptive.pick_session` | Covered |
 | Refill: event trigger, buffer check, context, LLM sequencing | `routes_learning` background task, `adaptive.refill_if_low`, `sequencer.py` | Covered |
-| Five-minute safety scan | `adaptive.scan()` function | Covered as a function; the scheduler is out of scope |
+| Five-minute safety scan | `adaptive.scan()` function (`adaptive.py:116`) | Partly: the code exists, but no offline test calls it yet (code gap); the scheduler is out of scope |
 | Per-learner refill lock (`SET NX EX`) | `RefillLocks` in process | Covered in process; Redis form in ADR-006 |
 | Stale playlists: version or expiry | playlists expire as a whole (`PLAYLIST_TTL_SECONDS`), keyed by level | Covered (expiry) |
 | Redis cluster and RDB snapshots | not built | Out of scope (ADR-004) |
 | Playlist memory: 54 GB raw | section 11 | Covered (arithmetic) |
-| DynamoDB lesson_history with 90-day TTL, Streams, Firehose | progress events in PostgreSQL, partitioned by month; TTL and archive designed in section 7 | Design only; the store swap is in ADR-004 |
+| DynamoDB lesson_history with 90-day TTL, Streams, Firehose | progress events in one plain PostgreSQL table; monthly partitioning, TTL and archive are designed in section 7 and not built | Design only; the store swap is in ADR-004 |
 | skill_strength table | no skill model in the catalogue; scores live in progress events | Out of scope (no skills in our catalogue) |
 | questions_staging and question_bank with pgvector | `lesson_variants` (pending and approved) | Covered for staging and bank |
 | Semantic de-duplication with pgvector | design in section 7 | Design only (needs pgvector and embeddings; SQLite cannot run it) |
@@ -71,7 +71,7 @@ Every deliverable, lab, metric, table and rubric item on the site page (`AWS-Cap
 | Queue service (SQS) | `JobQueue` in process | Out of scope (ADR-004) |
 | Hosting (containers, Kubernetes, autoscaling on queue depth) | phase 13 | Design only (infrastructure) |
 
-Count: 58 rows. Covered 36 (including covered with a stand-in), design only 9, out of scope 10, partly 3.
+Count (audit 2, 60 rows): covered 38 (including covered with a stand-in and covered in process), design only 8, out of scope 10, partly 4.
 
 ## 1. Problem framing
 
@@ -212,7 +212,7 @@ Components:
 | `GET /metrics` | `X-Reviewer-Id` | none | 200 snapshot plus `alerts` |
 | `GET /health` | none | none | 200 liveness |
 
-**Typed internal contracts:** `GeneratedLesson(body_md)` is what the LLM must return as JSON for a lesson. `PlaylistReply` is `{"lesson_ids": [...]}`, checked by `validate_playlist`. `CHECK_TOOL` takes no arguments. `ServeResult`, `SessionPick`, `GradeResult`, `Feedback` and `JobView` are the service outputs.
+**Typed internal contracts:** `GeneratedLesson(body_md)` is what the LLM must return as JSON for a lesson. The sequencer reply has no named class: `validate_playlist` (`code/app/sequencer.py:28-47`) parses raw text of the form `{"lesson_ids": [...]}`. `CHECK_TOOL` takes no arguments. `ServeResult`, `SessionPick`, `GradeResult`, `Feedback` and `JobView` are the service outputs.
 
 ## 7. Data and memory
 
@@ -373,6 +373,11 @@ Note on our endpoints: our calls are per lesson for reads and per answer for gra
 
 ## 12. Open questions
 
+**Decided 28 Nov: reference default; learner may change.**
+- Breaker `min_calls=5` stays (item 9). Confirm it against real provider traffic before any change.
+- Provider call timeout of 30 s stays (`LLM_CALL_TIMEOUT_SECONDS`).
+- Sequencing sample rate: 10% of refills use the LLM order and 90% use the rule-based order (item 12). The rate is a config value to add when the sampler is wired; the sampler is not in the reference code yet.
+
 1. Reviewer capacity: 1,875 hours per catalogue version at site scale. Move to sampled review after the first two weeks, or keep full review?
 2. Erasure: how do we delete a learner's progress on request while keeping an append-only log? Crypto-shredding per learner is one option.
 3. Next-lesson scan is capped at 20 candidates. Learners far behind need a precomputed queue per learner. Playlists now address this (section 9, F9); the rule-based fallback still scans 20.
@@ -383,8 +388,8 @@ Note on our endpoints: our calls are per lesson for reads and per answer for gra
 8. **What the hit ratio and the 30 ms target cover.** The 94.2% and 95% figures count content-cache lookups only. A read whose pointer has expired still reads PostgreSQL, and by the bound in section 11 that can be most reads at site scale. Measure it. Phase 12 must measure the pointer-miss path too and report both ratios.
 9. **Breaker rate rule (closed 27 Nov).** The breaker now opens at 20% failures within a rolling 60 s window, once the window holds at least 5 calls. `min_calls` is our choice: the site does not give one. The site's "5 in a row" trigger is covered only when all 5 calls fail. Confirm `min_calls` against real provider traffic.
 10. **CEFR levels.** The site uses six CEFR levels (A1 to C2). We use three. Decide the mapping before the catalogue is loaded, because each level doubles the content keys.
-11. **Stuck batches (part closed 27 Nov).** A cancelled batch is handed back to the queue (`jobs.py`, tested). A worker process that dies mid-batch still leaves it `running` and the job PROCESSING. Add a lease (a `claimed_until` timestamp) and a sweeper that requeues expired leases.
-12. **Sequencing budget.** Section 11 shows LLM ordering for every refill costs about 2.5 million INR a day at site scale. Choose: rule-based by default with a sampled LLM share, or the small model for every refill. Measure with the sequencer quality eval in section 10 first.
+11. **Stuck batches (closed 28 Nov).** A cancelled batch is handed back to the queue (`jobs.py`, tested). A worker that dies mid-batch leaves a lease: `claim_batch` stamps `lease_expires_at` (`BATCH_LEASE_SECONDS` = 600 s), and `reap_expired` (`leases.py`) requeues the batch once the lease ends, or marks it dead after `MAX_BATCH_ATTEMPTS`. Tested with a fake clock in `tests/test_leases.py`. Open: a live batch that runs past its lease is handed out a second time; the `already_covered` check stops a second variant, but a second paid call can still happen. A lease renewal per lesson would close it.
+12. **Sequencing budget (decided 28 Nov: 10% sampled LLM share, see the decision above).** Section 11 shows LLM ordering for every refill costs about 2.5 million INR a day at site scale. Measure with the sequencer quality eval in section 10 before the share changes.
 13. **Grading open answers.** Free-text answers have no single key. The current check is exact after normalisation, so it is only right for multiple choice and fill-in-the-blank. A rubric-based LLM judge is needed for open answers, and then "100% exact" no longer holds.
 
 ## 13. Four senior interview questions

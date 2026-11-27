@@ -19,7 +19,6 @@ Every deliverable, lab, number and rubric item on the two site pages has a row. 
 | 8 | Guard rails: temperature 0, six tool rounds, timeout 45 s, two retries, model name from settings (understand) | `llminfo.py` (`TEMPERATURE`, `REQUEST_TIMEOUT_SECONDS`, `MAX_RETRIES`); `graph.py` (`MAX_TOOL_ROUNDS`, `RECURSION_LIMIT`); `test_config.py`, `test_agent.py` | covered (the model is Claude Haiku, ADR-005) |
 | 9 | Backend keeps no memory; the frontend resends the conversation (understand) | D12 | out of scope: single turn in v1, open question 3 |
 | 10 | Four backend routes: `/health`, `/chat` (key), `GET /inventory/SKU001` (key), `POST /inventory` (key) (understand) | `api.py`; `test_api.py`; `test_api_upsert.py` (5 items) | covered: all four routes. `POST /inventory` upserts product reference data only, never stock (ADR-002, amended 27 Nov) |
-| 27 | Left panel: type a SKU and click Lookup SKU to see its numbers (understand, what the app looks like) | `ui.py::make_lookup` and `build_ui`; `test_ui.py::test_lookup_shows_the_numbers_and_sends_the_key_in_a_header` | covered (the layout itself is not tested) |
 | 11 | Wrong or missing key gets 403 Forbidden (understand) | `api.py::require_api_key` | deviation: 401, see the table below and ADR-004 |
 | 12 | Provider failure shows the real reason in the chat, as 502 (understand) | `api.py` generic 500 handler | deviation: the reason stays in the server log, see below |
 | 13 | Settings come from environment variables, the same image runs everywhere (understand, env table) | `core/config.py`, `core/llminfo.py`, `.env.example` (names differ, see the mapping in section 3) | covered |
@@ -36,8 +35,17 @@ Every deliverable, lab, number and rubric item on the two site pages has a row. 
 | 24 | Teardown that leaves nothing, and cost under $1 for a same-day delete (start) | p17 phase 8 and N2 | covered by p17 |
 | 25 | "If you have seen the Azure version": the port, its differences and why (start) | Section 3 mapping, D2, ADR-003, ADR-005 | covered |
 | 26 | Extension exercises: find inputs where the agent contradicts the stock numbers; forecasting, minimum order quantities, seasonality (understand) | Open questions 11 and 12 | out of scope (learner extensions) |
+| 27 | Left panel: type a SKU and click Lookup SKU to see its numbers (understand, what the app looks like) | `ui.py::make_lookup` and `build_ui`; `test_ui.py::test_lookup_shows_the_numbers_and_sends_the_key_in_a_header` | covered (the layout itself is not tested) |
+| 28 | Public subnets, no NAT gateway: the AWS network layout (understand, design decisions) | Azure Container Apps environment built by p17 (ADR-003). No AWS subnets or NAT gateway here | out of scope (AWS network; Azure equivalent) |
+| 29 | Security, layer by layer: security groups, IAM roles, Parameter Store, the API key (understand) | DESIGN section 8 (Key Vault secrets, managed identity, `hmac.compare_digest`); ADR-004; `test_api.py::test_chat_without_a_key_is_401` | covered with Azure equivalents (the network layer is p17 phase 12, design only) |
+| 30 | Images built for linux/amd64 (understand, design decisions) | p17 `deploy/05-build-and-push.sh` (p17 phase 5) | covered elsewhere (p17) |
+| 31 | One stack per version, a new version running next to the old one (understand; deploy, updating) | p17 phase 10 (update, rotate) | covered elsewhere (p17) |
+| 32 | Health check written in Python, not curl (understand, design decisions) | `GET /health` (`api.py:74`) returns `{"status": "ok"}`. `code/scripts/healthcheck.py` (stdlib only, exit 0 or 1) probes it; `tests/test_healthcheck.py` (4 items). No Dockerfile exists in this folder, so no HEALTHCHECK line; probe configuration is p17's | covered (script and test); HEALTHCHECK wiring open until p17 has an image |
+| 33 | Code tour: every file and what it does (understand) | DESIGN section 5 component list; `code/README.md` Layout | covered in part (the walk-through is teaching) |
+| 34 | Why containers, the "works on my machine" problem, where this pattern shows up, glossary (understand, start) | Teaching content | out of scope (teaching content) |
+| 35 | Three ways to stop paying: stop, delete, budget alert (understand) | p17 phase 8 (teardown) and phase 10 (pause); p16 row 41 | covered elsewhere (p16, p17) |
 
-**Counts:** 27 rows. Covered here 15 (rows 1, 2, 4, 5, 6, 7, 8, 10, 13, 14, 15, 16, 19, 25, 27; row 19 excludes the interactive calculator). Added 1 (row 3). Deviations 2 (rows 11, 12). Mixed 1 (row 20). Covered elsewhere 4 (rows 17, 18, 23, 24, in p16, p17 and p18). Out of scope 4 (rows 9, 21, 22, 26). The 27 Nov pass moved row 10 from "out of scope" to covered.
+**Counts (audit 2):** 35 rows. Covered here 17 (rows 1, 2, 4, 5, 6, 7, 8, 10, 13, 14, 15, 16, 19, 25, 27, 29, 33; row 19 excludes the interactive calculator). Added 1 (row 3). Deviations 2 (rows 11, 12). Mixed 1 (row 20). Covered elsewhere 7 (rows 17, 18, 23, 24, 30, 31, 35; in p16, p17 and p18). Out of scope 6 (rows 9, 21, 22, 26, 28, 34). Gap 1 (row 32). The 27 Nov pass moved row 10 from "out of scope" to covered.
 
 **Deliberate deviations from the site** (each is a decision, not a gap):
 

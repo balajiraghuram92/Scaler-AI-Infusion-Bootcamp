@@ -83,7 +83,7 @@ Every function returns `Result(value, error)`. Check `.ok` first. Floats are ref
 Read statically and offline-tested, not run. Each line names the change and the test that would fail without it.
 
 - **Module size**: `reorder/maths.py` (188 lines) is split into `common.py` (Result, input rules, rounding), `maths.py` (the three formulas) and `decision.py` (the site decision). Test: `test_reorder_maths.py::test_each_reorder_module_is_under_the_150_line_guide` (fails on the old file, and fails if a module passes 150 lines). `test_site_decision.py` now imports from `reorder.decision`.
-- **Zero-demand error**: stated as a choice in DESIGN section 12, item 4, with the alternatives and the reasons. The behaviour is unchanged. Test: `test_site_decision.py::test_zero_demand_with_stock_above_rop_has_no_days_left`.
+- **Zero-demand error**: stated as a choice in DESIGN section 12, item 4, with the alternatives and the reasons. The behaviour is unchanged. Test: `test_site_decision.py::test_zero_demand_is_refused_whatever_the_stock_level`.
 - **TOUR Part 1**: added `app/agent/reorder.py`, `app/db/retention.py` and the `scripts/` folder of p15. Corrected the tool count (four), the `chat_log` table, the repository and session descriptions, and the routes in `api.py` and `ui.py`.
 - **TOUR Part 2**: four bound tools, the 13-step limit (`RECURSION_LIMIT`), TLS enforced in `make_engine`, and the one write on the path (`chat_log`).
 - **TOUR Part 3**: Cloud Map row (p15 uses external ingress, not internal), EFS row (Azure Files is not used), SSM row (Key Vault), CloudFormation row (p17 Azure CLI scripts, no template), and the concept note now points to the `@tool` wrappers in `graph.py`.
@@ -96,3 +96,17 @@ Read statically and offline-tested, not run. Each line names the change and the 
 - The site's tool reply text ("Reorder point: 90.0 units ...") belongs to p15's tool layer. Not built here.
 - Wiring `reorder_decision` into p15's `draft_reorder` is the Phase 7 plan only. p15 is not edited.
 - Whether p15's `reorder.py` matches `reorder/decision.py` on every case is not checked. Two copies of the same formulas exist (p15's `app/agent/reorder.py` and this package), and they differ: p15 refuses a demand of zero (`avg_daily_demand must be greater than zero`), while this package returns a reorder point of 0. p15 also rounds days to one decimal place, and this package keeps them exact. A live or cross-check test is needed before one replaces the other (DESIGN section 12, item 1).
+
+## Closed in the 28 Nov build pass
+
+Run with pytest: 24 passed (the same 24 tests; two of them now expect a refusal, not a zero). Each line names the change and the test that fails without it.
+
+- **Zero demand refused, as in p15** (owner decision, 28 Nov 2026; DESIGN section 12, items 1 and 4). `reorder_point` and `reorder_decision` pass `positive={"avg_daily_demand"}` to `_prepare`, so a demand of zero gives `Result(error="avg_daily_demand must be above zero")` at every stock level. Tests: `test_reorder_maths.py::test_zero_demand_is_refused_like_p15` (replaces the old "zero demand gives zero reorder point" test), `test_site_decision.py::test_zero_demand_is_refused_whatever_the_stock_level` (replaces the 27 Nov "error only above the ROP" test). EOQ still gives 0 for zero demand, because EOQ is not in p15.
+- **Mirror stated in code**: the docstrings of `reorder_point` and `reorder_decision` name p15's rule as the source of truth.
+- **Stage 1.3** in `docs/STAGES.md` teaches the change, with line numbers read after this pass.
+
+## Still open after the 28 Nov build pass
+
+- **Days rounding** (DESIGN section 12, item 1): p15 rounds days to one decimal place (half to even, so 1.25 gives 1.2). This package keeps the exact value (1.25). The owner's decision named only zero demand, so this is not changed. A decision is needed, and then the test `test_site_inline_example_gives_1_25_days_exact` would change.
+- **No cross-check test with p15**: the two copies share no test. A cross-check needs p15's numbers to be copied into this package's tests or run from p15, and that is a design choice.
+- **Nothing has been run on a live database or in p15.** The verify list above is unchanged.

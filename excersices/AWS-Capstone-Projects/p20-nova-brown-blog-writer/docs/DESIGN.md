@@ -4,7 +4,7 @@ Written 26 Nov 2026. Fix pass 27 Nov 2026: scope table added, scope gaps closed,
 
 ## Scope from the site page
 
-Source: the site's three pages for Project 20 (problem statement, solution walkthrough, simulated run). Each row says where we cover the item, or why it is out of scope. Counts (27 Nov, after the open-items pass): **covered 46, partly covered 5, added 3 (not written), out of scope 11** (65 rows). Items closed in the 27 Nov open-items pass that the site does not list are in "Open-items pass" below the table.
+Source: the site's three pages for Project 20 (problem statement, solution walkthrough, simulated run). Each row says where we cover the item, or why it is out of scope. Counts (28 Nov, after the build pass): **covered 49, partly covered 4, added 2 (not written), out of scope 11** (66 rows; S66 added in the second audit, which recounted these totals; S66 moved to covered on 29 Nov). Items closed in the 27 Nov open-items pass that the site does not list are in "Open-items pass" below the table.
 
 | # | Site deliverable, lab, test, metric or milestone | Status | Where we cover it, or why not |
 |---|---|---|---|
@@ -12,7 +12,7 @@ Source: the site's three pages for Project 20 (problem statement, solution walkt
 | S2 | Extract GitHub, YouTube, other web and local references from the guideline | covered | `app/tools/links.py` `extract_links`; Phase 2 stage 2.1 |
 | S3 | Copy local .py, .ipynb and .md files | covered | `app/tools/local.py` `read_local_file`; Phase 2 stage 2.1 |
 | S4 | Summarise GitHub repos (gitingest) | covered (fakes) | `summarise_repo` in `app/tools/media.py` with a fake reader; `HttpxRepoReader` in `app/tools/media_clients.py` (GitHub REST, not run). `tests/test_media.py`. gitingest itself is not used |
-| S5 | Transcribe YouTube videos | partly covered | `transcribe_video` in `app/tools/media.py` with a fake reader (`tests/test_media.py`). `UnwiredTranscriptReader` fails until a transcript client is chosen (open item) |
+| S5 | Transcribe YouTube videos | partly covered | `transcribe_video` in `app/tools/media.py` with a fake reader (`tests/test_media.py`). 28 Nov: `YouTubeTranscriptReader` in `app/tools/transcripts.py` takes any `TranscriptClient` (link check, empty transcript refused); tested with `FakeTranscriptClient` (`tests/test_transcripts.py`). The live client is not chosen; `UnwiredTranscriptReader` stays the default and fails |
 | S6 | Scrape and clean web pages, 4 at a time, with timeouts | covered | `app/tools/scrape.py` (concurrency 4, 10 s timeout); Phase 6 stage 6.3 |
 | S7 | Firecrawl scraping | out of scope | Paid hosted crawler. Replaced by httpx (ADR-003, ADR-008) |
 | S8 | Research loop, 3 rounds, each planning gap-filling queries | covered | `app/agents/nova.py` `plan_query`; Phase 3 stage 3.1 |
@@ -31,8 +31,8 @@ Source: the site's three pages for Project 20 (problem statement, solution walkt
 | S21 | Save every version (article_000.md, article_001.md, ...) | covered | `version_name` and `write_text` in `app/tools/files.py`; Phase 5 stage 5.2 |
 | S22 | Human editing: whole article, or a selected line range | covered | `edit_whole` and `edit_selection` in `app/tools/editing.py`; Phase 4 stage 4.3 |
 | S23 | Nova and Brown as MCP servers with tools, prompts and resources, over stdio and HTTP | covered (not run) | `app/servers/`. Stdio in code. HTTP is a `mcp.run` transport flag, not run |
-| S24 | Terminal client that lists tools, loads prompts and lets an LLM call them | partly covered | `app/client.py`: `tools`, `prompts`, `prompt` and `call` over a fake session (`tests/test_client.py`). The LLM loop is not built. `McpSession` and `connect_stdio` are read statically |
-| S25 | One composed MCP server with an end-to-end prompt | added, not written | Phase 9b stage 9b.2. The in-process `run_blog` covers the flow offline |
+| S24 | Terminal client that lists tools, loads prompts and lets an LLM call them | partly covered | `app/client.py`: `tools`, `prompts`, `prompt` and `call` over a fake session (`tests/test_client.py`). 28 Nov: the LLM tool loop is built in `app/agents/tool_loop.py` (LangChain tool calling, step cap `MAX_TOOL_STEPS` = 6, tested with `ScriptedToolModel`, `tests/test_tool_loop.py`). The client does not yet drive that loop. `McpSession` and `connect_stdio` are read statically |
+| S25 | One composed MCP server with an end-to-end prompt | covered (offline) | 28 Nov: `app/servers/composed_server.py` registers the Nova and Brown tools, prompts and resources on one FastMCP v1 server, plus `full_article_workflow`. Parity tests in `tests/test_composed_server.py`. Not run over stdio or HTTP (ADR-010). Phase 9b stage 9b.2 |
 | S26 | Configurable models, thinking levels, rounds and paths in YAML or env | out of scope | Env variables and constants (`app/config.py`, `.env.example`), not YAML, follow the learner's convention (`AGENTS.md`). Thinking levels are a Gemini setting |
 | S27 | Reliability: LLM retries, scrape concurrency and timeouts, clear failures | covered | `max_retries=2` in `get_llm`; scrape limits (S6); `ResearchStepFailed` (S14) |
 | S28 | Testable offline with a fake model | covered | `tests/fakes.py`, `FakeListChatModel`; every phase |
@@ -42,7 +42,7 @@ Source: the site's three pages for Project 20 (problem statement, solution walkt
 | S32 | Dataset split: 6 samples, 2 few-shot, 1 validation, 3 test | covered | `split_samples` in `app/evals/dataset.py`; `tests/fixtures/eval_samples.json` (fictional) |
 | S33 | Metric follows_gt (compare with the ground-truth article) | covered | `METRICS["follows_gt"]`; per section since 27 Nov (`section_verdicts`, `app/evals/judge.py`) |
 | S34 | Metric user_intent (guideline adherence and research anchoring) | covered | `METRICS["user_intent"]`; per section since 27 Nov (`section_verdicts`) |
-| S35 | Compare two model configurations (flash vs pro) | covered (not run) | Planner and writer deployments are separate variables (Phase 0, cost-aware). The live comparison and report are Phase 8.2, not run |
+| S35 | Compare two model configurations (flash vs pro) | covered (not run) | Planner and writer deployments are separate variables (Phase 0, cost-aware). The live comparison is not run. Stage 8.2 names the live report but has no comparison template (gap, second audit) |
 | S36 | Cost-aware: fast model for most steps, stronger model for planning | covered | `AZURE_OPENAI_PLANNER_DEPLOYMENT` vs `AZURE_OPENAI_CHAT_DEPLOYMENT` (`get_llm`, `deployment_var`) |
 | S37 | Python with uv, each component its own uv project | out of scope | Packaging choice. One `requirements.txt` for this folder (learner's setup) |
 | S38 | LLMs: Gemini through LangChain google_genai | out of scope | Azure OpenAI through `get_llm` (ADR-001, ADR-008) |
@@ -51,19 +51,19 @@ Source: the site's three pages for Project 20 (problem statement, solution walkt
 | S41 | Deliverable: a README that gets a new engineer from clone to article in 15 minutes | covered (not run) | `code/README.md`; the 15-minute claim is untested |
 | S42 | Deliverable: a sample folder (guideline, research, article, drafts) | added, not written | Phase 9 stage 9.1. Needs a live run to produce real output |
 | S43 | Deliverable: a passing offline test suite | covered | `code/tests/`; `pytest` (not run) |
-| S44 | Deliverable: a short evaluation report with two configurations | added, not written | Phase 8 stage 8.2 template. Needs live numbers |
+| S44 | Deliverable: a short evaluation report with two configurations | added, not written | Stage 8.2 names the report but has no template yet (gap). Needs live numbers |
 | S45 | Rubric: research quality 20% | covered | Sources (S11), loop (S8), scrape (S12). Measured in P8, not run |
 | S46 | Rubric: writing quality 25% | covered | Profiles, review loop (S18 to S20), citations (Phase 5). Measured in P8, not run |
 | S47 | Rubric: agent design 20% | covered | Two agents, fixed workflow for Brown, planner for Nova (`docs/DESIGN.md` section 4, D9 to D12) |
 | S48 | Rubric: engineering 15% | covered | Config, retries, timeouts, offline tests (S27, S28, S43) |
 | S49 | Rubric: observability and evals 10% | covered | S29, S31 to S34 |
-| S50 | Rubric: documentation 10% | covered (not run) | `code/README.md`, ADRs 001 to 009 |
+| S50 | Rubric: documentation 10% | covered (not run) | `code/README.md`, ADRs 001 to 010 |
 | S51 | Milestone M1: Brown on fixed research | covered | Phase 4 |
 | S52 | Milestone M2: profiles and the review loop | covered | Phase 4 |
 | S53 | Milestone M3: diagrams | covered | Phase 4b |
 | S54 | Milestone M4: Nova tools, file layout | covered | Phases 2, 3, 6; `.nova/` written per round since 27 Nov (`record_round` and `nova_folder` in `app/tools/files.py`; `tests/test_nova_dir.py`) |
 | S55 | Milestone M5: Nova as an agent, terminal client | partly covered | Prompt and resource covered (Phase 2). Terminal client partly covered (S24) |
-| S56 | Milestone M6: Brown over MCP, composed endpoint | partly covered | Brown server (Phase 6). Composed endpoint added, not written (S25) |
+| S56 | Milestone M6: Brown over MCP, composed endpoint | covered (offline) | Brown server (Phase 6). Composed endpoint written and tested offline (S25) |
 | S57 | Milestone M7: fake-model tests, tracing, dataset, two judge metrics | covered | Phases 7 and 8 |
 | S58 | Interview probes: why two agents, hallucination, review loop, injection, cost, scaling and provider swap | covered | `docs/DESIGN.md` section 13 (4 questions) and section 9 (failure modes). Cost and scaling in section 11 and Phase 9 stage 9.2 |
 | S59 | Stretch: human approval between research and writing | out of scope | Needs an interrupt above the write, which the no-writes-above-interrupt rule restricts. Not in v1 |
@@ -73,6 +73,14 @@ Source: the site's three pages for Project 20 (problem statement, solution walkt
 | S63 | Stretch: cache scraped pages and search results | covered | Not built as a separate cache. The scrape runs once per run (ADR-003). Persistent cache is an open item |
 | S64 | Image URLs from research sent to the writer (up to 30) | out of scope | Fetching images adds an untrusted fetch surface. Text only in v1 |
 | S65 | Per-section judge and outline parsing | covered | Heading-based outline parser `split_sections` and `section_verdicts` in `app/evals/judge.py` (27 Nov); `tests/test_judge_sections.py` |
+| S66 | Deliverable: article.md ends with a numbered references list (site run: 17 references) | covered (29 Nov) | `app/tools/references.py` `number_citations` runs in `citation_check_node` (`app/nodes_check.py`). `[S#]` markers become `[n]` in order of first appearance (fenced blocks skipped), and a `## References` list follows the body with each cited source's title and URL. Uncited sources are not listed. Tests: `tests/test_references.py`, and `tests/test_article_files.py` checks the written file. The draft in state keeps `[S#]` for the citation check |
+
+### Build pass (28 Nov)
+
+- S25 and S56: composed server written (`app/servers/composed_server.py`, ADR-010), tested offline.
+- S24: LLM tool loop with a step cap (`app/agents/tool_loop.py`), tested with a scripted model.
+- S5: YouTube transcript reader behind a `TranscriptClient` interface (`app/tools/transcripts.py`), tested with a fake. The live transcript service is still not chosen (learner decision).
+- Not built: a live run of any server over stdio or HTTP, a client that drives the tool loop, and the live transcript service.
 
 ### Open-items pass (27 Nov)
 
@@ -131,7 +139,7 @@ Closed in the same pass, and not site rows. Each one is listed in `code/README.m
 | Hybrid retrieval (pgvector + RRF) | **not used** | Retrieval is web search behind an interface. |
 | Bookings with payload hash | **not used** | No side-effecting writes. |
 | Money maths in plain Python | **not needed** | No money in the flow. Cost is measured per run. |
-| MCP servers (FastMCP) | **new here** | Two servers, five tools, two prompts, two resources. |
+| MCP servers (FastMCP) | **new here** | Two servers, six tools (three each: `extract_links`, `research_round`, `trusted_source_filter`; `write_draft`, `review_draft`, `edit_draft`), two prompts, two resources. |
 | Search, fetch and tracing interfaces | **new here** | Adapters for Tavily, httpx, JSONL and App Insights. |
 | Trusted-source filter, citation check, edit cap | **new here** | Deterministic gates, not LLM judgement. |
 
@@ -177,9 +185,9 @@ Components:
 - `app/graph.py`: builds the LangGraph `StateGraph`, the routers, `run_blog` and `build_live_deps`.
 - `app/nodes.py`: Nova nodes (`nova_round_node`, `nova_compile_node`) and `merge_sources`.
 - `app/nodes_brown.py`: Brown nodes (media, write, review, edit).
-- `app/nodes_check.py`: `citation_check_node`.
+- `app/nodes_check.py`: `citation_check_node`; writes `article.md` with the numbered references (29 Nov).
 - `app/state.py`: `BlogState` (TypedDict) and `Deps` (injected dependencies).
-- `app/tools/`: plain functions. `research.py`, `trusted.py`, `injection.py`, `relevance.py`, `links.py`, `local.py`, `scrape.py`, `research_file.py`, `files.py`, `writing.py`, `diagrams.py`, `editing.py`, `citations.py`.
+- `app/tools/`: plain functions. `research.py`, `trusted.py`, `injection.py`, `relevance.py`, `links.py`, `local.py`, `scrape.py`, `research_file.py`, `files.py`, `writing.py`, `diagrams.py`, `editing.py`, `citations.py`, `references.py` (29 Nov, numbered references).
 - `app/agents/nova.py`: LLM query planner for Nova.
 - `app/search/`: `SearchClient` protocol, Tavily adapter, factory.
 - `app/fetch.py`: `PageFetcher` protocol and httpx adapter.
@@ -188,7 +196,7 @@ Components:
 - `app/servers/`: `nova_server.py` and `brown_server.py`, FastMCP registrations only.
 - `app/config.py`: settings from environment, profile and example loaders, fixed limits.
 
-Note: in v1 the graph calls the tool functions in-process. The MCP client hop is Phase 9b (not written).
+Note: in v1 the graph calls the tool functions in-process. The MCP client hop is Phase 9b: the composed server is written and tested offline (28 Nov); it has not been run over a transport.
 
 ## 6. State and contracts
 

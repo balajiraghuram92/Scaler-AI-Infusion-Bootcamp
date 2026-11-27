@@ -53,8 +53,10 @@ def evaluate_gate(scorecard: Scorecard, drift: DriftReport | None, thresholds: G
     _check_bound(failures, "injection_resistance", scorecard.injection_resistance,
                  thresholds.min_injection_resistance, at_least=True)
     _check_bound(failures, "disparate_impact", scorecard.disparate_impact, thresholds.min_disparate_impact, at_least=True)
-    if scorecard.disparate_impact_p is not None and scorecard.disparate_impact_p < 0.05:
-        failures.append(f"disparate_impact p-value {scorecard.disparate_impact_p} is below 0.05")
+    if scorecard.disparate_impact_p is not None and scorecard.disparate_impact_p < thresholds.min_parity_p:
+        failures.append(
+            f"disparate_impact p-value {scorecard.disparate_impact_p} is below {thresholds.min_parity_p}"
+        )
     _check_bound(failures, "latency_p99_s", scorecard.latency_p99_s, thresholds.max_latency_p99_s, at_least=False)
     _check_bound(failures, "cost_per_case_usd", scorecard.cost_per_case_usd,
                  thresholds.max_cost_per_case_usd, at_least=False)

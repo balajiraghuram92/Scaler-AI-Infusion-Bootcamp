@@ -11,11 +11,11 @@ Source: the course page `AWS-Capstone/inventory-aws-github-actions/` on the lear
 | # | Site deliverable | Where we cover it | Status |
 |---|---|---|---|
 | R1 | Push to main starts a deploy | `deploy.yml` `on.push`, Phase 4.1 | Covered |
-| R2 | Only app changes deploy (paths filter) | `deploy.yml` `on.push.paths`, Phase 4.1, test 10 | Added |
-| R3 | Run workflow button on the deploy (`workflow_dispatch`) | `deploy.yml` `on.workflow_dispatch`, Phase 4.1, test 11 | Added |
+| R2 | Only app changes deploy (paths filter) | `deploy.yml` `on.push.paths`, Phase 4.1, `test_deploy_has_a_paths_filter_for_app_changes` | Added |
+| R3 | Run workflow button on the deploy (`workflow_dispatch`) | `deploy.yml` `on.workflow_dispatch`, Phase 4.1, `test_deploy_has_workflow_dispatch` | Added |
 | R4 | Manual destroy with a typed confirm | `destroy.yml` `confirm` input, Phase 5.1 (word is `destroy`, F5; the site's word is DELETE, same catch) | Covered |
 | R5 | Delete-everything also removes shared identity (site's `delete_shared`) | `destroy.yml` `delete_identity` input, Phase 5.3. Maps to the Entra identity because ACR and Key Vault go with the group | Added |
-| R6 | Stop early when a setting is missing | "Check repository configuration" step, Phase 4.1, test 12 | Added |
+| R6 | Stop early when a setting is missing | "Check repository configuration" step, Phase 4.1, `test_deploy_checks_configuration_before_login` | Added |
 | R7 | No cloud password stored in GitHub (OIDC) | ADR-001, Phase 1.1 | Covered |
 | R8 | Trust rule matches one repository and one branch | Federated credential subject `ref:refs/heads/main` only, Phase 1.1 | Covered |
 | R9 | Token claims: issuer, audience, subject, expiry | DESIGN section 8, Phase 1.1 concept questions | Covered |
@@ -33,14 +33,14 @@ Source: the course page `AWS-Capstone/inventory-aws-github-actions/` on the lear
 | R21 | Update the running app to the new image | `az containerapp update --image`, Phase 4.2 (ADR-003) | Covered |
 | R22 | Safe first creation, with cleanup of a failed first create | Out of scope: the pipeline never creates the platform. p17 scripts do (ADR-003) | Out of scope |
 | R23 | Rolling update that keeps the old version when the new one fails | Container Apps revisions. Rollback in Phase 6.2. Check the revision mode in p17 | Covered |
-| R24 | Smoke test the web page: HTTP 200 for up to 5 minutes | `deploy.yml` smoke step, Phase 4.3, test 9 | Added |
-| R25 | Smoke test the API (`/health`) | Same step, Phase 4.3 | Covered |
-| R26 | Summary box with the URL, region and image tag | `deploy.yml` summary step, Phase 4.3. Model not shown: this pipeline sets no model | Added |
-| R27 | Diagnostics on failure: events, task stop reasons, last log lines | `deploy.yml` diagnostics step (`failure()`), Phase 4.3, test 13 | Added |
+| R24 | Smoke test the web page: HTTP 200 for up to 5 minutes | `deploy.yml` smoke step, Phase 4.3, `test_deploy_smoke_tests_the_web_page_and_checks_the_api_revision` | Added |
+| R25 | Smoke test the API (`/health`) | Not over HTTP, because the API is private. The step checks that the API revision is `Provisioned` with no public address (`deploy.yml:147-167`, Phase 4.3). Health is proven in p17 stages 7.2 and 9.2 | Covered (changed) |
+| R26 | Summary box with the URL, commit and image names | `deploy.yml` summary step (`:169-178`), Phase 4.3. Region and model are not written, because the pipeline sets neither (R14) | Added (changed) |
+| R27 | Diagnostics on failure: events, task stop reasons, last log lines | `deploy.yml` diagnostics step (`failure()`), Phase 4.3, `test_deploy_diagnostics_runs_only_on_failure` | Added |
 | R28 | Troubleshooting table | `docs/PHASES.md` troubleshooting, extended for Azure | Covered |
 | R29 | Destroy retries three times, a minute apart | `destroy.yml` delete step, Phase 5.2 | Added |
 | R30 | Verification list after destroy (empty means gone) | `destroy.yml` verify step, Phase 5.3 | Added |
-| R31 | Teardown order: deployment first, identity last | `destroy.yml` order, Phase 5.3, test 15 | Covered |
+| R31 | Teardown order: deployment first, identity last | `destroy.yml` order, Phase 5.3, `test_destroy_deletes_the_entra_identity_after_the_group_and_is_opt_in` | Covered |
 | R32 | Put the code in a repository and copy the workflows to the root | `code/README.md`, Phase 0.2 | Covered |
 | R33 | Create the trust role with a stack deploy from the laptop | Phase 1.1 with `az ad` commands (ADR-002) | Covered |
 | R34 | Stack flags: CAPABILITY_NAMED_IAM, CreateOidcProvider=false | Out of scope: CloudFormation and IAM only. The Azure case (app with the same name exists) is a troubleshooting row | Out of scope |
@@ -61,8 +61,9 @@ Source: the course page `AWS-Capstone/inventory-aws-github-actions/` on the lear
 | R49 | Runner minutes on the free plan | Section 11, troubleshooting row | Added |
 | R50 | Timing: about 40 minutes; 10 to 12 minutes first deploy, about 5 after | `docs/PHASES.md` time column, target in N1 | Covered |
 | R51 | Vocabulary: workflow, trigger, runner, job, step, variables, secrets | Phase 0.1 | Covered |
+| R52 | Check before the first push: `git status` must not list `.env` (site Part 3, piece A) | Not in `docs/STAGES.md` yet. Gap: add it to stage 0.2 | Gap (open) |
 
-**Count:** 51 rows. Covered 30, added 12, out of scope 9. Every out-of-scope row has a reason and, where a swap is involved, an ADR (ADR-002 for Azure, ADR-003 for the image update).
+**Count:** 52 rows. Covered 30, added 12, out of scope 9, gap 1 (R52, open). Every out-of-scope row has a reason and, where a swap is involved, an ADR (ADR-002 for Azure, ADR-003 for the image update).
 
 ## 1. Problem framing
 
@@ -78,7 +79,7 @@ Who asks: the learner, who will own the pipeline the way a team would.
 - F1. A push to `main` that changes app code builds and deploys both images. A push that changes only docs does not start the deploy.
 - F2. Azure login uses OIDC. No Azure password or client secret is stored in GitHub.
 - F3. Images are tagged with the commit SHA, so every deploy traces to one commit.
-- F4. A smoke test calls the web page (`GET /`) and the API (`GET /health`) after the update. Each gets 20 attempts, 15 seconds apart, and must return HTTP 200. Typically about 5 minutes. Worst case about 8 minutes, when every request runs into its 10-second timeout.
+- F4. A smoke test calls the web page (`GET /`) and checks the API revision after the update. The page gets 20 attempts, 15 seconds apart, and must return HTTP 200. The API revision must read `Provisioned` within 20 attempts, 15 seconds apart. The runner never calls the API over HTTP (section 8). Typically about 5 minutes. Worst case about 8 minutes, when every request runs into its 10-second timeout.
 - F5. Destroy is manual (`workflow_dispatch`) and needs the typed word `destroy`. The check runs before any login.
 - F6. Workflow files are checked offline by pytest: triggers, the paths filter, `workflow_dispatch`, OIDC permission, secret names, the pre-flight check, the diagnostics step, the confirm input, the destroy order, and no GUIDs or hard-coded project folder.
 - F7. A missing repository secret or variable stops the deploy before any Azure call, and the message names the missing setting but never prints a value.
@@ -111,7 +112,7 @@ Who asks: the learner, who will own the pipeline the way a team would.
 | AWS CLI in the pipeline | Azure CLI in the pipeline | `deploy.yml`, `destroy.yml` |
 | Image push to ECR | Image push to ACR | `deploy.yml` |
 | CloudFormation stack update | `az containerapp update --image` | `deploy.yml`, ADR-003 |
-| Load balancer health check | `curl` smoke test on the web page and `/health` | `deploy.yml` |
+| Load balancer health check | `curl` smoke test on the web page, and a revision check for the private API | `deploy.yml` |
 | Stack delete | `az group delete` after a typed confirm, then the Entra identity | `destroy.yml` |
 | SSM copy of secrets | Not done. p17 keeps secrets in Key Vault | ADR-002 |
 
@@ -129,7 +130,7 @@ Who asks: the learner, who will own the pipeline the way a team would.
 | D8 | Jobs | Several jobs | One `deploy` job (test job is phase 7) | Short pipeline, easy to read line by line |
 | D9 | Identity cleanup on destroy | Manual only, or always | Opt-in input `delete_identity`, default off. Manual steps in `code/README.md` as the fallback | Destroy is routine between sessions. Deleting the identity stops the next deploy's login until setup B is repeated |
 | D10 | Folder for the project paths | Literal in the YAML | `CAPSTONE_ROOT` variable, read by the pre-flight check | The folder moves when the repository layout changes. One variable, one place to fix |
-| D11 | Smoke test | `/health` only | Web page and `/health`, both with 20 attempts 15 seconds apart | The user sees the page. The API alone can be healthy while the page is down |
+| D11 | Smoke test | `/health` only | The web page, 20 attempts 15 seconds apart, plus an API revision check (no `/health` call, because the API is private) | The user sees the page. The API alone can be healthy while the page is down |
 
 ## 5. Architecture
 
@@ -146,7 +147,7 @@ sequenceDiagram
   Entra-->>GH: short-lived Azure access token
   GH->>ACR: docker push both images (SHA tag)
   GH->>ACA: containerapp update --image (new revision), both apps
-  GH->>ACA: curl web page and GET /health (up to 5 min each)
+  GH->>ACA: curl web page (up to 5 min), then check the API revision (Provisioned)
   GH-->>You: summary with URLs; diagnostics only if a step failed
 ```
 
@@ -162,7 +163,7 @@ sequenceDiagram
 - The pipeline keeps no state. The source of truth is Azure (resource names in the variables) and git (the commit that produced each image).
 - Deploy pre-flight contract: the eight names in `CONFIG_NAMES` (`tests/test_workflows.py`) must be non-empty, and the two folders `APP_CONTEXT` and `DOCKER_DIR` must exist. Otherwise the run fails before login.
 - Destroy inputs: `confirm` (string, required; must equal `destroy`) and `delete_identity` (boolean, default `false`).
-- Smoke test contract: `GET https://<web-fqdn>/` and `GET https://<api-fqdn>/health` each return HTTP 200 within 20 attempts. Any other result fails the job. The `/health` body is `{"status":"ok"}` (p15).
+- Smoke test contract: `GET https://<web-fqdn>/` returns HTTP 200 within 20 attempts. The API revision's `provisioningState` must read `Provisioned` within 20 attempts. Any other result fails the job. The `/health` route is not called from GitHub, because the API is private.
 - Image names: `inventory-api:<SHA>` and `inventory-web:<SHA>`.
 
 ## 7. Data and memory
@@ -190,8 +191,8 @@ None in the pipeline. Images accumulate in the registry (Basic tier, no automati
 | Subject does not match (renamed repo or branch) | Login fails with "no matching federated identity" | Fix the federated credential's subject | Troubleshooting table, phase 1 |
 | Service principal lacks `AcrPush` | Push is denied | Add the role on the registry | Phase 4.2 |
 | Service principal lacks `Contributor` on the group | Update is refused | Add the role on the resource group | Phase 4.2 |
-| Repository secret or variable missing, or `CAPSTONE_ROOT` wrong | Run fails before login, with the missing name or folder | Pre-flight step names it | Test 12, phase 4.1 |
-| Only docs changed | No run starts | Paths filter | Test 10, phase 4.1 |
+| Repository secret or variable missing, or `CAPSTONE_ROOT` wrong | Run fails before login, with the missing name or folder | Pre-flight step names it | `test_deploy_checks_configuration_before_login`, phase 4.1 |
+| Only docs changed | No run starts | Paths filter | `test_deploy_has_a_paths_filter_for_app_changes`, phase 4.1 |
 | New image does not start | Smoke test fails, job is red, diagnostics prints revisions and logs | Read the diagnostics. Roll back: revert the commit, or activate the previous revision | Phase 4.3 and phase 6 exercise (a) |
 | Web page never answers 200 | Smoke test fails after 20 attempts | Diagnostics shows the last 80 log lines of each app | Phase 4.3 |
 | API has external ingress (p17 not fixed) | The API check step fails with a message that names p17 ADR-004 | Fix the API in p17 stage 6.2, then re-run | Phase 4.3, phase 7 |
@@ -203,7 +204,7 @@ None in the pipeline. Images accumulate in the registry (Basic tier, no automati
 | Announcement secret not set | The step prints a skip line and exits 0 | Expected until phase 7.3 is done | Phase 7.3 |
 | Cold start longer than the retries | Smoke test fails although the app is fine | 20 attempts, 15 seconds apart, is about 5 minutes (up to about 8 with timeouts). Raise the count if needed | Phase 4.3 |
 | Two pushes in quick succession | Second deploy waits for the first | Concurrency group queues, never cancels | Phase 4.1 (push twice) |
-| Destroy with a wrong word | Step 1 fails. No Azure login happens | Check runs first | Test 7, phase 3 |
+| Destroy with a wrong word | Step 1 fails. No Azure login happens | Check runs first | `test_destroy_checks_the_confirmation_before_login_and_delete`, phase 3 |
 | Group delete fails once (network card still in use) | Retry after 60 seconds, up to 3 attempts | Delete step loop | Phase 5.2 |
 | Identity delete denied (no Graph permission) | Identity step fails. Verification list shows what is left | Manual steps in `code/README.md` | Phase 5.3 |
 | Destroy during a deploy | Destroy waits for the deploy | Shared concurrency group | Phase 5.1 |

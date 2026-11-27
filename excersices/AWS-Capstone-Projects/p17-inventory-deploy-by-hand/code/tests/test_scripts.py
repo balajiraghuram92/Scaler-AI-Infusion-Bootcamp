@@ -14,8 +14,8 @@ def numbered_scripts() -> list[Path]:
     return sorted(DEPLOY.glob("[0-9][0-9]-*.sh"))
 
 
-def test_nine_numbered_scripts_exist() -> None:
-    # 10-rotate-secret.sh is the day-2 script for phase 10 (rotation). 99 is teardown.
+def test_ten_numbered_scripts_exist() -> None:
+    # 09-least-privilege.sh is the phase 9 script (after the seed). 10-rotate-secret.sh is phase 10. 99 is teardown.
     assert [s.name for s in numbered_scripts()] == [
         "01-env.sh",
         "02-resource-group-and-registry.sh",
@@ -24,6 +24,7 @@ def test_nine_numbered_scripts_exist() -> None:
         "05-build-and-push.sh",
         "06-deploy-apps.sh",
         "07-restart-test.sh",
+        "09-least-privilege.sh",
         "10-rotate-secret.sh",
         "99-teardown.sh",
     ]
@@ -137,3 +138,4 @@ def test_app_code_dir_can_be_overridden_and_is_checked() -> None:
     assert 'APP_CODE_DIR:-' in env
     assert "p15-inventory-start-here" in env
     assert '"${APP_CODE_DIR:-}/app"' in read("05-build-and-push.sh")
+

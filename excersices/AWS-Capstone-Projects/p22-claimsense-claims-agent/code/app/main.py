@@ -14,6 +14,7 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.sqlite import SqliteSaver
 
 from app.api.claims import router as claims_router
+from app.auth import check_secret
 from app.core.llminfo import get_llm
 from app.domain.policy import load_policy
 from app.domain.readers import DocumentReader
@@ -27,11 +28,16 @@ def create_app(
     policy_path: Path | None = None,
     db_path: str | None = None,
     reader: DocumentReader | None = None,
+    token_secret: str | None = None,
 ) -> FastAPI:
     """Missing config raises ValueError at startup (fail fast), not on the first claim.
 
     db_path ":memory:" (the default for tests) or a file. The claims and the graph checkpoints share that file.
+    token_secret signs the bearer tokens; it defaults to CLAIMSENSE_TOKEN_SECRET and is refused when unset or short.
     """
+    if token_secret is None:
+        token_secret = os.environ.get("CLAIMSENSE_TOKEN_SECRET", "")
+    secret = check_secret(token_secret)
     if llm is None:
         llm = get_llm()
     if policy_path is None:
@@ -46,6 +52,7 @@ def create_app(
 
     app = FastAPI(title="ClaimSense")
     app.state.deps = deps
+    app.state.token_secret = secret
     checkpoint_conn = sqlite3.connect(db_path, check_same_thread=False)
     app.state.graph = build_claim_graph(deps, SqliteSaver(checkpoint_conn))
     app.include_router(claims_router, prefix="/api")

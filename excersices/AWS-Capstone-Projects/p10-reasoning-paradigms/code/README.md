@@ -11,7 +11,7 @@ All companies, EPS figures, guidance and calls are **fictional**. The site's wor
 ```
 code/
   app/
-    config.py            paths, Prices model, cost maths (placeholder prices)
+    config.py            paths, Prices model, cost maths (reference prices)
     harness.py           run the nine desk paradigms, score, print table
     core/
       schemas.py         Pydantic contracts (Task has no answer key)
@@ -30,7 +30,7 @@ code/
                          prompts.py, parse.py, search.py (lats_search; LatsRun.tree carries tree_lines)
     hedge/               task.py (NVDA hedge task, contracts_needed), tot.py (13-call tree of thoughts)
     thesis/              facts.py (AAPL figures and their source), self_refine.py (thesis with a code figure check)
-  config/prices.json     PLACEHOLDER prices per 1K tokens
+  config/prices.json     reference-assumption prices per 1K tokens (decided 28 Nov)
   tests/                 offline pytest; fakes.py holds the scripted models
     fixtures/earnings_week.json        fictional facts and answer key
     fixtures/site_worked_examples.json illustrative site numbers (CRITIC, LATS replay)
@@ -68,13 +68,13 @@ What the suite covers: each desk paradigm reaches the key with the exact number 
 python -m app.harness
 ```
 
-The table prints: total, rank (ranking score), call (call accuracy), llm (LLM calls), in_est and out_est (token estimates: characters divided by 4), ms (latency) and cost (placeholder currency). A paradigm that failed is listed under the table with its first error. Self-consistency runs at temperature 0.8 (`harness.SAMPLING_TEMPERATURE`); every other paradigm runs at 0.0.
+The table prints: total, rank (ranking score), call (call accuracy), llm (LLM calls), in_est and out_est (token estimates: characters divided by 4), ms (latency) and cost (reference currency). A paradigm that failed is listed under the table with its first error. Self-consistency runs at temperature 0.8 (`harness.SAMPLING_TEMPERATURE`); every other paradigm runs at 0.0.
 
 LATS does not run from the harness. Its live call is a second step: build the model with `get_llm(max_tokens=800)` and call `lats_search(model)` from a Python shell in the code folder. Record the best leaf and the call count.
 
 ## Prices
 
-`config/prices.json` holds placeholder values, labelled PLACEHOLDER. Replace them with your provider's current rate before you quote any cost. **Sign-off needed:** the learner confirms the rate card. The hedge and thesis tasks use the same placeholder config and have no cost figure of their own.
+`config/prices.json` holds reference defaults (decided 28 Nov; the learner may change them), labelled as reference assumptions. Check your provider's current rate before you quote any cost. **Decided 28 Nov:** reference default; the learner may change the rate card. The hedge and thesis tasks use the same reference config and have no cost figure of their own.
 
 ## Known limits
 
@@ -109,7 +109,7 @@ The full scope table is `docs/DESIGN.md` section 0 (67 rows). Mapping from the s
 
 - `../docs/DESIGN.md`: the system design, with the scope table (section 0) and 13 sections.
 - `../docs/PHASES.md`: the build plan, with a testable "done when" for each phase. Phases 8 to 10 are the new paradigms.
-- `../docs/adr/`: the trade-offs. ADR-001 text protocol, ADR-002 scoring and ties, ADR-003 estimated tokens and placeholder prices, ADR-004 LangChain only, ADR-005 self-consistency votes, ADR-006 CRITIC checks numbers in code, ADR-007 LATS on its own task.
+- `../docs/adr/`: the trade-offs. ADR-001 text protocol, ADR-002 scoring and ties, ADR-003 estimated tokens and reference prices, ADR-004 LangChain only, ADR-005 self-consistency votes, ADR-006 CRITIC checks numbers in code, ADR-007 LATS on its own task.
 
 ## Review pass (26 Nov 2026)
 
@@ -168,7 +168,7 @@ Static changes only. Each item has a test that would fail without the change, an
 ### Open items
 
 - Token counts are estimates until phase 12 (ADR-003).
-- Prices are placeholders and need the learner's sign-off, so no cost target is set (DESIGN section 12, question 6).
+- Prices are reference assumptions, decided 28 Nov (learner may change). No cost target is set (DESIGN section 12, question 6).
 - An error row reports `llm_calls = 0` (DESIGN section 9, known gap).
 - A zero consensus in the fixture is not refused at load. It raises inside reflexion's and CRITIC's check, and the harness shows an error row.
 - Native tool calling for ReAct is not tested (ADR-001).
@@ -176,3 +176,12 @@ Static changes only. Each item has a test that would fail without the change, an
 - The hedge and thesis tasks are scripted, not live. Their replies are not measured against a real model.
 
 Test run 27 Nov: 119 passed (fixed: tests/test_harness.py hardcoded 7 paradigms; the registry has 9, so the test now uses len(PARADIGMS)).
+
+## Closed in the 28 Nov build pass
+
+- Prices decided as reference defaults (DESIGN section 12, question 6): `config/prices.json` keeps the cheap Claude-class tier (USD 1.00 and 5.00 per million tokens). Rate card for mid, strong and embedding tiers and USD to INR 88 added to DESIGN section 12 as reference assumptions.
+- The 'PLACEHOLDER' label is replaced by 'Decided 28 Nov ... reference assumptions'. Harness footer now says `REFERENCE PRICES`.
+- Tests updated: `test_config.py` label test now checks the new label text (old test asserted the word PLACEHOLDER); `test_harness.py` checks the footer text. Added `test_shipped_prices_match_the_cheap_tier_rate_card`.
+- Test run 28 Nov: 120 passed (`python -m pytest -q -p no:cacheprovider .` from `code/`).
+
+**Still open:** no live run, so no measured token counts (ADR-003); no cost target (DESIGN section 12, question 6, after a live run).

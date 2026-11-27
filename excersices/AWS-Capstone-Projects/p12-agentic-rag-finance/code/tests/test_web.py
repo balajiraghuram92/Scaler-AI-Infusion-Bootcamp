@@ -12,7 +12,8 @@ def test_expected_shape_becomes_numbered_web_chunks():
     payload = {"results": [{"title": "Fictional note", "url": "https://example.com/a", "content": "A fictional note."}]}
     chunks = parse_tavily_results(payload, k=3)
     assert [c.chunk_id for c in chunks] == ["web:1"]
-    assert chunks[0].doc_id == "https://example.com/a"
+    assert chunks[0].doc_id == "web-1"
+    assert chunks[0].url == "https://example.com/a"
     assert chunks[0].title == "Fictional note"
     assert chunks[0].domain == "web"
     assert chunks[0].text == "A fictional note."
@@ -31,7 +32,9 @@ def test_null_and_missing_fields_are_tolerated_and_unusable_items_skipped():
     chunks = parse_tavily_results(payload, k=5)
     assert [c.chunk_id for c in chunks] == ["web:1", "web:2", "web:3"]
     assert [c.text for c in chunks] == ["Fictional text one.", "Fictional text two.", "Fictional text three."]
-    assert chunks[0].doc_id == "" and chunks[0].title == ""
+    assert [c.doc_id for c in chunks] == ["web-1", "web-2", "web-3"]
+    assert [c.url for c in chunks] == ["", "", "https://example.com/d"]
+    assert chunks[0].title == ""
 
 
 def test_hits_are_capped_at_k():

@@ -33,29 +33,29 @@ Source: the site's full project page, `AWS-Capstone/agentic-rag/index.html` (Pro
 | 21 | `Process.sequential` | The graph order is fixed by its edges (`build.py`) | covered |
 | 22 | `max_rpm=10` (MAX_RPM) | `RateGate` at `MAX_RPM`, default 60 (see section 4). Set 10 for a free tier | added (fix pass), default differs |
 | 23 | Automatic retries when an agent fails | `ask()` retries an HTTP 429 twice at 2 s and 4 s. Other errors are raised (phase 3, stage 3.3) | added (fix pass) |
-| 24 | Error table: 404 model not found, 402 insufficient credit, 429, WEB_SEARCH_FAILED, dimension error, missing argument | 404 and 402 raise and stop the run (no silent retry). 429 is retried. `WEB_SEARCH_FAILED` is `WebSearchError` (covered). "Does not support tools" and "missing required argument" do not apply: the model never calls a tool. Dimension error applies in phase 9 only | covered; two rows do not apply |
+| 24 | Error table: 404 model not found, 402 insufficient credit, 429, WEB_SEARCH_FAILED, dimension error, missing argument | 402 (no credit) raises `ProviderCreditError` at once, with no retry (`app/core/provider_errors.py`, `app/graph/prompts.py` `ask`). 404 (model not found) is not retried: `ask()` logs a note and returns an empty reply, and the grader or generator fails closed on it. 429 is retried. `WEB_SEARCH_FAILED` is `WebSearchError` (covered). "Does not support tools" and "missing required argument" do not apply: the model never calls a tool. Dimension error applies in phase 9 only | covered; two rows do not apply |
 | 25 | Journey line: route, relevant, grounded, time | `runner.journey_line()` (phase 10) | added (fix pass) |
 | 26 | `answers_log.md` diary of every question | `core/answers_log.py`, `ANSWERS_LOG` (phase 10). Changes the retention rule (ADR-006) | added (fix pass), ADR-006 |
 | 27 | `--chat` mode: the document loads once | `cli.py --chat` (phase 10) | added (fix pass) |
 | 28 | `download_pdf()` only if missing | `ingest/download.py` (phase 2, stage 2.3). Tested with a fake opener | added (fix pass) |
 | 29 | Step 0: no-key simulator | `app/simulate.py` runs the real graph with rule replies (phase 10, stage 10.1) | added (fix pass) |
 | 30 | Step 1: plain RAG, one call, no agents | `app/baseline.py` and `cli --plain` (phase 8, stage 8.2) | added (fix pass) |
-| 31 | Compare plain and agentic on the same questions | Phase 8, stage 8.2 (the baseline) and stage 8.3 (timing) | covered in phase 8 |
-| 32 | Cost per question: 1 call plain, 7 to 8 agentic, under one rupee, 15 s to a few minutes | Measured, not quoted. Target and price rule in section 2 and section 11 | covered: measured in phase 8 |
+| 31 | Compare plain and agentic on the same questions | Phase 8, stage 8.2 (the baseline) and stage 8.3 (timing). `app/baseline.py` exists; the comparison run is not | planned in phase 8 (learner run) |
+| 32 | Cost per question: 1 call plain, 7 to 8 agentic, under one rupee, 15 s to a few minutes | Measured, not quoted. Target and price rule in section 2 and section 11 | planned: measured in phase 8 |
 | 33 | Set-up: venv, `requirements.txt`, `.env.example`, `.env` | `code/requirements.txt`, `code/.env.example` (names only), `code/.gitignore` | covered |
 | 34 | Dependencies: crewai, sentence-transformers, tavily-python, python-dotenv | langgraph, langchain-core and the langchain provider packages, pydantic, python-dotenv, pypdf (optional) | changed (ADR-001, ADR-005) |
 | 35 | Project files: config, llms, tools, agents, tasks, main | `core/config.py`, `core/llminfo.py`, `retrieval/` and `tools/`, `graph/` nodes, `graph/build.py`, `cli.py` | covered (same jobs, other layout) |
 | 36 | Run it and read the output: four example questions | Offline: the handbook, web and direct traces in `test_routing.py`. Live: `cli --ask` (phase 8) | covered |
 | 37 | Run DeepSeek on your laptop, RAG_LLM_MODE=same | `LLM_PROVIDER=ollama` with `OLLAMA_FAST_MODEL` set to the same model | covered (ADR-002, ADR-004) |
 | 38 | Site's example questions: self-attention, Bengaluru weather, a made-up fact | Handbook stand-ins: the overtime question (handbook), the chess question (web), and an unsupported claim (`test_citations.py`). The Transformer paper is not in the repo | covered with fictional fixtures |
-| 39 | Practice exercise 1: compare plain and agentic | Phase 8, stages 8.2 and 8.3 | covered in phase 8 |
+| 39 | Practice exercise 1: compare plain and agentic | Phase 8, stages 8.2 and 8.3 | planned in phase 8 |
 | 40 | Practice exercise 2: watch routing on 3 paper and 3 news questions | Journey line and the routing traces (phase 4, phase 10). The learner runs the questions | covered: learner run |
 | 41 | Practice exercise 3: delete the "semantic meaning" sentence and compare | Phase 4 exercise; `test_router_rules_name_the_configured_topic_and_ask_for_meaning` fails when the sentence is removed | covered: learner run |
 | 42 | Practice exercise 4: change top-k to 2 and 8 | `AGENT_TOP_K`, phase 2 exercise | covered: learner run |
 | 43 | Practice exercise 5: own PDF | `DOC_PATH`, `PDF_TOPIC`, phase 2 stage 2.3 | covered: learner run |
 | 44 | Practice exercise 6: add a third tool (today's date) | Not built. It needs a tool node, which this design does not have (the model never calls tools). The learner can add a node in phase 10 | out of scope: design choice (section 8) |
-| 45 | Practice exercise 7: time the same question on each brain | Phase 8, stage 8.3 | covered in phase 8 |
-| 46 | Practice exercise 8: a mini use case with 5 questions, 3 for the PDF and 2 for the web | Phase 8, stage 8.1: the learner writes the eval set | covered in phase 8 |
+| 45 | Practice exercise 7: time the same question on each brain | Phase 8, stage 8.3 | planned in phase 8 |
+| 46 | Practice exercise 8: a mini use case with 5 questions, 3 for the PDF and 2 for the web | Phase 8, stage 8.1: the learner writes the eval set | planned in phase 8 |
 | 47 | Quick quiz, glossary, questions learners ask | Reading material. The recall questions in `docs/STAGES.md` cover the concepts | out of scope: reading |
 | 48 | Real-world use cases (bank, hospital, HR, delivery, college, legal) | Reading material. The eval uses the handbook fixture only | out of scope: reading |
 | 49 | Plain RAG versus agentic: when to choose each | Reading material. Phase 8 gives the numbers for this project | out of scope: reading |
@@ -63,7 +63,7 @@ Source: the site's full project page, `AWS-Capstone/agentic-rag/index.html` (Pro
 | 51 | "When things break" table | Covered as failure modes in section 9, with tests for the code-level rows | covered |
 | 52 | Dark mode, study-guide navigation | Site UI | out of scope: UI |
 
-Count: 52 rows. Covered 22 (including rows covered in phase 8 or by a learner run). Added in the fix pass 13. Changed 8. Out of scope 9 (UI, reading material, deployment, the v1 vector store, and the third-tool exercise). Rows covered in phase 8 have a spec and no code yet; `code/README.md` says so.
+Count: 52 rows. Covered 17 (built here, or a learner run on built code). Planned in phase 8 (not built yet) 5: rows 31, 32, 39, 45, 46. Added in the fix pass 13. Changed 8. Out of scope 9 (UI, reading material, deployment, the v1 vector store, and the third-tool exercise). Rows covered in phase 8 have a spec and no code yet; `code/README.md` says so.
 
 ## 1. Problem framing
 
@@ -206,6 +206,7 @@ class AgentState(TypedDict, total=False):
     rounds: int                    # generation attempts so far; capped by Settings.max_rounds
     feedback: str                  # why the last draft failed; shown to the generator
     draft: DraftAnswer | None
+    deadline: RunDeadline | None   # the run's time budget, set by the runner per question
     problems: list[str]            # output of the citation check
     grounded: bool
     answers_question: bool
@@ -263,7 +264,7 @@ There is no per-user data in v1, so there is no user filter yet. If you add priv
 | Missing config | `ValueError` naming the variables, at startup | `test_llminfo.py` |
 | Blank pages (what a scanned PDF gives without OCR) | ingest raises "no text found" | `test_blank_pages_are_rejected_as_having_no_text` (markdown stand-in; PDF path untested) |
 | Provider down or slow | per-call timeout (30 s Azure, 120 s Ollama); the exception surfaces, no answer is invented | untested offline; live check |
-| Run takes too long (up to 13 calls at the default cap) | no overall deadline in v1 (known gap) | phase 9 adds a run deadline |
+| Run takes too long (up to 13 calls at the default cap) | `RUN_DEADLINE_S` (120 s). The run stops at its next model call with `timed_out=True`; a call in flight is not cancelled | `test_run_deadline.py::test_a_run_past_its_deadline_ends_with_a_timeout_reply_before_the_generator` |
 | Keyword miss on other word forms ("charged" vs "charge", "cancel" vs "cancellation") | retrieval or grading may miss; the run goes to the web or refuses. Suffix stripping covers "refunded" vs "refund" | phase 8 measures Recall@3; `test_refunded_matches_refund` (`test_text.py`) covers the suffix case |
 | Process restart | nothing is lost (no per-user state); the handbook reloads at start | live check |
 | Provider rate limit (HTTP 429) | `ask()` waits 2 s, then 4 s, then raises after the third try | `test_a_429_is_retried_and_the_second_try_wins`, `test_three_429s_give_up_and_raise` |
@@ -312,15 +313,19 @@ Web search calls are separate from model calls. Rough estimate, to check in phas
 
 Pacing: `MAX_RPM` (default 60) spaces calls. At 10 calls per minute, the typical 7-call path waits about 36 seconds in six gaps of 6 s before the last call is made, so the p95 target assumes a paid tier or a higher `MAX_RPM`.
 
-Latency: calls run in sequence. The typical path is about 7 sequential calls. Grading the three passages in parallel would make it 5 (a phase 8 option, not built). Each call times out (30 s Azure, 120 s Ollama), but there is no overall run deadline, which is a known gap.
+Latency: calls run in sequence. The typical path is about 7 sequential calls. Grading the three passages in parallel would make it 5 (a phase 8 option, not built). Each call times out (30 s Azure, 120 s Ollama). The whole run has a budget of 120 s (`RUN_DEADLINE_S`), checked before each call (section 12).
 
 ## 12. Open questions
+
+**Decided 27 Nov: reference default; learner may change.**
+- Word forms: light stemming is in, so "passes" matches "pass" (`app/core/text.py`, "es" after s, x, ch or sh).
+- Run deadline: 120 s per question (`RUN_DEADLINE_S`). It is checked before each model call. A call already in flight is not cancelled, so the run can exceed the budget by one call's timeout.
 
 1. At what miss rate does keyword coverage cost more than the pgvector work? Phase 8 gives the number.
 2. Should the document grader see the whole page as well as the paragraph?
 3. Should the grounding grader use a different model from the generator, to avoid a model grading its own work?
 4. Some local reasoning models spend the whole token budget on thinking. Which local model is good enough for the graders?
-5. What user-facing timeout should a whole run have, given up to 13 calls at the default cap?
+5. **Closed 27 Nov:** the whole run has a 120 s budget (`RUN_DEADLINE_S`, `app/core/deadline.py`). A run that runs out returns `timed_out=True` with no answer text. Confirm 120 s against measured latency in Phase 8.
 6. Should general-knowledge questions be allowed to use the web by policy, or should the handbook be the only source?
 
 ## 13. Four senior interview questions

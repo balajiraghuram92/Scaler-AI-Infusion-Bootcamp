@@ -18,6 +18,7 @@
   - An attacker can still write a false but ordinary fact on a page. Corroboration (ADR-002) is the defence for that, not the filter.
   - The extractor does see page text, so a page can still change a claim's value. Quote grounding limits this to what the page states.
 - **Tests:** `tests/test_injection.py`: two lines stripped and counted; no injected text in any prompt; planner and narrator prompts contain no page text; plan and verdicts unchanged; only `search` and `fetch` called; `ToolGate` refuses other names; the six clean fixture pages have zero stripped lines.
+- **28 Nov amendment:** French instruction patterns (ignore, mark as confirmed, new instructions) are added with sentence-bounded windows, so a benign sentence in two sentences is not removed. The French red-team page is now caught (`tests/test_redteam.py`). Each pattern can still false-positive; a page quarantined by a pattern is never read.
 - **Revisit when:** a live injection set changes a verdict, or false positives on real pages are high enough that the stripping must be narrowed.
 
 ## Amendment, 27 Nov 2026 (fix pass)

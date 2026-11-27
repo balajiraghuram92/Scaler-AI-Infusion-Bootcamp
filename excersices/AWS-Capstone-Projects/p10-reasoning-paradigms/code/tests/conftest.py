@@ -1,4 +1,4 @@
-"""Shared fixtures: the fictional earnings week, its Task and AnswerKey, and the placeholder price config."""
+"""Shared fixtures: the fictional earnings week, its Task and AnswerKey, and the reference price config."""
 
 from pathlib import Path
 

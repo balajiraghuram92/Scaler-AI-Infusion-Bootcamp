@@ -26,10 +26,12 @@ def reorder_point(avg_daily_demand: Any, lead_time_days: Any, safety_stock: Any)
       ROP   = 60 + 20 = 80
       ceil(80) = 80, so value = 80
 
-    Zero demand: d = 0 and SS = 0 give ROP = 0. Nothing sells, so nothing triggers an order.
+    Zero demand is refused (decided 28 Nov 2026, DESIGN section 12 item 4): the rule is p15's, in
+    p15's app/agent/reorder.py, where a demand of zero raises an error. An error value here, not ROP = 0.
     """
     values, error = _prepare(
-        {"avg_daily_demand": avg_daily_demand, "lead_time_days": lead_time_days, "safety_stock": safety_stock}
+        {"avg_daily_demand": avg_daily_demand, "lead_time_days": lead_time_days, "safety_stock": safety_stock},
+        positive=frozenset({"avg_daily_demand"}),
     )
     if error:
         return Result(error=error)

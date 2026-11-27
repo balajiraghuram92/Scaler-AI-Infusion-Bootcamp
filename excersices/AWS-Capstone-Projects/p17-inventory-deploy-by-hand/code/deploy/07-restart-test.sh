@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Usage: bash code/deploy/07-restart-test.sh
 # Job: prove the data lives in PostgreSQL, not in the container. Five checks, each one prints its result:
-#   0. the api has no public address, one replica starts, and the active revision is Healthy AND Running,
+#   0. the api has no public address, one replica starts, the active revision is Healthy AND Running, and the tables exist,
 #   1. write a marker row (and a product row), 2. record the replica names, restart the revision,
 #   3. check the replica names CHANGED (a new replica really started), then Healthy and Running again,
 #   4. read back the marker row, and check it appears exactly once and the product row still exists.
 #   Prints PASS or FAIL. Exits 1 on FAIL.
 # The API has internal ingress, so this script checks revision and replica state, not /health from your laptop.
 # The password never goes on the command line: psql reads it from the PGPASSWORD variable.
+# It uses the ADMIN login on purpose: the inventory_app role cannot write stock_movements (p15 scripts/least_privilege.sql).
+# Open item (DESIGN section 12, item 5): this script is an admin-only check.
 # Flags used here are not all verified on the day. Check them with `az containerapp replica list --help`
 # and `az containerapp revision restart --help` (see the list in code/README.md).
 set -euo pipefail
@@ -71,11 +73,11 @@ wait_for_api() {  # passes when the active revision is Healthy and Running (both
   exit 1
 }
 
-echo "0. Starting the API so its startup creates the tables"
+echo "0. Checking the API is Healthy and Running. The tables come from the seed (stage 9.1), not from the API"
 wait_for_api
 TABLES="$(run_sql "SELECT count(*) FROM information_schema.tables WHERE table_name IN ('products', 'stock_movements')")"
 if [[ "$TABLES" != "2" ]]; then
-  echo "FAIL: the api started but the tables are missing (found $TABLES of 2). Read the api console log." >&2
+  echo "FAIL: the tables are missing (found $TABLES of 2). Run the seed (stage 9.1) first, then this script." >&2
   exit 1
 fi
 

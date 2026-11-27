@@ -13,7 +13,7 @@ from app.agents.summariser import summarise_call
 from app.agents.trade_call import bear_analyst, bull_analyst, portfolio_manager
 from app.core.identity import user_id_from_config
 from app.finance.fixtures_io import load_news, load_statements, load_transcript
-from app.finance.guards import check_ticker
+from app.finance.guards import check_not_restricted, check_ticker
 from app.finance.ratios import compute_all, to_state_form
 from app.finance.schemas import Statements
 from app.market.base import MarketDataError, MarketDataSource
@@ -28,9 +28,10 @@ def load_company(
     data_dir: Path,
     market: MarketDataSource,
     store: EpisodicStore,
+    restricted: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     user_id = user_id_from_config(config)  # first: no data is read for a request without a user
-    ticker = check_ticker(state["ticker"])  # input guardrail
+    ticker = check_not_restricted(check_ticker(state["ticker"]), restricted)  # input and tool guardrails
     if "as_of" not in state:
         raise ValueError("as_of is required (YYYY-MM-DD); the news window and the memo date depend on it")
     statements = load_statements(data_dir)
@@ -72,15 +73,24 @@ def write_memory(state: CallState, config: RunnableConfig, *, store: EpisodicSto
     return {}
 
 
-def build_graph(*, llm: Runnable, market: MarketDataSource, store: EpisodicStore, data_dir: Path):
+def build_graph(
+    *,
+    llm: Runnable,
+    market: MarketDataSource,
+    store: EpisodicStore,
+    data_dir: Path,
+    pm_vote_paths: int = 0,
+    restricted: frozenset[str] = frozenset(),
+):
     """Build the compiled graph. Tests pass a scripted LLM; the CLI passes get_llm().
 
-    Every node is a named function, so a traceback names the step that failed (no lambdas).
+    `pm_vote_paths` > 0 turns on the stance vote (off by default). `restricted` is the bank's ticker list (empty by
+    default, DESIGN open question 9). Every node is a named function, so a traceback names the step that failed.
     """
     builder = StateGraph(CallState)
 
     def load(state: CallState, config: RunnableConfig) -> dict[str, Any]:
-        return load_company(state, config, data_dir=data_dir, market=market, store=store)
+        return load_company(state, config, data_dir=data_dir, market=market, store=store, restricted=restricted)
 
     def remember(state: CallState, config: RunnableConfig) -> dict[str, Any]:
         return write_memory(state, config, store=store)
@@ -104,7 +114,7 @@ def build_graph(*, llm: Runnable, market: MarketDataSource, store: EpisodicStore
         return bear_analyst(state, llm=llm)
 
     def pm(state: CallState) -> dict[str, Any]:
-        return portfolio_manager(state, llm=llm)
+        return portfolio_manager(state, llm=llm, vote_paths=pm_vote_paths)
 
     def journal(state: CallState) -> dict[str, Any]:
         return write_journal(state, llm=llm)

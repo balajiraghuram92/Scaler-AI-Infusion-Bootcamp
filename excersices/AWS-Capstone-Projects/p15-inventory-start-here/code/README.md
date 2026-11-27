@@ -127,6 +127,10 @@ Read statically and offline-tested, not run. Each line names the change and the 
 - **Lookup SKU button** (site left panel): `ui.py::make_lookup` and a `gr.Blocks` layout in `build_ui`. Tests: two in `test_ui.py`.
 - **Azure seeding** (open question 9): `scripts/seed_azure.sh`, which needs `SEED_DATABASE_URL` set in your shell.
 
+## Closed in the 28 Nov build pass
+
+- **Python health check** (DESIGN row 32): `scripts/healthcheck.py` probes `/health` with the standard library and exits 0 or 1 (`HEALTH_URL` or an argument sets the URL). Tests: `test_healthcheck.py` (4 items). No Dockerfile exists in this folder, so no HEALTHCHECK line was added.
+
 ## Open items (not closed by a static pass)
 
 - Live runs, all unrun: the grants in `least_privilege.sql` (verify item 10), the Azure seed, a retention run, the Lookup button in a browser, and the live eval (DESIGN section 10).
@@ -137,3 +141,5 @@ Read statically and offline-tested, not run. Each line names the change and the 
 - Nothing has been run.
 
 Test run 27 Nov: 52 passed, 1 skipped (test_seed DB test needs TEST_DATABASE_URL). Fixed collection error: added gradio>=5.0 to requirements.txt (installed 6.32.0). No other failures surfaced.
+
+Test run 28 Nov: 57 passed, 1 skipped (the skip is the test_seed DB test that needs TEST_DATABASE_URL).

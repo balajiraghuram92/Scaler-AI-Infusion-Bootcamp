@@ -2,7 +2,7 @@
 
 A question-answering API for a fictional online store. It ingests policy pages through a job queue (upload, de-duplicate, retry, dead-letter), redacts personal data, retrieves with hybrid search (vector plus BM25, fused with RRF) under access groups, reranks with an LLM, and answers with inline citations. Injection lines are stripped, every query is tenant-scoped, and each query logs a trace id, timings, tokens and cost.
 
-Status: **written, not run.** The offline tests have not been executed. The live parts (PostgreSQL with pgvector, real models, Redis or Azure services) have not been tried.
+Status: **offline suite run (28 Nov): 220 passed.** The live parts (PostgreSQL with pgvector, the job migration on PostgreSQL, real models, Redis or Azure services) have not been tried.
 
 ## Layout
 
@@ -20,10 +20,14 @@ code/
     obs.py              JSON event logs and stage timers
     core/llminfo.py     provider-agnostic get_llm / get_embeddings (fail fast)
     ingest/             loader, HTML to Markdown, PDF adapter, OCR interface, page routing, cleaning,
-                        chunker, indexer; upload checks, jobs, queue, blobs, intake, worker
+                        chunker, indexer; upload checks, jobs (JobRepository and the in-memory fake),
+                        pg_jobs (durable PgJobStore), queue, blobs, intake, worker
+  migrations/           001_ingest_jobs.sql: the durable job table (run by init-db)
     security/           injection line filter, chunk quarantine, PII redaction, Luhn and Verhoeff checksums
-    retrieval/          store interface, in-memory and pgvector stores, ACL rule, BM25, RRF, hybrid, reranker
-    answer/             prompt, citation extraction, sanitize, semantic cache, result builder, RagService
+    retrieval/          store interface, in-memory store, pgvector table (pgvector_schema.py) and store
+                        (pgvector_store.py), ACL rule, BM25, RRF, hybrid, reranker
+    answer/             prompt, citation extraction, sanitize, semantic cache, result builder, HybridRanker
+                        (ranking.py), RagService (service.py)
     evaluation/         Recall@k, precision@k, MRR, nDCG, context precision, refusal accuracy,
                         the offline runner, the cutover gate
   tests/                offline pytest suite; fakes.py has the scripted chat model
@@ -85,8 +89,8 @@ These items are design and phase rows with a stage in STAGES.md. No code exists 
 - The VLM call for escalated pages, and block-level routing of tables and logos (P1 decision exists).
 - The CLI scripts from the course (`ingest_samples.py`, `ask.py`), Docker Compose, and the CI gate.
 - The embedding backfill and column swap for a model migration (the cutover decision exists in `evaluation/migration.py`).
-- A durable job table or Redis queue (DESIGN.md section 12, item 14: needs a live database and a decision).
-- Names and addresses redaction (item 18: needs an NER tool and a choice).
+- A Redis or Azure Service Bus queue (ADR-005). The job table is built (28 Nov), but the queue is still in process.
+- Full names and addresses redaction (DESIGN.md section 12, item 18). A light rule for names after an honorific or a label is built (28 Nov).
 - Output guardrails, near-duplicate removal, the token budget and the relevance threshold (DESIGN.md section 5 scope rows 66 and 67).
 
 ## Design and phases
@@ -163,3 +167,20 @@ Verify on first install, the new tests (from `code/`): `pytest tests/test_quaran
 Live step, when the database exists: `ALTER TABLE rag_chunks ADD COLUMN IF NOT EXISTS quarantined BOOLEAN NOT NULL DEFAULT FALSE;` (`create_schema` runs it too).
 
 Test run 27 Nov: 201 passed (was 14 failed, 27 errors). Fixed: missing numpy (langchain_core DeterministicFakeEmbedding needs it; added to requirements.txt), and test_quarantine.py used hit.chunk.doc_id on retrieve() which returns Chunk, so changed to chunk.doc_id.
+
+## Closed in the 28 Nov build pass
+
+Run offline: `pytest` from `code/` gives 220 passed (201 before, plus 19 new). Each item below has a test that would fail without the change.
+
+- Durable job table (DESIGN section 12, item 14): `migrations/001_ingest_jobs.sql` (run by `init-db`), `app/ingest/pg_jobs.py` (`PgJobStore`), and the `JobRepository` interface in `app/ingest/jobs.py`. The in-memory `JobStore` is the test fake. `requeue_unfinished` (in `app/ingest/worker.py`) runs at start-up. Tests: `tests/test_job_store.py` (contract on both stores, the SQL columns against the ORM, and a restart that indexes the job). The SQLite file database stands in for PostgreSQL.
+- Split for the 150-line bar: `app/retrieval/pgvector_schema.py` (table, `create_schema`) and `app/retrieval/pgvector_store.py` (store, 122 lines). The old imports still work because `pgvector_store.py` re-exports `ChunkRow` and `create_schema`. `app/answer/ranking.py` (`HybridRanker`) takes the retrieval half out of `app/answer/service.py` (134 lines).
+- Names, light rule (item 18): `app/security/pii.py` redacts a capitalised name after Mr, Mrs, Ms, Dr, Shri or Smt, or after Name:, Customer: or Contact:. Tests: `tests/test_pii.py` (three). Full names and addresses still need NER.
+- Decisions recorded in DESIGN section 12 (28 Nov, reference default, learner may change): item 17 (corrupt-file fail-fast stays off), item 19 (quarantine hides the whole chunk, golden q17 may miss), item 20 (cache policy as built).
+
+Verify on first install (from `code/`):
+1. `pytest tests/test_job_store.py tests/test_pii.py` (no PostgreSQL needed).
+2. Live, later: `python -m app.main init-db` runs `migrations/001_ingest_jobs.sql` on PostgreSQL. Then `\d ingest_jobs` in `psql` should list the 12 columns and both keys.
+3. Live, later: upload a file, stop the API before the worker indexes it, start it again. The job should be indexed without a second upload.
+
+Remaining open items: DESIGN.md section 12, items 1 to 11, 18 (full names and addresses), 21 (live cache false-hit check). The queue is still in process (ADR-005). The corrupt-file default and the quarantine trade-off are the learner's to change (items 17 and 19).
+

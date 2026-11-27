@@ -551,7 +551,7 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the three loop t
 **Files the learner creates or edits:** `app/graph.py` (routers and the Nova-only graph), `app/tools/research_file.py`, `app/tools/files.py` (already built in Stage 2.1), `app/nodes.py` (`nova_compile_node`).
 
 **Reference:**
-- `code/app/graph.py:25-26` (`route_after_nova`), `:29-30` (`route_after_compile`)
+- `code/app/graph.py:27-28` (`route_after_nova`), `:31-32` (`route_after_compile`)
 - `code/app/graph.py:47-67` (`build_blog_graph`; the Nova edges are at the top). `run_blog` (70-76) closes the fetcher and the GitHub reader in a `finally` (27 Nov)
 - `code/app/tools/research_file.py:10-40` (`render_research`, with the media blocks at the end, added 27 Nov)
 - `code/app/nodes.py:66-85` (`nova_compile_node`; the write is guarded by `article_dir` and `sources`)
@@ -895,8 +895,8 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the diagram test
 
 **Reference:**
 - `code/app/nodes_brown.py:25-32` (`brown_media_node`; no requests, no call at line 28)
-- `code/app/graph.py:29-30` (`route_after_compile` sends to `brown_media`)
-- `code/app/graph.py:45-65` (the `brown_media` node and its edge to `brown_write`)
+- `code/app/graph.py:31-32` (`route_after_compile` sends to `brown_media`)
+- `code/app/graph.py:51` and `:60` (the `brown_media` node and its edge to `brown_write`)
 
 **Concepts to look up:** conditional expressions `a if cond else b`, `state.get("brief", "")`, LangGraph node names.
 
@@ -1027,7 +1027,8 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the citation and
 **Files the learner creates or edits:** `app/nodes_check.py`, `app/nodes_brown.py` (`_save_version`), `app/tools/files.py` (if not yet written in Stage 2.1).
 
 **Reference:**
-- `code/app/nodes_check.py:16-36` (`citation_check_node`; the write is guarded at line 30)
+- `code/app/nodes_check.py:16-37` (`citation_check_node`; the write is guarded at line 32 and writes `number_citations(...)` at line 33, the 29 Nov References step)
+- `code/app/tools/references.py:1-63` (`number_citations`, added 29 Nov: numbers follow first appearance, and the References list is appended to the body the node writes)
 - `code/app/nodes_brown.py:20-22` (`_save_version`)
 - `code/app/tools/files.py:31-35` (`version_name`)
 
@@ -1299,8 +1300,8 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the offline Brow
 
 ---
 
-## Phase 6b: Ingest GitHub and YouTube (extra; written with fakes, 27 Nov)
-Delivers: a GitHub summary for each GitHub link and a transcript for each YouTube link, both written into the notes in `research.md`. Code: `code/app/tools/media.py` and `code/app/tools/media_clients.py`. Done when: `pytest tests/test_media.py -q` passes. The GitHub reader is wired. YouTube fails until a transcript client is chosen (open item).
+## Phase 6b: Ingest GitHub and YouTube (extra; written with fakes, 27 and 28 Nov)
+Delivers: a GitHub summary for each GitHub link and a transcript for each YouTube link, both written into the notes in `research.md`. Code: `code/app/tools/media.py`, `code/app/tools/media_clients.py` and (28 Nov) `code/app/tools/transcripts.py`. Done when: `pytest tests/test_media.py tests/test_transcripts.py -q` passes. The GitHub reader is wired. The YouTube reader takes any client through an interface; the live client is not chosen (open item).
 
 Evidence Ledger prompt: ask the tutor to report *Read statically* (the two modules), and *Untested* (the GitHub API call, and any live reader).
 
@@ -1348,49 +1349,86 @@ Evidence Ledger prompt: ask the tutor to report *Read statically* (the two modul
 
 **Done when:** the design note exists and the tutor has reviewed the two concept answers.
 
-### Stage 6b.2: YouTube transcripts (fake reader; no client yet)
+### Stage 6b.2: YouTube reader behind a client interface (fake client, 28 Nov)
 
-**Goal:** the learner can explain how a YouTube link becomes a transcript file, and what fails.
+**Goal:** the learner can turn a YouTube link into transcript text through an injected client, and show that a bad link or an empty transcript never reaches `research.md` as text.
 
-**Files the learner creates or edits:** none. Design note optional.
+**Files the learner creates or edits:** `app/tools/transcripts.py` (new). `tests/fakes_tools.py`: the learner writes a `FakeTranscriptClient` with `fetch(video_id)` that returns segments from a dict.
 
-**Reference:** none. `code/app/tools/links.py:13` (`YOUTUBE_HOSTS`) and `:26-42` give the YouTube list.
+**Reference:** `code/app/tools/transcripts.py:15-17` (host sets and id pattern), `:20-21` (`TranscriptClient` protocol), `:24-36` (`video_id`), `:39-52` (`YouTubeTranscriptReader.transcript`). Fake: `code/tests/fakes_tools.py:42-52`. Tests: `code/tests/test_transcripts.py:14-36` (links), `:39-43` (join), `:59-68` (one good and one bad link through `ingest_media`).
 
-**Concepts to look up:** transcript availability, media download limits, model transcription cost, captions versus audio.
+**Concepts to look up:** `typing.Protocol`, `urllib.parse.urlparse` and `parse_qs`, `re.fullmatch`, `async def` with `await`, `ValueError` as a refusal, `media.ingest_media` (the `videos` argument).
 
 **Concept questions before coding:**
-1. Why prefer captions to transcribing the audio?
-<details><summary>Answer key (tutor only)</summary>Captions are free and fast when they exist. Transcribing audio costs money and time, so it is the fallback.</details>
-2. What is the cost limit for one video?
-<details><summary>Answer key (tutor only)</summary>A duration cap decided before the call. A two-hour video should not be transcribed by default.</details>
+1. Why check the host before the client is called?
+<details><summary>Answer key (tutor only)</summary>A link from a guideline is untrusted input, and the client may be a networked or paid service. Refusing locally means no call is made for a link that is not a YouTube video.</details>
+2. Why raise on an empty transcript instead of returning an empty string?
+<details><summary>Answer key (tutor only)</summary>An empty string would be written into research.md as if it were a transcript. Raising lets `ingest_media` record the failure on that one note (`error` set), so the file says "not read".</details>
 
 **Pseudocode:**
-1. For each YouTube URL, try captions first.
-2. If there are none and the duration is within the cap, transcribe the audio.
-3. Write `.nova/urls_from_guidelines_youtube_videos/<id>.md`; count successes; apply `require_some`.
+1. Parse the URL. Accept only the host sets in `WATCH_HOSTS` with path `/watch`, or `SHORT_HOST` with the id in the path. Refuse anything else with `ValueError`.
+2. Take the `v` query value (watch) or the path (short link). Check it with `fullmatch` for 11 characters from `A-Za-z0-9_-`.
+3. Await `client.fetch(video_id)`. Strip each segment's `text`, drop empty parts, join the rest with spaces.
+4. If nothing is left, raise `ValueError` that names the id.
+5. Pass one `YouTubeTranscriptReader(client)` as the `videos` argument of `ingest_media`.
 
-**Learner writes:** a short design note with the caption-first rule and the duration cap.
+<details><summary>View code: transcripts.py lines 24-36 (the URL check; your file may differ)</summary>
 
-**Review checklist (tutor):** the note names the caption rule, the duration cap, and the failure rule.
+```python
+24  def video_id(url: str) -> str:
+25      """The 11-character id from a YouTube watch or short link. Any other URL raises ValueError."""
+26      parsed = urlparse(url.strip())
+27      host = (parsed.hostname or "").lower()
+28      if host in WATCH_HOSTS and parsed.path == "/watch":
+29          candidate = parse_qs(parsed.query).get("v", [""])[0]
+30      elif host == SHORT_HOST:
+31          candidate = parsed.path.lstrip("/")
+32      else:
+33          raise ValueError(f"Not a YouTube video URL: {url}")
+34      if not VIDEO_ID.fullmatch(candidate):
+35          raise ValueError(f"No 11-character YouTube video id in: {url}")
+36      return candidate
+```
+</details>
 
-**Common mistakes:** transcribing every video with no cap. Cost and latency both explode.
+<details><summary>Full reference code: transcripts.py (try it yourself first, then compare)</summary>
 
-**Verify:** the design note exists and answers the two concept questions.
+Read `code/app/tools/transcripts.py` (52 lines) only after you have written your own version. Compare the host check and the empty-text rule.
+</details>
 
-**Known reference issues:** no code. The site's transcription model is not in the learner's Azure setup (ADR-008).
+**Learner writes:**
+- `app/tools/transcripts.py`: `WATCH_HOSTS`, `SHORT_HOST`, `VIDEO_ID`, the `TranscriptClient` protocol, `video_id(url)`, and `YouTubeTranscriptReader` with `transcript(url)`.
+- `tests/fakes_tools.py`: `FakeTranscriptClient` with an empty result for unknown ids.
+
+**Review checklist (tutor):**
+- `video_id` refuses a wrong host before it reads the query string.
+- The id check uses `fullmatch`, not `search`, so a longer string is refused.
+- `transcript` calls `video_id` before `client.fetch`, so a refused link never reaches the client (`test_refused_link_never_reaches_the_client`).
+- The empty-text case raises `ValueError`; it does not return `""`.
+- `YouTubeTranscriptReader.transcript` matches the `TranscriptReader` protocol in `app/tools/media.py` (async, `url` in, `str` out).
+- No real network call anywhere; the fake client is the only client in tests.
+
+**Common mistakes:**
+- Using `url.find("v=")` instead of `parse_qs`. It also matches `?xv=`. Check with a link that has `&v=` after another parameter.
+- Joining the segments without stripping. The result has double spaces. Check the joined text in `test_reader_joins_the_non_empty_segments`.
+- Returning `""` for no captions. `ingest_media` then reports success with an empty note. Check the empty-transcript test.
+
+**Verify:** from `code/`, `pytest tests/test_transcripts.py -q` gives 12 passed (4 watch and short links, 4 refused links, join, empty, refused-never-reaches-client, ingest with one good and one bad link).
+
+**Known reference issues:** the live transcript service is not chosen. `UnwiredTranscriptReader` in `app/tools/media_clients.py` still fails when called, and the live run needs a chosen client (`code/README.md`, open items).
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. Which source of text is tried first?
-   Points: captions.
-2. Why is there a duration cap?
-   Points: cost and latency per video.
-3. Where do transcripts go?
-   Points: `.nova/urls_from_guidelines_youtube_videos/`.
+1. Which check runs before the client is called?
+   Points: the host check (`video_id`), so a non-YouTube link never reaches the client.
+2. What happens to an empty transcript?
+   Points: `ValueError`, recorded as the note's `error` by `ingest_media`; never written as text.
+3. Which client type does the reader accept?
+   Points: any object with an async `fetch(video_id)` (the `TranscriptClient` protocol).
 </details>
 
-**Done when:** the design note exists and the tutor has reviewed the two concept answers.
+**Done when:** `pytest tests/test_transcripts.py -q` passes and the learner can name the two refusal points.
 
 ### Phase 6b end
 
@@ -1482,7 +1520,7 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the five tracing
 
 **Reference:**
 - `code/app/core/callbacks.py:13-19` (`TraceCallback.on_llm_end`)
-- `code/app/graph.py:94-113` (`build_live_deps`; the callback list at 98, the wrapped models at 99-101)
+- `code/app/graph.py:104-113` (`build_live_deps`; the callback list at 108, the wrapped models at 109-112)
 - `code/tests/test_tracing.py:37-45` (one event per call), `:47-53` (content rule)
 
 **Concepts to look up:** `langchain_core.callbacks.BaseCallbackHandler`, `on_llm_end(response, **kwargs)`, `LLMResult.generations`, `Runnable.with_config(callbacks=[...])`.
@@ -1808,7 +1846,7 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the final offlin
 
 ---
 
-## Phase 9b: Terminal client and composed server (extra; client written 27 Nov, composed server not written)
+## Phase 9b: Terminal client, composed server and tool loop (extra; client written 27 Nov; composed server and tool loop built 28 Nov)
 Delivers: a terminal client that lists tools, loads prompts and runs commands (`code/app/client.py`, tested over a fake session), and a composed server that mounts Nova and Brown behind one endpoint with one end-to-end prompt (not written). Done when: `pytest tests/test_client.py -q` passes. The LLM that calls the tools from the client is not built.
 
 Evidence Ledger prompt: ask the tutor to report *Read statically* (`app/client.py` and the MCP adapter), and *Untested* (the MCP SDK calls, and the composed server, which is not written).
@@ -1859,61 +1897,131 @@ Evidence Ledger prompt: ask the tutor to report *Read statically* (`app/client.p
 
 **Done when:** the design note exists and the tutor has reviewed the answers.
 
-### Stage 9b.2: The composed server (design only)
+### Stage 9b.2: The composed server (built 28 Nov, offline)
 
-**Goal:** the learner can explain how one endpoint mounts Nova and Brown and adds one end-to-end prompt, without merging their code.
+**Goal:** the learner can explain how one FastMCP v1 server serves the Nova and Brown tools, prompts and resources, and how a parity test keeps the names in step.
 
-**Files the learner creates or edits:** none. A design note is optional.
+**Files the learner creates or edits:** `app/servers/composed_server.py` (the tuples, the registration loop, and `full_article_workflow`), and a parity test in `tests/test_composed_server.py`.
 
-**Reference:** none. The in-process flow is `code/app/graph.py:68-91` (`run_blog`), which the composed server would expose through one prompt.
+**Reference:** `code/app/servers/composed_server.py:15-18` (the four tuples), `:20-27` (registration with `mcp.tool()`, `mcp.prompt()`, `mcp.resource(uri)`), `:30-39` (`full_article_workflow`). Tests: `code/tests/test_composed_server.py:11-16` (name helpers), `:19-25` (tool union), `:28-32` (prompts), `:35-38` (resources).
 
-**Concepts to look up:** FastMCP mounting or proxying, tool name prefixes, one prompt that calls tools in order.
+**Concepts to look up:** `FastMCP.tool()`, `FastMCP.prompt()`, `FastMCP.resource(uri)` (each returns a decorator that returns the function), `list_tools` and `list_prompts` (async), and why FastMCP v1 has no `mount`. The mount is in the separate `fastmcp` package (ADR-010).
 
 **Concept questions before coding:**
-1. Why compose at the protocol level and not merge the code?
-<details><summary>Answer key (tutor only)</summary>Each agent keeps its own dependencies and release cycle. A protocol boundary lets either side change without touching the other.</details>
-2. What does the single end-to-end prompt add over the two prompts?
-<details><summary>Answer key (tutor only)</summary>It fixes the order: research, then write, on the same folder. A client that loads only one prompt cannot run the whole job.</details>
+1. Why not merge the two code bases into one file?
+<details><summary>Answer key (tutor only)</summary>Each agent keeps its own dependencies, Python version and release cycle. The composed server imports the wrappers and registers them, so either server can change without the other being touched.</details>
+2. Why register the same functions again instead of copying them?
+<details><summary>Answer key (tutor only)</summary>Registration keeps one function per tool. A copy would drift, and the parity test would not catch a bug inside the shared function.</details>
 
 **Pseudocode:**
-1. Create one server; mount the Nova and Brown servers.
-2. Add a prompt that lists the research steps and then the writing steps, on the same folder.
-3. Test the composed tool list and prompt list offline with the same parity approach as Phase 2 and 6.
+1. Create one `FastMCP("nova-brown-composed")`.
+2. For each function in the Nova and Brown tuples, call `mcp.tool()(fn)`.
+3. For each prompt function, call `mcp.prompt()(fn)`. For each resource, call `mcp.resource(uri)(fn)` with the same URI the source server uses.
+4. Add `full_article_workflow`: Nova's research prompt text, then Brown's write prompt text, both on the same article folder.
+5. In the test, compare the composed names with the union of the two servers' names, for tools, prompts and resources.
 
-**Learner writes:** a design note: the mount, the prompt order, and the parity test to add.
+**Learner writes:**
+- `app/servers/composed_server.py` with the four tuples, the two registration loops, the two resource lines, and the end-to-end prompt.
+- In `tests/test_composed_server.py`, one test that the composed tool names equal the union of the two servers' names.
 
-**Review checklist (tutor):** the note names the mount, the prompt order, and how the names are kept unique.
+**Review checklist (tutor):**
+- Each tuple names functions that exist in `nova_server.py` or `brown_server.py`.
+- The registration loop uses the decorator form that returns the function, so the tests can still call the wrapper directly.
+- The resource URIs match the two servers exactly (`resource://config/app`, `resource://profiles/style`).
+- `full_article_workflow` lists the research steps before the writing steps.
+- The module has no `FastMCP` logic beyond registration (no copied bodies).
 
-**Common mistakes:** merging the two servers' code. The point of composition is to keep them separate.
+**Common mistakes:**
+- Adding a new tool to `nova_server.py` and forgetting the tuple. The parity test fails; the fix is the tuple, not the test.
+- Passing `uri=` to `mcp.resource` as a keyword in the wrong place. Check the signature: the URI is the first positional argument.
+- Writing the writing step first in the end-to-end prompt. The writer needs `research.md`, so research must come first.
 
-**Verify:** the note exists and answers the two concept questions.
+**Verify:** from `code/`, `pytest tests/test_composed_server.py -q` gives 5 passed.
 
-**Known reference issues:** no code. The in-process `run_blog` covers the same flow offline.
+**Known reference issues:** the composed server is not run over stdio or HTTP (`python -m app.servers.composed_server`). Only the registration and one tool call are tested in-process.
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. Why not merge the two code bases?
-   Points: separate dependencies, Python versions and release cycles.
-2. What does the composed prompt fix?
-   Points: the order of research and writing on one folder.
-3. Which offline check covers the flow today?
-   Points: `test_article_files.py` and `test_nova_rounds.py` through `run_blog`.
+1. Why is there no mount in FastMCP v1?
+   Points: mount is in the separate `fastmcp` package; the repo pins `mcp<2` (ADR-010).
+2. What does the parity test catch?
+   Points: a tool, prompt or resource added to one server but not to the composed server.
+3. What order does `full_article_workflow` use?
+   Points: research first (Nova), then writing (Brown), on the same folder.
 </details>
 
-**Done when:** the design note exists and the tutor has reviewed the answers.
+**Done when:** the parity test passes and the learner can explain why the functions are registered, not copied.
+
+### Stage 9b.3: The LLM tool loop with a step cap (built 28 Nov, scripted model)
+
+**Goal:** the learner can explain and build a loop in which the model picks tools through LangChain tool calling, the code runs them, and a cap ends the loop.
+
+**Files the learner creates or edits:** `app/agents/tool_loop.py` (new) and `tests/fakes_tools.py` (the `ScriptedToolModel`). The tests are in `tests/test_tool_loop.py`.
+
+**Reference:** `code/app/agents/tool_loop.py:22` (`MAX_TOOL_STEPS`), `:25-27` (`StepCapReached`), `:36-48` (`as_tools`), `:51-59` (`_run_call`), `:62-79` (`run_tool_loop`). Fakes: `code/tests/fakes_tools.py:18-34` (`ScriptedToolModel`), `:37-39` (`call`). Tests: `code/tests/test_tool_loop.py:62-68` (cap), `:70-82` (the last-step refusal).
+
+**Concepts to look up:** `BaseChatModel.bind_tools`, `AIMessage.tool_calls` (dicts with `name`, `args`, `id`), `ToolMessage(tool_call_id=...)`, `StructuredTool.from_function(func=... or coroutine=...)`, `BaseTool.ainvoke`.
+
+**Concept questions before coding:**
+1. Why must the code, not the model, set the stop?
+<details><summary>Answer key (tutor only)</summary>A model can keep asking for tools forever. The step cap is the only bound on cost and latency, so it lives in code where a test can check it.</details>
+2. Why return a tool error to the model instead of raising?
+<details><summary>Answer key (tutor only)</summary>The model can recover, for example by trying other arguments or another tool. A raised exception ends the run with no message the model can use. The error is still visible in the messages.</details>
+
+**Pseudocode:**
+1. Wrap each plain function with `as_tools`: name from the function, description from the docstring.
+2. Bind the tools to the model once with `bind_tools`.
+3. For step 1 to `max_steps`: call the model with the messages so far; append its reply.
+4. If the reply has no tool calls, return its text with the step count.
+5. If this is the last allowed step, raise `StepCapReached` and do not run the requested tools.
+6. For each tool call: run the tool, or record an "unknown tool" or error result; append a `ToolMessage` with the call's `id`.
+
+**Learner writes:**
+- `app/agents/tool_loop.py`: `MAX_TOOL_STEPS`, `StepCapReached`, `LoopResult`, `as_tools`, `run_tool_loop`.
+- `tests/fakes_tools.py`: `ScriptedToolModel` (a `BaseChatModel` whose `bind_tools` returns itself and whose `_generate` pops the script; an empty script raises).
+
+**Review checklist (tutor):**
+- The model is called at most `max_steps` times (`test_step_cap_stops_a_model_that_never_finishes`).
+- On the last step, the requested tool is not run (`test_step_cap_does_not_run_the_tool_on_the_last_step`).
+- Each `ToolMessage` carries the `tool_call_id` of the call it answers.
+- An unknown tool name returns an error result and does not raise.
+- `as_tools` refuses a duplicate name with `ValueError`.
+- The loop has no `user_id` or other identity argument; identity never comes from the model.
+
+**Common mistakes:**
+- Counting the step after running the tools. The cap is then one step too high; the test counts model calls.
+- Returning the last text at the cap. A half answer looks like success; raise instead.
+- Using `FakeListChatModel` for tool calls. It has no `bind_tools`, so the test fails with `NotImplementedError`.
+
+**Verify:** from `code/`, `pytest tests/test_tool_loop.py -q` gives 11 passed.
+
+**Known reference issues:** the live Azure chat model supports `bind_tools` (`AzureChatOpenAI`), but the loop has not been run against a live deployment. The terminal client does not drive this loop yet (`code/README.md`, open items).
+
+**Recall questions after the stage:**
+<details><summary>Recall questions (tutor asks, learner answers first)</summary>
+
+1. What is the default step cap?
+   Points: `MAX_TOOL_STEPS` = 6 model calls.
+2. What happens on the last step if the model asks for a tool?
+   Points: `StepCapReached` is raised; the requested tool is not run.
+3. Where does a tool error go?
+   Points: into a `ToolMessage` for the model, as JSON with an `error` key.
+</details>
+
+**Done when:** `pytest tests/test_tool_loop.py -q` passes and the learner can state the worst-case number of model calls.
 
 ### Phase 9b end
 
-- **Evidence Ledger prompt:** ask the tutor to report *Read statically* (the design notes), and *Untested* (all of it; no code was written).
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (the offline suites for the composed server, the tool loop and the transcript reader, after the 28 Nov build pass), *Read statically* (the terminal client, `McpSession` and `connect_stdio`), and *Untested* (the stdio and HTTP runs, and the live tool loop).
 - **Four senior interview questions:**
   1. What is the difference between a tool and a prompt in MCP?
   <details><summary>Hint</summary>A tool does something. A prompt is a template the client sends to the model. Nova has both.</details>
   2. How do you keep tool names unique when servers are mounted together?
-  <details><summary>Hint</summary>A prefix per server, or a naming rule. The client otherwise cannot tell two `research_round` tools apart.</details>
+  <details><summary>Hint</summary>A prefix per server, or a naming rule. In this repo the names are unique by construction, and a parity test checks them.</details>
   3. What is the risk of a loop with no cap?
-  <details><summary>Hint</summary>Cost and latency grow without bound, and a bad tool result can keep the model calling.</details>
+  <details><summary>Hint</summary>Cost and latency grow without bound, and a bad tool result can keep the model calling. The cap is in code and tested.</details>
   4. Why keep a design note for something you have not built?
-  <details><summary>Hint</summary>It records the decision before the code, so the build can be checked against it and the gap is visible.</details>
+  <details><summary>Hint</summary>It records the decision before the code, so the build can be checked against it and the gap is visible. ADR-010 is the record for the composed server and the loop.</details>
 
 ---

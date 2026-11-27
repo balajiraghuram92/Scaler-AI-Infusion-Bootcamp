@@ -1,6 +1,6 @@
 # p16: Understand the system before you deploy it (system design)
 
-**Status:** designed and written, not run. Fix pass 27 Nov 2026: scope table added (section 0), site decision maths added (Phase 5). Open-items pass 27 Nov 2026 (read statically): the reorder package split into three modules under 150 lines, the zero-demand choice stated (section 12, item 4), TOUR Part 1 and Part 3 re-checked against p15's code. Course: "Understand the system before you deploy it". Cloud target is Azure, per [`TRIP_BUDDY_HANDOFF.md`](../../../../TRIP_BUDDY_HANDOFF.md).
+**Status:** designed and written, not run. Build pass 28 Nov 2026: zero demand refused to match p15 (section 12, items 1 and 4), with tests. Fix pass 27 Nov 2026: scope table added (section 0), site decision maths added (Phase 5). Open-items pass 27 Nov 2026 (read statically): the reorder package split into three modules under 150 lines, the zero-demand choice stated (section 12, item 4), TOUR Part 1 and Part 3 re-checked against p15's code. Course: "Understand the system before you deploy it". Cloud target is Azure, per [`TRIP_BUDDY_HANDOFF.md`](../../../../TRIP_BUDDY_HANDOFF.md).
 **Architecture:** not repeated here. Read [p15's DESIGN](../../p15-inventory-start-here/docs/DESIGN.md) first. This project covers three things: the reorder maths in `code/reorder/maths.py` (including the site's decision, quantity and days-left formulas), a tour of p15's code in [`TOUR.md`](TOUR.md), and the site's AWS-to-Azure mapping (TOUR Part 3).
 
 ## 0. Scope from the site page
@@ -158,7 +158,7 @@ class Result:
     def ok(self) -> bool: ...
 ```
 
-Input rules, applied in this order: must be a `Decimal` or `int` (not `bool` or `float`), must be finite, must be zero or more, and must be above zero for the named divisors (`order_cost`, `holding_cost_per_unit_year`).
+Input rules, applied in this order: must be a `Decimal`, an `int`, or a numeric string such as `"12"` (`bool` and `float` are refused), must be finite, must be zero or more, and must be above zero for the named divisors (`avg_daily_demand` in the reorder point and the site decision, `order_cost` and `holding_cost_per_unit_year` in EOQ).
 
 ## 7. Data and memory
 
@@ -181,11 +181,12 @@ None. The module keeps no state and reads no files. Inputs come in as arguments.
 | Non-numeric text, for example "twelve" | `Result(error=...)` with "must be a number" | Checked in `_to_decimal`. Review pass: this row was missing | `test_non_numeric_text_is_refused` |
 | Zero holding cost (division) | `Result(error=...)` | Checked before dividing | `test_zero_holding_cost_is_refused` |
 | Zero order cost | `Result(error=...)` | Checked before the square root | `test_zero_order_cost_is_refused` |
-| Zero demand | Value 0, not an error | Valid input | `test_zero_demand_gives_zero_eoq` and the reorder-point test |
+| Zero demand in the reorder point and the site decision | `Result(error=...)` with "avg_daily_demand must be above zero" (decided 28 Nov, p15's rule) | `_prepare(..., positive=...)` in `maths.py` and `decision.py` | `test_zero_demand_is_refused_like_p15`, `test_zero_demand_is_refused_whatever_the_stock_level` |
+| Zero demand in EOQ | Value 0, not an error. EOQ is not in p15, so p15's rule does not apply | Valid input | `test_zero_demand_gives_zero_eoq` |
 | Value rounds the wrong way | Result one unit too low | Ceiling everywhere | `test_rounds_up_not_to_nearest` |
 | Very large input | Decimal precision is 28 digits by default | Fine for unit counts. Note it, do not change it | Not tested. Add a case if you use money-scale values |
 | Stock equal to the reorder point | Reorder now, with quantity = ROP + d x L - stock | `<=` on purpose, as the site says | `test_stock_equal_to_reorder_point_triggers_an_order` |
-| Zero demand with stock above the reorder point | `Result(error=...)`: days left is undefined | Checked before dividing by demand | `test_zero_demand_with_stock_above_rop_has_no_days_left` |
+| Zero demand with stock above the reorder point | `Result(error=...)`: refused before any division (28 Nov) | `positive` set on `_prepare` | `test_zero_demand_is_refused_whatever_the_stock_level` |
 | Negative current stock | `Result(error=...)` | Name in the message | `test_negative_current_stock_is_an_error_value` |
 | Float current stock | `Result(error=...)` with "not float" | Refused, as for every input | `test_float_current_stock_is_refused` |
 
@@ -202,10 +203,10 @@ None. The module keeps no state and reads no files. Inputs come in as arguments.
 
 ## 12. Open questions
 
-1. p15 now computes the reorder point with its own copy of the formula (`app/agent/reorder.py`, its ADR-006), and this package has a second copy. Which copy is the source of truth, and how are the two kept equal? The two differ on zero demand (p15 refuses it, this package returns 0) and on the rounding of days (p15 rounds to one decimal). Choosing the source and the cross-check tests is a design change with its own tests and an ADR. Adding EOQ to `draft_reorder` is a further change, and it needs the order and holding costs, which p15 does not store.
+1. **Decided 28 Nov 2026: reference default; learner may change.** p15's `app/agent/reorder.py` (its ADR-006) is the source of truth for the reorder maths. This package mirrors it on zero demand: a demand of zero is refused with an error value, in `reorder_point` and `reorder_decision` (`test_zero_demand_is_refused_like_p15`, `test_zero_demand_is_refused_whatever_the_stock_level`). **Still open:** the rounding of days. p15 rounds days to one decimal place (half to even, so 1.25 gives 1.2); this package keeps the exact value (1.25), and the site shows "about 1.2". No test compares the two copies yet. Choosing whether days are rounded, and adding cross-check tests with p15's numbers, is a design change with its own tests. Adding EOQ to `draft_reorder` is a further change, and it needs the order and holding costs, which p15 does not store.
 2. Supplier pack sizes: round EOQ to a multiple of the pack size. Where does the pack size live: the products table or the supplier?
 3. Demand variation: replace the z-score with the empirical quantile of daily sales once there is history.
-4. **Stated choice (27 Nov pass): zero demand with stock above the reorder point is an error value, not a number.** `reorder_decision` cannot compute days left, because it would divide by zero. The alternatives were: (a) infinite days left, (b) a sentinel such as 9999, and (c) an error value, which we chose: `Result(error="avg_daily_demand must be above zero to count days left")`. Reasons: an infinite or sentinel number looks like data to an agent or a user, and a model that reads "9999 days" may quote it. An error value is explicit, and the caller can say "days left is undefined because nothing sells". The site is silent on this case. Test: `test_zero_demand_with_stock_above_rop_has_no_days_left` (`tests/test_site_decision.py`). Revisit it if a live caller needs a number.
+4. **Decided 28 Nov 2026: reference default; learner may change (replaces the 27 Nov choice).** Zero demand is refused before any division, for every stock level, because p15 refuses it. The 27 Nov choice was an error value only when stock was above the reorder point, and a zero-demand case with stock at or below the reorder point returned a quantity. Both now return `Result(error="avg_daily_demand must be above zero")`. Reason: one rule in both packages, so an agent cannot get a reorder from p16 that p15 refuses. Tests: `test_zero_demand_is_refused_like_p15` (`tests/test_reorder_maths.py`), `test_zero_demand_is_refused_whatever_the_stock_level` (`tests/test_site_decision.py`). Zero demand in EOQ is still a value of 0, because EOQ does not exist in p15. Revisit both if a live caller needs a number for zero demand.
 
 ## 13. Four senior interview questions
 

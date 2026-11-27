@@ -2,10 +2,15 @@
 
 Statuses: uploaded, queued, processing, indexed, failed. A job is retried with back-off (10 s, 30 s,
 60 s) and after MAX_ATTEMPTS it stays failed, which is the dead-letter state (site Module 4).
+
+JobRepository is the interface. JobStore (this file) is the in-memory fake used by the tests. PgJobStore
+(pg_jobs.py) is the durable table, created by migrations/001_ingest_jobs.sql. Both pass the same contract
+tests (tests/test_job_store.py), so the worker and intake never know which one they hold.
 """
 
 from dataclasses import dataclass, replace
 from enum import Enum
+from typing import Protocol
 
 
 class JobStatus(str, Enum):
@@ -36,8 +41,27 @@ class JobRecord:
     error: str = ""
 
 
+class JobRepository(Protocol):
+    """What intake and the worker need from job storage. Every call is scoped by tenant_id."""
+
+    def create(self, record: JobRecord) -> JobRecord: ...
+
+    def get(self, tenant_id: str, doc_id: str) -> JobRecord | None: ...
+
+    def find_by_hash(self, tenant_id: str, sha256: str) -> JobRecord | None: ...
+
+    def update(self, tenant_id: str, doc_id: str, **changes: object) -> JobRecord: ...
+
+    def remove(self, tenant_id: str, doc_id: str) -> bool: ...
+
+    def list_unfinished(self) -> list[JobRecord]: ...
+
+
+UNFINISHED = (JobStatus.QUEUED, JobStatus.PROCESSING)
+
+
 class JobStore:
-    """In-memory store, one process only. A database table replaces it in production (ADR-005)."""
+    """In-memory fake for the tests. It loses its jobs on restart, which is why production uses PgJobStore."""
 
     def __init__(self) -> None:
         self._jobs: dict[tuple[str, str], JobRecord] = {}
@@ -71,3 +95,6 @@ class JobStore:
             return False
         self._by_hash.pop((tenant_id, record.sha256), None)
         return True
+
+    def list_unfinished(self) -> list[JobRecord]:
+        return [record for record in self._jobs.values() if record.status in UNFINISHED]

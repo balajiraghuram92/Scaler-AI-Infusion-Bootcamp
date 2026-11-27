@@ -98,3 +98,7 @@ def test_deadlines_follow_the_acknowledgement_and_resolution_windows():
     assert deadline_status(received, date(2026, 4, 20), acknowledged=True, resolved=False) == "ok"
     assert deadline_status(received, date(2026, 5, 20), acknowledged=True, resolved=False) == "resolve_overdue"
     assert deadline_status(received, date(2026, 5, 20), acknowledged=False, resolved=True) == "closed"
+
+
+def test_partial_coverage_review_is_off_by_default():
+    assert Gates().review_partial_coverage is False  # gates.json turns it on; the code default stays off (28 Nov)

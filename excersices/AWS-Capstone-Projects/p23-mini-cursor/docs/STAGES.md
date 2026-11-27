@@ -131,7 +131,7 @@ Delivers `app/errors.py` and the path rules in `app/guards.py`, including the de
 
 **Goal:** `GuardError`, `ToolError` and `ActionError` exist, and `Workspace.resolve()` refuses absolute paths, `..` and symlinks out of the root.
 **Files:** `app/errors.py`, `app/guards.py`, `tests/test_guards.py` (first half: refused, allowed, and link tests).
-**Reference:** `code/app/errors.py:1-15`; `code/app/guards.py:37-63` (`Workspace`, `__init__` at 40, `resolve` at 45-59, `rel` at 61-63); `code/tests/test_guards.py:34-53` (`REFUSED`, `ALLOWED`), `code/tests/test_guards.py:54-82` (refused and allowed tests, file link).
+**Reference:** `code/app/errors.py:1-15`; `code/app/guards.py:37-63` (`Workspace`, `__init__` at 42, `resolve` at 47-59, `rel` at 61-63); `code/tests/test_guards.py:34-53` (`REFUSED`, `ALLOWED`), `code/tests/test_guards.py:54-82` (refused and allowed tests, file link).
 **Concepts:** `Path.resolve()`, `Path.is_relative_to`, `Path.is_absolute`, `os.symlink`, `pytest.skip` when symlinks are not allowed, `pytest.raises(GuardError, match=...)`.
 **Concept questions:**
 1. Why does `resolve()` call `Path.resolve()` before the containment check? <details><summary>Answer key (tutor only)</summary>A symlink changes the real path. Only the resolved path shows where the file really is.</details>
@@ -1124,3 +1124,170 @@ No stages. Each stretch goal has a row in DESIGN section 0 (S42 to S46) and, whe
 - Git checkpoints and undo: auto-commit before each approved write. It needs a repo the agent may write to; that touches the workspace rule.
 - Docker for pytest: the real fix for open question 1. It needs Docker and a network policy.
 - AST code search: a search by function and class name. It needs a parser dependency.
+
+## Phase 11: Denylist keyword boundary and line-ending edge cases (28 Nov build pass)
+
+Delivers: a denylist that refuses `token` and `password` as keywords but allows `tokenizer.py`, and tests for the line-ending rule on the Windows cases a checkout produces. Owner decisions, 28 Nov 2026: reference defaults, learner may change (DESIGN open question 6 and section 12 item 7). Done when: `pytest -q tests/test_denylist.py tests/test_newline_detect.py tests/test_newlines.py` passes.
+
+### Stage 11.1: The denylist keyword boundary
+
+**Goal:** a keyword followed by another letter is allowed; a plural or a separator is still refused. The security intent is unchanged: secrets stay refused.
+
+**Files the learner creates or edits:** `app/guards.py` (the `DENY_NAME` pattern at `:11-16`, the check at `:26`). Tests: `tests/test_denylist.py` (new).
+
+**Concepts to look up:** regular expressions, negative lookahead `(?!...)`, `re.IGNORECASE`, `PurePosixPath.parts`, why a denylist is a name rule and not a content rule.
+
+**Concept questions before coding:**
+1. What does `(?![a-rt-z])` allow after the keyword?
+   <details><summary>Answer key (tutor only)</summary>
+
+   A plural `s` and the end of the name, `.`, `_` or `-`. A letter that makes another word (`i` in `tokenizer`) is refused by the lookahead, so the pattern does not match there.
+   </details>
+2. Why keep `session_token.json` refused?
+   <details><summary>Answer key (tutor only)</summary>
+
+   The keyword is followed by a dot, so it is a token file name. It may hold a credential.
+   </details>
+3. What does this rule not catch?
+   <details><summary>Answer key (tutor only)</summary>
+
+   A secret inside a file with an unrelated name. The rule checks names, not contents (DESIGN open question 6).
+   </details>
+
+**Pseudocode:**
+1. Keep the existing alternatives: `.env`, `.git`, `.ssh`, `.aws`, key extensions, and `id_rsa` names.
+2. Add the negative lookahead after the keyword group: the next character is not a letter, except `s`.
+3. Keep `re.IGNORECASE` so `TOKEN.txt` is refused too.
+
+<details><summary>View code: guards.py lines 11-16</summary>
+
+```python
+11  # 28 Nov 2026: a keyword followed by another letter (tokenizer.py, passwordless) is no longer refused.
+12  # A plural (tokens.txt) or a separator (session_token.json) still is. Decided as a reference default.
+13  DENY_NAME = re.compile(
+14      r"^(\.env(\..+)?|\.git|\.ssh|\.aws|.*\.(pem|key|p12|pfx)|id_(rsa|ed25519)(\.pub)?"
+15      r"|.*(secret|credential|password|token|api[ _-]?key)(?![a-rt-z]).*)$",   # <-- line 15: the lookahead
+16  re.IGNORECASE,
+```
+</details>
+
+<details><summary>Reference fix (try it yourself first)</summary>
+
+```python
+15      r"|.*(secret|credential|password|token|api[ _-]?key)(?![a-rt-z]).*)$",   # <-- changed
+```
+</details>
+
+<details><summary>Full reference code: guards.py (try it yourself first, then compare)</summary>
+
+Read `code/app/guards.py` (63 lines). The changed parts are the comment at `:11-12` and the pattern at `:13-16`.
+</details>
+
+**Learner writes:**
+- [ ] the lookahead in `DENY_NAME`
+- [ ] the parametrised tests in `tests/test_denylist.py`
+
+**Review checklist (tutor):**
+1. `tokenizer.py` is allowed and `session_token.json` is refused (`tests/test_denylist.py`).
+2. The pattern still has `re.IGNORECASE` (`guards.py:16`).
+3. The `.env` and key-extension rules are unchanged.
+
+**Common mistakes:**
+- Using `(?!letter)` without the `s` exception. Spot: `tokens.txt` is allowed, which is a weakening.
+- Anchoring the lookahead in the wrong place. Spot: `tokenizer` is still refused.
+- Changing the rule without a test for each name class.
+
+**Verify:** `pytest -q tests/test_denylist.py`. Pass: every case passes.
+
+**Known reference issues:** the rule is a name rule. A secret in a file with an unrelated name is not caught (DESIGN open question 6).
+
+**Teaching-tip exercise:** list three real file names a learner might have, and say whether the new rule refuses each.
+
+**Recall questions after the stage:**
+1. Why is the lookahead on the right, not the left?
+   <details><summary>Answer key (tutor only)</summary>
+
+   Points: the left side (`mytoken`) is still refused; only a longer word on the right is allowed.
+   </details>
+2. Is `passwordless_notes.md` a leak risk?
+   <details><summary>Answer key (tutor only)</summary>
+
+   Points: it is allowed by name; the content rule is not built, so a secret inside it would not be caught.
+   </details>
+3. What is the sandbox decision, and why?
+   <details><summary>Answer key (tutor only)</summary>
+
+   Points: opt-in, because a default wrapper that is not installed would break every run (DESIGN section 12 item 7).
+   </details>
+
+**Done when:** `tests/test_denylist.py` passes and `tokens.txt` is still refused.
+
+### Stage 11.2: Line endings on a Windows checkout
+
+**Goal:** the line-ending detection rule gives the right answer for a stray LF in a CRLF file, a stray CRLF in an LF file, and a file with no breaks.
+
+**Files the learner creates or edits:** `tests/test_newline_detect.py` (new). The rule is `app/tools/newlines.py::detect_newline` at `:14-18`.
+
+**Concepts to look up:** bytes versus text mode, `bytes.count`, `\r\n`, the majority rule.
+
+**Concept questions before coding:**
+1. Why count bytes and not lines?
+   <details><summary>Answer key (tutor only)</summary>
+
+   Points: text mode has already changed CRLF to LF. Only the bytes show the original ending.
+   </details>
+2. Why does a file with no line breaks come back LF?
+   <details><summary>Answer key (tutor only)</summary>
+
+   Points: there is nothing to decide, and LF is the model's text form.
+   </details>
+
+**Pseudocode:**
+1. Count `\r\n` and `\n` in the raw bytes.
+2. Return CRLF when at least half the breaks are CRLF, otherwise LF.
+
+**Learner writes:**
+- [ ] `tests/test_newline_detect.py` (six tests)
+
+**Review checklist (tutor):**
+1. The mostly-CRLF case returns CRLF (`test_a_mostly_crlf_file_with_one_stray_lf_is_crlf`).
+2. The one-CRLF-in-LF case returns LF.
+3. `from_lf` does not double a CR the model typed.
+
+**Common mistakes:**
+- Counting lines with `splitlines`. Spot: the byte count is lost.
+- Testing only the all-CRLF case.
+
+**Verify:** `pytest -q tests/test_newline_detect.py tests/test_newlines.py`.
+
+**Known reference issues:** no test runs on a real Windows checkout. Windows behaviour is read statically (open item).
+
+**Teaching-tip exercise:** on a Windows machine, check one file with `git config core.autocrlf` and say which ending the checkout gives.
+
+**Recall questions after the stage:**
+1. What rule decides CRLF?
+   <details><summary>Answer key (tutor only)</summary>
+
+   Points: CRLF when `crlf * 2 >= lf` (at least half the breaks).
+   </details>
+2. Why does `from_lf` normalise first?
+   <details><summary>Answer key (tutor only)</summary>
+
+   Points: a model may send CRLF; without normalising, the write doubles the CR.
+   </details>
+3. What is still unverified?
+   <details><summary>Answer key (tutor only)</summary>
+
+   Points: a real Windows run.
+   </details>
+
+**Done when:** all six detection tests pass.
+
+### Phase 11 end
+
+- **Evidence Ledger prompt:** list *Ran & Passed* (`test_denylist.py`, `test_newline_detect.py`, `test_newlines.py`, with the summary line), *Read statically* (`guards.py`, `newlines.py`), and *Untested* (a real Windows checkout and a file with a secret under an unrelated name).
+- **Four senior interview questions:**
+  1. Why is a name rule weaker than a content rule? <details><summary>Hint</summary>A secret can sit under a harmless name. Reference: `app/guards.py:13-16`.</details>
+  2. When is a keyword boundary a security change? <details><summary>Hint</summary>When it lets a new name through. The `s` exception keeps plurals refused.</details>
+  3. Why keep the sandbox opt-in? <details><summary>Hint</summary>A default that is not installed breaks every run, and a silent skip is worse than a visible refusal.</details>
+  4. What would you test first on Windows? <details><summary>Hint</summary>A CRLF file through `read_file` and `write_file`, and the process-tree kill on timeout.</details>

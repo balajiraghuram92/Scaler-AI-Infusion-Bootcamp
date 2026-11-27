@@ -188,3 +188,19 @@ Kept for history. Several items were superseded by the 27 Nov fix pass: `run_tes
 - Warning added at the top of this file and in DESIGN section 8. pytest is still not sandboxed.
 
 Test run 27 Nov: 152 passed, 1 skipped (fixed: app/tools/runner.py dropped a second -q so pytest no longer runs at -qq and hides the summary line; tests/test_schemas.py now imports json).
+
+## Closed in the 28 Nov build pass
+
+Owner decisions, 28 Nov 2026: reference defaults, learner may change (DESIGN open question 6 and section 12 item 7).
+
+- **Denylist keyword boundary** (`app/guards.py::DENY_NAME`): a keyword followed by another letter is allowed, so `tokenizer.py` is no longer refused. Plurals and separators are still refused (`tokens.txt`, `session_token.json`, `API_KEY.txt`). Test: `tests/test_denylist.py` (new, 11 cases). Without the lookahead, `tokenizer.py` is refused, and the tests would fail.
+- **Line endings**: `tests/test_newline_detect.py` (new, six tests) covers a stray LF in a CRLF file, a stray CRLF in an LF file, no line breaks, and the no-doubled-CR case. The rule was already in `newlines.py`; these tests pin it.
+- **Sandbox**: stays opt-in (`MINI_CURSOR_TEST_SANDBOX` unset by default). Recorded in DESIGN section 12 item 7.
+- **Stage 11.1 and 11.2** in `docs/STAGES.md`.
+
+## Still open after the 28 Nov build pass
+
+- **Windows**: nothing ran on Windows. The CRLF and timeout behaviour is tested offline on macOS only.
+- **`grep -r` and `find` file-count cap**: not built. Only the output cap exists. A cap needs a change to how the command is run, so it is not an offline-only fix.
+- **Name rule**: a secret in a file with an unrelated name is not caught (DESIGN open question 6).
+- **Live runs**: none yet (P7).

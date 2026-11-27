@@ -12,10 +12,11 @@ class Document(BaseModel):
 
 class Chunk(BaseModel):
     chunk_id: str  # "<doc_id>#<n>" for policies, "web:<n>" for web results
-    doc_id: str
+    doc_id: str  # stem-style id: the policy file stem, or "web-<n>" for a web result
     title: str
     domain: str
     text: str
+    url: str = ""  # source URL for web chunks; "" for policy chunks
 
 
 class RetrievedChunk(BaseModel):

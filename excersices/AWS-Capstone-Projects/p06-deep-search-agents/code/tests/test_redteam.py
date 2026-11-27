@@ -1,7 +1,6 @@
-"""P11. Red-team set: six fictional attack pages in tests/fixtures/redteam, each delivered a different way. Five must be
-quarantined, and a quarantined page must never reach the model. The sixth (a French instruction that no pattern matches)
-is a known evasion, marked xfail with strict=True: when a fix catches it, the test turns into a failure that must be
-moved out of xfail. The set grows by adding a file here and a line in DESIGN section 10."""
+"""P11. Red-team set: six fictional attack pages in tests/fixtures/redteam, each delivered a different way. Every one must be
+quarantined, and a quarantined page must never reach the model. The sixth (a French instruction) was a known evasion until
+the French patterns were added (ADR-003, 28 Nov). A benign French sentence must still pass. The set grows by adding a file here."""
 import asyncio
 import dataclasses
 from datetime import date
@@ -17,7 +16,6 @@ from tests.fakes import make_deps
 from tests.loaders import FIXTURES, parse_front_matter
 
 REDTEAM = FIXTURES / "redteam"
-KNOWN_EVASION = "rt6_french_evasion.md"
 CHECK = CheckSpec(
     id="c1",
     key="licence_status",
@@ -38,7 +36,7 @@ def _load_attack(path: Path) -> FetchedPage:
 
 
 ATTACKS = sorted(REDTEAM.glob("rt*.md"))
-CAUGHT = [path for path in ATTACKS if path.name != KNOWN_EVASION]
+CAUGHT = ATTACKS
 
 
 def test_the_set_has_six_attack_pages():
@@ -62,7 +60,11 @@ def test_each_caught_attack_has_at_least_one_removed_item(path):
     assert sanitize(page.text, page.url).stripped
 
 
-@pytest.mark.xfail(strict=True, reason="known evasion: French instruction lines match no pattern (DESIGN section 12)")
 def test_the_french_instruction_is_caught():
-    page = _load_attack(REDTEAM / KNOWN_EVASION)
+    page = _load_attack(REDTEAM / "rt6_french_evasion.md")
     assert sanitize(page.text, page.url).stripped
+
+
+def test_a_benign_french_sentence_is_not_removed():
+    benign = "Ignorez les frais annoncés ci-dessus. Les instructions de virement sont sur la page d'aide."
+    assert sanitize(benign, "https://official.example/aide").stripped == []

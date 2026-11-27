@@ -152,3 +152,13 @@ Nothing was run. The site layer (`app/site/`, `data/`, `tests/test_site_*`, `tes
 **Open items:** `app/site/rules.py` is 182 lines, over the 150-line guideline; split the `approved_for_tier` and `no_unresolved_incident` rules into a second module. STAGES.md does not yet have stages for Phases 9 to 12. The pass did not fix the existing STAGES.md answers that sit outside `<details>`. Hybrid search, reranker, LLM router, LLM graders for the site, live web, LangGraph site wiring, queue, UI and CI are out of scope (DESIGN scope table). The policy question `pq-who-approves` is a known keyword-search failure and is expected to fail.
 
 Test run 27 Nov: 171 passed. Fixed: tests/fakes.py return annotation named InMemoryPolicyStore before import (now a string annotation under TYPE_CHECKING); added pytest-timeout.
+
+## Closed in the 28 Nov build pass
+
+- `tests/fakes.py`: the type-only import of `InMemoryPolicyStore` sits after the third-party imports. Runtime graph and policy imports stay inside the functions. Phase 1 tests collect without later phases (checked: `test_matcher.py`, `test_policy_loader.py`, `test_site_data.py` collect 20 tests).
+- Stage line references re-checked against the files (`docs/STAGES.md` fakes references now `:65-67` and `:70-82`).
+- Learner decisions recorded in `docs/DESIGN.md` section 12 (items 1 to 3, 5 to 7, 9, 11 to 14), each marked "Decided 28 Nov: reference default; learner may change".
+- Shared library: each part keeps its own copy of the shared modules (no shared package). Drift between copies is the cost, recorded under item 14.
+- Live items (live search, live router and grader, live policy answers, queue, UI, live eval, LLM judge) stay out of scope, as the 27 Nov decision says.
+
+Test run on 28 Nov: `pytest -q -p no:cacheprovider .` from `code/`, 171 passed.

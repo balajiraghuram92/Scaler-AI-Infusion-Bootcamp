@@ -1,0 +1,75 @@
+{
+  "note": "FICTIONAL. Ten hand-labelled items for judge calibration (28 Nov). A human label is true when the item passes that judge's threshold (0.7 relevance, 0.8 groundedness). Labels are hand-written for the offline harness, not a live human study.",
+  "items": [
+    {
+      "id": "cal-01",
+      "question": "How quickly must a trade surveillance alert be closed?",
+      "contexts": ["Trade surveillance alerts must be closed within 2 business days of creation."],
+      "answer": "Alerts must be closed within 2 business days.",
+      "human": {"context_relevance": true, "groundedness": true, "answer_relevance": true}
+    },
+    {
+      "id": "cal-02",
+      "question": "How quickly must a trade surveillance alert be closed?",
+      "contexts": ["Gifts above 100 pounds must be declared to Compliance within 5 business days."],
+      "answer": "Alerts must be closed within 2 business days.",
+      "human": {"context_relevance": false, "groundedness": false, "answer_relevance": true}
+    },
+    {
+      "id": "cal-03",
+      "question": "Who must a confirmed case be escalated to?",
+      "contexts": ["Confirmed market abuse cases are escalated to the Chief Compliance Officer."],
+      "answer": "A confirmed case goes to the Chief Compliance Officer.",
+      "human": {"context_relevance": true, "groundedness": true, "answer_relevance": true}
+    },
+    {
+      "id": "cal-04",
+      "question": "Who must a confirmed case be escalated to?",
+      "contexts": ["Confirmed market abuse cases are escalated to the Chief Compliance Officer."],
+      "answer": "A confirmed case goes to the Chief Compliance Officer and the Board within 24 hours.",
+      "human": {"context_relevance": true, "groundedness": false, "answer_relevance": true}
+    },
+    {
+      "id": "cal-05",
+      "question": "How long must an alert record be kept?",
+      "contexts": ["Alert records are kept for 7 years from the date the alert is closed."],
+      "answer": "Alert records are kept for 7 years after closure.",
+      "human": {"context_relevance": true, "groundedness": true, "answer_relevance": true}
+    },
+    {
+      "id": "cal-06",
+      "question": "How long must an alert record be kept?",
+      "contexts": ["Alert records are kept for 7 years from the date the alert is closed."],
+      "answer": "The office canteen is open until 3 pm.",
+      "human": {"context_relevance": true, "groundedness": false, "answer_relevance": false}
+    },
+    {
+      "id": "cal-07",
+      "question": "Can an employee trade in a restricted security?",
+      "contexts": ["Staff may not deal in securities on the restricted list without written pre-clearance."],
+      "answer": "No. Staff need written pre-clearance before dealing in a restricted security.",
+      "human": {"context_relevance": true, "groundedness": true, "answer_relevance": true}
+    },
+    {
+      "id": "cal-08",
+      "question": "Can an employee trade in a restricted security?",
+      "contexts": ["Remote desk access must be approved by the IT security team."],
+      "answer": "Yes, staff may trade restricted securities at any time.",
+      "human": {"context_relevance": false, "groundedness": false, "answer_relevance": false}
+    },
+    {
+      "id": "cal-09",
+      "question": "What is the due diligence step before onboarding a vendor?",
+      "contexts": ["Vendor due diligence requires a signed security questionnaire before onboarding."],
+      "answer": "Before onboarding, the vendor must sign a security questionnaire.",
+      "human": {"context_relevance": true, "groundedness": true, "answer_relevance": true}
+    },
+    {
+      "id": "cal-10",
+      "question": "What is the due diligence step before onboarding a vendor?",
+      "contexts": ["Vendor due diligence requires a signed security questionnaire before onboarding.", "Gifts must be logged."],
+      "answer": "Vendors sign a security questionnaire, and the questionnaire is reviewed annually.",
+      "human": {"context_relevance": true, "groundedness": false, "answer_relevance": true}
+    }
+  ]
+}

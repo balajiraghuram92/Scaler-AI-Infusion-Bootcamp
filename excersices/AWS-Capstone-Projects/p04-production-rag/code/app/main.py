@@ -4,7 +4,8 @@ Run the API:   uvicorn app.main:get_app --factory --app-dir code
 Create tables: python -m app.main init-db
 Ingest a dir:  python -m app.main ingest pinecrest path/to/markdown_or_html_dir
 
-The job queue is in memory, so the worker thread runs in the same process as the API (ADR-005).
+Jobs are durable (ingest_jobs table), but the queue is in memory, so the worker thread runs in the same process
+as the API (ADR-005). On start-up, requeue_unfinished puts the saved jobs back on the queue.
 """
 
 import sys
@@ -32,11 +33,12 @@ from app.core.llminfo import get_embeddings, get_llm
 from app.ingest.blobs import LocalBlobStore
 from app.ingest.indexer import index_documents
 from app.ingest.intake import DocumentIntake
-from app.ingest.jobs import JobStore
 from app.ingest.loader import load_document
+from app.ingest.pg_jobs import PgJobStore, apply_job_migration
 from app.ingest.queue import JobQueue
-from app.ingest.worker import IngestWorker
-from app.retrieval.pgvector_store import PgVectorChunkStore, create_schema
+from app.ingest.worker import IngestWorker, requeue_unfinished
+from app.retrieval.pgvector_schema import create_schema
+from app.retrieval.pgvector_store import PgVectorChunkStore
 from app.retrieval.reranker import LLMReranker
 
 # Images need an OcrProvider. Without one, the ingest stops with OcrNotConfiguredError instead of skipping them.
@@ -72,10 +74,11 @@ def _start_worker(worker: IngestWorker) -> None:
 
 
 def get_app() -> FastAPI:
-    store, embeddings, _ = _store_and_embeddings()
+    store, embeddings, engine = _store_and_embeddings()
     service = build_service_from_env(store, embeddings)
-    jobs = JobStore()
+    jobs = PgJobStore(sessionmaker(engine))  # durable: queued jobs survive a restart
     queue = JobQueue(clock=time.monotonic)
+    requeue_unfinished(jobs, queue)
     worker = IngestWorker(jobs, queue, store, embeddings, embed_model_name())
     _start_worker(worker)
     intake = DocumentIntake(jobs, queue, LocalBlobStore(blob_root()), store)
@@ -86,6 +89,7 @@ def _cli(argv: list[str]) -> None:
     if argv == ["init-db"]:
         _, _, engine = _store_and_embeddings()
         create_schema(engine)
+        apply_job_migration(engine)
         print("schema ready")
         return
     if len(argv) == 3 and argv[0] == "ingest":

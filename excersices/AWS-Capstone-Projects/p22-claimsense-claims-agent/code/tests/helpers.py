@@ -15,6 +15,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 POLICY_PATH = FIXTURES / "policy.json"
 CLAIMS_PATH = FIXTURES / "claims.json"
 REVIEWER_ID = "33333333-3333-4333-8333-333333333333"  # a reviewer who owns none of the fixture claims
+TEST_TOKEN_SECRET = "test-only-secret-never-used-in-production-0123"  # 46 characters, passed to create_app
 CLAIM_FIELDS = (
     "policy_id",
     "incident_date",
@@ -24,6 +25,16 @@ CLAIM_FIELDS = (
     "claimed_amount",
     "documents",
 )
+
+
+def bearer(user_id: str, role: str = "claimant", ttl_seconds: int = 3600) -> dict[str, str]:
+    """Headers with a token signed by TEST_TOKEN_SECRET. The only way a test names a caller (app/auth.py)."""
+    from uuid import UUID
+
+    from app.auth import issue_token
+
+    token = issue_token(TEST_TOKEN_SECRET, UUID(user_id), role, ttl_seconds)
+    return {"Authorization": f"Bearer {token}"}
 
 
 def load_claims() -> list[dict[str, Any]]:

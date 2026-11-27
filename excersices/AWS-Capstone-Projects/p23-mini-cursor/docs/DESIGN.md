@@ -16,7 +16,7 @@ Source: the site's problem statement (`balajiraghuram92.github.io/AWS-Capstone/m
 | S6 | Tool `find_files(pattern)` (glob) | `app/tools/files.py` `find_files` (Phase 2, added this pass) | covered |
 | S7 | Tool `write_file(path, content)`, full file content | `app/tools/files.py` `write_file` with approval (Phase 2) | covered |
 | S8 | Tool `run_command(command)` with an allow-list | `app/tools/commands.py` `run_command` (Phase 4, added this pass) | covered |
-| S9 | Hosted `web_search` for newer facts | Design only: F9. Needs the provider's hosted tool and a live run | covered live only (not built here) |
+| S9 | Hosted `web_search` for newer facts | `app/tools/web_search.py` (`ask_with_web_search`, `extract_answer`), `tests/test_web_search.py` (4 offline tests on the reply parsing); not wired into `dispatch.py` or `agent.py` (Phase 8) | covered live only (the hosted call is not run) |
 | S10 | Loop runs every function call a reply returns, then sends the results back | Batch of up to 4 actions per reply, observations in order (`schemas.py` `parse_actions`, Phase 3; `agent.py`, Phase 5) | covered |
 | S11 | Stop after a maximum number of rounds, never leave a call unanswered | 12 replies (`config.py`), `step_limit` stop; each action gets an observation in the same round | covered |
 | S12 | Conversation memory across questions (`previous_response_id` on the site) | `ChatSession` message list, resent on each call; `new` clears it (ADR-004) | covered |
@@ -42,7 +42,7 @@ Source: the site's problem statement (`balajiraghuram92.github.io/AWS-Capstone/m
 | S32 | M4 Acceptance tests 1 to 5 pass, README explains setup in 5 commands | Tests 1, 2, 3 and 5 offline; test 4 live (S27). README setup is in `code/README.md` | covered except test 4 |
 | S33 | Terminal GIF for the portfolio | UI recording. Out of scope: the learner records it after a live run | out of scope (UI) |
 | S34 | Deliverables: `main.py`, `agent.py`, `tools.py`, `sample_project/`, `requirements.txt`, `.env.example`, README | `code/main.py`; `app/agent.py`; `tools.py` is the package `app/tools/` (naming only); `tests/fixtures/sample_project/`; `requirements.txt`; `.env.example`; `code/README.md` | covered (names differ from the site: the layout is the repo's package rule) |
-| S35 | Terminal transcripts of acceptance tests 1 to 5 | Live runs by the learner (P7). Offline tests are not transcripts | covered live only |
+| S35 | Terminal transcripts of acceptance tests 1 to 5 | None in code: the learner's live output (P7). Offline tests are not transcripts | out of scope (the learner's live output; no file here) |
 | S36 | Design note: how the loop works, what each guard stops, why approvals sit in code | Section 14 of this file | covered |
 | S37 | Rubric: Safety 35%, Agent loop 25%, Usefulness 20%, UX and code quality 20% | Safety: guard and command tests. Loop: `test_loop.py`. Usefulness: acceptance 1 to 3. UX and quality: Phase 7 and the review checklists in STAGES.md | covered; UX read statically |
 | S38 | Hint: each tool call answered with the same `call_id` | Our protocol has no call ids. Each action's observation is labelled with its tool name, in order (ADR-001) | out of scope for the native API (ADR-001) |
@@ -56,7 +56,7 @@ Source: the site's problem statement (`balajiraghuram92.github.io/AWS-Capstone/m
 | S46 | Stretch: code search by function and class names (AST) | Phase 10 (stretch): design row only | out of scope (optional stretch) |
 | S47 | Problem page's "naive version" and the simulator and code-explainer pages | Explanations only. The simulator is a UI replay | out of scope (UI); the explainer's content is covered by S23 and section 4 |
 
-Totals (47 rows): **covered** 35; **covered live only** 3 (S9, S27, S35); **read statically** 1 (S22); **out of scope** 8 (S33, S38, S42, S43, S44, S45, S46, S47). 35 + 3 + 1 + 8 = 47.
+Totals (47 rows): **covered** 35; **covered live only** 2 (S9, S27); **read statically** 1 (S22); **out of scope** 9 (S33, S35, S38, S42, S43, S44, S45, S46, S47). 35 + 2 + 1 + 9 = 47.
 
 ## 1. Problem framing
 
@@ -284,12 +284,14 @@ Metrics to record: success rate, false-PASSED count (must be 0), refusal count a
 3. **Context budget:** keep all observations, summarise old ones, or keep only the last N? Chat memory makes this more pressing (D12).
 4. **Token accounting:** log input and output tokens per call from the provider's usage data. Not built yet.
 5. **Approval gate:** built in this pass (D10, D13). Open: should a "yes to all writes in this question" option exist? Not built, so each diff is asked for.
-6. **Denylist false positives:** `tokenizer.py` matches `token`. Keep the refusal, or allow it with an explicit flag?
+6. **Decided 28 Nov 2026: reference default; learner may change.** A keyword followed by another letter is allowed (`tokenizer.py`, `passwordless_notes.md`). A plural or a separator still refused (`tokens.txt`, `session_token.json`). The rule is in `app/guards.py` (`DENY_NAME`), tests in `tests/test_denylist.py`. The name rule still has false negatives, for example a keyword glued to a letter on the left (`mytoken`) is refused, but a secret in a file with an unrelated name is not caught.
 7. **Windows:** venv Python and the pytest argv under native Windows. Not run yet.
 8. **Output size versus the read cap:** a file near the 20,000-character read cap needs about 5,000 output tokens to write back. The default `--max-tokens` is 1,024 (`app/cli.py`), so a larger reply is cut and fails to parse. Raise the default, or lower the read cap? Not tested.
 9. **Line endings:** text-mode read and write turn CRLF into LF on macOS and Linux, so a CRLF file loses its line endings after one write. Not tested.
 10. **Timeout on Windows:** on Windows, `subprocess.run` calls `communicate()` after it kills the child. A grandchild process that still holds the output pipe can block that call. Read statically only.
 11. **Web search (F9):** the provider's hosted search needs a live model and its own tool type, so it is not in the offline build. Phase 8 holds the design.
+
+7. **Sandbox (decided 28 Nov 2026: reference default; learner may change).** The sandbox stays opt-in: `MINI_CURSOR_TEST_SANDBOX` is unset by default, so pytest runs with the user's OS rights unless the learner sets a wrapper such as `firejail --net=none`. A default wrapper that is not installed would break every test run on a learner's machine.
 
 ## 13. Four senior interview questions
 

@@ -10,8 +10,8 @@ from langgraph.types import Command
 
 from app.auth import get_current_user, require_reviewer
 from app.domain.extract import ExtractionError
-from app.domain.motor_route import override_needs_note
-from app.graph.nodes_review import OwnerReviewError, PayloadMismatchError
+from app.domain.motor_route import approval_blocked_by_policy, override_needs_note
+from app.graph.nodes_review import OwnerReviewError, PayloadMismatchError, PolicyFailedApprovalError
 from app.schemas import ClaimDetail, ClaimIn, ClaimOut, ReviewerAction
 
 router = APIRouter(prefix="/claims", tags=["claims"])
@@ -106,6 +106,9 @@ def resume_claim(
     # A missing AI recommendation is "" and never equals APPROVE or REJECT, so the note is then required.
     if override_needs_note(pending.get("ai_recommendation", ""), body.action, body.note):
         raise HTTPException(status_code=400, detail="a written note is required to override the AI recommendation")
+    # Item 16: a claim that failed the policy check has no coverage and no amount, so it cannot be approved.
+    if approval_blocked_by_policy(pending.get("policy_issues", []), body.action):
+        raise HTTPException(status_code=400, detail="a claim that failed the policy check cannot be approved")
     if not deps.repo.begin_resume(claim_id, owner):  # atomic: a double click gets 409 here
         raise HTTPException(status_code=409, detail="claim is not waiting for review")
     try:
@@ -116,6 +119,9 @@ def resume_claim(
     except PayloadMismatchError:
         deps.repo.update(claim_id, owner, status="awaiting_review")
         raise HTTPException(status_code=409, detail="payload hash does not match the decision shown") from None
+    except PolicyFailedApprovalError:
+        deps.repo.update(claim_id, owner, status="awaiting_review")
+        raise HTTPException(status_code=400, detail="a claim that failed the policy check cannot be approved") from None
     except Exception:
         log.exception("resume failed for claim %s", claim_id)
         deps.repo.update(claim_id, owner, status="awaiting_review")  # the interrupt is still pending

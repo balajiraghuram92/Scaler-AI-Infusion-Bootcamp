@@ -51,8 +51,9 @@ def argument(*points: tuple[str, list[str]]) -> str:
     return reply({"points": [{"text": text, "fact_ids": ids} for text, ids in points]})
 
 
-def chair(decision: str, *fact_ids: str) -> str:
-    return reply({"decision": decision, "rationale": "scripted rationale", "cited_fact_ids": list(fact_ids)})
+def chair(decision: str, *fact_ids: str, confidence: int = 80) -> str:
+    return reply({"decision": decision, "confidence": confidence, "rationale": "scripted rationale",
+                  "cited_fact_ids": list(fact_ids)})
 
 
 # Scripted LLM replies for the fixture claims, in the order the graph asks for them.

@@ -157,7 +157,7 @@ Delivers: the Pydantic request and verdict contracts, and the audit entry plus t
 
 1. **Goal:** `app/schemas.py` defines `DocumentIn`, `ClaimIn`, `CoverageVerdict`, `ReviewerAction`, `ClaimOut`, `ClaimDetail`. Request models forbid extra fields.
 2. **Files the learner creates or edits:** `app/schemas.py`.
-3. **Reference:** `code/app/schemas.py:10-53` (`DocumentIn` 10-15; `ClaimIn` 18-27, `extra="forbid"` at 19, `claimed_amount` at 26; `CoverageVerdict` 30-33; `ReviewerAction` 36-41, `payload_hash` at 41; `ClaimOut` 44-48; `ClaimDetail` 51-53).
+3. **Reference:** `code/app/schemas.py:10-53` (`DocumentIn` 10-15; `ClaimIn` 18-27, `extra="forbid"` at 19, `claimed_amount` at 28; `CoverageVerdict` 30-33; `ReviewerAction` 38-43, `payload_hash` at 43; `ClaimOut` 44-48; `ClaimDetail` 51-53).
 4. **Concepts to look up:** `pydantic.BaseModel`, `ConfigDict(extra="forbid")`, `Field(pattern=..., min_length=..., max_length=..., ge=..., le=..., gt=..., max_digits=..., decimal_places=...)`, `Literal`, `datetime.date`, `Decimal`, `model_validate`, `model_dump(mode="json")`, `default_factory`.
 5. **Concept questions before coding:**
    1. What does `extra="forbid"` stop, and which test proves it?
@@ -384,8 +384,8 @@ Delivers: the model access helper, the coverage prompt and JSON parser, the cita
 ### Stage 3.1: Model access, prompt and JSON parsing
 
 1. **Goal:** `get_llm()` builds a `ChatAnthropic` from env and raises `ValueError` that names missing variables. `enquire_llm` returns the reply text and token count. `build_messages` keeps instructions in the system message and claim text in the user message. `parse_verdict` turns JSON text into `CoverageVerdict`.
-2. **Files the learner creates or edits:** `app/core/llminfo.py`, `app/domain/coverage.py`, `app/graph/nodes_decision.py` (the `_ask_model` function only).
-3. **Reference:** `code/app/core/llminfo.py:10-36` (`get_llm`; missing check 15-25; base URL strip 26-27; `ChatAnthropic` 28-36, `temperature=0` at 33), `:39-44` (`enquire_llm`); `code/app/domain/coverage.py:7-14` (prompts), `:17-32` (`build_messages`), `:35-37` (`parse_verdict`); `code/app/graph/nodes_decision.py:20-27`.
+2. **Files the learner creates or edits:** `app/core/llminfo.py`, `app/domain/coverage.py`, `app/graph/nodes_coverage.py` (the `_ask_model` function only; split out of `nodes_decision.py` on 28 Nov).
+3. **Reference:** `code/app/core/llminfo.py:10-36` (`get_llm`; missing check 15-25; base URL strip 26-27; `ChatAnthropic` 28-36, `temperature=0` at 33), `:39-44` (`enquire_llm`); `code/app/domain/coverage.py:7-14` (prompts), `:17-32` (`build_messages`), `:35-37` (`parse_verdict`); `code/app/graph/nodes_coverage.py:18-25`.
 4. **Concepts to look up:** `ChatAnthropic` keyword arguments `model`, `base_url`, `api_key`, `max_tokens`, `timeout`, `max_retries`; `str.removesuffix`; `SystemMessage`, `HumanMessage`; `BaseChatModel.invoke`; `usage_metadata`; `message.text`; `json.loads`; `json.dumps(sort_keys=True)`; `ValueError` from Pydantic.
 5. **Concept questions before coding:**
    1. Why are the system and user messages separate?
@@ -405,7 +405,7 @@ Delivers: the model access helper, the coverage prompt and JSON parser, the cita
 7. **Learner writes:**
    - `get_llm` and `enquire_llm` in `app/core/llminfo.py`.
    - `SYSTEM_PROMPT`, `STRICT_SUFFIX`, `build_messages`, `parse_verdict` in `app/domain/coverage.py`.
-   - `_ask_model` in `app/graph/nodes_decision.py`.
+   - `_ask_model` in `app/graph/nodes_coverage.py`.
 8. **Review checklist (tutor):**
    1. The `ValueError` message lists the missing variable names and never prints a value.
    2. There is no fallback reply anywhere.
@@ -433,8 +433,8 @@ Delivers: the model access helper, the coverage prompt and JSON parser, the cita
 ### Stage 3.2: Citation validator and the coverage and citation nodes
 
 1. **Goal:** `assert_cited` raises for an empty citation or any id outside the retrieved set. `coverage_check` tries once, retries once with a stricter prompt, then returns `unclear`. `check_citations` turns a bad citation into `unclear`.
-2. **Files the learner creates or edits:** `app/domain/citations.py`, `app/graph/nodes_decision.py` (`_verdict_or_unclear`, `make_coverage`, `check_citations`).
-3. **Reference:** `code/app/domain/citations.py:6-21` (`CitationError` 6-7; `UnknownClauseError` 10-11; `assert_cited` 14-21); `code/app/graph/nodes_decision.py:30-41` (`_verdict_or_unclear`), `:44-58` (`make_coverage`), `:61-77` (`check_citations`).
+2. **Files the learner creates or edits:** `app/domain/citations.py`, `app/graph/nodes_coverage.py` (`_verdict_or_unclear`, `make_coverage`, `check_citations`).
+3. **Reference:** `code/app/domain/citations.py:6-21` (`CitationError` 6-7; `UnknownClauseError` 10-11; `assert_cited` 14-21); `code/app/graph/nodes_coverage.py:28-40` (`_verdict_or_unclear`), `:42-57` (`make_coverage`), `:59-75` (`check_citations`).
 4. **Concepts to look up:** exception subclasses (`CitationError(ValueError)`, `UnknownClauseError(CitationError)`), set comprehension, `sorted`, `for strict in (False, True)`, `CoverageVerdict(...)` construction, `model_dump()`.
 5. **Concept questions before coding:**
    1. Why is an empty citation an error and not a pass?
@@ -452,7 +452,7 @@ Delivers: the model access helper, the coverage prompt and JSON parser, the cita
    4. `check_citations(state, config)`: rebuild the verdict. If it is not `unclear`, build the retrieved id set from state and call `assert_cited`. On `CitationError`, replace the verdict with `unclear` and the reason `citation check failed`. Append a `check_citations` audit entry.
 7. **Learner writes:**
    - `CitationError`, `UnknownClauseError`, `assert_cited` in `app/domain/citations.py`.
-   - `_verdict_or_unclear`, `make_coverage`, `check_citations` in `app/graph/nodes_decision.py`.
+   - `_verdict_or_unclear`, `make_coverage`, `check_citations` in `app/graph/nodes_coverage.py`.
 8. **Review checklist (tutor):**
    1. `assert_cited` uses set membership against the retrieved set.
    2. An empty citation raises.
@@ -547,7 +547,7 @@ Delivers: all payable maths in `Decimal`, with rounding half up at each step, an
 
 1. **Goal:** the policy store returns `PolicyTerms` and the start date for a policy id. The payable node uses the facts only for a covered verdict, pays zero otherwise, and records the excluded total.
 2. **Files the learner creates or edits:** `app/domain/policy.py` (`terms_for`, `start_for`, `_row` added), `app/graph/nodes_decision.py` (`make_payable`).
-3. **Reference:** `code/app/domain/policy.py:37-48` (`terms_for`, `start_for`), `:64-68` (`_row`); `code/app/graph/nodes_decision.py:80-105`.
+3. **Reference:** `code/app/domain/policy.py:37-48` (`terms_for`, `start_for`), `:64-68` (`_row`); `code/app/graph/nodes_decision.py:17-43` (`make_payable`).
 4. **Concepts to look up:** `Decimal(str)`, `dict` lookup and `ValueError`, `money.ZERO`, `PayableBreakdown.as_strings`, state keys `payable`, `breakdown`, `excluded_total`.
 5. **Concept questions before coding:**
    1. Why does an uncovered claim get a zero payable, and what still gets recorded?
@@ -650,7 +650,7 @@ Delivers: three pure fraud rules plus the before-start check, the decision routi
 
 1. **Goal:** `choose_decision` returns `auto_approve`, `reject` or `review`. `decision_hash` gives a SHA-256 over the decision shown. The fraud node excludes the claim itself from its prior list. The decide node writes the decision and the hash.
 2. **Files the learner creates or edits:** `app/domain/decision.py`, `app/graph/nodes_decision.py` (`make_fraud`, `make_decide`).
-3. **Reference:** `code/app/domain/decision.py:12-27` (`choose_decision`), `:30-47` (`decision_hash`); `code/app/graph/nodes_decision.py:108-134` (`make_fraud`; prior list 111-115, self-exclusion at 114), `:137-166` (`make_decide`).
+3. **Reference:** `code/app/domain/decision.py:12-27` (`choose_decision`), `:30-47` (`decision_hash`); `code/app/graph/nodes_decision.py:45-72` (`make_fraud`; prior list 48-52, self-exclusion at 51), `:74-104` (`make_decide`).
 4. **Concepts to look up:** `hashlib.sha256`, `json.dumps(..., sort_keys=True, separators=(",", ":"))`, `.encode("utf-8")`, `hexdigest`, `sorted` on lists, `hmac.compare_digest` (Phase 6).
 5. **Concept questions before coding:**
    1. Why sort the lists inside the hash body?
@@ -681,7 +681,7 @@ Delivers: three pure fraud rules plus the before-start check, the decision routi
 11. **Known reference issues:**
     - The reference has no direct test for `choose_decision` or `decision_hash`. PHASES.md Phase 5 does not list them. Ask the learner to add them (Verify above).
     - `decision_hash` does not bind `reason` or `excluded_total`, but the reviewer is shown `reason` (`code/app/graph/nodes_review.py:33`). The reviewer's approval therefore covers the decision and payable, not the reason text. Decide with the learner whether to add the reason to the hash, and record the decision in an ADR.
-    - The duplicate rule is per user (`code/app/graph/nodes_decision.py:111-115`, DESIGN section 12 item 6).
+    - The duplicate rule is per user (`code/app/graph/nodes_decision.py:48-52`, DESIGN section 12 item 6).
 12. **Recall questions after the stage:**
     <details><summary>Answer key (tutor only)</summary>
     1. What routes a covered, clean, under-limit claim to auto-approve? Points: all checks clean; `choose_decision` order.
@@ -753,7 +753,7 @@ Delivers: the 10-node graph with one conditional edge after `decide`, and the re
 
 1. **Goal:** the reviewer interrupt validates the resume with `ReviewerAction`, refuses the owner, compares the payload hash with `hmac.compare_digest`, and only then continues. `finish` writes the final status to the owner's row.
 2. **Files the learner creates or edits:** `app/graph/nodes_review.py`.
-3. **Reference:** `code/app/graph/nodes_review.py:18-19` (`PayloadMismatchError`), `:22-23` (`OwnerReviewError`), `:26-51` (`reviewer_interrupt`; the interrupt at 36, owner check 38-40, hash check 41-42), `:54-73` (`make_finish`; status mapping 57-62, write 63-65).
+3. **Reference:** `code/app/graph/nodes_review.py:21-22` (`PayloadMismatchError`), `:25-26` (`OwnerReviewError`), `:29-30` (`PolicyFailedApprovalError`, added 28 Nov), `:33-62` (`reviewer_interrupt`; the interrupt at 44, owner check 47-48, hash check 49-50, policy guard 51-52), `:64-` (`make_finish`).
 4. **Concepts to look up:** `langgraph.types.interrupt`, `langgraph.types.Command(resume=...)`, `hmac.compare_digest`, node re-run on resume, `PermissionError` subclasses, `RuntimeError`.
 5. **Concept questions before coding:**
    1. Why can no status write sit above `interrupt()`?
@@ -819,9 +819,11 @@ Delivers: the header-based identity dependencies, the store with a per-user filt
 
 ### Stage 7.1: Identity headers and the approval limit
 
+> **Superseded on 28 Nov 2026.** The reference no longer reads `X-User-Id` or `X-User-Roles`. Identity comes from a signed bearer token (ADR-009, Stage F8.1). Keep this stage as history: it is the limit that F8.1 fixes, and the learner should still be able to explain why the header version was unsafe.
+
 1. **Goal:** `get_current_user` requires a UUID in `X-User-Id` (401 otherwise). `get_current_roles` reads `X-User-Roles`. `require_reviewer` gives 403 without the reviewer role, and runs before any claim lookup. The learner can state the approval limit and sketch the token fix.
 2. **Files the learner creates or edits:** `app/auth.py`, and `tests/test_auth_limit.py` (learner-written, documents the limit).
-3. **Reference:** `code/app/auth.py:1-5` (module docstring; the limit), `:12` (`REVIEWER_ROLE`), `:15-22` (`get_current_user`), `:25-27` (`get_current_roles`), `:30-37` (`require_reviewer`); `code/tests/test_api.py:24-30` (the header helpers), `:117-121` (401 test).
+3. **Reference (pre-F8 header version, superseded; the current signed-token code is `code/app/auth.py:84-99`):** `code/app/auth.py:1-5` (module docstring; the limit), `:12` (`REVIEWER_ROLE`), `:15-22` (`get_current_user`), `:25-27` (`get_current_roles`), `:30-37` (`require_reviewer`); `code/tests/test_api.py:24-30` (the header helpers), `:117-121` (401 test).
 4. **Concepts to look up:** `typing.Annotated[str | None, Header()]`, FastAPI `Depends`, FastAPI header-name mapping (`x_user_id` becomes `X-User-Id`), `uuid.UUID(...)` and `ValueError`, `HTTPException`, `frozenset`. For the token fix, look up `fastapi.security.HTTPBearer`, `PyJWT` (`jwt.decode`, `jwt.PyJWKClient`, `jwt.PyJWTError`), the `aud`, `iss`, `exp` and `sub` claims, and Entra ID app roles (the `roles` claim).
 5. **Concept questions before coding:**
    1. Why must the role check run before the claim lookup?
@@ -869,7 +871,7 @@ Delivers: the header-based identity dependencies, the store with a per-user filt
     1. A default of `reviewer` in the roles header. Anyone gets the role. Check the default value.
     2. A parameter named `user_id` maps to the header `user-id`, not `X-User-Id`. Check the parameter name.
     3. Accepting any string as the user id. Check the UUID parse.
-12. **Verify:** `pytest tests/test_api.py -k "header or 401" -q` (the name is `test_missing_or_invalid_user_header_is_401`). Pass: 1 passed. Then `pytest tests/test_auth_limit.py -q`. Pass: 1 passed, and the test shows the forged resume succeeds. That pass is the proof of the limit.
+12. **Verify (superseded 28 Nov):** the header test was replaced by `tests/test_auth_tokens.py` (see Stage F8.1). `pytest tests/test_auth_limit.py` no longer exists.
 13. **Known reference issues:**
     - Both headers are forgeable (`code/README.md:72`, open item 4; DESIGN section 12 item 9).
     - Roles are case-sensitive: `Reviewer` does not match `reviewer`. The reference has no test for this.
@@ -886,7 +888,7 @@ Delivers: the header-based identity dependencies, the store with a per-user filt
 
 1. **Goal:** `ClaimRepository` filters every call by `user_id` except the reviewer lookup. `POST /claims` creates a claim and runs the graph. `GET /claims/{id}` returns 404 for another user's claim. The body cannot set `user_id`. `create_app` wires the dependencies without reading env at import time.
 2. **Files the learner creates or edits:** `app/store.py`, `app/api/claims.py` (`_config`, `_out`, `create_claim`, `get_claim`, `_review_view`), `app/main.py`.
-3. **Reference:** `code/app/store.py:12-22` (`SCHEMA`), `:24-33` (class, `__init__` with SQLite connection and lock), `:35-40` (`_row`), `:42-48` (`create`), `:50-56` (`get_for_user`), `:58-62` (`get_for_reviewer`), `:64-67` (`list_for_user`), `:69-77` (`begin_resume`), `:79-93` (`update`, fields allow-list); `code/app/api/claims.py:16-26` (router, `_config`, `_out`), `:29-47` (`create_claim`), `:50-58` (`get_claim`), `:61-71` (`_review_view`); `code/app/main.py:24-54` (`create_app`; db path 40-41; `Deps` at 42; `SqliteSaver` graph at 46-47; router at 48).
+3. **Reference:** `code/app/store.py:12-22` (`SCHEMA`), `:24-33` (class, `__init__` with SQLite connection and lock), `:35-40` (`_row`), `:42-48` (`create`), `:50-56` (`get_for_user`), `:58-62` (`get_for_reviewer`), `:64-67` (`list_for_user`), `:69-77` (`begin_resume`), `:79-93` (`update`, fields allow-list); `code/app/api/claims.py:16-26` (router, `_config`, `_out`), `:29-47` (`create_claim`), `:50-58` (`get_claim`), `:61-71` (`_review_view`); `code/app/main.py:26-64` (`create_app`; token secret 38-40 and `app.state.token_secret` at 55; db path 43-44 in the current file; `SqliteSaver` graph at 57; router at 58).
 4. **Concepts to look up:** `threading.Lock` used with `with`, `dict(row)` copies, FastAPI `APIRouter`, `response_model`, `status_code=201`, `Request.app.state`, `raise ... from None`, `TestClient`, `ClaimDetail(**...)`.
 5. **Concept questions before coding:**
    1. Why 404 and not 403 for another user's read?
@@ -941,7 +943,7 @@ Delivers: the header-based identity dependencies, the store with a per-user filt
    <details><summary>Answer key (tutor only)</summary>
    1. A dependency runs before the body and the lookup, and it is reused by any route that needs the role.
    2. Constant-time comparison, so a caller cannot learn the hash one character at a time.
-   3. It is the atomic step: the first click moves `awaiting_review` to `resuming`, and a second click finds the wrong status and gets 409 (`code/tests/test_api.py:147-156`).
+   3. It is the atomic step: the first click moves `awaiting_review` to `resuming`, and a second click finds the wrong status and gets 409 (`code/tests/test_api.py:124-134`).
    </details>
 6. **Pseudocode:**
    1. Fetch the row for reviewer lookup (no owner filter). If None, 404.
@@ -963,7 +965,7 @@ Delivers: the header-based identity dependencies, the store with a per-user filt
    1. Comparing the hash with `==`. Check the comparison.
    2. Catching `Exception` first, so the 403 and 409 never fire. Check the order.
    3. Returning 200 when the graph raised. Check the `except` blocks.
-10. **Verify:** `pytest tests/test_api.py -q`. Pass: 15 passed (the reference has 15 tests in `test_api.py`). Then `pytest tests/test_auth_limit.py -q` (still passes, showing the forged resume returns 200).
+10. **Verify:** `pytest tests/test_api.py -q`. Pass: 8 passed (after the 28 Nov split; the intake and health tests moved to `test_api_intake.py`). Then `pytest tests/test_auth_limit.py -q` (still passes, showing the forged resume returns 200).
 11. **Known reference issues:**
     - A crash between `begin_resume` and the graph call leaves the claim in `resuming` with no retry path (`code/app/api/claims.py:93-96`). Ask the learner how a reviewer would recover, and record the answer.
     - `maxReplicas` is 1 in `code/deploy/main.bicep:109` (fix pass), because the claims and checkpoints share one SQLite file. A second replica would not see that file, so a resume there returns 404 (`code/app/api/claims.py:84-85`). See Stage 8.2.
@@ -974,7 +976,7 @@ Delivers: the header-based identity dependencies, the store with a per-user filt
     2. Why is the owner check before the hash? Points: the owner gets a clear 403 without a hash signal.
     3. What happens on a graph error? Points: restore `awaiting_review`; 503 with no detail.
     </details>
-13. **Done when:** `pytest tests/test_api.py -q` gives 15 passed, and the learner has written down the `resuming` recovery question.
+13. **Done when:** `pytest tests/test_api.py -q` gives 8 passed, and the learner has written down the `resuming` recovery question.
 
 **Phase 7 end.**
 - **Evidence Ledger prompt:** the tutor reports *Ran & Passed* (the 15 API tests, once the chain exists; the limit test showing 200), *Read statically* (the resume order, the header dependencies), and *Untested* (the token fix, live auth, a real restart).
@@ -1452,7 +1454,7 @@ Delivers: a template letter whose amounts come from the calculation, and the sco
    - Dividing by the row count when the class is empty. Spot it: a zero division error.
    - Summing cost as floats. Spot it: the average is off by a cent.
 10. **Verify:** from the learner folder, `pytest tests/test_letter_and_scorecard.py -q`. Pass: 5 collected, all green. Hand check: the four-row fixture gives route accuracy 50.0 and average cost `Decimal("0.45")`.
-11. **Known reference issues:** the scorecard runner that feeds 20 labelled claims is not written (DESIGN.md section 0, row 37). The template letter differs in wording from the site's LLM letter (ADR-008).
+11. **Known reference issues:** the scorecard runner that feeds 20 labelled claims is written on 28 Nov (Stage F8.4). Before that it was not. The template letter differs in wording from the site's LLM letter (ADR-008).
 12. **Recall questions after the stage:**
     1. Why is the letter not written by an LLM? <details><summary>Answer key (tutor only)</summary>Points: the amounts must match the calculation; the template cannot invent one.</details>
     2. What does straight-through rate measure? <details><summary>Answer key (tutor only)</summary>Points: the share of claims auto-approved without a human.</details>
@@ -1503,7 +1505,7 @@ Delivers: a Dockerfile checked statically, and the wiring steps that are designe
 
 1. **Goal:** the learner designs, and then writes if they choose, the wiring of `policy_check`, `motor_fraud` and `motor_route` into the graph, and the override check in the resume route. The reference code does not do this.
 2. **Files the learner creates or edits:** `app/graph/build.py`, `app/graph/nodes_decision.py`, `app/api/claims.py` (the resume route), plus new node functions.
-3. **Reference:** `code/app/graph/build.py:37-55` (`build_claim_graph`, current two-state routing at 32-34); `code/app/api/claims.py:74-107` (resume; hash check 90-92; owner check 87-88). The reference has no wiring for the fix-pass modules.
+3. **Reference:** `code/app/graph/build.py:37-55` (`build_claim_graph`, current two-state routing at 32-34); `code/app/api/claims.py:74-107` (resume; hash check 102-104; owner check 98-99). The reference has no wiring for the fix-pass modules.
 4. **Concepts to look up:** `add_node`, `add_conditional_edges`, `Command(resume=...)`, `interrupt()` placement (no write above it), `HTTPException(400)`.
 5. **Concept questions before coding:**
    1. Which node must run before `interrupt()`, and which must not write? <details><summary>Answer key (tutor only)</summary>Points: decisions and checks run first; no database write above `interrupt()` (the node re-runs on resume).</details>
@@ -1597,7 +1599,7 @@ Delivers: the motor path in the graph, read through a `DocumentReader` interface
    - Using floats for depreciation. Spot it: the quantized totals stop matching 12,050.00.
    - Leaving the queue out of the hash. Spot it: `test_payload_hash_binds_the_queue` fails.
 10. **Verify:** `pytest tests/test_motor.py tests/test_motor_graph.py tests/test_age_and_prices.py -q`. Pass: CLM-M1001 is 12,050.00 and CLM-M1019 scores 70.
-11. **Known reference issues:** the rates in `core/prices.py` are assumptions and are not checked (DESIGN.md section 0, row 24). `nodes_decision.py` is 167 lines, over the guideline; split it in a later pass.
+11. **Known reference issues:** the rates in `core/prices.py` are assumptions and are not checked (DESIGN.md section 0, row 24). `nodes_decision.py` was 167 lines and is split on 28 Nov (Stage F8.3).
 12. **Recall questions after the stage:**
     1. Which motor edge would a missing `check_citations` change break? <details><summary>Answer key (tutor only)</summary>Points: the edge from citations to `motor_assess`; the claim would skip the amount.</details>
     2. Why is the recommendation derived from the verdict and not stored by the LLM? <details><summary>Answer key (tutor only)</summary>Points: the LLM only judges coverage; the recommendation is a code mapping (ADR-006).</details>
@@ -1630,7 +1632,7 @@ Delivers: the motor path in the graph, read through a `DocumentReader` interface
    - Reading `user_id` from a query parameter. Spot it: the cross-user list test fails.
    - Rendering the approved letter for a policy-failed claim (no breakdown keys). Spot it: a KeyError at finish.
 10. **Verify:** `pytest tests/test_motor_api.py -q`. Pass: 4 tests green. Then `pytest -q` for the whole suite.
-11. **Known reference issues:** a reviewer can still approve a policy-failed motor claim (DESIGN.md section 12, item 16). Signed tokens are an open decision (item 15).
+11. **Known reference issues (closed 28 Nov):** a reviewer can no longer approve a policy-failed motor claim (DESIGN.md section 12, item 16; Stage F8.2). Signed tokens are the decided default (item 15; Stage F8.1).
 12. **Recall questions after the stage:**
     1. What stays unchanged in the database after a 400 on resume? <details><summary>Answer key (tutor only)</summary>Points: the status stays `awaiting_review`; `begin_resume` never ran.</details>
     2. How does a caller see another user's claim in the list? <details><summary>Answer key (tutor only)</summary>Points: they cannot: the filter is the header user id, and the test shows the separation.</details>
@@ -1654,3 +1656,193 @@ Delivers: the motor path in the graph, read through a `DocumentReader` interface
   2. Why does the score, not the LLM, pick the queue? <details><summary>Hint (tutor only)</summary>Hint: explainable points; ADR-006; the LLM supplies only the severity.</details>
   3. How do you know a scorecard number is honest? <details><summary>Hint (tutor only)</summary>Hint: labelled rows, the denominator, the wrong-answer list; the runner is not written.</details>
   4. What must the Dockerfile never contain, and how is that checked? <details><summary>Hint (tutor only)</summary>Hint: no key; a static test reads the text; the build is a live step.</details>
+
+## Phase F8: Signed tokens, policy-failed approval, node split and the scorecard (28 Nov 2026, extra)
+
+Delivers: HMAC bearer tokens for identity and role, a guard that stops a reviewer approving a policy-failed motor claim, the coverage nodes split out of `nodes_decision.py`, and the 20-claim labelled pack with its scorecard runner. Done when (PHASES.md row F8): `test_auth_tokens.py`, `test_policy_failed_approval.py` and `test_scorecard_runner.py` pass, and the full offline suite is green.
+
+### Stage F8.1: Signed bearer tokens
+
+1. **Goal:** `get_identity` reads `Authorization: Bearer <token>`, verifies the HMAC-SHA256 signature in constant time, checks `exp`, and returns the user id and role from the token. `X-User-Id` and `X-User-Roles` are never read. The reviewer gate is `require_reviewer`.
+2. **Files the learner creates or edits:** `app/auth.py`, `app/main.py` (the `token_secret` argument), `tests/test_auth_tokens.py`.
+3. **Reference:** `code/app/auth.py:31-38` (`check_secret`, fail fast), `:54-61` (`issue_token`), `:63-82` (`verify_token`; signature 65-70, expiry 79-80), `:84-89` (`get_identity`), `:91-93` (`get_current_user`), `:95-101` (`require_reviewer`); `code/app/main.py:38-40` (secret from env or argument), `:55` (`app.state.token_secret`); `code/tests/helpers.py` (`bearer`, `TEST_TOKEN_SECRET`); `docs/adr/ADR-009-signed-bearer-tokens.md`.
+4. **Concepts to look up:** `hmac.new(key, msg, hashlib.sha256)`, `hmac.compare_digest`, `base64.urlsafe_b64encode` and why the padding is stripped, `str.split(".")`, `time.time()`, FastAPI `Request.app.state`, `Depends` chaining (`get_current_user` depends on `get_identity`), `HTTPException(401)` versus `403`.
+5. **Concept questions before coding:**
+   1. Why compare signatures with `compare_digest` and not `==`? <details><summary>Answer key (tutor only)</summary>Points: `==` returns early at the first differing byte, so timing leaks how much of a forged signature matched. `compare_digest` takes the same time for any input of the same length.</details>
+   2. Why check the signature before reading the payload? <details><summary>Answer key (tutor only)</summary>Points: an unverified payload is attacker-controlled. Parsing it before the signature check can run code paths on forged data. Verify first, then trust.</details>
+   3. Why does a forged `X-User-Roles` header not matter any more? <details><summary>Answer key (tutor only)</summary>Points: the role comes from the signed payload only. The header is not read, so changing it changes nothing.</details>
+6. **Pseudocode:**
+   1. Read `Authorization`; if missing or not `Bearer `, raise 401.
+   2. Split the token on `.` into body and signature; anything else is 401.
+   3. Compute the expected signature over the body; compare with `compare_digest`; mismatch is 401.
+   4. Decode the body; read `sub`, `role`, `exp`; any missing key or bad UUID is 401.
+   5. If `exp` is not in the future, 401 ("token expired").
+   6. Return the identity. `require_reviewer` checks the role is `reviewer`, else 403.
+   <details><summary>View code: app/auth.py lines 63-82</summary>
+
+   ```python
+   63  def verify_token(secret: str, token: str, now: float | None = None) -> Identity:   # <-- line 63: the only trust entry point
+   70      if not hmac.compare_digest(signature, expected):                                  # <-- line 70: constant-time compare
+   79      if exp <= (time.time() if now is None else now):                                  # <-- line 79: expiry after the signature
+   ```
+   </details>
+   <details><summary>Reference fix (try it yourself first)</summary>
+
+   ```python
+   # Compare the signature before decoding the payload, so forged data is never parsed.
+   # The reference does this in verify_token; compare your version against lines 63-82.
+   ```
+   </details>
+   <details><summary>Full reference code: app/auth.py (try it yourself first, then compare)</summary>
+
+   See `code/app/auth.py` in full (99 lines). It is the reference; compare after writing your own.
+   </details>
+7. **Learner writes:** `verify_token` and `issue_token` (with a reason for every `401`), then `get_identity`, then the tests in `tests/test_auth_tokens.py`. Write the forged-header test first.
+8. **Review checklist (tutor):**
+   - Is `exp` checked after the signature?
+   - Is every parse error a 401, not a 500?
+   - Does `CLAIMSENSE_TOKEN_SECRET` fail fast when unset or shorter than 32 characters?
+   - Are `X-User-Id` and `X-User-Roles` read nowhere in `app/`?
+9. **Common mistakes:** comparing with `==`; decoding the payload before checking the signature; catching `Exception` and returning 401 for everything (hides bugs); forgetting base64 padding when decoding.
+10. **Verify:** `python -m pytest -o addopts="" tests/test_auth_tokens.py -q`. Pass: 8 passed. Then `grep -rn "X-User" app/` returns nothing.
+11. **Known reference issues:** no login endpoint exists; a token is valid until it expires (no revocation). The secret is the trust root and belongs in Key Vault in the deploy step. Production uses Entra ID tokens instead (ADR-009).
+12. **Recall questions after the stage:**
+    1. Why is the reviewer role inside the signed payload and not in a header? <details><summary>Answer key (tutor only)</summary>Points: a header is set by the caller. A signed payload can only be changed by someone who holds the secret.</details>
+    2. What does a 401 mean here, and what does a 403 mean? <details><summary>Answer key (tutor only)</summary>Points: 401 is no valid identity. 403 is a valid identity without the role.</details>
+    3. Name one thing this design still does not protect against. <details><summary>Answer key (tutor only)</summary>Points: a leaked secret or a stolen unexpired token; no revocation list.</details>
+13. **Done when:** the eight token tests pass, the learner can say why the header version was unsafe, and `grep` finds no identity header read in `app/`.
+
+### Stage F8.2: A reviewer cannot approve a policy-failed motor claim
+
+1. **Goal:** when `policy_issues` is non-empty, a reviewer's `approve` is refused with 400 before any state change. `reject` is still allowed. The graph refuses it too.
+2. **Files the learner creates or edits:** `app/domain/motor_route.py` (`approval_blocked_by_policy`), `app/api/claims.py` (the guard before `begin_resume`), `app/graph/nodes_review.py` (`PolicyFailedApprovalError` and the backstop), `tests/test_policy_failed_approval.py`.
+3. **Reference:** `code/app/domain/motor_route.py:41-47` (`approval_blocked_by_policy`); `code/app/api/claims.py:110-111` (route guard), `:122-124` (the 400 on the backstop path); `code/app/graph/nodes_review.py:29-30` (`PolicyFailedApprovalError`), `:51-52` (graph guard); `code/tests/test_policy_failed_approval.py:43` (pure guard), `:50` (API), `:76` (graph).
+4. **Concepts to look up:** a pure predicate for a business rule, a guard placed before the atomic state change (`begin_resume`), a backstop in a lower layer, `pytest.raises`.
+5. **Concept questions before coding:**
+   1. Why is the guard before `begin_resume` and not after? <details><summary>Answer key (tutor only)</summary>Points: after `begin_resume` the claim is `resuming`. A refusal would then need a status rollback. Before it, a 400 leaves the claim `awaiting_review` with no write.</details>
+   2. Why keep a second check inside the graph? <details><summary>Answer key (tutor only)</summary>Points: a future route or script could call `graph.invoke` directly. The rule should hold at the lowest layer that decides the outcome.</details>
+   3. Why is `reject` allowed on a policy-failed claim? <details><summary>Answer key (tutor only)</summary>Points: a rejection pays nothing, so it cannot pay out money that the policy does not cover. It still needs a human (the route never auto-rejects).</details>
+6. **Pseudocode:**
+   1. `approval_blocked_by_policy(issues, action)`: true when issues exist and the action is `approve`.
+   2. In the route, after the owner and hash checks and the override note check, call it with the pending `policy_issues`; if true, raise 400 and stop.
+   3. In `reviewer_interrupt`, after the hash check, call it again; if true, raise `PolicyFailedApprovalError`.
+   4. In the route's `except`, map `PolicyFailedApprovalError` to 400 and set the claim back to `awaiting_review`.
+   <details><summary>View code: app/api/claims.py lines 109-112</summary>
+
+   ```python
+   109  # Item 16: a claim that failed the policy check has no coverage and no amount, so it cannot be approved.
+   110  if approval_blocked_by_policy(pending.get("policy_issues", []), body.action):   # <-- line 110: the guard
+   111      raise HTTPException(status_code=400, detail="a claim that failed the policy check cannot be approved")
+   ```
+   </details>
+   <details><summary>Reference fix (try it yourself first)</summary>
+
+   ```python
+   # The guard runs before begin_resume (line 110), so a refusal writes nothing.
+   # Compare your order of checks with lines 104-112 of app/api/claims.py.
+   ```
+   </details>
+   <details><summary>Full reference code: app/api/claims.py (try it yourself first, then compare)</summary>
+
+   See `code/app/api/claims.py` in full (129 lines).
+   </details>
+7. **Learner writes:** the predicate, the route guard and the test for "approve refused, reject accepted" first.
+8. **Review checklist (tutor):** is the guard before `begin_resume`? Does a refusal leave the claim `awaiting_review`? Is the test on a real policy-failed fixture (`CLM-M1014`)?
+9. **Common mistakes:** placing the guard after `begin_resume`; checking `policy_issues` on the general path (it is only set for motor claims); returning 409 where the brief asks for 400.
+10. **Verify:** `python -m pytest -o addopts="" tests/test_policy_failed_approval.py -q`. Pass: 3 passed.
+11. **Known reference issues:** the guard relies on `policy_issues` being stored in the checkpoint. A checkpoint written before this pass would not have the key and would pass the guard; `pending.get(..., [])` defaults to no issues, so this is a real gap for old checkpoints. Note it in the retro.
+12. **Recall questions after the stage:**
+    1. Why does `reject` stay allowed? <details><summary>Answer key (tutor only)</summary>Points: no money leaves; a human still signs.</details>
+    2. Which layer enforces the rule if someone removes the route guard? <details><summary>Answer key (tutor only)</summary>Points: `reviewer_interrupt` raises `PolicyFailedApprovalError`; the route maps it to 400 with the claim left waiting.</details>
+    3. What does the old checkpoint gap teach? <details><summary>Answer key (tutor only)</summary>Points: state written by old code can lack new keys; read with defaults and say so.</details>
+13. **Done when:** the three policy tests pass and the learner can explain the order of the checks in one sentence.
+
+### Stage F8.3: Splitting the decision nodes
+
+1. **Goal:** `nodes_decision.py` (167 lines) holds only the payable, fraud and decide nodes. The coverage check and the citation check move to `nodes_coverage.py`. Each file is under 150 lines.
+2. **Files the learner creates or edits:** `app/graph/nodes_coverage.py` (new), `app/graph/nodes_decision.py` (trimmed), `app/graph/build.py` (imports).
+3. **Reference:** `code/app/graph/nodes_coverage.py:18-25` (`_ask_model`), `:28-40` (`_verdict_or_unclear`), `:42-57` (`make_coverage`), `:59-75` (`check_citations`); `code/app/graph/nodes_decision.py:17-43` (`make_payable`), `:45-72` (`make_fraud`), `:74-104` (`make_decide`); `code/app/graph/build.py` (the two import lines).
+4. **Concepts to look up:** module cohesion (one reason to change per file), import from the new module, the graph node factory pattern (`make_x(deps)` returns a function).
+5. **Concept questions before coding:**
+   1. Why split by "what changes together" rather than by line count? <details><summary>Answer key (tutor only)</summary>Points: the coverage nodes change with the prompt and the model; the decision nodes change with the money and fraud rules. Those are different reasons to change.</details>
+   2. What breaks if `build.py` still imports from the old module? <details><summary>Answer key (tutor only)</summary>Points: an `ImportError` at graph build time, which the tests catch at collection.</details>
+6. **Pseudocode:**
+   1. Cut the coverage functions (and their helpers) into the new file with the same imports they use.
+   2. Leave the payable, fraud and decide factories in the old file.
+   3. Point `build.py` at the right module for each name.
+   4. Check both files with `wc -l`.
+   <details><summary>View code: app/graph/build.py import block</summary>
+
+   ```python
+   12  from app.graph.nodes_decision import (        # <-- line 12: the coverage names must come from the new module
+   13      check_citations,
+   14      make_coverage,
+   ```
+   </details>
+   <details><summary>Reference fix (try it yourself first)</summary>
+
+   ```python
+   from app.graph.nodes_coverage import check_citations, make_coverage            # <-- changed
+   from app.graph.nodes_decision import make_decide, make_fraud, make_payable     # <-- changed
+   ```
+   </details>
+   <details><summary>Full reference code: app/graph/build.py (try it yourself first, then compare)</summary>
+
+   See `code/app/graph/build.py` in full (86 lines).
+   </details>
+7. **Learner writes:** the new file with the moved functions, and the two import lines.
+8. **Review checklist (tutor):** no name is defined twice; no unused import in either file; the graph still compiles.
+9. **Common mistakes:** leaving the moved function in both files; forgetting `CoverageVerdict` in the new file's imports; a circular import from `nodes_decision` back to `nodes_coverage`.
+10. **Verify:** `wc -l app/graph/nodes_*.py` (both under 150) and `python -m pytest -o addopts="" -q` (all green).
+11. **Known reference issues:** `tests/test_graph_flow.py` (154 lines) is over the 150-line guideline and was not split on 28 Nov.
+12. **Recall questions after the stage:**
+    1. Which file would you open to change the coverage prompt? <details><summary>Answer key (tutor only)</summary>Points: `nodes_coverage.py`, through `app/domain/coverage.py` for the prompt text.</details>
+    2. Why do the payable nodes not call the LLM? <details><summary>Answer key (tutor only)</summary>Points: money is plain Python (DESIGN section 6); the LLM only picks clause ids.</details>
+13. **Done when:** the suite passes and the learner can say which module changes for a new fraud rule and which for a new prompt.
+
+### Stage F8.4: The 20-claim pack and the scorecard runner
+
+1. **Goal:** `data/claims_pack.json` holds 20 labelled motor claims (7 approve, 5 reject, 4 escalate, 4 fraud), each with the reader's facts, a scripted coverage reply, prior claims where the repeat rule needs them, and expected route, recommendation, fraud label and payable. `python -m app.scorecard` runs them through the graph with fakes and prints the metrics.
+2. **Files the learner creates or edits:** `app/scorecard.py`, `data/claims_pack.json` (read-only for the learner: check the labels, do not change them to match the code), `tests/test_scorecard_runner.py`.
+3. **Reference:** `code/app/scorecard.py:33-43` (`RecordingFake`, counts tokens per call), `:46-53` (`ScriptedReader`), `:64-97` (`run_claim`; the `try` at 74), `:99-104` (`run_pack`), `:107-117` (`by_outcome`), `:120-131` (`render`), `:134-` (`main`); `code/data/claims_pack.json` (20 claims); `code/tests/test_scorecard_runner.py:21` (pack shape), `:35` (metrics), `:45` (exact payables), `:52` (cost).
+4. **Concepts to look up:** `usage_metadata` on an AI message, `core/prices.py:cost_inr`, `Decimal` for payables, `time.perf_counter`, an `argparse` entry point under `python -m`, a label group report.
+5. **Concept questions before coding:**
+   1. Why are the expected payables computed by hand and not read from the app? <details><summary>Answer key (tutor only)</summary>Points: a label copied from the output proves nothing. An independent calculation can disagree with the code, and that disagreement is the finding.</details>
+   2. Why does the cost come out to Rs. 0.30 and not Rs. 0.35? <details><summary>Answer key (tutor only)</summary>Points: three claims fail the policy check before any model call (no cost). 17 calls at Rs. 0.35 is Rs. 5.95; over 20 claims that is Rs. 0.30.</details>
+   3. Why is the fraud precision 100% with four SIU routes, and what does that not prove? <details><summary>Answer key (tutor only)</summary>Points: precision is 4 of 4 flagged claims being fraud in this pack. Twenty claims cannot show a real false-positive rate; say so.</details>
+6. **Pseudocode:**
+   1. Load the pack. For each claim: validate the claim body with the request model, seed prior claims for the user, create the claim row.
+   2. Build the graph with a fake that records tokens and returns the scripted reply.
+   3. Invoke the graph; read the final state; catch any exception and record it as an error for that claim only.
+   4. Build one row per claim: got and expected route, recommendation, fraud flag, payable, cost, latency, error.
+   5. Pass the rows to the metrics and to the per-outcome report; print them.
+   <details><summary>View code: app/scorecard.py lines 64-79</summary>
+
+   ```python
+   64  def run_claim(item: dict[str, Any], repo: ClaimRepository, policies: Any, saver: SqliteSaver) -> dict[str, Any]:
+   65      claim = ClaimIn.model_validate(item["claim"]).model_dump(mode="json")  # <-- line 65: the same contract as the API
+   ...
+   74      try:                                                                    # <-- line 74: one bad claim does not stop the run
+   ```
+   </details>
+   <details><summary>Reference fix (try it yourself first)</summary>
+
+   ```python
+   # Record the error per claim (lines 74-79) rather than letting it end the run.
+   # Compare with your own loop over the pack.
+   ```
+   </details>
+   <details><summary>Full reference code: app/scorecard.py (try it yourself first, then compare)</summary>
+
+   See `code/app/scorecard.py` in full (145 lines).
+   </details>
+7. **Learner writes:** `RecordingFake`, then `run_claim` (the row fields), then `by_outcome`. Check two labels by hand before running: CLM-2001 (9,025.00) and CLM-2013 (total loss, 499,000.00).
+8. **Review checklist (tutor):** the labels are not changed to match output; every row has an error field; the fake records one tuple per call; the cost uses both token counts.
+9. **Common mistakes:** copying the output into the labels; counting straight-through as "auto-approved" when a claim was recommended but routed elsewhere; forgetting that a retry is a second model call and so a second cost; computing payable from the claimed amount instead of the survey lines.
+10. **Verify:** `python -m app.scorecard` from `code/`. Pass: `Route accuracy: 100.0%`, `Cost per claim: Rs. 0.30`, `Wrong answers: none`. Then `python -m pytest -o addopts="" tests/test_scorecard_runner.py -q` (7 passed).
+11. **Known reference issues:** the pack has motor claims only, because the site asks for motor claims (a health path is not in the site's scope). The generator that wrote the pack is not committed; the labels are the reviewed data. The fake's fixed token count (2,500 in, 300 out) is the DESIGN section 11 estimate, not a measured count. Latency is zero-ish on fakes and is not a live measurement.
+12. **Recall questions after the stage:**
+    1. What would a wrong answer on CLM-2017 tell you? <details><summary>Answer key (tutor only)</summary>Points: the EARLY and WATCHLIST points (50) were not both scored, or the route rule changed. Check `motor_fraud` and `choose_queue`.</details>
+    2. Why report accuracy per outcome as well as the overall number? <details><summary>Answer key (tutor only)</summary>Points: an overall 90% can hide a 0% on fraud. The per-outcome line shows which group fails.</details>
+    3. What is the difference between a fake run and a live run here? <details><summary>Answer key (tutor only)</summary>Points: the fake returns the scripted reply, so routing is tested and the model's judgement is not. A live run measures the model.</details>
+13. **Done when:** `python -m app.scorecard` prints 20 claims with no wrong answers, the learner has hand-checked two payables, and the learner can say what the offline run does not prove.

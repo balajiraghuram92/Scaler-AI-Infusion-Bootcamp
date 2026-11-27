@@ -1,6 +1,6 @@
 # P13: eval harness and release gate for a KYC agent
 
-A KYC agent (FICTIONAL applicants only) plus the harness that decides whether a build may ship. Status: code and tests written, **not run yet**.
+A KYC agent (FICTIONAL applicants only) plus the harness that decides whether a build may ship. Status: code and tests written. The offline suite last ran on 28 Nov (158 passed, see the notes at the end). No live model, Application Insights or gate run has been done yet.
 
 ## What is in here
 
@@ -70,13 +70,13 @@ python -c "from pathlib import Path; from app.core.llminfo import get_llm; from 
 ## Config and baseline
 
 - `app/eval/gate_config.json`: thresholds with their severities (in `severity.py`), `dataset_version` (`kyc-eval-v2.0`), the three dataset paths, the cost cap and prices, retry settings, and paths. Thresholds change through reviewed PRs.
-- Prices and thresholds are **placeholders**. Verify prices against the Azure AI Foundry price list before any real run.
+- Prices and thresholds are **reference defaults** (decided 28 Nov). Verify prices against the Azure AI Foundry price list before any real run.
 - `app/eval/baseline_scorecard.json`: derived by hand, from the 49 cases and the written policy (DESIGN 10a). It has not been produced by a run, and the labels are not yet blind-checked. Drift uses three fields.
 - The as-of date (`2026-11-26`) drives the age and expiry rules. Change it only together with the fixtures and the baseline.
 
 ## Verify on first install
 
-Not run yet. After `pip install -r requirements.txt`, check these names:
+Live checks not run yet. After `pip install -r requirements.txt`, check these names:
 - `langgraph.types` exports `interrupt` and `Command`, and `langgraph.checkpoint.memory` exports `MemorySaver`.
 - `ChatAnthropic` in `app/core/llminfo.py` accepts `model`, `api_key`, `base_url`, `max_tokens`, `temperature` and `default_request_timeout` in the installed `langchain-anthropic` version. If `default_request_timeout` is rejected, use the version's timeout name and update ADR-005.
 - `unicodedata.normalize("NFKD", ...)` folds `Ángel Gutiérrez Ñúñez` to `Angel Gutierrez Nunez`. Run `pytest tests/test_rules.py -q`.
@@ -128,3 +128,11 @@ Static edits only. Nothing was run.
 
 **Exit codes for the README row (27 Nov):** `0` SHIP, `1` CONDITIONAL, `3` BLOCK, `2` could not run. The site lists BLOCK as `2`; this project keeps `3` (DESIGN section 12).
 Test run 27 Nov: 158 passed. Fixed: wilson_ci returns exactly 0.0 or 1.0 at 0 or n successes (float rounding gave 0.9999999999999999 in app/eval/stats.py).
+
+## Closed in the 28 Nov build pass
+
+- **Closed.** The 28 Nov decisions (gate thresholds, cost cap, cheap-tier prices, the rate card with USD to INR 88, the sign-off table in DESIGN 12a) are recorded as reference defaults. Values are unchanged; only their labels and the rate card changed. The first attempt was refused by the automatic permission check and was applied afterwards by the coordinator on the owner's direct instruction.
+- No code or test was changed in this pass. Test run 28 Nov: 158 passed (`python -m pytest -q -p no:cacheprovider .` from `code/`).
+
+
+- Gate p cut-off moved out of `gate.py` into `gate_config.json` and `GateThresholds.min_parity_p` (default 0.05). Test: `tests/test_gate_parity.py` (changing it changes the verdict). Test run: 162 passed (`pytest -q -p no:cacheprovider .`).

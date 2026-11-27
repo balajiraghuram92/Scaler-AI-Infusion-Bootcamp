@@ -111,7 +111,7 @@ Teardown: nothing is billable yet. Run `az group list --query "[].name" -o tsv` 
 <details><summary>Answer key (tutor only)</summary>
 
 1. Container Apps runs amd64 images. An Apple Silicon machine builds arm64 by default, which fails with `exec format error` in the cloud.
-2. Hex uses only letters and digits, so the password needs no URL escaping in `database-url` (`code/deploy/03-postgres.sh:70`).
+2. Hex uses only letters and digits, so the password needs no URL escaping in `database-url` (`code/deploy/03-postgres.sh:74`).
 
 </details>
 
@@ -497,7 +497,7 @@ Critique every answer bluntly after the learner gives it. Name what is missing a
 
 ## Phase 3: Key Vault and PostgreSQL (03-postgres.sh)
 
-Delivers: a Key Vault with RBAC, four secrets written without putting any value on the command line, a PostgreSQL server and database, and the `database-url` secret. Done when: the vault lists four names and the server state is `Ready`.
+Delivers: a Key Vault with RBAC, six secrets written without putting any value on the command line, a PostgreSQL server and database, and the `database-url` secret for the login `inventory_app`. Done when: the vault lists six names and the server state is `Ready`.
 
 ### Stage 3.1: Key Vault and the officer role
 
@@ -568,11 +568,11 @@ Teardown: vault costs are per operation and small. End with `bash code/deploy/99
 
 ### Stage 3.2: kv_set and the three generated secrets
 
-**Goal:** `azure-api-key`, `inventory-api-key` and `pg-admin-password` exist in the vault. No value is printed, and no value is on the command line.
+**Goal:** `azure-api-key`, `inventory-api-key` and `pg-admin-password` exist in the vault, and so do the two least-privilege passwords (`inventory-app-db-password`, `inventory-retention-db-password`, added 28 Nov). No value is printed, and no value is on the command line.
 
 **Files the learner creates or edits:** `code/deploy/03-postgres.sh` (the retry helper and three calls).
 
-**Reference:** `code/deploy/03-postgres.sh:22-43` (`kv_set`: the temporary file on lines 26-29, the retry loop on 30-37, the cleanup and error on 38-42), `code/deploy/03-postgres.sh:45-47` (the three calls).
+**Reference:** `code/deploy/03-postgres.sh:22-43` (`kv_set`: the temporary file on lines 26-29, the retry loop on 30-37, the cleanup and error on 38-42), `code/deploy/03-postgres.sh:45-49` (the five calls; 48-49 are the two least-privilege passwords, added 28 Nov).
 
 **Concepts to look up:** function syntax, `local`, `mktemp`, `chmod 600`, `printf '%s'`, `rm -f`, `az keyvault secret set --vault-name --name --file --output none`, `openssl rand -hex 32`, `openssl rand -hex 24`, `return $status`.
 
@@ -595,7 +595,7 @@ Teardown: vault costs are per operation and small. End with `bash code/deploy/99
 3. Loop six attempts. Call `az keyvault secret set` with `--file` pointing at the temporary file. On success, set `status` to 0 and break.
 4. On failure, print an attempt message to stderr and `sleep 20`.
 5. After the loop, remove the temporary file. If `status` is still 1, print an error that names the secret and not the value. Return `status`.
-6. Call `kv_set` for `azure-api-key` with `$AZURE_API_KEY`, and for `inventory-api-key` and `pg-admin-password` with `openssl rand`.
+6. Call `kv_set` for `azure-api-key` with `$AZURE_API_KEY`, and for `inventory-api-key`, `pg-admin-password`, `inventory-app-db-password` and `inventory-retention-db-password` with `openssl rand`.
 
 **Learner writes:**
 - The `kv_set` function (temporary file, six attempts, 20 seconds apart, cleanup, return status).
@@ -604,7 +604,7 @@ Teardown: vault costs are per operation and small. End with `bash code/deploy/99
 **Review checklist (tutor):**
 1. The value is written to the file, and the file is passed with `--file`. There is no `--value` in the script.
 2. Six attempts and a 20-second sleep (`03:30-36`).
-3. The three secret names match exactly: `azure-api-key`, `inventory-api-key`, `pg-admin-password`.
+3. The secret names match exactly: `azure-api-key`, `inventory-api-key`, `pg-admin-password`, `inventory-app-db-password`, `inventory-retention-db-password`.
 4. No `echo` or `printf` prints a value to the screen. The `printf` writes only to the temporary file.
 5. The temporary file is removed on every path after the loop, and `status` decides the return value.
 6. There is no `2>/dev/null` on the `az` call. The Key Vault message must be visible.
@@ -615,7 +615,7 @@ Teardown: vault costs are per operation and small. End with `bash code/deploy/99
 - Going back to `--value` because it looks simpler. It puts the secret on the command line (point at `03:31`).
 - Adding `2>/dev/null` to quiet the retries. It hides the real reason for a failed write (point at `03:31`).
 
-**Verify:** `az keyvault secret list --vault-name "$KV_NAME" --query "[].name" -o tsv` lists `azure-api-key`, `inventory-api-key` and `pg-admin-password`. Do not run `secret show` where logs are shared. A failed attempt shows the Key Vault message on screen before the retry line.
+**Verify:** `az keyvault secret list --vault-name "$KV_NAME" --query "[].name" -o tsv` lists the five names above, without `database-url` (that comes in stage 3.3). Do not run `secret show` where logs are shared. A failed attempt shows the Key Vault message on screen before the retry line.
 Teardown: end with `bash code/deploy/99-teardown.sh`.
 
 **Known reference issues:**
@@ -643,7 +643,7 @@ Teardown: end with `bash code/deploy/99-teardown.sh`.
 
 **Files the learner creates or edits:** `code/deploy/03-postgres.sh` (lines 49 to 75 of the reference's shape).
 
-**Reference:** `code/deploy/03-postgres.sh:50` (read the password), `:51-57` (the residual comment and the server create), `:59-62` (firewall), `:64-71` (database, FQDN, `database-url`, unset), `:73-75` (output).
+**Reference:** `code/deploy/03-postgres.sh:52` (read the password), `:53-59` (the residual comment and the server create), `:61-64` (firewall), `:66-75` (database, FQDN, the app password, `database-url` for `inventory_app`, unset), `:77-79` (output).
 
 **Concepts to look up:** `az postgres flexible-server create --tier Burstable --sku-name Standard_B1ms --storage-size 32 --public-access --admin-user --admin-password --version --yes`, `az postgres flexible-server firewall-rule create --start-ip-address --end-ip-address`, `az postgres flexible-server db create`, `az postgres flexible-server show --query fullyQualifiedDomainName -o tsv`, the URL form `postgresql+psycopg://user:password@host:5432/db?sslmode=require`, `unset`.
 
@@ -661,11 +661,11 @@ Teardown: end with `bash code/deploy/99-teardown.sh`.
 </details>
 
 **Pseudocode:**
-1. Read `pg-admin-password` from Key Vault into `PG_PASSWORD` with `--query value -o tsv`.
+1. Read `pg-admin-password` from Key Vault into `PG_PASSWORD` with `--query value -o tsv` (for the server create only).
 2. Create the server with `$PG_SERVER`, `$PG_ADMIN`, `$PG_VERSION`, Burstable B1ms, 32 GB, and `--public-access "$MY_PUBLIC_IP"`, with `--yes`. Add the comment that names the residual.
 3. Create the firewall rule `allow-azure-services` with the range `0.0.0.0` to `0.0.0.0`.
 4. Create the database `$PG_DB`.
-5. Read the server's FQDN. Build the URL with `sslmode=require` and call `kv_set database-url`.
+5. Read the server's FQDN. Read `inventory-app-db-password` into `APP_PASSWORD`. Build the URL for the login `inventory_app` with `sslmode=require` and call `kv_set database-url`.
 6. `unset PG_PASSWORD`. Echo the server name. List the secret names.
 
 **Learner writes:**
@@ -690,14 +690,14 @@ Teardown: end with `bash code/deploy/99-teardown.sh`.
 - The IP changed since 03. Stage 7.2 fails with the firewall message.
 - Writing `--admin-password` anywhere else, for example in `07`. The test at `tests/test_scripts.py:53-62` fails.
 
-**Verify:** `az postgres flexible-server show --resource-group "$RG_NAME" --name "$PG_SERVER" --query state -o tsv` prints `Ready`. `az keyvault secret list --vault-name "$KV_NAME" --query "[].name" -o tsv` lists four names.
+**Verify:** `az postgres flexible-server show --resource-group "$RG_NAME" --name "$PG_SERVER" --query state -o tsv` prints `Ready`. `az keyvault secret list --vault-name "$KV_NAME" --query "[].name" -o tsv` lists six names.
 Teardown: this stage bills while the server exists. End with `bash code/deploy/99-teardown.sh`.
 
 **Known reference issues:**
 - Fixed: the comment on the firewall rule cited "DESIGN D10", which does not exist. It now cites DESIGN section 12 item 2.
 - Fixed: `database-url` used to be passed to `az keyvault secret set --value`, which put the password on the command line. It now goes through `kv_set` and a file.
 - Residual (not fixed, by design of the Azure CLI): `--admin-password` on the server create. See ADR-002.
-- The app connects as the PostgreSQL admin login (`03-postgres.sh:70`, DESIGN section 12 item 5).
+- Fixed 28 Nov: the app connects as `inventory_app`, not the admin (`03-postgres.sh:74`, DESIGN section 12 item 5). The role itself is made by script 09 (stage 9.1b).
 
 **Recall questions after the stage:**
 1. What does `sslmode=require` protect?
@@ -712,7 +712,7 @@ Teardown: this stage bills while the server exists. End with `bash code/deploy/9
 
 </details>
 
-**Done when:** the server is `Ready`, the vault lists four names, the learner can name the residual flag, and the learner ended with teardown.
+**Done when:** the server is `Ready`, the vault lists six names, the learner can name the residual flag, and the learner ended with teardown.
 
 ### Phase 3 end: Evidence Ledger and senior questions
 
@@ -728,7 +728,7 @@ Four senior interview questions:
 
 1. One authorization model across resources.
 2. Any tenant's service can reach the port; next step is a private endpoint (DESIGN section 12 item 2, phase 12).
-3. Least privilege (open item 5). A role with only the tables the app uses, and its own secret.
+3. Least privilege (DESIGN section 12 item 5). Done 28 Nov: the api's login is `inventory_app`, with the grants in stage 9.1b.
 4. Check for existing names before create, and skip the create when the resource exists.
 
 </details>
@@ -1185,7 +1185,7 @@ Teardown: the api bills only while awake. End with `bash code/deploy/99-teardown
 **Known reference issues:**
 - Fixed in the 27 Nov fix pass: the api used to have external ingress, so the internet could call `/chat`. The reference now uses internal ingress (ADR-004).
 - Fixed in the 27 Nov open-items pass: the update branch used to keep external ingress silently. It now stops at lines 53 to 58 and prints the fix command. The fix step is in Verify above, and it is not yet checked with a real `az` run.
-- The first request after a cold start waits for the database tables to be created at startup (p15 `app/api.py:47`).
+- The first request after a cold start waits for the container to start. The tables must already exist from the seed (stage 9.1): p15's API does not create them (p15 `app/api.py`, 27 Nov change).
 
 **Recall questions after the stage:**
 1. What does `identityref` identify?
@@ -1299,7 +1299,7 @@ Delivers: a script that starts the api, writes a marker row with `psql`, restart
 
 **Files the learner creates or edits:** `code/deploy/07-restart-test.sh` (lines 1 to 80 of the reference's shape: the header, the checks, the trap, the helpers and step 0).
 
-**Reference:** `code/deploy/07-restart-test.sh:13-15` (strict mode, source, check), `:17-20` (the `psql` check), `:21` (extension), `:23-26` (server FQDN, password, token), `:28-34` (check 0a: the api must be internal), `:36-39` (the trap and the `--min-replicas 1` call), `:41-45` (`run_sql`), `:47-50` (`active_revision`), `:52-55` (`replica_names`), `:57-72` (`wait_for_api`, now Healthy and Running), `:74-80` (step 0 and the table check).
+**Reference:** `code/deploy/07-restart-test.sh:15-17` (strict mode, source, check), `:19-22` (the `psql` check), `:23` (extension), `:25-28` (server FQDN, password, token), `:30-36` (check 0a: the api must be internal), `:38-41` (the trap and the `--min-replicas 1` call), `:43-47` (`run_sql`), `:49-52` (`active_revision`), `:54-57` (`replica_names`), `:59-74` (`wait_for_api`, now Healthy and Running), `:76-82` (step 0 and the table check).
 
 **Concepts to look up:** `command -v psql`, `psql "host=... port=... dbname=... user=..." --no-psqlrc --quiet --tuples-only --no-align --command`, `PGPASSWORD`, `PGSSLMODE=require`, `trap ... EXIT`, `az containerapp update --min-replicas`, `az containerapp revision list --query "[?properties.active].properties.healthState | [0]"` and `runningState`, `az containerapp replica list --revision ... --query "[].name"` (check the flags with `--help`), `information_schema.tables`, `seq 1 12`, `local attempt health running`.
 
@@ -1311,7 +1311,7 @@ Delivers: a script that starts the api, writes a marker row with `psql`, restart
 <details><summary>Answer key (tutor only)</summary>
 
 1. The password goes into the environment of that one process. An argument would show in the process list (ADR-002).
-2. Scale to zero means no replica runs until a request arrives, and the api has no public address to send one. One replica starts it, so the table creation at startup can run.
+2. Scale to zero means no replica runs until a request arrives, and the api has no public address to send one. One replica starts it. The tables must already exist (the seed, stage 9.1).
 3. The api is private, so the laptop cannot call `/health`. The revision's `healthState` reports the same probe result from inside the platform (ADR-004).
 
 </details>
@@ -1366,7 +1366,7 @@ Teardown: the api runs for the test (one replica). End with `bash code/deploy/99
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. Must say: the api creates the tables at startup, and the marker insert needs them.
+1. Must say: the seed creates the tables, not the api, so this script stops with a message until stage 9.1 has run.
 2. Must say: without it, one replica keeps running after the test and bills. The trap restores 0 on success and on FAIL.
 3. Must say: the api is private, so `/health` is not reachable from the laptop. The revision state is the platform's view of the same probe.
 
@@ -1380,7 +1380,7 @@ Teardown: the api runs for the test (one replica). End with `bash code/deploy/99
 
 **Files the learner creates or edits:** `code/deploy/07-restart-test.sh` (lines 82 to 124 of the reference's shape).
 
-**Reference:** `code/deploy/07-restart-test.sh:82-86` (the two inserts), `:88-92` (the check before), `:94-101` (replica snapshot, revision read and restart), `:103-110` (sleep, wait, and the replica-name check), `:112-123` (the read-back, the count and product checks), `:124` (PASS). Models: p15 `app/db/models.py:19-27` (Product), `:30-37` (StockMovement).
+**Reference:** `code/deploy/07-restart-test.sh:84-88` (the two inserts), `:90-94` (the check before), `:96-103` (replica snapshot, revision read and restart), `:105-112` (sleep, wait, and the replica-name check), `:114-125` (the read-back, the count and product checks), `:126` (PASS). Models: p15 `app/db/models.py:21-29` (Product), `:32-39` (StockMovement).
 
 **Concepts to look up:** `INSERT ... ON CONFLICT (sku) DO NOTHING`, foreign key `stock_movements.sku` to `products.sku`, `az containerapp revision list --query "[?properties.active].name | [0]" -o tsv`, `az containerapp replica list --revision ... --query "[].name" -o tsv | sort` (check the flags with `--help`), `az containerapp revision restart --revision`, `[[ "$x" == *"$TOKEN"* ]]`, `count(*)`, `[[ -z ... ]]`, `sleep`.
 
@@ -1690,45 +1690,45 @@ Critique every answer bluntly after the learner gives it. Name what is missing a
 
 ## Phase 9: Extra. Seed, first check and the classroom experiment (manual)
 
-Delivers: p15's fictional seed in the Azure database, the five-minute check with fixture numbers, the check from inside the web container, and the restart experiment with a visible change. Done when: `products` has 12 rows, the five answers match the numbers below, and the inside check returns HTTP 200 with a `tools_called` list. **Reference code not written.** These are commands the learner runs by hand.
+Delivers: p15's fictional seed in the Azure database, the least-privilege logins (stage 9.1b), the five-minute check with fixture numbers, the check from inside the web container, and the restart experiment with a visible change. Done when: `products` has 12 rows, the two logins exist, the five answers match the numbers below, and the inside check returns HTTP 200 with a `tools_called` list. **Reference code not written.** These are commands the learner runs by hand.
 
 ### Stage 9.1: Load the seed by hand
 
-**Goal:** the 12 fictional products and their opening stock are in the Azure database, loaded from p15's CSV by p15's loader, with `DATABASE_URL` read from Key Vault into the shell and never printed or saved.
+**Goal:** the 3 fictional products and their opening stock are in the Azure database, loaded from p15's CSV by p15's loader with the admin login (`SEED_DATABASE_URL`, built from `pg-admin-password`), never printed or saved.
 
 **Files the learner creates or edits:** none in this project. The learner's p15 copy is read, not changed.
 
-**Reference:** p15 `code/app/db/seed.py:1-5` (usage and idempotence), `:22` (the default CSV path), `:40-57` (`load_seed`). Fixture: p15 `code/tests/fixtures/inventory_seed.csv` (12 data rows, `FX-001` to `FX-012`). `DESIGN.md` section 12 item 6 (why this is manual).
+**Reference:** p15 `code/app/db/seed.py:1-5` (usage and idempotence), `:22` (the default CSV path), `:40-57` (`load_seed`). Fixture: p15 `code/tests/fixtures/inventory_seed.csv` (3 data rows: `SKU001` Widget A, `SKU002` Widget B, `SKU003` Gadget X). `DESIGN.md` section 12 item 6 (why this is manual).
 
 **Concepts to look up:** `az keyvault secret show --query value -o tsv`, `export` in a subshell, `unset`, `python -m app.db.seed <path.csv>`, `python -m venv`, `pip install -r requirements.txt` (p15), `psql` for the count, `SUM(qty_change)`.
 
 **Concept questions before coding:**
 1. Why load the seed with p15's loader and not with a SQL file in this project?
-2. Why must `DATABASE_URL` never be printed or written to a file?
+2. Why must `SEED_DATABASE_URL` never be printed or written to a file?
 3. What does the loader do when you run it twice?
 
 <details><summary>Answer key (tutor only)</summary>
 
 1. The data lives in p15's fixture. Copying it into this project would make two copies. AGENTS.md also asks that seed data not be committed as code.
-2. It holds the database password. Read it into a shell variable for one command, and `unset` it after (`03-postgres.sh:71` does the same for the password).
+2. It holds the admin password. Read it into a shell variable for one command, and `unset` it after (`03-postgres.sh:75` does the same for the password).
 3. It is idempotent: it updates product details, and it adds opening stock only for SKUs with no movements yet (`seed.py:3`).
 
 </details>
 
 **Pseudocode:**
 1. Create a virtual environment in p15's `code/` folder and install its requirements (not this project's).
-2. Read the URL into the shell without printing it: `DATABASE_URL="$(az keyvault secret show --vault-name "$KV_NAME" --name database-url --query value -o tsv)"`, exported.
+2. Read `pg-admin-password` into a shell variable without printing it, then build `SEED_DATABASE_URL="postgresql+psycopg://$PG_ADMIN:<password>@<FQDN>:5432/$PG_DB?sslmode=require"` and export it. Do not use `database-url`: that is the app's login.
 3. From p15's `code/` folder, run `python -m app.db.seed tests/fixtures/inventory_seed.csv`.
 4. Count the rows with `psql` (the same connection as script 07, with `PGPASSWORD` set in that one command).
-5. `unset DATABASE_URL`.
+5. `unset SEED_DATABASE_URL` and the password variable.
 
 **Learner writes:**
 - Nothing in the repo. Commands only, typed in the shell.
 
 **Review checklist (tutor):**
-1. The learner read `DATABASE_URL` from Key Vault, and did not paste it.
-2. The count is 12.
-3. `unset DATABASE_URL` was run.
+1. The learner read `pg-admin-password` from Key Vault, and did not paste it.
+2. The count is 3.
+3. `unset SEED_DATABASE_URL` was run.
 4. Your IP is still in the firewall (`MY_PUBLIC_IP`). Otherwise the loader cannot connect.
 
 **Common mistakes:**
@@ -1736,11 +1736,11 @@ Delivers: p15's fictional seed in the Azure database, the five-minute check with
 - Pasting the URL into a notes file. Tell the learner to delete it.
 - Skipping `unset`. The URL stays in the shell.
 
-**Verify:** `PGPASSWORD=...` is not needed for this count; use the same `psql` command as script 07 with the password set only for that command. `SELECT count(*) FROM products;` returns `12`. `SELECT sku, sum(qty_change) FROM stock_movements GROUP BY sku ORDER BY sku LIMIT 2;` shows `FX-001` at `14` and `FX-002` at `240`.
+**Verify:** `PGPASSWORD=...` is not needed for this count; use the same `psql` command as script 07 with the password set only for that command. `SELECT count(*) FROM products;` returns `3`. `SELECT sku, sum(qty_change) FROM stock_movements GROUP BY sku ORDER BY sku LIMIT 2;` shows `SKU001` at `100` and `SKU002` at `40`.
 Teardown: the database bills while it exists. End with `bash code/deploy/99-teardown.sh` when done with the project.
 
 **Known reference issues:**
-- None in code. The loader is p15's. Its fixture has 12 fictional SKUs and no `SKU001`.
+- None in code. The loader is p15's. Its fixture has 3 fictional SKUs, `SKU001` to `SKU003`.
 
 **Recall questions after the stage:**
 1. Why is the seed not in this project?
@@ -1755,7 +1755,83 @@ Teardown: the database bills while it exists. End with `bash code/deploy/99-tear
 
 </details>
 
-**Done when:** the count is 12, `FX-001` sums to 14, and the learner has unset the URL.
+**Done when:** the count is 3, `SKU001` sums to 100, and the learner has unset the URL.
+
+### Stage 9.1b: Least-privilege logins (script 09)
+
+**Goal:** the two logins exist, `inventory_app` (the api) and `inventory_retention` (the retention job), with only the grants in p15's `scripts/least_privilege.sql`. The api's `database-url` uses `inventory_app`, so the api cannot work until this stage has run.
+
+**Files the learner creates or edits:** none. The script is `code/deploy/09-least-privilege.sh` (written 28 Nov). It reads p15's SQL file through `APP_CODE_DIR`. It does not copy it.
+
+**Reference:** `code/deploy/09-least-privilege.sh:16-20` (SQL file path and check), `:22-26` (FQDN and the three passwords from Key Vault), `:27` (connection target), `:29-35` (table check, which stops until the seed has run), `:37-42` (passwords on stdin, then the SQL file), `:44-45` (unset and message). p15 `scripts/least_privilege.sql` (the grants). DESIGN section 12 item 5.
+
+**Concepts to look up:** `CREATE ROLE ... LOGIN PASSWORD`, `GRANT ... ON TABLE`, `REVOKE CREATE ON SCHEMA public FROM PUBLIC`, `psql \set` and `:'name'` quoting, `ON_ERROR_STOP`, `information_schema.tables`, least privilege.
+
+**Concept questions before coding:**
+1. Why does the api need `inventory_app` and not the admin login?
+   <details><summary>Answer key (tutor only)</summary>
+
+   The admin can drop tables and create roles. A compromised api should only read stock, upsert products and append to `chat_log` (p15 `scripts/least_privilege.sql`, the grant comments).
+   </details>
+
+2. Why does the script send passwords on stdin and not with `psql -v`?
+   <details><summary>Answer key (tutor only)</summary>
+
+   A `-v name=value` argument shows in the process list. Stdin does not (`code/deploy/09-least-privilege.sh:37-42`).
+   </details>
+
+3. Why does the script count three tables first?
+   <details><summary>Answer key (tutor only)</summary>
+
+   The grants name the tables, and PostgreSQL refuses a grant on a missing table. The check gives a clear message (`code/deploy/09-least-privilege.sh:29-35`).
+   </details>
+
+**Pseudocode:**
+1. Set variables from `01-env.sh`, check `psql` is installed.
+2. Find p15's `scripts/least_privilege.sql` under `APP_CODE_DIR`. Stop if missing.
+3. Read the FQDN and the three passwords from Key Vault.
+4. Count `products`, `stock_movements`, `chat_log`. Stop unless the count is 3.
+5. Pipe two `\set` lines and the SQL file into `psql` with `ON_ERROR_STOP=1`.
+6. Unset the variables.
+
+**Learner writes:**
+- [ ] Nothing in the repo. Run the script, then check the grants below.
+
+**Review checklist (tutor):**
+1. The SQL is read from `APP_CODE_DIR`, not a copy (`09-least-privilege.sh:16`).
+2. Passwords never follow `-v` or appear in `--command` (`:39-40`).
+3. The count check runs before the SQL (`:32-35`).
+4. The script says it is not idempotent (`:6`).
+
+**Common mistakes:**
+- Running it before the seed. Spot: `FAIL: found 0 of 3 tables`.
+- Running it twice. Spot: `role "inventory_app" already exists`. Drop both roles by hand first.
+- Using `database-url` for the seed. The seed uses the admin login.
+
+**Verify:** run `bash code/deploy/09-least-privilege.sh` and read the last line. With the admin login, `\du inventory_*` lists both roles. As `inventory_app`, `INSERT INTO stock_movements ...` must fail with "permission denied". `INSERT INTO chat_log ...` must work.
+
+**Known reference issues:** no schedule runs the retention job. Script 07 still uses the admin login (DESIGN section 12 item 5).
+
+**Teaching-tip exercise (after the verify):** write down which login the api, the web app and the retention job each use.
+
+**Recall questions after the stage:**
+1. Which login does `database-url` hold, and which secret holds its password?
+   <details><summary>Answer key (tutor only)</summary>
+
+   `inventory_app`; the secret `inventory-app-db-password` (`code/deploy/03-postgres.sh:48`, `:74`).
+   </details>
+2. Why can the api not write `stock_movements`?
+   <details><summary>Answer key (tutor only)</summary>
+
+   The app role has SELECT only on `stock_movements` (p15 grants).
+   </details>
+3. What does the script do if the tables are missing?
+   <details><summary>Answer key (tutor only)</summary>
+
+   It stops before any grant with "Run the seed (stage 9.1) first".
+   </details>
+
+**Done when:** the script prints the "Roles created" line, `\du` shows both roles, and the `stock_movements` insert as `inventory_app` fails with "permission denied".
 
 ### Stage 9.2: The five-minute check and the test from inside
 
@@ -1763,7 +1839,7 @@ Teardown: the database bills while it exists. End with `bash code/deploy/99-tear
 
 **Files the learner creates or edits:** none.
 
-**Reference:** p15 `code/app/api.py:65-72` (the `/chat` route: request `message`, reply `reply` and `tools_called`). p15 `code/app/agent/tools.py:62` (`check_stock`), `:73` (`low_stock_items`), `:83` (`draft_reorder`), `:108` (`calculate_reorder`). Fixture rows: p15 `code/tests/fixtures/inventory_seed.csv` line 2 (`FX-001`: 14 on hand, reorder point 20, order quantity 50) and line 9 (`FX-008`: 650 on hand, reorder point 200). `DESIGN.md` section 10 (the expected numbers).
+**Reference:** p15 `code/app/api.py:65-72` (the `/chat` route: request `message`, reply `reply` and `tools_called`). p15 `code/app/agent/tools.py:62` (`check_stock`), `:73` (`low_stock_items`), `:83` (`draft_reorder`), `:108` (`calculate_reorder`). Fixture rows: p15 `code/tests/fixtures/inventory_seed.csv` line 2 (`SKU001`: 100 on hand, reorder point 90) and line 3 (`SKU002`: 40 on hand, reorder point 55, order quantity 55). `DESIGN.md` section 10 (the expected numbers).
 
 **Concepts to look up:** `az containerapp exec --name --resource-group --command`, the `INVENTORY_API_URL` and `INVENTORY_API_KEY` environment variables in the web container, `urllib.request` (standard library, so the web image needs nothing extra), `json.dumps`, the `X-API-Key` header.
 
@@ -1781,28 +1857,28 @@ Teardown: the database bills while it exists. End with `bash code/deploy/99-tear
 </details>
 
 **Pseudocode:**
-1. Open the web URL. Ask: "How many units of FX-001 are on hand?" Expect 14. Ask: "Should I reorder FX-001?" Expect a reorder, because 14 is below the reorder point of 20.
-2. Ask: "Should I reorder FX-008?" Expect no reorder, because 650 is above 200.
+1. Open the web URL. Ask: "How many units of SKU001 are on hand?" Expect 100. Ask: "Should I reorder SKU001?" Expect no reorder, about 1 day to go, because 100 is above the reorder point of 90.
+2. Ask: "Should I reorder SKU002?" Expect a reorder of 55 units, because 40 is below the reorder point of 55.
 3. Ask: "Inventory is 50, demand is 8 a day, lead time is 5 days. What do I do?" Expect the reply to use `calculate_reorder` and not the database (`tools_called` should not include `check_stock`).
 4. Inside the web container, call `/health` with `urllib` against `INVENTORY_API_URL`.
-5. Inside the web container, POST `{"message": "How many units of FX-001 are on hand?"}` to `INVENTORY_API_URL/chat` with the `X-API-Key` header. Read `reply` and `tools_called`.
+5. Inside the web container, POST `{"message": "How many units of SKU001 are on hand?"}` to `INVENTORY_API_URL/chat` with the `X-API-Key` header. Read `reply` and `tools_called`.
 
 **Learner writes:**
 - Nothing in the repo. The learner types the questions in the chat, and runs the one-liner from a shell.
 
 **Review checklist (tutor):**
-1. The learner expected 14 for `FX-001`, and 650 for `FX-008`, before asking.
+1. The learner expected 100 for `SKU001`, and a reorder of 55 units for `SKU002`, before asking.
 2. The inside check returns the reply and `tools_called`, and the status is 200.
 3. The learner knows that the api answered only because the web app called it from inside.
 4. The learner did not print `INVENTORY_API_KEY` to the screen.
 
 **Common mistakes:**
-- Expecting `SKU001`. The course's SKUs do not exist in p15's fixture.
+- Looking for `FX-` codes. The fixture uses `SKU001` to `SKU003`, the same SKUs and numbers as the course page.
 - Quoting problems in the `az containerapp exec` command. Open an interactive shell with `--command /bin/sh` and type the Python there.
 - A cold start on the first question. Wait for it. The api starts on demand.
 
 **Verify:** the five chat answers match the numbers above. The inside check:
-`az containerapp exec --name "$WEB_APP" --resource-group "$RG_NAME" --command "python -c \"import os,json,urllib.request as u; r=u.Request(os.environ['INVENTORY_API_URL']+'/chat', data=json.dumps({'message':'How many units of FX-001 are on hand?'}).encode(), headers={'Content-Type':'application/json','X-API-Key':os.environ['INVENTORY_API_KEY']}); print(u.urlopen(r, timeout=90).read().decode())\""`
+`az containerapp exec --name "$WEB_APP" --resource-group "$RG_NAME" --command "python -c \"import os,json,urllib.request as u; r=u.Request(os.environ['INVENTORY_API_URL']+'/chat', data=json.dumps({'message':'How many units of SKU001 are on hand?'}).encode(), headers={'Content-Type':'application/json','X-API-Key':os.environ['INVENTORY_API_KEY']}); print(u.urlopen(r, timeout=90).read().decode())\""`
 prints a JSON object with `reply` and `tools_called`. Untested: the quoting in this one-liner is the likeliest failure, so the interactive shell is the fallback.
 Teardown: the apps bill while awake. End with `bash code/deploy/99-teardown.sh` only when the project is finished.
 
@@ -1813,13 +1889,13 @@ Teardown: the apps bill while awake. End with `bash code/deploy/99-teardown.sh` 
 **Recall questions after the stage:**
 1. Why check numbers and `tools_called` rather than the words?
 2. What can `az containerapp exec` reach?
-3. Why is `FX-001` a good test question?
+3. Why is `SKU002` a good test question?
 
 <details><summary>Answer points (tutor only)</summary>
 
 1. Must say: the wording is the model's; the numbers and the tool list come from the system and can be checked exactly.
 2. Must say: the container's environment, including its secrets, so use it only in your own environment.
-3. Must say: it is below its reorder point, so the right answer is a reorder, and the seed makes the expected number (14) certain.
+3. Must say: it is below its reorder point of 55, so the right answer is a reorder of 55 units, and the seed makes the expected numbers certain.
 
 </details>
 
@@ -1827,7 +1903,7 @@ Teardown: the apps bill while awake. End with `bash code/deploy/99-teardown.sh` 
 
 ### Stage 9.3: The classroom experiment, change stock and restart
 
-**Goal:** a visible change survives an api restart. The learner adds a stock movement for `FX-001`, restarts the api revision, and sees the new stock level in the chat.
+**Goal:** a visible change survives an api restart. The learner adds a stock movement for `SKU002`, restarts the api revision, and sees the new stock level in the chat.
 
 **Files the learner creates or edits:** none.
 
@@ -1849,27 +1925,27 @@ Teardown: the apps bill while awake. End with `bash code/deploy/99-teardown.sh` 
 </details>
 
 **Pseudocode:**
-1. Before the change, ask "How many units of FX-001 are on hand?" Expect 14.
-2. Insert a movement of +36 for `FX-001` with the reason `classroom-restart`, with `psql` and `PGPASSWORD` set for that command only.
+1. Before the change, ask "How many units of SKU002 are on hand?" Expect 40.
+2. Insert a movement of +36 for `SKU002` with the reason `classroom-restart`, with `psql` and `PGPASSWORD` set for that command only.
 3. Restart the active api revision (the same command as in stage 7.2).
-4. Wait for the api to be Healthy again, then ask the same question. Expect 50.
-5. Ask "Should I reorder FX-001?" Expect no reorder, because 50 is above the reorder point of 20.
+4. Wait for the api to be Healthy again, then ask the same question. Expect 76.
+5. Ask "Should I reorder SKU002?" Expect no reorder, because 76 is above the reorder point of 55.
 
 **Learner writes:**
 - One `INSERT` in `psql`. No files.
 
 **Review checklist (tutor):**
-1. The learner read 14 before the change.
+1. The learner read 40 before the change.
 2. The insert uses `qty_change` 36, and the `reason` names the experiment.
 3. The restart used `--revision`, and the learner waited for Healthy.
-4. The answer after the restart is 50.
+4. The answer after the restart is 76.
 
 **Common mistakes:**
 - Updating `products` instead of adding a movement. The on-hand number does not change.
 - Asking the question too early after the restart, while the api is still starting. Wait for Healthy.
 - A `psql` firewall error. Your IP changed. Add a rule (phase troubleshooting table).
 
-**Verify:** the on-hand answer is 14, then 50 after the restart. Optional cleanup of the experiment row (ask the learner first): `DELETE FROM stock_movements WHERE reason = 'classroom-restart';` (this removes the row; confirm with the learner before running it, because it is a delete).
+**Verify:** the on-hand answer is 40, then 76 after the restart. Optional cleanup of the experiment row (ask the learner first): `DELETE FROM stock_movements WHERE reason = 'classroom-restart';` (this removes the row; confirm with the learner before running it, because it is a delete).
 Teardown: the database and the api bill while they run. End with `bash code/deploy/99-teardown.sh` when the project is finished.
 
 **Known reference issues:**
@@ -1877,19 +1953,19 @@ Teardown: the database and the api bill while they run. End with `bash code/depl
 - The experiment changes the seeded data. The delete in the verify step is optional, and it asks for the learner's confirmation first.
 
 **Recall questions after the stage:**
-1. Why is 50 the expected answer?
+1. Why is 76 the expected answer?
 2. Why not change `products`?
 3. What is the difference between this experiment and stage 7.2?
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. Must say: 14 on hand plus 36 received is 50.
+1. Must say: 40 on hand plus 36 received is 76.
 2. Must say: stock on hand is computed from the movements, so the product row is not the place for a stock change.
 3. Must say: stage 7.2 proves the row survives a restart; this one shows the business answer survives it, through the app.
 
 </details>
 
-**Done when:** the answer reads 50 after the restart and the learner can say why it is 50 and not 14.
+**Done when:** the answer reads 76 after the restart and the learner can say why it is 76 and not 40.
 
 ### Phase 9 end: Evidence Ledger and senior questions
 
@@ -2093,20 +2169,20 @@ Teardown: a second version doubles the cost while both run. End with teardown fo
 2. `inventory-api-key` restarts both `API_APP` and `WEB_APP` in the same run (lines 18 to 21).
 3. The old version is disabled only after the wait loop passes (line 82 comes after line 79).
 4. A failed write stops before any restart (line 50).
-5. The script never touches `database-url` or `pg-admin-password`.
+5. The script never touches `database-url`, `inventory-app-db-password`, `inventory-retention-db-password` or `pg-admin-password`.
 
 **Common mistakes:**
 - Running the script with `inventory-api-key` and then restarting only one app by hand.
 - Typing the Foundry key on the command line, so it is saved in shell history. Use `read -rs AZURE_API_KEY_NEW` and `export` it, then `unset` it after the run.
 - Expecting zero downtime. There is a short window between the two restarts where the api and the web app disagree (DESIGN section 12 item 10).
-- Expecting `database-url` to change. It holds the admin password, which this script does not rotate (DESIGN section 12 item 9).
+- Expecting `database-url` to change. It holds the password of `inventory_app` (`inventory-app-db-password`), which this script does not rotate (DESIGN section 12 item 9).
 
 **Verify:** `bash -n code/deploy/10-rotate-secret.sh` prints nothing and exits 0 (syntax only, nothing runs). After a real run on the learner's own deployment: `az keyvault secret list-versions --vault-name "$KV_NAME" --name inventory-api-key --query "[].{enabled:attributes.enabled,created:attributes.created}" -o table` shows two versions, the older one disabled. Then the chat answers.
 Teardown: rotation does not add billable resources. End with `bash code/deploy/99-teardown.sh` when the project is finished.
 
 **Known reference issues:**
 - Not run. The `az keyvault secret set-attributes --enabled` and `az containerapp update --revision-suffix` flags are to be checked with `--help` before the first run.
-- `database-url` is not rotated. Rotating `pg-admin-password` needs `az postgres flexible-server update --admin-password`, which is a command-line flag (the same residual as script 03, DESIGN section 12 item 7). The steps are: change the password on the server, run `kv_set database-url` with the new URL built the same way as script 03 line 70, then restart the api. Not scripted.
+- `database-url` is not rotated. To rotate `inventory-app-db-password`: run `ALTER ROLE inventory_app PASSWORD` as the admin with the new value on stdin (the same method as script 09), write the new value to Key Vault, build the URL the same way as script 03 line 74, call `kv_set database-url`, then restart the api. Not scripted (DESIGN section 12 item 9).
 - A `kv_set` failure stops the script before the apps restart, so the old version stays live. That is intended.
 
 **Recall questions after the stage:**
@@ -2122,7 +2198,7 @@ Teardown: rotation does not add billable resources. End with `bash code/deploy/9
 
 </details>
 
-**Done when:** the learner has run `bash -n` on the script, has written down which secrets it covers and which it does not (`database-url` and `pg-admin-password`), and has explained the 401 window in their own words.
+**Done when:** the learner has run `bash -n` on the script, has written down which secrets it covers and which it does not (`database-url`, `inventory-app-db-password`, `inventory-retention-db-password` and `pg-admin-password`), and has explained the 401 window in their own words.
 
 ### Phase 10 end: Evidence Ledger and senior questions
 

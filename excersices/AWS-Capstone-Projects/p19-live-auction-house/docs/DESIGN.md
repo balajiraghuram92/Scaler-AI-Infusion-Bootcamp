@@ -88,8 +88,11 @@ Source: the three site pages for Live Auction House (Parts 1 to 8): `balajiraghu
 | 76 | Part 8: read-only telemetry for agents | Operations policy | Out of scope: operations |
 | 77 | Part 8: redactor matches the database name (stretch) | None | Out of scope: stretch |
 | 78 | Site: quiz, checkpoints, watch lists, "what to remember" | Teaching material on the site | Out of scope: site presentation |
+| 79 | Ship: "Why one word matters": `FOR SHARE` planted bug, fix is `FOR UPDATE` plus the three-equal-bids test | `app/services/bidding.py:64` (`with_for_update()`); `tests/test_bidding_race.py::test_three_equal_bids_at_once_give_exactly_one_winner` | Covered (added in the second audit) |
+| 80 | Build: "Simulator: lock off, lock on" (browser) | The invariant is the row lock and CAS in row 25 and the three-bid test | Out of scope: browser simulator |
+| 81 | Ship: "Simulator: crash anywhere" (browser, press Crash at each close step) | The invariants it shows (no lost event, no duplicate pop-up) are covered by rows 39 to 41, `tests/test_outbox_atomic.py`, `tests/test_relay.py` and `tests/test_notifications.py`. The simulator itself is UI | Out of scope: browser simulator |
 
-**Totals (counted 27 Nov, after the open-items pass):** 78 rows. Covered: 33. Added: 15 (12 in the first fix pass, 3 in the open-items pass: rows 41, 57 and 68; row 61 gained the HTTP route). Out of scope: 30, each with a reason. Open items that the out-of-scope rows point to are in section 12 (items 12, 16 and 17).
+**Totals (counted 27 Nov, after the open-items pass):** 81 rows (recounted in the second audit; rows 79 to 81 added). Covered: 34. Added: 15 (12 in the first fix pass, 3 in the open-items pass: rows 41, 57 and 68; row 61 gained the HTTP route). Out of scope: 32, each with a reason. Open items that the out-of-scope rows point to are in section 12 (items 12, 16 and 17).
 
 **Not in the site, but in this pass:** import order (`tests/test_import_order.py`: Phase 1 and Phase 2 modules load no later phase) and the split of the API into `routes.py`, `bid_routes.py` and `checkout_routes.py`. These are for the phase-by-phase build, and they are in `docs/PHASES.md`.
 
@@ -242,7 +245,7 @@ flowchart LR
 
 A 409 bid body is `{"reason": ...}`, plus `"minimum_minor"` when the reason is `below_minimum`. The minimum is the smallest amount accepted on the fresh view.
 
-Webhook route (hosted checkout, not wired to HTTP yet): `apply_paid_webhook(session_factory, raw_body, signature, secret, now)` returns `paid`, `noop` or `duplicate`, and raises `WebhookRejected` with `bad_signature`, `does_not_match_order`, `malformed` or `unexpected_type`.
+Webhook route (hosted checkout): `POST /api/webhooks/payments` reads the raw body and the `x-payment-signature` header, then calls `apply_paid_webhook(session_factory, raw_body, signature, secret, now)`. It returns 200 with the JSON body `{"outcome": "paid"}`, `"noop"` or `"duplicate"`. It returns 400 for `bad_signature`, `does_not_match_order`, `malformed`, `unexpected_type`, `stale_timestamp` or `future_timestamp` (`WebhookRejected`), and 503 when `PAYMENT_WEBHOOK_SECRET` is missing. Code: `app/api/checkout_routes.py:56-70`.
 
 **Outbox envelope** (what the relay sends to the broker and to pub/sub):
 
@@ -264,7 +267,8 @@ Webhook route (hosted checkout, not wired to HTTP yet): `apply_paid_webhook(sess
 |---|---|---|
 | `auctions` | id, title, seller_id, status, starting_price_minor, current_price_minor, min_increment_minor, highest_bidder_id, version, ends_at, winner_id, winning_amount_minor, closed_at | `status` in (open, closed). `version` starts at 0 |
 | `bids` | id, auction_id, bidder_id, amount_minor, version, created_at | **Unique (auction_id, version).** A second bid at the same version fails at the database, even if the app has a bug |
-| `outbox_events` | id, aggregate_type, aggregate_id, event_type, payload (JSON text), created_at, published_at, traceparent | Index on `published_at`. Relay reads `published_at IS NULL` in id order. `traceparent` is nullable (no tracing, no value) |
+| `outbox_events` | id, aggregate_type, aggregate_id, event_type, payload (JSON text), created_at, published_at, traceparent, attempts, last_error, next_attempt_at, dead_lettered_at | Index on `published_at`. Relay reads unpublished rows in id order, skipping rows with `dead_lettered_at` set and rows whose `next_attempt_at` is still in the future. `traceparent` is nullable (no tracing, no value). `attempts` counts failed publishes (ADR-007) |
+| `outbox_dead_letters` | outbox_event_id, event_type, attempts, last_error, dead_lettered_at | Written once when a row reaches `max_attempts` (default 5). The row is never retried automatically (ADR-007) |
 | `orders` | id, auction_id, buyer_id, amount_minor, currency, status, idempotency_key, provider_charge_id, created_at | **Unique auction_id** (one order per auction). **Unique idempotency_key.** `status` in (pending, paid) |
 | `payment_webhook_events` | id (provider event id), order_id, received_at | **Primary key on id**: a replayed event is refused by the database. Only recorded after the signature and the order match |
 | `consumed_events` | event_id (outbox id), consumed_at | **Primary key on event_id**: the inbox. A second delivery of a handled event is a duplicate |
@@ -297,7 +301,7 @@ No table is shared across users in a way that leaks data. Money is never compute
 | Outbox insert fails after the bid row | Transaction rolls back. No bid, no version change, no event | `tests/test_outbox_atomic.py::test_outbox_failure_rolls_back_bid` |
 | Bid after the end time | Predicate `ends_at > now` fails. Reason `auction_ended` | `tests/test_bidding_race.py::test_bid_after_end_is_rejected` |
 | Seller bids on own auction | Predicate `seller_id != bidder` fails. Reason `own_auction` | `tests/test_bidding_race.py::test_seller_cannot_bid` |
-| Broker down during relay | Exception stops the run. Rows stay unpublished and go out on the next run | `tests/test_relay.py::test_broker_failure_leaves_rows_unpublished` |
+| Broker down during relay | A `BrokerOutage` stops the batch and opens a broker-wide circuit (waits 1, 2, 4 ... 60 s, `app/services/relay_circuit.py`). No row is charged an attempt, and nothing is sent until the circuit closes. Rows stay unpublished and go out after recovery. **Fixed 29 Nov (section 12, item 18).** | `tests/test_relay_circuit.py` (`test_an_outage_counts_against_no_row`, `test_long_outage_parks_nothing_and_the_backlog_goes_out_after_recovery`); `tests/test_relay.py::test_broker_failure_leaves_rows_unpublished` |
 | Crash after publish, before marking published | Duplicate publish on the next run. Consumers dedupe by `event_id` (at-least-once) | Documented in ADR-001. Not automated offline |
 | Relay run twice | Second run publishes nothing new | `tests/test_relay.py::test_relay_publishes_each_event_once_and_is_idempotent` |
 | Scheduler fires close twice, or two schedulers run | `UPDATE ... WHERE status = 'open'`. Second call changes nothing | `tests/test_closing.py::test_close_is_idempotent` |
@@ -374,10 +378,11 @@ The offline tests are the real acceptance for this pass. They use a SQLite file,
 11. ADR-002 (compare-and-set) is cited here and in `bidding.py`. Resolved in the fix pass: the file is `docs/adr/ADR-002-optimistic-cas-vs-select-for-update.md`.
 12. Trace context is stored only on the outbox row. The site also stores it on the auction, the close row and the provider session, so the trace can join across the close and the checkout. Decide the columns in the live phase.
 13. **Closed (27 Nov).** Pub/sub now carries a doorbell (`relay.py::_doorbell`: ids and type). The page re-reads over HTTP. The broker message keeps the full envelope, because the notification consumer needs `data`.
-14. **Closed (27 Nov), retry limit only.** A row that fails to publish `max_attempts` times is dead-lettered (`outbox_dead_letters`, ADR-007). Backoff timers are still not built.
+14. **Closed (27 Nov), retry limit; backoff decided 28 Nov.** A row that fails to publish `max_attempts` times is dead-lettered (`outbox_dead_letters`, ADR-007). **Decided 28 Nov 2026: reference default; learner may change.** A failed row waits `min(2^(attempts-1), 60)` seconds before its next try (`app/services/backoff.py`: 1, 2, 4, 8, 16, 32, 60, 60 ...). The row's `next_attempt_at` holds the time; rows behind a waiting row still publish. Tests: `tests/test_backoff.py` (fake clock).
 15. **Closed (27 Nov).** `GET /api/auctions/{id}/payment` returns a role view: winner (status and amount), seller (status only), others (`role: none`). See `app/services/payment_view.py`.
-16. Webhook signatures cover the body only. Real providers also sign a timestamp and reject old events. Still open. The HTTP route (27 Nov) is wired; the timestamp is not.
+16. **Closed (28 Nov 2026), decided: reference default; learner may change.** The webhook body carries `sent_at` (unix seconds, UTC), so the signature covers it. An event more than 5 minutes old, or more than 5 minutes ahead of the receiver's clock, is refused before any database work (`stale_timestamp`, `future_timestamp`). Tests: `tests/test_webhook_replay.py`. The provider's own timestamp header scheme is not modelled; a real provider may sign differently.
 17. **Live only.** `FOR UPDATE SKIP LOCKED` for the close claim and the PostgreSQL race. Offline tests use SQLite and a conditional update (section 10, ADR-002).
+18. **Closed (29 Nov), decided.** The relay now separates two failures. A `BrokerOutage` (connection) is broker-wide: the batch stops, a circuit opens for 1, 2, 4 ... 60 s (`app/services/relay_circuit.py`), and no row is charged an attempt. A `MessageRejected` (one message refused) is a poison row: it counts one attempt, and it is parked at `max_attempts` (ADR-007). The relay keeps sending the rest of the batch past a poison row (`app/services/relay.py:66-79`). Parked rows return to the outbox with `redrive_dead_letters` (`app/services/redrive.py`): attempts reset, `next_attempt_at` cleared, `outbox_dead_letters` row removed; `last_error` stays until the next failure. Tests (fake clock, fake broker): `tests/test_relay_circuit.py`, `tests/test_redrive.py`, and the rewritten poison-row tests in `tests/test_relay.py`. Open: re-drive is a function only, with no CLI or HTTP route; the circuit lives in each worker process, so each process probes the broker again after its own wait.
 
 ## 13. Four senior interview questions
 

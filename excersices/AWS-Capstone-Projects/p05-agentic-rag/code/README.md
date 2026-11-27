@@ -94,9 +94,9 @@ Variables (names only, see `.env.example`): `LLM_PROVIDER`, `OLLAMA_BASE_URL`, `
 
 ## Known gaps (stated, not hidden)
 
-- **Keyword retrieval:** word forms are matched by suffix stripping (plural `s`, then `ing` or `ed`). Irregular forms and synonyms still miss: "charged" does not match "charge", and "cancel" does not match "cancellation". "passes" does not match "pass". The fix is embeddings (a later phase), and the eval in phase 8 measures the gap.
+- **Keyword retrieval:** word forms are matched by suffix stripping (plural `s`, then `ing` or `ed`). Irregular forms and synonyms still miss: "charged" does not match "charge", and "cancel" does not match "cancellation". The fix is embeddings (a later phase), and the eval in phase 8 measures the gap.
 - **Thinking models:** a reasoning model such as deepseek-r1 can spend the whole `max_tokens` budget on its thinking. The output is then cut off, and the grader fails closed. Raise `max_tokens` for local models.
-- **No run deadline:** a run makes at most 13 model calls at the default cap of 3 rounds (19 at the maximum of 5), each with a 30 s (Azure) or 120 s (Ollama) timeout. A slow provider can make one question take minutes. Phase 9 adds a deadline.
+- **Run deadline (closed 28 Nov):** the default is 120 s per question (`RUN_DEADLINE_S`). The check runs before each model call, so one call already in flight can run past the budget until its own timeout ends it.
 - **Pacing against latency:** `MAX_RPM` spaces calls, so a 7-call question waits about 6 seconds at 60 RPM and about 36 seconds at 10 RPM. The 8 s p95 target in the design holds only on a paid tier.
 - **No per-user data:** one shared handbook, no threads, no checkpointer. Add user filters before adding private documents.
 - **Injection:** fencing and "treat as data" rules lower the risk. They do not make it zero. A page can still mislead a claim that stays inside its own text (`../docs/adr/ADR-007`).
@@ -151,8 +151,21 @@ Scope and bugs from `../../QUALITY_AUDIT.md` and `../../FIX_BRIEF.md`. Each chan
 
 - The four unverified names above, until the first install.
 - Word forms still miss irregular and synonym pairs: "charged" vs "charge", "names" vs "named", "riding" vs "ride", "cancel" vs "cancellation", "passes" vs "pass". Embeddings are the fix (phase 9 or later).
-- No run deadline (phase 9). Phase 9 and phase 10 are not built.
+- Phase 9's pgvector store and retro are not built. The run deadline (`RUN_DEADLINE_S`) is built; see the 28 Nov entries above.
 - Live numbers (Recall@3, latency, cost) are not measured.
 - The site's chunk-size slider and the embedding and vector store (ChromaDB, bge-small) are not built (`ADR-005`).
 
 Test run 27 Nov: 108 passed. Fixed `app/simulate.py`: the router receives the bare question as its payload, not a `Question:` line, so the simulator's rule router sent every question to `pdf`; it now falls back to the whole payload.
+
+## Closed in the 28 Nov build pass
+
+Written and run offline: `python -m pytest -q` in `code/` (131 passed in the new suite, 108 before this pass).
+
+- Light stemming for "-es" plurals: `app/core/text.py` `_stem` strips "es" after s, x, ch or sh, so "passes" matches "pass" and "matches" matches "match". "bases" still becomes "base". Tests: `tests/test_text.py` (parametrized plurals, "bases", and a coverage case for "pass").
+- Run deadline: `app/core/deadline.py` (`RunDeadline`, `RunDeadlineExceeded`, injected clock). `ask()` in `app/graph/prompts.py` checks it before each attempt and does not take a 429 retry pause that would outlast it. `answer_question` returns `AnswerResult(timed_out=True, route="timeout", reply=TIMEOUT_TEXT)`, never a partial answer. `RUN_DEADLINE_S` in `app/core/config.py` (120 by default; must be above 0). Tests: `tests/test_run_deadline.py` (a ticking fake clock ends the run before the generator), `tests/test_rate_limit_and_deadline.py`.
+- 429 detection with no reliance on the SDK's `status_code`: `is_rate_limit` checks `status_code`, then `response.status_code` (httpx and requests style), then the class name (`RateLimit`, `TooManyRequests`), all through `getattr`. Tests: `tests/test_rate_limit_and_deadline.py` (each way of saying 429; 503 and non-HTTP errors are not retried).
+- DESIGN section 12: "Decided 28 Nov" block; item 5 closed (120 s run deadline).
+
+**Still open after this pass:** an in-flight model call is not cancelled at the deadline; the stemmer still misses synonyms and irregular forms; live numbers are not measured.
+
+- HTTP 402 raises `ProviderCreditError` with no retry. HTTP 404 is not retried and `ask()` returns an empty reply with a logged note (`app/core/provider_errors.py`, `app/graph/prompts.py`). Tests: `tests/test_provider_status.py`. Added `tests/fixtures/eval_questions.json` (14 questions, checked by `tests/test_eval_questions.py`). PHASES phase 8, DESIGN row 24 and the 28 Nov dates in DESIGN and STAGES (now 27 Nov) updated. Test run: 143 passed (`pytest -q -p no:cacheprovider .`).

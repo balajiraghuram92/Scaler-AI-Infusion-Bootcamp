@@ -5,7 +5,7 @@ How to use: one stage per tutoring turn group. Do the stages in order. Never ski
 Learner folder: `excersices/Capstone-Practice/p16-inventory-understand-system/`. Reference: `excersices/AWS-Capstone-Projects/p16-inventory-understand-system/code/`.
 
 Path rules:
-- Reference paths below are relative to `excersices/AWS-Capstone-Projects/`. Example: `p16-inventory-understand-system/code/reorder/maths.py:15-37` (reorder_point). Paths without a prefix (for example `code/reorder/decision.py:26-65`) are relative to the p16 folder. Line numbers were read after the 27 Nov open-items pass, which split the package into three modules.
+- Reference paths below are relative to `excersices/AWS-Capstone-Projects/`. Example: `p16-inventory-understand-system/code/reorder/maths.py:15-39` (reorder_point). Paths without a prefix (for example `code/reorder/decision.py:26-64`) are relative to the p16 folder. Line numbers were read after the 27 Nov open-items pass, which split the package into three modules.
 - Learner paths are relative to the learner folder and drop the `code/` prefix. Reference `code/reorder/maths.py` becomes `reorder/maths.py`. The helpers and `Result` live in `reorder/common.py`, and the site decision lives in `reorder/decision.py`.
 - Run every `pytest` command from the learner folder, where `pytest.ini` lives.
 - The reference was never run. Its known issues are listed in each stage.
@@ -50,7 +50,7 @@ Delivers: the reorder package, pytest config, requirements, and the 15-test file
 
 **Files the learner creates or edits:** `pytest.ini`, `requirements.txt`, `.env.example`, `reorder/__init__.py`, `tests/test_reorder_maths.py`.
 
-**Reference:** `p16-inventory-understand-system/code/pytest.ini:1-3`; `code/requirements.txt:1-2`; `code/.env.example:1-2`; `code/reorder/__init__.py:1`; `code/tests/test_reorder_maths.py:10-19` (the line-count guard, which skips modules that do not exist yet), `:22-26` (ROP worked), `:28-32` (SS worked), `:34-38` (EOQ worked), `:40-43` (rounds up), `:45-55` (zero cases), `:57-61` (zero sigma), `:63-68`, `:70-74`, `:76-80`, `:82-86`, `:88-92`, `:94-98`, `:100-103` (error cases).
+**Reference:** `p16-inventory-understand-system/code/pytest.ini:1-3`; `code/requirements.txt:1-2`; `code/.env.example:1-2`; `code/reorder/__init__.py:1`; `code/tests/test_reorder_maths.py:10-21` (the line-count guard, which skips modules that do not exist yet), `:24-27` (ROP worked), `:30-33` (SS worked), `:36-39` (EOQ worked), `:42-45` (rounds up), `:47-59` (zero cases), `:61-65` (zero sigma), `:67-72`, `:74-78`, `:80-84`, `:86-90`, `:92-96`, `:98-102`, `:104-107` (error cases).
 
 **Concepts to look up:** pytest `pythonpath` and `testpaths`; pip version floor `pytest>=8.0`; `from __future__ import annotations`; `Decimal("...")` string literals.
 
@@ -124,7 +124,7 @@ Check each point against the learner's answer.
 
 **Files the learner creates or edits:** `reorder/common.py` (new: Result and the helpers) and `reorder/maths.py` (the three stubs).
 
-**Reference:** `p16-inventory-understand-system/code/reorder/common.py:1-8` (module docstring), `:17-24` (Result), `:27-33` (_to_decimal), `:36-52` (_prepare), `:55-56` (_round_up); the three signatures in `code/reorder/maths.py` at `:15`, `:40` and `:64`.
+**Reference:** `p16-inventory-understand-system/code/reorder/common.py:1-8` (module docstring), `:17-24` (Result), `:27-33` (_to_decimal), `:36-52` (_prepare), `:55-56` (_round_up); the three signatures in `code/reorder/maths.py` at `:15`, `:42` and `:66`.
 
 **Concepts to look up:** `dataclasses.dataclass(frozen=True)`, `property`, `Decimal(str_or_int)`, `Decimal.is_finite`, `decimal.ROUND_CEILING`, `Decimal.to_integral_value(rounding=...)`, `NotImplementedError`.
 
@@ -201,7 +201,7 @@ Check each point against the learner's answer.
   1. Why keep tests and docstrings both?
      <details><summary>Answer hint</summary>
 
-     Docstrings can drift from the code. A failing test catches the drift. Reference: `code/tests/test_reorder_maths.py:22-26`.
+     Docstrings can drift from the code. A failing test catches the drift. Reference: `code/tests/test_reorder_maths.py:24-27`.
      </details>
   2. Why does this project need no environment file?
      <details><summary>Answer hint</summary>
@@ -221,7 +221,7 @@ Check each point against the learner's answer.
 
 ## Phase 1: Reorder point
 
-Delivers: `reorder_point(d, L, SS)` returns demand times lead time plus safety stock, rounded up. Done when (PHASES.md:8): `test_reorder_point_worked_example` and `test_zero_demand_gives_zero_reorder_point` pass.
+Delivers: `reorder_point(d, L, SS)` returns demand times lead time plus safety stock, rounded up. Done when (PHASES.md:8): `test_reorder_point_worked_example` and `test_zero_demand_is_refused_like_p15` pass (zero demand was `test_zero_demand_gives_zero_reorder_point` before the 28 Nov build pass).
 
 ### Stage 1.1: reorder_point worked example
 
@@ -229,7 +229,7 @@ Delivers: `reorder_point(d, L, SS)` returns demand times lead time plus safety s
 
 **Files the learner creates or edits:** `reorder/maths.py` (replace the `reorder_point` stub).
 
-**Reference:** `p16-inventory-understand-system/code/reorder/maths.py:15-37` (docstring 16-30; body 31-37). Tests: `code/tests/test_reorder_maths.py:22-26`, `:45-49`.
+**Reference:** `p16-inventory-understand-system/code/reorder/maths.py:15-39` (docstring 16-31; body 32-39). Tests: `code/tests/test_reorder_maths.py:24-27`, `:47-53`.
 
 **Concepts to look up:** `Decimal` multiplication and addition, `_prepare` with a dict of named inputs, `_round_up`, the docstring formula.
 
@@ -246,10 +246,10 @@ Delivers: `reorder_point(d, L, SS)` returns demand times lead time plus safety s
    Average daily demand, giving the demand during the delivery wait (`code/reorder/maths.py:19-20`).
    </details>
 
-3. Why does zero demand give zero?
+3. Why is zero demand refused, not given a reorder point of zero? (Changed 28 Nov 2026.)
    <details><summary>Answer key (tutor only)</summary>
 
-   Nothing sells, so nothing should trigger an order (`code/reorder/maths.py:29`).
+   A zero demand is almost always a missing sales history or a typo. p15 refuses it (`p15-inventory-start-here/code/app/agent/reorder.py`, the guard that raises on a demand of zero or less), so this package refuses it too. One rule in both packages (`code/reorder/maths.py:31-34`, DESIGN section 12 item 4).
    </details>
 
 **Pseudocode:**
@@ -296,7 +296,7 @@ Check each point against the learner's answer.
 
 **Files the learner creates or edits:** none in code. `reorder/maths.py` stays as it is. The learner writes a short note in their own notes.
 
-**Reference:** `p16-inventory-understand-system/docs/adr/ADR-001-round-up-reorder-quantities.md:11` (decision), `:15-20` (alternatives), `:24-25` (consequences), `:26` (review-pass note). Test: `code/tests/test_reorder_maths.py:40-43`.
+**Reference:** `p16-inventory-understand-system/docs/adr/ADR-001-round-up-reorder-quantities.md:11` (decision), `:15-20` (alternatives), `:24-25` (consequences), `:26` (review-pass note). Test: `code/tests/test_reorder_maths.py:42-45`.
 
 **Concepts to look up:** `ROUND_CEILING`, `ROUND_HALF_UP`, `ROUND_FLOOR`, `Decimal("10.1") * 3`.
 
@@ -355,6 +355,77 @@ Check each point against the learner's answer.
 
 **Done when:** the learner explains 30.3 to 31 and the cost of the choice.
 
+### Stage 1.3: Refuse zero demand, like p15 (28 Nov build pass)
+
+**Goal:** `reorder_point` returns an error value when `avg_daily_demand` is zero, as p15's reorder guard raises. One rule in both packages, so this package never returns a reorder point that p15 refuses.
+
+**Files the learner creates or edits:** `reorder/maths.py` (add `positive=` to the `_prepare` call in `reorder_point`), `tests/test_reorder_maths.py` (replace the zero-demand test).
+
+**Reference:** `p16-inventory-understand-system/code/reorder/maths.py:15-39` (`reorder_point`; the `positive=` argument at `:34`; the docstring note at `:29-31`). Test: `code/tests/test_reorder_maths.py:47-53`. The p15 rule: `p15-inventory-start-here/code/app/agent/reorder.py` (`app/agent/reorder.py:29-30`, the guard that raises on a demand of zero or less).
+
+**Concepts to look up:** `frozenset`, keyword-only arguments (`positive=`), error values (`Result`) against exceptions, `_prepare` check order (finite, negative, zero).
+
+**Concept questions before coding:**
+1. Why refuse zero demand? The formula already gives a reorder point of 0 without an error.
+   <details><summary>Answer key (tutor only)</summary>
+
+   A zero demand usually means no sales history or a typo. A reorder point of 0 hides that, and an agent may quote it as a real answer. p15 refuses it, so this package refuses it too (`code/reorder/maths.py:29-34`).
+   </details>
+
+2. Why is `positive` a set of names, not a check inside `reorder_point`?
+   <details><summary>Answer key (tutor only)</summary>
+
+   `_prepare` already applies the same check order to every input. Passing `positive` keeps the error text and order the same as for EOQ (`code/reorder/common.py:30-37`).
+   </details>
+
+3. What does a caller do with `Result(error=...)` that it would not do with a raised `ValueError`?
+   <details><summary>Answer key (tutor only)</summary>
+
+   It checks `.ok` and shows the `error` text. An agent gets a string it can report, and the program does not stop (`code/reorder/common.py:1-11`).
+   </details>
+
+**Pseudocode:**
+1. Keep the three inputs in the dict passed to `_prepare`.
+2. Add `positive=frozenset({"avg_daily_demand"})` as a keyword argument.
+3. Keep the existing `if error: return Result(error=error)` line. Add no second check.
+4. Replace the zero-demand test: expect `ok` False, `value` None, and the text "avg_daily_demand must be above zero".
+
+**Learner writes:**
+- [ ] the `positive=` argument in `reorder_point` (`maths.py:34`)
+- [ ] the replaced zero-demand test (`test_reorder_maths.py:47-52`)
+
+**Review checklist (tutor):**
+1. `positive` names `avg_daily_demand` and no other input (`maths.py:34`).
+2. The docstring says zero demand is refused, and no longer says ROP = 0 (`maths.py:29-32`).
+3. The test checks `ok`, `value` and the substring (`test_reorder_maths.py:47-52`).
+4. EOQ still returns 0 for zero demand (`test_zero_demand_gives_zero_eoq`, `:55-58`). EOQ is not in p15.
+
+**Common mistakes:**
+- Adding `if demand == 0` after `_prepare`. It works, but it duplicates the rule and the text. Spot: two places to change later.
+- Keeping the old test that expects 0. Spot: `result.ok` is True, so the test fails.
+- Refusing zero demand in `safety_stock` too. Spot: the sigma tests fail. Only demand is named in the decision.
+
+**Verify:** `cd code && pytest -q tests/test_reorder_maths.py`. Pass: `15 passed`. Then `pytest -q`: `24 passed`.
+
+**Known reference issues:** none for zero demand. The rounding of days is still open: p15 rounds to one decimal, this package keeps the exact value (DESIGN section 12, item 1).
+
+**Teaching-tip exercise (after the tests pass):** in p15's seed, find a SKU whose demand is zero, or invent one. Write down what p15 says to the user, and what this package returns. Keep it in your notes.
+
+**Recall questions after the stage:**
+1. Which package is the source of truth for the reorder maths, and why?
+2. What does the `positive` argument do, and where is it checked?
+   <details><summary>Answer key (tutor only)</summary>
+
+   Check the learner's answer against the points: p15 is the source of truth (DESIGN section 12 item 1). `positive` names inputs that must be above zero, checked inside `_prepare` after the finite and negative checks.
+   </details>
+3. Why does EOQ still return 0 for zero demand?
+   <details><summary>Answer key (tutor only)</summary>
+
+   Points: EOQ does not exist in p15, so p15's rule does not apply to it, and a demand of zero gives an order size of zero.
+   </details>
+
+**Done when:** `pytest -q tests/test_reorder_maths.py` gives 15 passed, and the zero-demand test expects a refusal.
+
 ### Phase 1 end
 
 - **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (the two reorder-point tests and the rounds-up test), *Read statically* (ADR-001) and *Untested* (nothing else).
@@ -372,7 +443,7 @@ Check each point against the learner's answer.
   3. What would you test first in the reorder point?
      <details><summary>Answer hint</summary>
 
-     A bad input that looks right, such as a negative lead time or a float demand. Reference: `code/tests/test_reorder_maths.py:63-68`, `:70-74`.
+     A bad input that looks right, such as a negative lead time or a float demand. Reference: `code/tests/test_reorder_maths.py:67-72`, `:74-78`.
      </details>
   4. Why is the reorder point not the order size?
      <details><summary>Answer hint</summary>
@@ -390,7 +461,7 @@ Delivers: `safety_stock(z, sigma, L)` returns z times sigma times the square roo
 
 **Files the learner creates or edits:** `reorder/maths.py` (replace the `safety_stock` stub).
 
-**Reference:** `p16-inventory-understand-system/code/reorder/maths.py:40-61` (docstring 41-56; body 57-61). Tests: `code/tests/test_reorder_maths.py:28-31`, `:57-60`.
+**Reference:** `p16-inventory-understand-system/code/reorder/maths.py:42-63` (docstring 43-58; body 59-63). Tests: `code/tests/test_reorder_maths.py:30-33`, `:61-65`.
 
 **Concepts to look up:** `Decimal.sqrt()`, the 28-digit default precision, z-score, service level.
 
@@ -552,7 +623,7 @@ Delivers: `economic_order_quantity(D, S, H)` returns the ceiling of the square r
 
 **Files the learner creates or edits:** `reorder/maths.py` (replace the EOQ stub).
 
-**Reference:** `p16-inventory-understand-system/code/reorder/maths.py:64-93` (docstring 65-81; body 82-93). Tests: `code/tests/test_reorder_maths.py:34-37`, `:51-55`.
+**Reference:** `p16-inventory-understand-system/code/reorder/maths.py:66-95` (docstring 67-83; body 84-95). Tests: `code/tests/test_reorder_maths.py:36-39`, `:55-59`.
 
 **Concepts to look up:** `Decimal` multiplication and division, `Decimal.sqrt()`, `_prepare` with the `positive` argument, `frozenset`, `_round_up`.
 
@@ -711,7 +782,7 @@ Delivers: the input rules that return error values. Done when (PHASES.md:11): th
 
 **Files the learner creates or edits:** none. The learner reads `reorder/maths.py` and `tests/test_reorder_maths.py`.
 
-**Reference:** `p16-inventory-understand-system/code/reorder/common.py:27-52` (`_to_decimal` and `_prepare`). Error tests: `code/tests/test_reorder_maths.py:63-68` (negative demand), `:70-74` (negative lead time), `:76-80` (float), `:82-86` (NaN), `:88-92` (zero holding), `:94-98` (zero order), `:100-103` (non-numeric).
+**Reference:** `p16-inventory-understand-system/code/reorder/common.py:27-52` (`_to_decimal` and `_prepare`). Error tests: `code/tests/test_reorder_maths.py:67-72` (negative demand), `:74-78` (negative lead time), `:80-84` (float), `:86-90` (NaN), `:92-96` (zero holding), `:98-102` (zero order), `:104-107` (non-numeric).
 
 **Concepts to look up:** `isinstance`, `Decimal.is_finite`, `InvalidOperation`, the `Result` error path, pytest substring assertions.
 
@@ -875,7 +946,7 @@ Delivers: `Decision` and `reorder_decision(current_stock, d, L, SS)`. The functi
 
 **Files the learner creates or edits:** `reorder/decision.py` (new: the `Decision` dataclass and `reorder_decision`; `reorder/maths.py` is not changed in this phase), `tests/test_site_decision.py` (new file, three tests).
 
-**Reference:** `p16-inventory-understand-system/code/reorder/decision.py:16-23` (`Decision`), `:26-65` (`reorder_decision`: docstring 27-44; body 46-65; the above-ROP branch is 63-65). Tests: `code/tests/test_site_decision.py:14-20` (SKU001), `:32-37` (SKU003), `:40-46` (inline example).
+**Reference:** `p16-inventory-understand-system/code/reorder/decision.py:16-23` (`Decision`), `:26-64` (`reorder_decision`: docstring 27-45; body 46-64; the above-ROP branch is 64). Tests: `code/tests/test_site_decision.py:14-20` (SKU001), `:32-37` (SKU003), `:40-46` (inline example).
 
 **Concepts to look up:** `@dataclass(frozen=True)` with typed fields, `Decimal(0)`, `Decimal` division with `/`, `_prepare` with a dict of four names, reusing `reorder_point` inside another function, `Result(value=Decision(...))`.
 
@@ -952,7 +1023,7 @@ Check each point against the learner's answer.
 
 **Files the learner creates or edits:** `reorder/decision.py` (replace the at-or-below placeholder), `tests/test_site_decision.py` (add six tests).
 
-**Reference:** `p16-inventory-understand-system/code/reorder/decision.py:60-62` (at-or-below branch). Tests: `code/tests/test_site_decision.py:23-30` (SKU002), `:49-53` (stock equal to ROP), `:56-60` (rounding to 62), `:63-66` (zero demand), `:69-72` (negative stock), `:75-78` (float stock).
+**Reference:** `p16-inventory-understand-system/code/reorder/decision.py:61-63` (at-or-below branch). Tests: `code/tests/test_site_decision.py:23-30` (SKU002), `:49-53` (stock equal to ROP), `:56-60` (rounding to 62), `:63-71` (zero demand, at both stock levels), `:73-77` (negative stock), `:79-82` (float stock).
 
 **Concepts to look up:** `<=` for the trigger, `_round_up` on a whole sum, `Decimal(0)` for a quantity that is not needed, `Decimal("10.1") * 3`.
 
@@ -979,7 +1050,7 @@ Check each point against the learner's answer.
 1. In the at-or-below branch, compute `rop + demand * lead_time - stock`.
 2. Round the result up with `_round_up`.
 3. Return `Decision(True, rop, quantity, Decimal(0))`.
-4. Keep the zero-demand check only in the above-ROP branch.
+4. Keep no zero-demand check in the branch. `_prepare` refuses zero demand first (28 Nov).
 5. Add the six tests: SKU002, stock equal to the ROP, the rounding case, zero demand, negative stock, float stock.
 
 **Learner writes:**
@@ -990,9 +1061,9 @@ Check each point against the learner's answer.
 1. The at-or-below branch uses `<=` (`decision.py:60`).
 2. The quantity adds demand times lead time, subtracts stock, and rounds up (`decision.py:61`).
 3. `days_left` is `Decimal(0)` when an order is placed (`decision.py:62`).
-4. The zero-demand error is only in the above-ROP branch (`decision.py:63-64`).
+4. Zero demand is refused by `_prepare` with `positive` (`decision.py:53`). No branch checks it again (28 Nov).
 5. The rounding test expects 62, not 61 (`test_site_decision.py:60`).
-6. The error tests check substrings: "must be above zero to count days left" (`:66`), "current_stock" (`:72`), "not float" (`:78`).
+6. The error tests check substrings: "avg_daily_demand must be above zero" (`:63-71`), "current_stock" (`:72`), "not float" (`:78`).
 
 **Common mistakes:**
 - Quantity = ROP - stock. Spot: SKU002 gives 15, not 55.
@@ -1001,7 +1072,7 @@ Check each point against the learner's answer.
 
 **Verify:** `pytest -q tests/test_site_decision.py`. Pass: `9 passed`. Then `pytest -q`: `24 passed` without Stage 4.2, or `26 passed` with it.
 
-**Known reference issues:** the zero-demand error is our choice, stated in `docs/DESIGN.md` section 12, item 4. The site does not say what to show when demand is zero and stock is above the trigger.
+**Known reference issues:** zero demand is refused at both stock levels since the 28 Nov build pass (`docs/DESIGN.md` section 12, item 4, p15's rule). The site is silent on zero demand, so this is a reference default. The rounding of days is still open (DESIGN section 12, item 1).
 
 **Teaching-tip exercise (after the tests pass):** the site asks for inputs where the answer looks wrong. Find one input with a long lead time where the reorder says yes even though stock looks high. Then find one with a short lead time and low demand where it says no. Write down one real event the formula misses (a festival demand spike, a supplier strike, a minimum order of 500 units). Keep it in your notes.
 
@@ -1360,7 +1431,7 @@ Check each point against the learner's answer.
 
 **Files the learner creates or edits:** the learner's own retro notes.
 
-**Reference:** `p16-inventory-understand-system/docs/PHASES.md:18-23` (retro questions); `docs/DESIGN.md` section 13 (interview questions and hints). Numbers: `code/reorder/maths.py:15-93` (the formulas: 80, 20, 142), `code/reorder/decision.py:26-65` (the decision), `code/tests/test_reorder_maths.py:25`, `:31`, `:37` (80, 20, 142); `code/tests/test_site_decision.py:19`, `:37`, `:46` (1.0, 28.0, 1.25).
+**Reference:** `p16-inventory-understand-system/docs/PHASES.md:18-23` (retro questions); `docs/DESIGN.md` section 13 (interview questions and hints). Numbers: `code/reorder/maths.py:15-95` (the formulas: 80, 20, 142), `code/reorder/decision.py:26-64` (the decision), `code/tests/test_reorder_maths.py:25`, `:31`, `:37` (80, 20, 142); `code/tests/test_site_decision.py:19`, `:37`, `:46` (1.0, 28.0, 1.25).
 
 **Concepts to look up:** critique, trade-off, separating measured numbers from hand-checked numbers.
 

@@ -24,3 +24,5 @@ Total: about 30 hours of learner time for P0 to P8, plus about 17 hours for P9 t
 ## Interview questions per phase
 
 Each phase ends with four questions grounded in that phase's code. The full set is in `docs/DESIGN.md` section 13. Answer them in your own words, then compare with the hints.
+
+**28 Nov build pass:** the flags in `CommitteeFlags` wire the contract-net, negotiation, sizing, devil and judge, retention and export modules into the committee graph (Stage 14.3). Each flag has one test that shows its path. PM caps follow DESIGN section 12b.

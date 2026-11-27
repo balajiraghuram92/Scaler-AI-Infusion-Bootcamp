@@ -11,6 +11,7 @@ from app.finance.guards import account_like_numbers, risks_without_ratio, unsupp
 from app.finance.prompts import analyst_prompt, format_ratios, pm_prompt
 from app.finance.ratios import RATIO_FUNCS
 from app.finance.retriever import latest_year, ratios_for_year
+from app.agents.stance_vote import stance_vote_warnings
 from app.finance.schemas import PMNotes, TradeCall
 from app.state import CallState
 
@@ -32,7 +33,7 @@ def bear_analyst(state: CallState, *, llm: Runnable) -> dict:
     return {"bear_case": ask_text(llm, analyst_prompt("bear", _facts(state)))}
 
 
-def portfolio_manager(state: CallState, *, llm: Runnable) -> dict:
+def portfolio_manager(state: CallState, *, llm: Runnable, vote_paths: int = 0) -> dict:
     latest = ratios_for_year(state["ratios"], latest_year(state["ratios"]))
     stance = stance_from_ratios(latest)  # Python decides
     watch = watchlist(latest)  # Python decides
@@ -64,6 +65,8 @@ def portfolio_manager(state: CallState, *, llm: Runnable) -> dict:
     accounts = account_like_numbers(text)
     if accounts:
         warnings.append(f"PM text has account-like numbers, which do not belong in a memo: {', '.join(accounts)}")
+    if vote_paths > 0:  # off by default: each path is one more model call (DESIGN open question 8)
+        warnings.extend(stance_vote_warnings(llm, stance, _facts(state), vote_paths))
     call = TradeCall(stance=stance, rationale=notes.rationale, key_risk=notes.key_risk, watchlist=watch)
     update: dict = {"trade_call": call.model_dump()}
     if warnings:

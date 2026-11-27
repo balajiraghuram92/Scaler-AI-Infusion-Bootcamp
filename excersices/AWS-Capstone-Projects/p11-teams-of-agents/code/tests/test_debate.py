@@ -24,7 +24,7 @@ def test_debate_stops_after_two_rounds(companies, tmp_path):
         argument(("Launch timing is one data point.", ["F-03"])),         # bear, round 2
         chair("BUY", "F-01"),
     ])
-    final = run_committee(build(llm, companies, tmp_path), "IC-04", "LDG", "4", actor="analyst-01")
+    final = run_committee(build(llm, companies, tmp_path), "IC-04", "LDG", "3", actor="analyst-01")
 
     assert MAX_DEBATE_ROUNDS == 2
     assert len(llm.seen) == 5  # 2 rounds x 2 analysts + 1 chair; no third round
@@ -58,7 +58,7 @@ def test_risk_breach_turns_a_buy_into_a_pass(companies, tmp_path):
 def test_uncited_argument_ends_in_a_no_decision_record(companies, tmp_path):
     uncited = argument(("Looks good.", []))
     llm = RecordingFakeChat(responses=[uncited, uncited, uncited])
-    final = run_committee(build(llm, companies, tmp_path), "IC-04", "LDG", "4", actor="analyst-01")
+    final = run_committee(build(llm, companies, tmp_path), "IC-04", "LDG", "3", actor="analyst-01")
 
     assert len(llm.seen) == 3  # first try and 2 retries on the bull analyst, then escalation
     assert final["escalation"]["node"] == "bull"
@@ -68,7 +68,6 @@ def test_uncited_argument_ends_in_a_no_decision_record(companies, tmp_path):
 
 @pytest.mark.parametrize(("company", "pct", "prefix"), [
     ("LDG", "6", "POSITION_ABOVE"),
-    ("PRM", "3", "VOLATILITY_ABOVE"),
     ("BLC", "3", "ILLIQUID_BELOW"),
 ])
 def test_risk_limits_are_python_checks(companies, company, pct, prefix):
@@ -78,5 +77,11 @@ def test_risk_limits_are_python_checks(companies, company, pct, prefix):
 
 
 def test_position_at_the_limit_passes(companies):
-    assert assess_risk(companies["LDG"], Decimal("5")).passed is True
+    assert assess_risk(companies["LDG"], Decimal("3")).passed is True  # 3% single-name cap (28 Nov)
+
+
+def test_volatility_above_the_ceiling_breaches(companies):
+    volatile = companies["LDG"].model_copy(update={"volatility_pct": Decimal("70")})
+    report = assess_risk(volatile, Decimal("2"))
+    assert report.breaches == ["VOLATILITY_ABOVE_60_PCT"]
 

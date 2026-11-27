@@ -25,6 +25,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--as-of", default=DEFAULT_AS_OF, help="YYYY-MM-DD; the news window ends on this date")
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
     parser.add_argument("--max-tokens", type=int, default=400)
+    parser.add_argument("--pm-votes", type=int, default=0, help="self-consistency paths for the PM stance (0 = off)")
     args = parser.parse_args(argv)
 
     graph = build_graph(
@@ -32,6 +33,7 @@ def main(argv: list[str] | None = None) -> int:
         market=StubMarketSource(load_price(args.data_dir)),
         store=InMemoryEpisodicStore(),  # one process only: notes do not survive a new CLI run
         data_dir=args.data_dir,
+        pm_vote_paths=args.pm_votes,
     )
     result = graph.invoke(
         {"ticker": args.ticker, "as_of": args.as_of},

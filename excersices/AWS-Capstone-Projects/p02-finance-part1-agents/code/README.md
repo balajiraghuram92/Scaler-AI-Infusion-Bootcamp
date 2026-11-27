@@ -195,7 +195,7 @@ Scope from the site page is in DESIGN.md. One line per change:
 - **Ratio module split.** `ratios.py` (161 lines) is now `ratios_core.py` (profitability and valuation), `ratios_liquidity.py` (leverage and liquidity) and a registry in `ratios.py` that re-exports every name. Tests: `tests/test_ratio_modules.py`.
 - **Trend detector (site 2.5).** `finance/trend.py`: 20-day moving average and the five-day comparison, in Decimal. Tests: `tests/test_trend.py`.
 - **Earnings surprise (site 2.5).** `finance/surprise.py`: `surprise_pct` (the site example gives 4.17) and `surprise_label`. Tests: `tests/test_surprise_and_consistency.py`.
-- **Self-consistency vote (site 2.5).** `finance/consistency.py`: `parse_final`, `majority` (None on a tie) and `self_consistency`. Not wired into the PM node (DESIGN open question 8). Tests: `tests/test_surprise_and_consistency.py`.
+- **Self-consistency vote (site 2.5).** `finance/consistency.py`: `parse_final`, `majority` (None on a tie) and `self_consistency`. Wired into the PM node behind `pm_vote_paths` (default 0, CLI `--pm-votes`; DESIGN open question 8). Tests: `tests/test_surprise_and_consistency.py`.
 - **Forgetting curve (site 2.8).** `memory/decay.py`: `retention` and `stability` (7-day house base, doubled per recall). Tests: `tests/test_decay_and_cabinet.py`.
 - **Vector cabinet (site 2.4), in memory.** `memory/cabinet.py`: `EpisodicCabinet` takes any LangChain `Embeddings`, searches per user by similarity times retention, and gives each returned note one recall. Tests: `tests/test_decay_and_cabinet.py` (a keyword embedding stands in for the live one).
 - **Guardrail extras.** `finance/guards.py`: `check_not_restricted` (the list is a learner decision), `account_like_numbers` and `risks_without_ratio`. The PM node in `agents/trade_call.py` warns on a key risk with no ratio name and on account-like numbers. Tests: `tests/test_guards_extra.py`; the assertion in `tests/test_trade_call.py` now checks the first warning and that a "names no ratio" warning exists.
@@ -209,3 +209,13 @@ Scope from the site page is in DESIGN.md. One line per change:
 - A live model may not follow the JSON action shape. Retry, the step limit and the warning cover it; check on the first live run.
 - Import paths and options listed under "Verify on first install" are unconfirmed until `pip install`.
 - The yfinance adapter has no offline test (needs the network).
+
+## Closed in the 28 Nov build pass
+
+- PM stance vote wired behind a flag: `app/agents/stance_vote.py` (new); `portfolio_manager(vote_paths=...)` in `app/agents/trade_call.py`; `build_graph(pm_vote_paths=...)` in `app/graph.py`; `--pm-votes` in `app/cli.py`. Default 0 (off). Tests: `tests/test_stance_vote.py`.
+- Restricted tickers wired: `build_graph(restricted=...)` passes the list to `load_company`, which calls `check_not_restricted` before any data call. Default empty. Test: `tests/test_guards_extra.py::test_the_graph_stops_a_restricted_ticker_before_any_data_call`.
+- Open-question defaults recorded in `docs/DESIGN.md` section 12 (items 7 to 15, "Decided 28 Nov: reference default; learner may change").
+- DESIGN rows S27, S30, S32, S44 relabelled "module only, not wired into `app/graph.py`" (the smaller honest option; the graph never calls `memory/cabinet.py`, `memory/decay.py`, `finance/trend.py` or `finance/surprise.py`). Their module tests still pass; nothing new is wired.
+- `docs/STAGES.md` Stage 9.4 added (real line numbers); Stage 9.2 known issues updated.
+
+Test run on 28 Nov: `pytest -q -p no:cacheprovider .` from `code/`, 156 passed (the S27/S44 relabel added no tests).

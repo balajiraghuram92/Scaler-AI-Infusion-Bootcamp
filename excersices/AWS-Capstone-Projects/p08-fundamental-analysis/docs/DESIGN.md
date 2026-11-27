@@ -355,10 +355,15 @@ Latency: prepare and maths take under 50 ms. The five lenses run in parallel, so
 
 ## 12. Open questions
 
-1. **Number check (closed 27 Nov).** `app/numbercheck.py` pulls the numbers out of each narrative and key point and compares them with the metric values: each metric, the same metric times 100, the fiscal years and the 20% stress. A number the metrics do not hold fails that analyst's report with `narrative number not in the metrics: ...`. Other lenses still run. A rounded number is accepted at its own precision (17 matches 16.9). Still open: words such as "three" are not checked, and the portfolio manager's thesis is not checked.
+1. **Number check (closed 27 Nov; words and the PM thesis closed 28 Nov).** `app/numbercheck.py` pulls the numbers out of each narrative and key point and compares them with the metric values: each metric, the same metric times 100, the fiscal years and the 20% stress. A number the metrics do not hold fails that analyst's report with `narrative number not in the metrics: ...`. Other lenses still run. A rounded number is accepted at its own precision (17 matches 16.9).
+   - Decided 28 Nov: reference default; learner may change. Number words (zero to ninety-nine, with a hyphen allowed) are checked only when a unit follows (percent, points, times, million, billion, years, quarters). "One of the reasons" is prose and passes. Hundreds and larger words are not checked.
+   - Decided 28 Nov: reference default; learner may change. The PM thesis and its "what would change our mind" lines use the same check (`app/synthesis.py` `_thesis_numbers_missed`). A failure drops the thesis and keeps the rule-based view with `pm_error` set; there is no retry for the PM. Test: `tests/test_thesis_check.py`.
 2. **Real data.** Which licensed source replaces the fixture (site: Yahoo Finance through `yfinance`, free but unofficial)? How are its currency, fiscal calendar and units handled? Sector peer lists come from the same source (row 32).
 3. **Stance and label thresholds.** Are the teaching thresholds sensible across sectors? Banks and insurers need different ratios. The site's ±15 and ±30 bands and our risk and sentiment bands are all teaching values.
-4. **Retries and timeouts (partly closed 27 Nov).** Each lens gets one retry (`analysts.MAX_ATTEMPTS = 2`), covering a provider error, a bad JSON reply and a number the metrics do not hold. Still open: backoff, a per-call timeout, and a USD cap per run. The learner picks those values.
+4. **Retries, backoff and a USD cap (27 Nov; closed 28 Nov, reference defaults).** Each lens gets one retry (`analysts.MAX_ATTEMPTS = 2`), covering a provider error, a bad JSON reply and a number the metrics do not hold.
+   - Decided 28 Nov: reference default; learner may change. Exponential backoff: 1 s before the retry, doubling per retry (`app/retry.py` `BACKOFF_BASE_SECONDS = 1.0`). The sleep is injectable, and the test suite sets the base to zero. Test: `tests/test_analyst_retry.py`.
+   - Decided 28 Nov: reference default; learner may change. USD cap of 0.05 per run (`app/budget.py` `DEFAULT_CAP_USD`), priced at the small tier in `app/costs.py`, from the token counts each reply reports. The cap is checked before each call, so one call can overshoot by its own cost. A call refused by the cap becomes an error report. Test: `tests/test_budget.py`.
+   - Still open: a per-call timeout. The learner picks that value.
 5. **Verdict rule.** Should "incomplete" still show a partial verdict? Today the rating is withheld.
 6. **PM inputs.** Should the portfolio manager also see the raw metrics, or only the reports and labels?
 7. **Hosting.** Stay a CLI, or add a FastAPI router like Trip Buddy's? An API brings the `user_id` rules into scope.
@@ -366,7 +371,18 @@ Latency: prepare and maths take under 50 ms. The five lenses run in parallel, so
 9. **Our own choices that the site does not give.** The growth cap at 12% and the floor at 6%, the 3% growth when revenue falls twice, the 10% discount rate when leverage and FCF both worsen, the recency rule for sentiment confidence, and the risk and register thresholds. Each needs a sensitivity check before a learner relies on it (ADR-003).
 10. **Forward P/E and eps_forward.** The site's ratio dictionary includes forward P/E. Our fixture supplies it, but a live feed may not. The metric is optional, so the peer premium then drops that weight.
 
-**Stated choices in item 9 (27 Nov, values as in the code).** Growth cap 12% and floor 6% (`dcf.py` `GROWTH_CAP`, `GROWTH_FLOOR`). Growth moves only when the FCF CAGR is more than 3 points from 8% (`CAGR_GAP`). Growth 3% when revenue fell in both latest years (`SHRINKING_GROWTH`). Discount 10% when debt/equity is above 3.0 and FCF fell (`LEVERAGE_TRIGGER`, `RAISED_DISCOUNT`). Base discount 9%, terminal growth fixed at 3% (`MAX_TERMINAL`). Bull and bear move growth by 2 points and discount by 1 point (`GROWTH_STEP`, `DISCOUNT_STEP`). Peer weights 30, 25, 20, 15 and 10. Peer premium cap ±100%. **Sensitivity: not run.** The only check on these values is the hand check below.
+**Stated choices in item 9 (27 Nov, values as in the code).** Growth cap 12% and floor 6% (`dcf.py` `GROWTH_CAP`, `GROWTH_FLOOR`). Growth moves only when the FCF CAGR is more than 3 points from 8% (`CAGR_GAP`). Growth 3% when revenue fell in both latest years (`SHRINKING_GROWTH`). Discount 10% when debt/equity is above 3.0 and FCF fell (`LEVERAGE_TRIGGER`, `RAISED_DISCOUNT`). Base discount 9%, terminal growth fixed at 3% (`MAX_TERMINAL`). Bull and bear move growth by 2 points and discount by 1 point (`GROWTH_STEP`, `DISCOUNT_STEP`). Peer weights 30, 25, 20, 15 and 10. Peer premium cap ±100%. **Sensitivity: run 28 Nov** (`app/sensitivity.py`, `tests/test_sensitivity.py`). Each row changes one constant and reruns the base case on the fixture (stated default 30.92 USD per share):
+
+| Constant | Values tried | Base value (USD/share) | Moved the inputs? |
+|---|---|---|---|
+| `GROWTH_CAP` | 0.10, **0.12**, 0.15 | 28.34, **30.92**, 35.13 | Yes at 0.10 and 0.15 (growth follows the cap) |
+| `GROWTH_FLOOR` | 0.04, 0.06, 0.08 | 30.92 each | No: the FCF CAGR (20.2%) is above the floor |
+| `CAGR_GAP` | 0.02, 0.03, 0.05 | 30.92 each | No: growth is capped at 12% for every gap |
+| `SHRINKING_GROWTH` | 0.02, 0.03, 0.04 | 30.92 each | No: revenue did not fall twice |
+| `LEVERAGE_TRIGGER` | 2.0, 3.0, 4.0 | 30.92 each | No: debt/equity is 0.33 |
+| `RAISED_DISCOUNT` | 0.10, 0.11, 0.12 | 30.92 each | No: the leverage rule does not fire |
+
+Reading: on this fixture only the growth cap changes the answer, so the cap is the choice a learner must defend. The other five constants show up only for a company that trips their rule. The leverage row is tested on a levered, falling-FCF variant (debt 4,000): at 3.0 the rule raises the discount to 10% (the stated default), and at 4.0 the discount returns to 9% and the value rises by a positive USD amount. A percent is not shown against a negative base (the variant's base is about minus 19.94 USD per share).
 
 ### Hand check of the golden values (27 Nov open-items pass)
 

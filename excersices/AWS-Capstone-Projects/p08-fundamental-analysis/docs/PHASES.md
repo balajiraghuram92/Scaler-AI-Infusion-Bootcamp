@@ -2,7 +2,7 @@
 
 Each phase ends with something runnable that offline tests cover, unless it says "live" or "Later". **(extra)** marks a phase or step that Trip Buddy does not already have.
 
-Phase order matters. Each phase imports only modules from earlier phases, so a phase's tests collect when only its own files and earlier files exist. P0 to P6 are the first build (numbers unchanged). P7 to P12 were added in the 27 Nov fix pass against the site's full page. P13 is later work with design rows only.
+Phase order matters. Each phase imports only modules from earlier phases, so a phase's tests collect when only its own files and earlier files exist. P0 to P6 are the first build (numbers unchanged). P7 to P12 were added in the 27 Nov fix pass against the site's full page. P13 is later work with design rows only. P14 (28 Nov build pass: backoff, USD cap, sensitivity table, number words, PM thesis check) was added after the table; its two stages are in STAGES.md under "Phase 14" and its code and tests are in the reference `code/`.
 
 | Phase | Build | Done when (testable) | Concepts | Time |
 |---|---|---|---|---|

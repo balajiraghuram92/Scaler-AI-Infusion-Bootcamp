@@ -94,7 +94,8 @@ class FakeWebSearch:
         return [
             Chunk(
                 chunk_id="web:1",
-                doc_id="https://example.com/fictional-news",
+                doc_id="web-1",
+                url="https://example.com/fictional-news",
                 title="Fictional web result",
                 domain="web",
                 text="A fictional web note about surveillance deadlines.",

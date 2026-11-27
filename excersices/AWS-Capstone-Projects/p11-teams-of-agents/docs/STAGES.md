@@ -115,7 +115,7 @@ Delivers: fail-fast `get_llm`, `LLMOutputError` parsing, Pydantic contracts, fix
     Pass: `4`, then `5 20 True`. The 20-case count is in `code/tests/test_fixtures.py`, which collects in Phase 0.
 11. **Known reference issues:**
     - Resolved in the 27 Nov fix pass: the 20-case test moved to `code/tests/test_fixtures.py`, and `code/tests/test_debate.py` now imports only Phase 5 modules.
-    - `code/app/claims/schemas.py:32` and `code/app/claims/store.py:12` repeat the same id regex. Two copies can drift apart. Read statically.
+    - `code/app/claims/schemas.py:32` and `code/app/claims/store.py:14` repeat the same id regex. Two copies can drift apart. Read statically.
 12. **Recall questions after the stage:**
     - Where is a text amount parsed, and by which function? <details><summary>Points a good answer must contain</summary>Parsed in Python by `parse_amount` in the extractor node (`nodes_intake.py:26-27`), not in the schema.</details>
     - What does `Field(min_length=1)` on `Company.facts` protect against? <details><summary>Points a good answer must contain</summary>A company with no facts gives the debate nothing to cite, so every argument would fail the citation check.</details>
@@ -556,7 +556,7 @@ Delivers: the `human_approval` interrupt with the hash check, `settle` (write-on
 
 1. **Goal:** a file named by claim id is created once; a second write returns the first record; an unsafe id raises.
 2. **Files the learner creates or edits:** `app/claims/store.py`.
-3. **Reference:** `code/app/claims/store.py:12` (SAFE_ID), `15-18` (`_path`), `21-29` (`write_once`), `32-37` (`Ledger`), `40-47` (`HumanQueue`).
+3. **Reference:** `code/app/claims/store.py:14` (SAFE_ID), `17-20` (`_safe`), `23-24` (`_path`), `27-35` (`write_once`), `42-51` (`Ledger`), `54-64` (`HumanQueue`). (Line numbers re-read after the 27 Nov owner-folder change.)
 4. **Concepts to look up:** `re.compile`, `re.Pattern.fullmatch`, `Path.open(mode="x")`, `FileExistsError`, `Path.mkdir(parents=True, exist_ok=True)`, `json.dumps(indent=2, sort_keys=True, ensure_ascii=False)`.
 5. **Concept questions before coding:**
    - Q: Why does mode `"x"` make a double settle harmless? <details><summary>Answer key (tutor only)</summary>The second open fails with `FileExistsError`. The code returns the saved record and does not overwrite it.</details>
@@ -585,7 +585,7 @@ Delivers: the `human_approval` interrupt with the hash check, `settle` (write-on
    - Returning the new `record` in the `FileExistsError` branch.
 10. **Verify:** from the learner folder, in a temporary directory: the first `Ledger(...).settle("C-1", {"a": 1})` returns `{'a': 1}`; a second call with `{"a": 2}` returns `{'a': 1}`; and `settle("../x", {})` raises `ValueError`. Exactly one file is in the folder.
 11. **Known reference issues:**
-    - A crash mid-write leaves a partial JSON file (`code/app/claims/store.py:4`; README open issue, `code/README.md:92`). Read statically: a later `write_once` on that file raises `JSONDecodeError`, not `FileExistsError`. The guard then retries the settle and escalates, so the claim can never settle without manual repair. This consequence is not in the README.
+    - A crash mid-write leaves a partial JSON file (`code/app/claims/store.py:6`; README open issue, `code/README.md:92`). Read statically: a later `write_once` on that file raises `JSONDecodeError`, not `FileExistsError`. The guard then retries the settle and escalates, so the claim can never settle without manual repair. This consequence is not in the README.
 12. **Recall questions after the stage:**
     - What is the failure if the store uses mode `"w"`? <details><summary>Points a good answer must contain</summary>A double click or a retry overwrites the first record, so the approved record can change after settlement.</details>
     - Why does `_path` run before any file is opened? <details><summary>Points a good answer must contain</summary>The validated id is the only input to the path, so no unsafe id reaches the file system.</details>
@@ -1776,7 +1776,7 @@ Delivers: per-user reads on claims and committee records (pauses, ledger, queue,
    - Using `float` for sizes. Spot it in `size_position`: use `Decimal`.
    - Scanning every user's folder in `files_due`. Spot it in the `folder = root / owner` line.
 10. **Verify (not run):** `pytest tests/test_fraud_wiring.py tests/test_devil_judge.py tests/test_negotiation.py tests/test_sizing_and_contract_net.py tests/test_retention_and_otel.py tests/test_access.py -q`. Pass: the debate runs three calls for C-1003 and the proposal stays rejected; the risk override holds; retention dry run deletes nothing.
-11. **Known reference issues:** the debate's callbacks inside a nested graph are unverified (`code/README.md`). The devil and judge, the contract-net and the sizing are not wired into the committee graph (`code/README.md`). The OTel hook has no live exporter.
+11. **Known reference issues:** the debate's callbacks inside a nested graph are unverified (`code/README.md`). The devil and judge, the contract-net and the sizing were not wired into the graph until 28 Nov (Stage 14.3, behind flags). The OTel hook has no live exporter.
 12. **Recall questions after the stage:**
     - What does the debate add for the reviewer if the proposal stays rejected? <details><summary>Points a good answer must contain</summary>The referral and both arguments under `fraud["debate"]`, plus a `fraud_debate` audit event. The decision is still the human's.</details>
     - Why is negotiation kept to discretionary sizing? <details><summary>Points a good answer must contain</summary>Hard limits go in code (site 9.x). Negotiation is for calls where reasonable agents disagree, and the cap still holds in code.</details>
@@ -1789,3 +1789,53 @@ Delivers: per-user reads on claims and committee records (pauses, ledger, queue,
   2. Where does an LLM judge get to change an outcome, and where must it not? <details><summary>Answer hint</summary>It may add a referral or lower conviction; it may not clear a rule hit or pass a failed risk gate. Code enforces the second.</details>
   3. Why is a retention purge a dry run first? <details><summary>Answer hint</summary>Deletion is irreversible and the window is a legal decision. List what is due, get sign-off, then delete.</details>
   4. What must an export span never carry? <details><summary>Answer hint</summary>Claim content and free text. Ids, sequence numbers and timestamps are enough to join the trace to the audit trail.</details>
+
+## Phase 14 build pass (28 Nov): committee flags, scoping and PM caps
+
+### Stage 14.3: Flags, field-level scoping and the PM caps
+
+1. **Goal:** each optional committee module runs in the graph only when its flag is on; each node reads only the state fields it needs; the PM caps are 3% single-name, 60% volatility and 60% total exposure; decision records sit in the requester's folder.
+2. **Files the learner creates or edits:** `app/committee/flags.py` (new), `app/committee/nodes_extra.py` (new), `app/committee/graph.py` (`READS`, `scope`, the flag branches), `app/committee/risk.py` (`RiskLimits`, `assess_risk`), `app/committee/sizing.py` (`cap_for`), `app/committee/record.py` (per-user folder), `app/committee/state.py`.
+3. **Reference:** `code/app/committee/graph.py:25-39` (`READS`), `41-50` (`scoped_view`, `scope`), `72-133` (`build_committee_graph`, the flag branches at lines 94, 98, 102, 115, 122 and 125). `code/app/committee/flags.py:13-28`. `code/app/committee/nodes_extra.py:27-45` (`make_size`), `58-66` (`make_allocate`), `68-80` (`make_review`, the downgrade-only rule at line 75). `code/app/committee/risk.py:14-36`. `code/app/committee/sizing.py:15-18` (`cap_for`). `code/app/committee/record.py:17-26`.
+4. **Concepts to look up:** `dataclass(frozen=True)` with `__post_init__`, `StateGraph.add_conditional_edges`, `TypedDict(total=False)`, `Decimal.quantize`, `min` with a `Decimal` default, `model_copy(update=...)` in pydantic.
+5. **Concept questions before coding:**
+   - Q: Why must a flag default to off? <details><summary>Answer key (tutor only)</summary>The default graph is the one the tests and the 27 Nov results describe. A new module must not change a run until someone turns it on on purpose.</details>
+   - Q: Why does the risk officer check the sized position and not the request? <details><summary>Answer key (tutor only)</summary>Sizing is the step that makes the position legal. If the risk officer checked the request, a 6% request could be refused even when the sized 3% is allowed.</details>
+   - Q: Why can the judge only downgrade? <details><summary>Answer key (tutor only)</summary>An upgrade from PASS to BUY would let a second opinion override the chair. The chair decides; the judge can only stop a BUY.</details>
+6. **Pseudocode:**
+   1. `CommitteeFlags.__post_init__`: refuse `negotiation` without `sizing`; refuse a negative `retention_days`.
+   2. `build_committee_graph`: pick the node after research, after debate and after chair from the flags; add each optional node and its edges; chain retention and export after the record.
+   3. `scope(name, fn)`: pass the node only the keys in `READS[name]` that are present in state; `guarded` still sees the full state for audit counts.
+   4. `make_size`: if negotiation is off, `size_position` with the exposure; if on, `negotiate` between the PM number and the cap, and keep the result in state.
+   5. `make_review`: call `review_debate`; keep the chair's PASS as PASS; set `changed` against the chair's decision.
+   6. `write_record`: write under `records/<requested_by>/`, after checking the name with `SAFE_OWNER`.
+7. **Learner writes:**
+   - [ ] `CommitteeFlags` and its checks.
+   - [ ] `READS` and `scope`, with a test that a node cannot see `transcript` from `risk_officer`.
+   - [ ] The sizing node with and without negotiation.
+   - [ ] The review node with the downgrade-only rule.
+   - [ ] The total-exposure breach in `assess_risk`.
+8. **Review checklist (tutor):**
+   - Every new state key is declared in `CommitteeState` (`state.py`), or LangGraph refuses the write.
+   - No node returns a `Decimal`; values become strings first (`make_allocate` line 62).
+   - `make_review` never returns `final_decision` set to BUY when the chair said PASS.
+   - The default flags add no node: `test_default_flags_add_no_nodes`.
+9. **Common mistakes:**
+   - Adding a node to the graph but not to `READS`, so it reads nothing. Spot it: the node sees an empty dict and fails. Fix: add its fields.
+   - Scoping the `guarded` wrapper the wrong way round, which loses the case id. Spot it: audit events with an empty `run_key`. Fix: `guard` wraps `scope`, not the reverse.
+   - Forgetting that the existing tests hardcode 5% and 45%. Spot it: `test_debate` and `test_sizing_and_contract_net` fail. Fix: update the expected values and say so.
+10. **Verify:** `cd code && python -m pytest tests/test_committee_wiring.py tests/test_pm_caps.py tests/test_debate.py tests/test_sizing_and_contract_net.py -q`. Pass: 16 new tests plus the updated ones pass, and the full suite is green.
+11. **Known reference issues:** the offline seats in `committee_seats` are rules, not LLM bids; a live seat would need an LLM call and its own test. The total-exposure cap assumes the caller passes the true book exposure; nothing reads a portfolio yet.
+12. **Recall questions after the stage:**
+    - What does `READS` protect, and what does it not protect? <details><summary>Points a good answer must contain</summary>It stops a node reading state it does not need. It does not replace `user_id` filtering: the actor comes from the run config, which the scope does not touch.</details>
+    - Why is the PM cap in Python and not in the sizing prompt? <details><summary>Points a good answer must contain</summary>A prompt can be argued with; a Python comparison cannot. The PM is also not told the cap, so its sizes do not cluster under it.</details>
+13. **Done when:** `pytest` in `code/` passes (185 tests at the 28 Nov build), with the flags, the scoping and the caps each covered by a test.
+
+**Phase 14 build pass end.**
+- **Evidence Ledger prompt:** ask the learner to report *Ran & Passed* (the full P11 suite, with the count), *Read statically* (the flag branches and `READS`), and *Untested* (live seats, a live total-exposure feed, the LLM cost of the devil and judge).
+- **Four senior interview questions:**
+  1. How do you add an optional agent to a graph without changing the results of runs that do not use it? <details><summary>Answer hint</summary>A flag per node, default off, with a test that the default graph has the same nodes and the same calls.</details>
+  2. Why does a per-node read scope matter when the state already holds only JSON values? <details><summary>Answer hint</summary>It limits what a prompt or a model can be shown and what a bug can read. Least privilege applies to state, not just to tools.</details>
+  3. Why should a second opinion be able to lower a decision but not raise it? <details><summary>Answer hint</summary>The first decision carries the accountability and the risk gate. A reviewer that can only stop a trade cannot create exposure.</details>
+  4. A cap changed from 5% to 3%. What else must change? <details><summary>Answer hint</summary>Every test that hardcodes the number, the prompt text that states it, the docs, and the ADR. The owner's decision must be recorded, not just coded.</details>
+

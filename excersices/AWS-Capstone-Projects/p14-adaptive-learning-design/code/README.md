@@ -178,3 +178,13 @@ Static edits and tests written. Nothing was run.
 Open issues carried forward: cross-replica invalidation and duplicate generation (untested); pointer-miss path not in the hit ratio; crash between reserve and settle (untested); prices are assumptions.
 
 Test run 27 Nov: 110 passed. Fixed 4 failures: 2 test bugs (warm-path test pushed the playlist under "asha" not the X-User-Id "learner-asha", and its cold-path check raced the background refill, now checked with learner-ravi; quiz test asserted "5/6" absent though it is a choice, now asserts it appears once; duplicate-delivery test queued only one message, now queues the duplicate) and 1 code gap (variant list lacked "status": added to PendingReviewOut, default pending_review).
+
+## Closed in the 28 Nov build pass
+
+Written and run offline: `python -m pytest -q` in `code/` (114 passed; 110 before this pass).
+
+- Worker lease: `claim_batch` stamps `lease_expires_at` (`BATCH_LEASE_SECONDS` = 600 in `domain.py`). `reclaim_expired` and `reap_expired` in the new `app/leases.py` requeue a batch whose lease ran out, or mark it dead after `MAX_BATCH_ATTEMPTS`. `JobService` takes `clock` and `lease_seconds`; `drain` sweeps first. Tests: `tests/test_leases.py` (fake clock; a crashed worker returns the batch at the lease end, a live lease is never reclaimed, a batch that keeps dying goes dead, a finished batch is never swept).
+- Module moves to keep files under about 150 lines: batch claims and finishes moved from `repository_admin.py` to `leases.py`; `JobView` and `job_status` moved from `jobs.py` to `job_status.py`. Imports unchanged for callers that use `app.jobs.job_status`.
+- DESIGN section 12: "Decided 28 Nov" block (breaker `min_calls=5`, 30 s provider timeout, sequencing sample rate 10%); item 11 closed for dead workers.
+
+**Still open after this pass:** the sequencing sampler (10%) is decided but not wired in `sequencer.py`; a live batch that runs past its lease is handed out twice (renew the lease per lesson to fix); two real worker processes are untested; prices and `min_calls` still need real traffic.

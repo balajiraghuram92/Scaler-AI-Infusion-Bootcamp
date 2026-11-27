@@ -75,7 +75,7 @@ def make_plan_node(deps: "Deps"):
             }
         checks_cap = min(deps.budget.max_searches, MAX_CHECKS)
         try:
-            parsed, tokens, error = await ask_structured(deps.llm, build_planner_prompt(state["brief"], checks_cap), parse_plan)
+            parsed, tokens, error = await ask_structured(deps.llm, build_planner_prompt(state["brief"], checks_cap, state.get("review_notes", "")), parse_plan)
         except Exception as exc:  # provider error: fail cleanly, record the type name only
             return {"plan_error": f"planner call failed ({type(exc).__name__})", "round": 1}
         if parsed is None:

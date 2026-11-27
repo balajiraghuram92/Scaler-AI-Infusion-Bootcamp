@@ -23,10 +23,13 @@ def _dec(value) -> Decimal | None:
     return Decimal(str(value))
 
 
-def parse_amount(cell: str, table_unit: str = "million") -> Decimal:
+def parse_amount(cell: str, table_unit: str = "million", accounting_row: bool = False) -> Decimal:
     """A filing table cell to $ millions. Reads '$89,394', '(1,234)' as negative, '1.2B' and '1,234,500 thousand'.
-    A bare parenthesised small number such as '(1)' is a footnote marker, not a negative, so it is refused.
-    A marker after an amount, as in '24,631 (1)', is dropped first, so the amount is kept."""
+
+    Decision (28 Nov, documented in DESIGN 14.5 item 5): a BARE parenthesised number, with no '$', no comma,
+    no decimal point and no unit word, such as '(12)', is read as POSITIVE 12, because a table cannot tell a
+    footnote marker from a small negative. It is read as negative only when the caller says the row is an
+    accounting row (accounting_row=True). A marker after an amount, as in '24,631 (1)', is dropped first."""
     text = cell.strip()
     marked = FOOTNOTE_SUFFIX_RE.match(text)
     if marked:
@@ -36,13 +39,13 @@ def parse_amount(cell: str, table_unit: str = "million") -> Decimal:
         raise ValueError(f"not an amount: {text!r}")
     open_paren, digits, _close, suffix = match.groups()
     value = Decimal(digits.replace(",", ""))
-    if open_paren and not suffix and "$" not in text and "," not in digits and "." not in digits and value < 10:
-        raise ValueError(f"looks like a footnote marker, not an amount: {text!r}")
+    bare = bool(open_paren) and not suffix and "$" not in text and "," not in digits and "." not in digits
+    negative = bool(open_paren) and (not bare or accounting_row)
     factor = UNIT_TO_MILLIONS.get((suffix or table_unit).lower())
     if factor is None:
         raise ValueError(f"unknown unit {(suffix or table_unit)!r}")
     result = (value * factor).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
-    return -result if open_paren else result
+    return -result if negative else result
 
 
 def parse_metrics(ticker: str, income_payload: dict, snapshot_payload: dict) -> CompanyMetrics:

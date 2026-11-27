@@ -30,6 +30,7 @@ def test_from_env_reads_the_new_names_and_empty_means_default(monkeypatch):
     settings = Settings.from_env()
 
     assert settings.max_rpm == 10
+    assert settings.run_deadline_s == 120.0
     assert settings.pdf_topic == "the Transformer paper"
     assert settings.top_k == 3
 
@@ -46,6 +47,7 @@ def test_empty_answers_log_turns_logging_off(monkeypatch):
         ({"max_rounds": 0}, "AGENT_MAX_ROUNDS"),
         ({"max_rounds": 6}, "AGENT_MAX_ROUNDS"),
         ({"max_rpm": 0}, "MAX_RPM"),
+        ({"run_deadline_s": 0}, "RUN_DEADLINE_S"),
         ({"pdf_topic": "   "}, "PDF_TOPIC"),
     ],
 )

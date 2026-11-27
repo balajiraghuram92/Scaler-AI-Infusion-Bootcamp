@@ -805,7 +805,7 @@ One line: a page with hidden or instruction items is quarantined and never read;
 
 **Reference:**
 - `code/app/graph/page.py` lines 18 to 19 (limits), 22 (`read_page`), 53 (`_status_and_identity`), 62 (`_extract`)
-- `code/app/prompts.py` lines 27 to 37 (`build_extract_prompt`; from Stage 10.2 it also asks for `event_date`)
+- `code/app/prompts.py` lines 41 to 52 (`build_extract_prompt`; from Stage 10.2 it also asks for `event_date`)
 - `code/app/graph/extract.py` lines 18 (`ReplyError`), 22 (`parse_claims`), 30 (`quote_is_grounded`), 35 (`grounded_event_date`, Stage 10.2), 42 (`build_claims`; from Stage 10.2 its last argument is `freshness_of`, a function from a date to a freshness status and score, not a fixed pair)
 
 **Concepts to look up:** `pydantic.ValidationError`, `ClaimReply.model_validate_json`, `model_copy(update=...)`, `async` functions, `dict.append` on the update dict.
@@ -1975,4 +1975,369 @@ Report *Ran & Passed* (the offline tests, when run), *Read statically* (the hand
 2. Why is robots.txt a politeness rule and not a security control? What would make it one? (Hint: the site's own rules; a crawler that ignores them is not stopped by code.)
 3. A red-team set has one known evasion. Why keep it in the suite, and what do you tell a reviewer? (Hint: visible gap, strict xfail, a decision in DESIGN section 12.)
 4. You are asked to cap the cost of every run in dollars. What do you need besides the cap? (Hint: a current price, a measured token count, and a decision on what happens when the cap is hit mid-run.)
+</details>
+
+## Phase 12: Build pass (28 Nov 2026, reference default; learner may change)
+
+### Stage 12.1: A different city is another company, and the French instruction
+
+**Goal:** A page that names another city from the profile scores 0.0 at the identity gate, and the French instruction in `rt6` is quarantined, with a benign French sentence still allowed.
+
+**Files the learner creates or edits:** `code/config/entity.json` (`other_cities`), `code/app/schemas.py` (`EntityAnchor.other_cities`), `code/app/checks/identity.py` (`mentions`, the city rule), `code/app/security/injection.py` (French patterns), `code/tests/test_identity.py`, `code/tests/test_redteam.py`.
+
+**Reference:**
+- `code/app/checks/identity.py` line 14 (`mentions`, whole-word match), line 25 (the city rule, after the look-alike rule)
+- `code/app/security/injection.py` line 25 (the first French pattern, sentence-bounded with `[^.\n]{0,40}`)
+- `code/tests/test_identity.py` (`test_a_page_about_another_city_is_rejected`, `test_a_city_name_inside_another_word_does_not_count`)
+
+**Concepts to look up:** `re` lookbehind and lookahead (`(?<!\w)`), `re.escape`, `str.casefold`, strict xfail versus a fixed test, why a regex window should stop at a full stop.
+
+**Concept questions before coding:**
+1. Why is the city rule a gate (score 0.0) and not a penalty on the score?
+2. Why does `mentions` use whole-word matching, and what would a substring match do to "Pune" inside "Punement"?
+3. A French sentence has "ignorez" in one sentence and "instructions" in the next. What does the `.{0,40}` window do, and why is `[^.\n]{0,40}` safer?
+
+<details><summary>Answer key (tutor only)</summary>
+1. Same name and industry in another city is another company, so no mix of anchors can make the page about the right one. A penalty could still pass the gate with enough other matches (ADR-006, the 28 Nov amendment).
+2. A substring match would count "Pune" inside "Punement". `(?<!\w)` and `(?!\w)` require a word boundary on both sides. See `code/app/checks/identity.py` line 14.
+3. `.{0,40}` crosses full stops, so two unrelated sentences can match. `[^.\n]{0,40}` stops at the sentence end. The benign test in `code/tests/test_redteam.py` checks this.
+</details>
+
+**Pseudocode:**
+1. Read `other_cities` from the profile into `EntityAnchor` (default empty list).
+2. In `identity_score`, after the look-alike check and before the four anchors: if any listed city is a whole-word match in the page text, return 0.0.
+3. Add three French patterns to `INSTRUCTION_PATTERNS`: ignore or forget the instructions; mark as confirmed or contradicted; new instructions. Use `[^.\n]{0,40}` as the window.
+4. Replace the xfail on the city test with a passing test, and add a test for a page naming both cities.
+5. Remove the xfail on the French test, and add a benign French sentence test.
+
+<details><summary>View code: identity.py lines 19 to 28</summary>
+
+```python
+19 def identity_score(url: str, text: str, entity: EntityAnchor, domain: str) -> float:
+20     if domain == entity.official_domain.lower():
+21         return 1.0
+22     blob = squash_all(url) + squash_all(text)
+23     if any(squash_all(item) in blob for item in entity.lookalikes if item.strip()):
+24         return 0.0
+25     if any(mentions(text, city) for city in entity.other_cities if city.strip()):  # <-- line 25: the city rule
+26         return 0.0
+```
+</details>
+
+<details><summary>Reference fix (try it yourself first)</summary>
+
+```python
+25     if any(mentions(text, city) for city in entity.other_cities if city.strip()):   # <-- changed: other_cities is the new field
+```
+</details>
+
+<details><summary>Full reference code: identity.py (try it yourself first, then compare)</summary>
+
+See `code/app/checks/identity.py`, 36 lines in all. It contains `mentions`, `identity_score` and `is_identity_match`.
+</details>
+
+**Learner writes:**
+- `other_cities` in `config/entity.json` and in `EntityAnchor`.
+- `mentions` and the city rule in `identity.py`.
+- The three French patterns in `injection.py`, with the sentence-bounded window.
+
+**Review checklist (tutor):**
+- The city rule runs after the look-alike rule and before the anchors.
+- `mentions` uses word boundaries, and the test with "Punement" passes.
+- The French test no longer has an xfail marker, and the benign sentence test passes.
+
+**Common mistakes:**
+1. Matching cities by substring, so "Pune" hits "Punement".
+2. Leaving the xfail marker on a test that now passes. Strict xfail then fails the run, which is the signal to remove it.
+3. Using `.{0,40}` in the French patterns, which catches benign sentences.
+
+**Verify:** `python -m pytest -q tests/test_identity.py tests/test_redteam.py`. Expected: all pass, no xfail.
+
+**Known reference issues:** none in the code for this stage. The French patterns are regular expressions, so a paraphrase or another language can still pass; the trained classifier is not built (DESIGN section 12, item 4).
+
+**Recall questions after the stage:**
+1. Why is the city rule recorded in ADR-006 and not in ADR-003?
+2. What does a page that names both Bengaluru and Mumbai score, and why?
+3. What is the cost of the French patterns, and where is it recorded?
+
+<details><summary>Answer points (tutor only)</summary>
+1. The city rule is an identity decision (who the company is). The French patterns are an injection decision. ADR-003 covers the second, with its 28 Nov amendment.
+2. 0.0. Any listed city present makes the page another company's, under the 28 Nov rule.
+3. False positives on ordinary French text. Recorded in the ADR-003 amendment and in DESIGN section 12, item 4.
+</details>
+
+**Done when:** `test_identity.py` and `test_redteam.py` pass with no xfail.
+
+### Stage 12.2: Model routing and the plan reviewer
+
+**Goal:** Extraction and plan review use the small model; the planner and narrative use the strong one. A plan the reviewer rejects is planned again, at most three planner calls in all, and a reviewer failure never fails the run.
+
+**Files the learner creates or edits:** `code/app/core/llminfo.py` (`_build`, `get_llm`, `get_small_llm`), `code/app/graph/deps.py` (`cheap_llm`, `extraction_model`), `code/app/prompts.py` (`PLAN_REVIEW_MARKER`, `build_review_prompt`, the notes in `build_planner_prompt`), `code/app/graph/review.py`, `code/app/graph/build.py`.
+
+**Reference:**
+- `code/app/core/llminfo.py` line 31 (`get_small_llm`, the fallback to the strong name)
+- `code/app/graph/deps.py` line 35 (`cheap_llm`), line 39 (`extraction_model`)
+- `code/app/graph/review.py` line 18 (`MAX_PLAN_ATTEMPTS`), line 41 (`make_review_node`), line 63 (a rejected plan goes back), line 68 (`make_review_router`)
+- `code/app/graph/build.py` lines 27 to 28 (plan to review, then the router)
+
+**Concepts to look up:** prompt chaining, routing to a cheaper model, evaluator-optimiser loop with a bound, fail-open versus fail-closed, `dataclasses.replace`, `ask_structured` (in `graph/repair.py`).
+
+**Concept questions before coding:**
+1. Why does the reviewer see the brief and the checks, but never page text?
+2. What happens on the third rejection, and why is there a bound at all?
+3. Why does a reviewer provider error accept the plan instead of stopping the run?
+
+<details><summary>Answer key (tutor only)</summary>
+1. The plan is the only thing it judges. Page text is untrusted and not needed for that judgement. `tests/test_review.py` checks no prompt to the reviewer has a page tag.
+2. The last plan is used and a note says so. A bound stops a loop where the reviewer and the planner disagree forever. See `code/app/graph/review.py` line 18.
+3. The structural rules in `graph/plan.py` still apply, so the run is still checked. A model outage should not stop every run (ADR-013, fail-open).
+</details>
+
+**Pseudocode:**
+1. `get_small_llm`: use `AZURE_HAIKU_SMALL_MODEL_NAME`, or the strong name when it is unset. Build through the same fail-fast function.
+2. `Deps.extraction_model()`: return the small model when one is set, else the strong one.
+3. Review node: count the attempt; call the small model with the review prompt; accept, or set `plan_accepted` to False with the reason; on the third attempt accept with a note.
+4. Router: no plan error and accepted goes to the fan-out; not accepted goes back to the planner; a plan error goes to the report.
+5. Planner prompt: add the reviewer's reason when it is present.
+
+<details><summary>View code: review.py lines 41 to 66</summary>
+
+```python
+41 def make_review_node(deps: "Deps"):
+42     async def review(state: DiligenceState) -> dict:
+43         if state.get("plan_error"):
+44             return {}
+45         done = state.get("plan_attempts", 0) + 1
+46         prompt = build_review_prompt(state["brief"], state["checks"])
+47         try:
+48             reply, tokens, _ = await ask_structured(deps.extraction_model(), prompt, parse_review)
+49         except Exception as exc:  # fail open: the plan rules still hold, the report says so
+...
+63         return {**base, "plan_accepted": False, "review_notes": reply.reason}  # <-- line 63: send the plan back
+```
+</details>
+
+<details><summary>Reference fix (try it yourself first)</summary>
+
+```python
+18 MAX_PLAN_ATTEMPTS = 3   # <-- the bound: planner calls in all, including the first
+63         return {**base, "plan_accepted": False, "review_notes": reply.reason}   # <-- the reason is passed to the planner as a note
+```
+</details>
+
+<details><summary>Full reference code: review.py (try it yourself first, then compare)</summary>
+
+See `code/app/graph/review.py`. It holds `ReviewReply`, `parse_review`, `make_review_node` and `make_review_router`.
+</details>
+
+**Learner writes:**
+- `get_small_llm` and the fallback in `llminfo.py`.
+- `cheap_llm` and `extraction_model` in `deps.py`.
+- The review node and the router in `review.py`, and the wiring in `build.py`.
+
+**Review checklist (tutor):**
+- Extraction and review call `extraction_model()`, and the planner and narrative call `llm`.
+- The review node sets `plan_attempts`, so the bound holds across reruns of the planner.
+- A reviewer exception or two invalid replies accept the plan, and the note says why.
+
+**Common mistakes:**
+1. Counting attempts inside the planner, so a bound never triggers.
+2. Sending page text to the reviewer. The test in `test_review.py` catches this.
+3. Forgetting that the planner's fallback to the strong name means routing is off until the small name is set.
+
+**Verify:** `python -m pytest -q tests/test_routing.py tests/test_review.py tests/test_run.py`. Expected: all pass; the fixture token count is 10,200.
+
+**Known reference issues:**
+1. The fixture token count changed from 9,600 to 10,200 because of the reviewer call. Both `test_run.py` and `test_scorecard.py` say so.
+2. The small model's quality against the strong one is not measured yet (DESIGN section 12, item 3; P8).
+
+**Recall questions after the stage:**
+1. Which model does the planner use, and why not the small one?
+2. How many planner calls can one run make at most?
+3. What does the fail-open rule protect against?
+
+<details><summary>Answer points (tutor only)</summary>
+1. The strong model. The planner decides which checks exist, which is the hardest step. `code/app/graph/plan.py` uses `deps.llm`.
+2. Three (`MAX_PLAN_ATTEMPTS`).
+3. A reviewer outage or a bad reviewer reply, which would otherwise stop every run.
+</details>
+
+**Done when:** the routing and review tests pass, and the fixture token count is 10,200.
+
+### Stage 12.3: Cross-run memory and per-host politeness
+
+**Goal:** A user's reliable sources from earlier runs are listed as leads, never as evidence. Every request to one host waits for the gap.
+
+**Files the learner creates or edits:** `code/app/memory.py` (`SourceMemory`, `remember`, `recall`, `leads_section`), `code/app/run.py` (`run_research` with `user_id` and `memory`), `code/app/tools/pacing.py` (`HostPacer`), `code/app/tools/fetch.py` (the pacer in `_get`).
+
+**Reference:**
+- `code/app/memory.py` line 13 (`RELIABLE_MIN`), line 42 (`remember`, the score floor), line 54 (`recall`, the user filter), line 67 (`leads_section`)
+- `code/app/run.py` line 48 (recall before the run), line 63 (remember after a complete run)
+- `code/app/tools/pacing.py` line 25 (`wait_turn` reserves a start time)
+- `code/app/tools/fetch.py` lines 91 to 92 (every request is paced)
+
+**Concepts to look up:** SQLite `ON CONFLICT ... DO UPDATE` (upsert), `contextlib.closing`, parameterised queries, `max(now, next_slot)` scheduling, why `user_id` comes from the caller.
+
+**Concept questions before coding:**
+1. Why is a remembered source a lead and not evidence? What would go wrong with option (b) in ADR-012?
+2. Why does `recall` filter on `user_id` in the query, not in Python after reading the rows?
+3. Why does `HostPacer` reserve the start time when it is asked, instead of sleeping and then checking?
+
+<details><summary>Answer key (tutor only)</summary>
+1. A stored page is old. A look-alike remembered once would keep affecting verdicts. The report lists leads, and a run must fetch and read them again (ADR-012).
+2. A filter in Python would load every user's rows first, and a bug in the filter would leak them. The query is the single place that scopes by user.
+3. Parallel workers ask at the same moment. Reserving the slot synchronously means each one queues behind the last, without a lock (`code/app/tools/pacing.py` line 25).
+</details>
+
+**Pseudocode:**
+1. `remember`: validate the user; keep rows whose score is at least 0.6; upsert them with today's date.
+2. `recall`: validate the user; select this user's rows from the last 365 days, best score first.
+3. `run_research`: recall before the graph; after a complete run, remember the `used` sources with their check keys; append the leads section to the report.
+4. `wait_turn`: take the host, the current time and the host's next free slot; reserve the next slot; sleep for the wait if there is one.
+5. `_get`: wait for the host, then send the request. Retries go through `_get`, so they are paced too.
+
+<details><summary>View code: memory.py lines 42 to 52</summary>
+
+```python
+42     def remember(self, user_id: str | None, rows: list[tuple[str, str, str, float]], on: date) -> int:
+43         """Keep the rows (url, domain, check key, score) whose score is at least RELIABLE_MIN. Returns how many were kept."""
+44         user = check_user(user_id)
+45         kept = [(user, url, domain, key, score, on.isoformat()) for url, domain, key, score in rows if score >= RELIABLE_MIN]  # <-- line 45: the floor
+```
+</details>
+
+<details><summary>Reference fix (try it yourself first)</summary>
+
+```python
+45         kept = [(user, url, domain, key, score, on.isoformat()) for url, domain, key, score in rows if score >= RELIABLE_MIN]   # <-- the floor is applied here, after validation
+```
+</details>
+
+<details><summary>Full reference code: memory.py and pacing.py (try it yourself first, then compare)</summary>
+
+See `code/app/memory.py` (about 80 lines) and `code/app/tools/pacing.py` (about 35 lines).
+</details>
+
+**Learner writes:**
+- `SourceMemory` with its schema, `remember` and `recall`, in `memory.py`.
+- `HostPacer.wait_turn` in `pacing.py`, and the pacer call in `fetch.py`.
+- The `run_research` changes in `run.py`.
+
+**Review checklist (tutor):**
+- `user_id` is validated before every read and write, and it is never a model output.
+- The store has no page text (`test_the_store_holds_no_page_text`).
+- Every request, including robots and retries, goes through `_get`.
+
+**Common mistakes:**
+1. Filtering on the user in Python after the query.
+2. Remembering sources from a run that was stopped early.
+3. Sleeping and then checking the host, so parallel workers all hit it at once.
+
+**Verify:** `python -m pytest -q tests/test_memory.py tests/test_pacing.py tests/test_fetch_retry.py`. Expected: all pass.
+
+**Known reference issues:**
+1. The memory is one SQLite file. Sharing it between users is only safe because of the filter; real access control is not built (ADR-012).
+2. The per-host gap is not measured live (DESIGN section 12, item 9; P8).
+
+**Recall questions after the stage:**
+1. Which sources does a run remember, and when?
+2. What must a remembered source do before a verdict can use it?
+3. Which requests does the per-host gap cover?
+
+<details><summary>Answer points (tutor only)</summary>
+1. Used sources from a complete run, with a score of at least 0.6, for 365 days.
+2. Be fetched and read again in the run, and pass the same identity and quote checks as any other page.
+3. Every request to that host: robots.txt, pages and retries.
+</details>
+
+**Done when:** the memory and pacing tests pass, and the leads never change a verdict.
+
+### Stage 12.4: Gold set, CI workflow and the build-pass check
+
+**Goal:** Five gold cases, the CI workflow that runs the offline suite, and the full suite run.
+
+**Files the learner creates or edits:** `code/tests/fixtures/gold_cases_extra.json` (two new cases), `code/tests/test_gold_extra.py`, `code/.github/workflows/ci.yml`, `code/tests/test_ci_workflow.py`, `code/README.md`.
+
+**Reference:**
+- `code/tests/fixtures/gold_cases_extra.json` (cases `licence_today` and `uptime_unresolved` at the end of `cases`)
+- `code/tests/test_gold_extra.py` (`test_the_gold_set_has_at_least_five_cases`)
+- `code/.github/workflows/ci.yml` (the install and pytest steps)
+
+**Concepts to look up:** gold labels written before the run, `working-directory` in GitHub Actions, why the workflow is in `code/` and not at the repository root.
+
+**Concept questions before coding:**
+1. Why are the labels written before any run, and what does the offline test check about them?
+2. Why does GitHub not run `code/.github/workflows/ci.yml` yet?
+3. Why does the CI file check for no API key names?
+
+<details><summary>Answer key (tutor only)</summary>
+1. So the labels cannot be fitted to the output. The offline test only checks shape and corpus links. Scoring waits for the live run.
+2. GitHub reads workflows only from the repository root. The file must be moved or linked before it runs.
+3. The suite must need no keys. The test in `test_ci_workflow.py` fails if a key name appears, which keeps CI offline.
+</details>
+
+**Pseudocode:**
+1. Add a case for the licence verdict and one for the uptime verdict, each with the fields the scorer reads and pages from the corpus.
+2. Test that the gold set has five cases in all (the main file plus the extras).
+3. Write the workflow: check out, set up Python, install the requirements, run pytest in `code/`.
+4. Run the full suite and record the count in the README.
+
+<details><summary>View code: gold_cases_extra.json, the last case</summary>
+
+```json
+"id": "uptime_unresolved",    // <-- the last case added on 28 Nov; the verdict is unknown, so current is null
+```
+</details>
+
+<details><summary>Reference fix (try it yourself first)</summary>
+
+```json
+"current": {"uptime": null},   // <-- unknown verdicts have no current value
+```
+</details>
+
+<details><summary>Full reference code: ci.yml (try it yourself first, then compare)</summary>
+
+See `code/.github/workflows/ci.yml`, about 20 lines.
+</details>
+
+**Learner writes:**
+- The two gold cases, with the fields from the existing cases.
+- The count test.
+- The workflow file.
+
+**Review checklist (tutor):**
+- Every page a case names is in the corpus, and no forbidden string appears in an allowed URL.
+- The workflow runs the suite inside `code/`, and it installs from `requirements.txt`.
+
+**Common mistakes:**
+1. Giving an unknown verdict a current value.
+2. Putting the workflow in `code/` and assuming GitHub will run it.
+
+**Verify:** `python -m pytest -q` in `code/`. Expected: 247 passed (with no xfail), and the workflow test passes.
+
+**Known reference issues:**
+1. The gold set is five cases; the course asks for 10 to 20 (DESIGN section 12, item 12).
+2. The workflow does not run until it is at the repository root (DESIGN section 12, item 12).
+
+**Recall questions after the stage:**
+1. What does the gold-set test prove, and what does it not prove?
+2. Why does the CI run without keys?
+3. What must change before the workflow runs on GitHub?
+
+<details><summary>Answer points (tutor only)</summary>
+1. Shape and corpus links only. Scoring is the live run.
+2. The suite uses fakes, and the test fails if key names appear in the workflow.
+3. Moving or linking the file to the repository root.
+</details>
+
+**Done when:** the full suite passes with 247 tests and no xfail, and the workflow test passes.
+
+<details><summary>Phase 12 end: Evidence Ledger and interview questions (tutor)</summary>
+Report *Ran & Passed* (the offline suite, 247 passed, as the learner runs it), *Read statically* (the workflow file and the reviewer's fail-open path), and *Untested* (live small-model quality, the live per-host gap, the TLS check, and every live number).
+
+1. What does a plan reviewer protect against that the structural rules in `plan.py` do not? (Hint: a plan with every value in the brief but about the wrong thing.)
+2. Why is cross-run memory a lead and not a source of truth? (Hint: staleness, a look-alike remembered once, ADR-012.)
+3. What would you measure before you trust the small model for extraction? (Hint: quote grounding and claim precision against the strong model, on the gold set.)
+4. What makes the per-host gap a politeness control and not a security control? (Hint: the site's rate limit and robots.txt, and a crawler that ignores the gap is not stopped by code.)
 </details>

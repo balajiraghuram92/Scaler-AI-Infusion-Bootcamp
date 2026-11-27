@@ -12,7 +12,7 @@ The site's adversarial debate puts the bull and the bear on different model fami
 
 1. Every LLM seat uses the provider from `get_llm()` (Azure AI Foundry through `ChatAnthropic`, AGENTS.md). Bull and bear are not split across families. The fraud advocates also share one model.
 2. The committee keeps its rubric thresholds. Changing them would change the 20 gold labels, which the learner's rubric defines (`committee_cases.json`).
-3. The site's 3%, 60% and 50 values are noted here. If the learner wants the site's profile, it is a second `RiskLimits` object, not an edit of the first.
+3. The site's 3%, 60% and 50 values are noted here. The confidence 50 floor is in code (28 Nov build pass): a chair recommendation below 50 becomes PASS and is marked for review. If the learner wants the site's profile, it is a second `RiskLimits` object, not an edit of the first.
 
 ## Alternatives considered
 

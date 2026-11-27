@@ -74,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
         if not question or len(question) > MAX_QUESTION_CHARS:  # say so; keep the chat going
             print(f"question must be 1 to {MAX_QUESTION_CHARS} characters")
             continue
-        result = answer_question(graph, question)  # config and provider errors are not hidden
+        result = answer_question(graph, question, settings.run_deadline_s)  # config and provider errors are not hidden
         journey = journey_line(result)
         print(f"\n{result.reply}\n{journey}")
         append_answer(settings.answers_log, question, result.reply, journey)

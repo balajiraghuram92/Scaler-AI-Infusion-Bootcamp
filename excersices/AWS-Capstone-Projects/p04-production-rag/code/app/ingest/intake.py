@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 from app.ingest.blobs import LocalBlobStore
-from app.ingest.jobs import JobRecord, JobStatus, JobStore
+from app.ingest.jobs import JobRecord, JobRepository, JobStatus
 from app.ingest.queue import PRIORITIES, JobQueue
 from app.ingest.upload import validate_upload
 from app.retrieval.store import ChunkStore
@@ -18,7 +18,7 @@ def _slug(stem: str) -> str:
 
 
 class DocumentIntake:
-    def __init__(self, jobs: JobStore, queue: JobQueue, blobs: LocalBlobStore, store: ChunkStore) -> None:
+    def __init__(self, jobs: JobRepository, queue: JobQueue, blobs: LocalBlobStore, store: ChunkStore) -> None:
         self._jobs = jobs
         self._queue = queue
         self._blobs = blobs

@@ -45,6 +45,8 @@ kv_set() {  # usage: kv_set SECRET_NAME VALUE
 kv_set azure-api-key "$AZURE_API_KEY"
 kv_set inventory-api-key "$(openssl rand -hex 32)"   # random key for POST /chat; never printed
 kv_set pg-admin-password "$(openssl rand -hex 24)"   # hex keeps the connection URL free of escape characters
+kv_set inventory-app-db-password "$(openssl rand -hex 24)"        # the api's login, inventory_app (script 09 creates it)
+kv_set inventory-retention-db-password "$(openssl rand -hex 24)"  # the retention job's login (script 09)
 
 # 2. PostgreSQL Flexible Server (Burstable B1ms). Your IP is allowed at create time.
 PG_PASSWORD="$(az keyvault secret show --vault-name "$KV_NAME" --name pg-admin-password --query value -o tsv)"
@@ -61,14 +63,16 @@ az postgres flexible-server create \
 az postgres flexible-server firewall-rule create --resource-group "$RG_NAME" --name "$PG_SERVER" \
   --rule-name allow-azure-services --start-ip-address 0.0.0.0 --end-ip-address 0.0.0.0 --output none
 
-# 4. The database, and the DATABASE_URL secret. The URL holds the password, so it goes to Key Vault through
-#    kv_set (by file, never printed).
+# 4. The database, and the database-url secret. The api connects as inventory_app, not as the admin (least privilege,
+#    p15's scripts/least_privilege.sql). Script 09 creates that login after the seed, because its grants need the tables.
+#    The URL holds a password, so it goes to Key Vault through kv_set (by file, never printed).
 az postgres flexible-server db create --resource-group "$RG_NAME" --server-name "$PG_SERVER" \
   --database-name "$PG_DB" --output none
 PG_FQDN="$(az postgres flexible-server show --resource-group "$RG_NAME" --name "$PG_SERVER" \
   --query fullyQualifiedDomainName -o tsv)"
-kv_set database-url "postgresql+psycopg://${PG_ADMIN}:${PG_PASSWORD}@${PG_FQDN}:5432/${PG_DB}?sslmode=require"
-unset PG_PASSWORD
+APP_PASSWORD="$(az keyvault secret show --vault-name "$KV_NAME" --name inventory-app-db-password --query value -o tsv)"
+kv_set database-url "postgresql+psycopg://inventory_app:${APP_PASSWORD}@${PG_FQDN}:5432/${PG_DB}?sslmode=require"
+unset PG_PASSWORD APP_PASSWORD
 
 echo "PostgreSQL server: $PG_FQDN"
 echo "Secret names in $KV_NAME (values are not printed):"

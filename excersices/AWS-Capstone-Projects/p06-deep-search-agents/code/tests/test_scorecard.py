@@ -21,7 +21,7 @@ def test_the_scorecard_reports_cost(brief, gold):
     result = asyncio.run(run_research(brief, make_deps()))
     card = score_run(result, gold)
     assert card.tool_calls == result.searches + result.pages
-    assert card.tokens == 9600
+    assert card.tokens == 10200  # 28 Nov: includes the plan review call (600 tokens)
 
 
 def test_the_ablation_without_validation_leaks_the_look_alike(brief, gold):

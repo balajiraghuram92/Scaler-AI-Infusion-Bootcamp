@@ -13,6 +13,7 @@ CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
 DEFAULT_TRUST_CONFIG = CONFIG_DIR / "domain_tiers.json"
 DEFAULT_ENTITY = CONFIG_DIR / "entity.json"
 DEFAULT_HALF_LIVES = CONFIG_DIR / "fields.json"
+DEFAULT_MEMORY = Path("runs") / "memory.sqlite3"
 
 
 def _raw(name: str) -> str:
@@ -68,6 +69,20 @@ def as_of_from_env() -> date:
 def _path_env(name: str, default: Path) -> Path:
     raw = _raw(name)
     return Path(raw) if raw else default
+
+
+def host_gap_from_env() -> float:
+    """Seconds between two requests to one host. 0 turns politeness off."""
+    return _float_env("DILIGENCE_HOST_GAP_S", 1.0)
+
+
+def memory_path_from_env() -> Path:
+    return _path_env("DILIGENCE_MEMORY_PATH", DEFAULT_MEMORY)
+
+
+def user_id_from_env() -> str | None:
+    """The caller's user id for cross-run memory. Unset means no memory is read or written."""
+    return _raw("DILIGENCE_USER_ID") or None
 
 
 def trust_config_path_from_env() -> Path:

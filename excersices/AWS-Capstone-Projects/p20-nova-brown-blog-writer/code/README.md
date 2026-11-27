@@ -23,13 +23,15 @@ code/
     fetch.py             PageFetcher protocol, httpx adapter, close_fetcher (27 Nov)
     client.py            terminal client for the MCP servers: commands over a session protocol (27 Nov)
     evals/               dataset split and LLM-as-judge metrics
-    servers/             nova_server.py and brown_server.py (FastMCP registrations only)
+    servers/             nova_server.py, brown_server.py (FastMCP registrations only), composed_server.py (28 Nov)
+    agents/tool_loop.py  LLM tool loop with a step cap (28 Nov)
+    tools/transcripts.py YouTube transcript reader behind a TranscriptClient interface (28 Nov)
   tests/                 offline pytest: fakes.py, conftest.py, fixtures/ (fictional files)
   .env.example           variable NAMES with placeholders
   pytest.ini, requirements.txt
 ```
 
-Not written (design only, see PHASES P6b and P9b): GitHub and YouTube ingestion, the terminal client, the composed server.
+Not written (design only, see PHASES P6b and P9b): a live YouTube transcript client, a terminal client that drives the tool loop.
 
 ## Setup
 
@@ -156,3 +158,25 @@ Static: read and edited, nothing run. Each line names the test that fails on the
 - **Read statically:** every Python file in `app/` and `tests/`, re-read for imports, names and syntax. Line references in `docs/STAGES.md` come from `grep -n` on these files after the fix pass.
 - **Untested:** everything, including the Tavily reply shape, the FastMCP list calls, the LangGraph routing and the judge prompts. The 27 Nov open-items pass is also untested: the new test files, the GitHub API call, the MCP SDK calls in `app/client.py`, and the hand-computed relevance numbers.
 - Test run 27 Nov: 114 passed. Pinned `mcp>=1.2,<2` in `code/requirements.txt` (code uses the v1 `mcp.server.fastmcp` API). Stale tests updated: `test_article_files.py` now expects the 27 Nov `.nova/` run folder; `test_client.py` expects `parse_line` to keep the tool name; `test_config.py` expects the optional `style_guide` profile. No app code changed.
+
+## Closed in the 28 Nov build pass
+
+Offline only: nothing was run over stdio, HTTP or Azure. Tests: 142 passed (114 before, 28 new).
+
+- `app/servers/composed_server.py` (new): one FastMCP v1 server registers the Nova and Brown tools, prompts and resources by re-registering the same functions, plus `full_article_workflow`. Tests: `tests/test_composed_server.py` (5 tests; names equal the union of the two servers).
+- `app/agents/tool_loop.py` (new): `as_tools`, `run_tool_loop` with `MAX_TOOL_STEPS` = 6 model calls; the last-step tool is not run; unknown tools and tool errors go back to the model as data. Tests: `tests/test_tool_loop.py` (11 tests) with `ScriptedToolModel` in `tests/fakes_tools.py`.
+- `app/tools/transcripts.py` (new): `video_id` (watch and short links only) and `YouTubeTranscriptReader` over a `TranscriptClient` interface; empty transcripts raise. Tests: `tests/test_transcripts.py` (12 tests) with `FakeTranscriptClient`.
+- `docs/adr/ADR-010`: composition by re-registration (FastMCP v1 has no mount) and the step-capped loop.
+- `docs/DESIGN.md`: S5, S24, S25, S56 rows updated; counts line and "Build pass (28 Nov)" section added.
+- `docs/PHASES.md`: P6b and P9b rows updated. `docs/STAGES.md`: Stage 6b.2 rewritten, Stage 9b.2 rewritten, Stage 9b.3 added, Phase 9b end updated.
+- **Numbered references (S66, 29 Nov)**: `app/tools/references.py` turns `[S#]` into `[n]` in order of first appearance and appends a `## References` list (title and URL per cited source) to `article.md`. The draft in state keeps `[S#]`. Tests: `tests/test_references.py` (6 tests), and `tests/test_article_files.py` now checks the numbered file instead of the raw draft.
+
+## Open items after the 28 Nov build pass
+
+- Live YouTube transcript client: not chosen. `UnwiredTranscriptReader` still fails when called.
+- Terminal client (`app/client.py`) does not drive the tool loop yet.
+- Stdio and HTTP runs of both servers, including `python -m app.servers.composed_server`: not run.
+- Live Azure run of the tool loop and of the sample article: not run.
+- Relevance threshold, judge metrics and cost numbers: live, unchanged from 27 Nov.
+
+Test run 28 Nov: 142 passed.

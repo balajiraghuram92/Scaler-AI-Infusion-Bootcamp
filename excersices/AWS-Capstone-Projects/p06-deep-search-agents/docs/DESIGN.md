@@ -8,7 +8,7 @@ Every deliverable, lab, test, metric, milestone and rubric item on the site page
 
 | # | Site item (module) | Where we cover it | Status |
 |---|---|---|---|
-| 1 | Module 0: setup of the code pack, `python run_agent.py`, the 16 automated checks | `code/README.md` setup; `code/tests/` (109 test functions, all offline); P8 fresh-venv check | Covered (P8) |
+| 1 | Module 0: setup of the code pack, `python run_agent.py`, the 16 automated checks | `code/README.md` setup; `code/tests/` (211 `def test_` functions in 39 files, all offline; see section 10); P8 fresh-venv check | Covered (P8) |
 | 2 | Module 0: learning path and the 12 labs | One row per lab below | Covered by rows 3, 9, 13 to 21, 24, 27, 35, 36 |
 | 3 | Module 1: the three-way comparison (naive search, basic RAG, deep search) | `app/evals/baselines.py` (naive: top hit; basic RAG: majority of top three); `app/evals/scorecard.py` | Covered (P7) |
 | 4 | Module 1: the table "traditional search vs deep search" | DESIGN section 1 and the scorecard | Covered as doc |
@@ -72,13 +72,13 @@ Every deliverable, lab, test, metric, milestone and rubric item on the site page
 | 62 | Module 8: SSRF protection | `security/ssrf.py`, `tools/fetch.py`, ADR-008 (moved to P2) | Covered (P2) |
 | 63 | Module 8: downloads (never execute, sandbox, size limits) | The fetch reads HTML or text only and caps text at 300,000 characters | Covered |
 | 64 | Module 8: secrets handling | `.env` only, names in `.env.example`, errors by type name | Covered (P0) |
-| 65 | Module 8: rate limits and robots.txt | robots.txt: `security/robots.py`, read once per origin per run. A 404 allows; any other failure denies (`tools/fetch.py`); tests in `tests/test_fetch_pinning.py`. Per-host delay: not built (section 12, item 9) | Partly (robots covered; per-host delay open) |
+| 65 | Module 8: rate limits and robots.txt | robots.txt: `security/robots.py`, read once per origin per run. Any 4xx answer for robots.txt allows (no rules); a 200 is parsed; a 5xx, a timeout or any other failure denies (`tools/fetch.py`, `_load_robots`); tests in `tests/test_fetch_pinning.py`. Per-host gap: `tools/pacing.py` (`HostPacer`), built 28 Nov (section 12, item 9; `tests/test_pacing.py`) | Covered (the live gap is not measured yet) |
 | 66 | Module 8: third-party MCP servers | No MCP server connected | Out of scope, by design |
-| 67 | Module 8: red-team attack set in the eval | `tests/fixtures/redteam/` (six fictional pages: HTML comment, visible fake system line, zero-width characters, role change, tool instruction, French instruction) in `tests/test_redteam.py`. Five are caught and never reach the model; the French one is a strict xfail (section 12, item 4) | Partly: six pages, one known evasion |
+| 67 | Module 8: red-team attack set in the eval | `tests/fixtures/redteam/` (six fictional pages: HTML comment, visible fake system line, zero-width characters, role change, tool instruction, French instruction) in `tests/test_redteam.py`. All six are caught and never reach the model: `test_each_caught_attack_is_quarantined_and_never_reaches_the_model` runs over all six files. The French page was the known evasion until 28 Nov (section 12, item 4); no xfail remains | Covered (28 Nov) |
 | 68 | Module 8: Lab 9 (attack and layered defence) | `tests/test_injection.py`, `tests/test_extract.py` | Covered (P4) |
 | 69 | Module 9: where tokens go (table by stage) | `RunResult.tokens` and the budget section of the report; estimate in section 11 | Covered (P6) |
 | 70 | Module 9: hard budgets (USD, tokens, seconds, tool calls) | Tokens, seconds, searches, pages and rounds are enforced. USD cap: `DILIGENCE_MAX_USD` is turned into a token ceiling by `Budget.with_usd_cap`, so the run stops with the token-cap reason. It needs `DILIGENCE_USD_PER_MTOK`; tests in `tests/test_budget_usd.py` | Covered (27 Nov, P11); the cap counts tokens, not dollars (section 12, item 10) |
-| 71 | Module 9: model routing (small model for extraction) | Not built: one Azure deployment (AGENTS.md); a second, paid deployment cannot be tested offline. Decision needed (section 12, item 3) | Decision needed |
+| 71 | Module 9: model routing (small model for extraction) | Built 28 Nov (P12): `get_small_llm` (`core/llminfo.py`) serves extraction and plan review through `Deps.extraction_model()` (field `cheap_llm`); the planner and narrative use `get_llm`. Routing tests in `tests/test_routing.py` (ADR-013). Which deployment is the small one, and its price, stay with the learner (section 12, item 3) | Covered (28 Nov); the price choice is open |
 | 72 | Module 9: parallel workers and concurrency cap | `Send` fan-out (P2); no semaphore, because checks are capped at five | Covered in part |
 | 73 | Module 9: cost calculator | Site UI | Out of scope: UI |
 | 74 | Module 9: other levers (effort scaling, caching, trimming, better queries, memory, batch API) | Effort scaling, caching per check, trimming to 6,000 characters. Better queries with anchors and memory: open. Batch API: out of scope (no offline batch job) | Partly |
@@ -92,7 +92,7 @@ Every deliverable, lab, test, metric, milestone and rubric item on the site page
 | 82 | Module 10: judge pitfalls (length, order, self-preference, drift) | Section 10 | Covered as doc |
 | 83 | Module 10: public benchmarks (BrowseComp, GAIA, FRAMES, SimpleQA, DeepResearch Bench, BrowseComp-Plus) | Reference points only. Running them needs their datasets and a paid model at scale, which we cannot fake offline | Out of scope: paid, large external data |
 | 84 | Module 10: failure catalogue | Section 9 | Covered as doc |
-| 85 | Module 10: continuous evaluation in CI | `pytest` only; CI workflow not built (P8 checks a fresh venv) | Out of scope for this batch (open) |
+| 85 | Module 10: continuous evaluation in CI | `pytest` only, plus `code/.github/workflows/ci.yml` (built 28 Nov; `tests/test_ci_workflow.py` checks it runs the offline suite). GitHub reads workflows only from the repo root, so it is not live until moved (P8 checks a fresh venv) | Partly (file built; not live until moved, section 12, item 12) |
 | 86 | Module 11: DPDP Act and GDPR duties | Section 7 checklist. Not legal advice | Covered as doc |
 | 87 | Module 11: company research, not person research | `config/entity.json` holds company-level anchors only; the output schema has no personal fields | Covered |
 | 88 | Module 11: practical checklist (purpose, minimisation, accuracy, storage, security, human review, scraping, copyright) | Section 7 table | Covered as doc |
@@ -113,7 +113,7 @@ Every deliverable, lab, test, metric, milestone and rubric item on the site page
 | 103 | Search providers (Tavily, ddgs) | Tavily through `langchain-tavily` (`tools/search.py`); ddgs out of scope (one provider, LangChain rule) | Partly |
 | 104 | Interactive widgets and the reading site | Site UI | Out of scope: UI |
 
-**Totals (27 Nov, after the open-items pass):** each row states its own status. Design-only rows: none. Rows still open (Partly or Decision needed): 17 (preferred sources, explicit high-stakes flag), 65 (per-host delay), 67 (red-team evasion), 71 (model routing), 77 (gold set size), 85 (CI). Row 45 is Covered, with paraphrased values still open (section 12, item 5). Row 70 is Covered as a token ceiling; a dollar cap is open (section 12, item 10). Each open item is listed in section 12. Moved this pass to Covered: 16, 27, 28, 31, 32, 33, 34, 41, 45 and 70.
+**Totals (27 Nov, after the open-items pass):** each row states its own status. Design-only rows: none. Rows still open (Partly): 17 (preferred sources, explicit high-stakes flag), 77 (gold set size), 85 (CI not live until the workflow file moves to the repo root). Rows 65 (per-host gap), 67 (red team, all six caught) and 71 (model routing) moved to Covered on the 28 Nov build pass. Row 45 is Covered, with paraphrased values still open (section 12, item 5). Row 70 is Covered as a token ceiling; a dollar cap is open (section 12, item 10). Each open item is listed in section 12. Moved this pass to Covered: 16, 27, 28, 31, 32, 33, 34, 41, 45 and 70.
 
 **Added beyond the page** (our design, not in the course):
 
@@ -204,7 +204,7 @@ Every deliverable, lab, test, metric, milestone and rubric item on the site page
 | Storage | pgvector; SQLite; none | None; files written per run | Runs are short and stateless. |
 | Model | Azure Haiku through `ChatAnthropic` | Same as Trip Buddy and p09 | The learner's stack; one helper, `get_llm`. |
 | Redirects and DNS | httpx follows redirects; resolve at request time | A hand-written hop loop; each hop is checked, then pinned to the checked address (ADR-011) | A redirect target must pass the same checks as the first URL, and a second DNS answer must not change the target. |
-| robots.txt | Ignore it; or a crawler library | Read once per origin per run; a 404 allows, any other failure denies (ADR-011) | Politeness is cheap to keep. The failure reading is the safe one. |
+| robots.txt | Ignore it; or a crawler library | Read once per origin per run; any 4xx allows, a 5xx or any other failure denies (ADR-011) | Politeness is cheap to keep. The failure reading is the safe one. |
 | Retries | None; or a retry library | Three attempts for transient fetch errors only (ADR-011) | Retries cost time, so only idempotent GETs and only transient errors. |
 | Invalid structured reply | Retry the whole call; fail at once | One repair call that sends the parser's error back (`graph/repair.py`) | One paid call is cheaper than a failed run. The repaired reply is checked like any other. |
 | MCP | A private tool API; or no server | `tools.py` pure handlers; `server.py` and `client.py` wrap them for the MCP SDK (ADR-010) | The rules are testable offline, and the protocol is a thin layer that can change. |
@@ -355,7 +355,7 @@ This is not legal advice. The DPDP Act and the GDPR both apply to publicly avail
 
 ## 10. Evaluation plan
 
-**Offline (pytest, no network, no keys): 181 test functions in 34 files (a grep count on 27 Nov 2026; pytest expands the parametrised cases).** Run with `python -m pytest -q` from `code/`. Each phase's files collect on their own (PHASES.md).
+**Offline (pytest, no network, no keys): 211 test functions in 39 files (a grep count of `def test_` in `code/tests/` on 27 Nov 2026; pytest expands the parametrised cases, so the collected count is higher).** Run with `python -m pytest -q` from `code/`. Each phase's files collect on their own (PHASES.md).
 
 - Settings and contracts (P0): model settings fail fast; budget limits and quotas; trust tiers, half-lives and the entity file load and reject bad values; contracts reject extra fields and bad ids.
 - Planner (P1): JSON, fences, prose and duplicate ids; grounding; cap; renumbering.
@@ -365,7 +365,7 @@ This is not legal advice. The DPDP Act and the GDPR both apply to publicly avail
 - Supersession and verdicts (P5): newer supersedes older; same value kept; 30-day unresolved; future dates; verdict rules; copies; noisy-OR.
 - Run and budget (P6): fixture verdicts match hand labels; every report section; round two runs only for unknown checks; numbers (16 pages, 9,600 tokens, 1 injected item); quarantine and identity outcomes; copies do not corroborate; look-alike leak when validation is off; two runs agree; wall-clock, search, page, token and round limits; run files.
 - Eval (P7): verdict precision and coverage; scorecard on the gold case (perfect for the agent, leak in the ablation); baselines (naive 0.2, basic RAG 0.4, agent 1.0 field accuracy); judge reply validation.
-- Hardening (27 Nov, P9 to P11): MCP handlers and the client name check; repair and plan priority; four dates, value containment and reliability; pinned fetch, robots.txt and retries; the USD cap; a red-team set of six pages (five caught, one strict xfail); the shape of two extra gold cases.
+- Hardening (27 Nov, P9 to P11): MCP handlers and the client name check; repair and plan priority; four dates, value containment and reliability; pinned fetch, robots.txt and retries; the USD cap; a red-team set of six pages (all six caught since 28 Nov); the shape of two extra gold cases.
 
 **Live evals (not run; PHASES.md P8):**
 
@@ -411,22 +411,24 @@ Numbered for cross-reference from STAGES.md and the code README. "Decision" mean
 
 1. **DNS pinning, live check.** The connection is pinned to the address the guard checked, with the hostname kept for the Host header and `sni_hostname` (ADR-011). The pinned path has not been run against a live HTTPS site. Check it on the first install with one public HTTPS page. If TLS fails, record the httpx version and revisit ADR-011.
 2. **Event dates from the model.** The year check is the only guard on a model-written event date (`graph/extract.py`). Measure on live pages how often a kept date is wrong (P8 metric "Event dates").
-3. **Decision: model routing.** Extraction could use a smaller model. This needs a second deployment in `.env` (for example `AZURE_HAIKU_SMALL_MODEL_NAME`) and a choice of price. Routing is not built. Decide whether to add it, given the cost in section 11.
-4. **Red-team evasion: French instructions.** `tests/fixtures/redteam/rt6_french_evasion.md` is not caught, and `tests/test_redteam.py` marks it strict xfail. Options: patterns for more languages, a trained classifier, or a second model read of quarantined text. Each adds false positives or a model call. Decide which to accept.
+3. **Decision: model routing.** Decided 28 Nov: reference default; learner may change. Extraction and plan review use the small model (`get_small_llm`, `AZURE_HAIKU_SMALL_MODEL_NAME`; falls back to the strong model's name when unset). The planner and the narrative use the strong model (`get_llm`). Built and tested with fakes (`tests/test_routing.py`, ADR-013). The price choice is still the learner's.
+4. **Red-team evasion: French instructions.** Closed 28 Nov: French patterns in `security/injection.py` (ADR-003). `rt6` is caught, and a benign French sentence with "ignorez" and "instructions" in separate sentences passes (`tests/test_redteam.py`). A trained classifier and a second model read are still not built; they add false positives or a model call.
 5. **Shared fetch cache.** Two checks can read the same page. A per-run cache keyed by the normalised URL saves reads, but needs care with concurrent workers. Paraphrased values ("chief executive" and "CEO") are also not matched; embeddings would help, at a cost.
 6. **Quote grounding is strict.** A correct paraphrase is dropped, which pushes a verdict to unknown. P8 measures how often this happens.
 7. **The narrative is not checked.** The model's prose may state a fact the verdicts do not support. Option: check each number in the prose against the resolved claims.
 8. **Persistence.** A long run past the request timeout needs a checkpointer and a background job. Until then, a run is re-run from the brief.
-9. **Per-host delay.** robots.txt is honoured (`security/robots.py`), but there is no delay between requests to one host. Add a per-host minimum interval, measured in P8.
+9. **Per-host delay.** Closed 28 Nov: `tools/pacing.py` (`HostPacer`) keeps a gap between requests to one host, set by `DILIGENCE_HOST_GAP_S` (default 1.0; 0 turns it off). Robots, pages and retries are all paced (`tests/test_pacing.py`). The live gap is still to be measured in P8.
 10. **Decision: dollar cap.** `DILIGENCE_MAX_USD` is a token ceiling (`Budget.with_usd_cap`), so the stop reason is "token cap". A dollar-exact cap needs the price sheet on the run day and a rule for a price change mid-run. Decide whether the report must show dollars at the stop.
 11. **Judge reliability.** The judge's scores are not yet checked against human scores (P8).
-12. **Still open from the course's scope:**
-    - the LLM plan reviewer (one extra call per run; the rules in `graph/plan.py` cover the structural cases);
-    - cross-run memory with its guards (out of scope for v1);
-    - the `preferred_sources` and explicit `high_stakes` fields of the typed plan;
-    - the gold set beyond three cases (the course asks for 10 to 20);
-    - the freshness and open-question sections of the report;
-    - a CI workflow (the fresh-venv check is manual, P8).
+12. **Still open from the course's scope.** Decided 28 Nov: reference default; learner may change.
+    - LLM plan reviewer: built 28 Nov (`graph/review.py`, ADR-013). One small-model call per plan; at most three planner calls; a reviewer failure never fails a run.
+    - Cross-run memory: built 28 Nov as leads only, scoped by `user_id`, 365-day window, score floor 0.6 (`memory.py`, ADR-012). Still out of scope: any use of a remembered source as evidence.
+    - the `preferred_sources` and explicit `high_stakes` fields of the typed plan (still open);
+    - the gold set: 5 cases now (`gold_set.json` and `gold_cases_extra.json`); the course asks for 10 to 20 (open);
+    - the freshness and open-question sections of the report (still open);
+    - CI: built 28 Nov as `code/.github/workflows/ci.yml` (offline suite only). GitHub reads workflows from the repository root, so it must be moved or linked before it runs.
+
+13. **Decision: a different city is another company.** Decided 28 Nov: reference default; learner may change. A page that names another city from `config/entity.json` (`other_cities`) scores 0.0 at the identity gate, even when the name and industry match. Trade-off: a legitimate branch page in another city is rejected; the official domain is always a full match (ADR-006). `tests/test_identity.py` covers this.
 
 ## 13. Senior interview questions
 

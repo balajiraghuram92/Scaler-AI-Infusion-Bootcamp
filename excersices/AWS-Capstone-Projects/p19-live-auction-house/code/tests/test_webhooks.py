@@ -17,6 +17,7 @@ from tests.helpers import outbox_count
 
 MEERA = "bidder-fictional-meera"
 SECRET = "whsec_fictional_test_only"
+SENT_AT = 1_793_527_200  # 2026-11-01 10:00:00 UTC, the same instant as the NOW fixture
 
 
 @pytest.fixture
@@ -37,6 +38,7 @@ def _body(order, event_id="evt_fictional_1", **overrides) -> bytes:
         "amount_minor": order.amount_minor,
         "currency": order.currency,
         "charge_id": "ch_fictional_1",
+        "sent_at": SENT_AT,
     }
     event.update(overrides)
     return json.dumps(event, sort_keys=True).encode("utf-8")

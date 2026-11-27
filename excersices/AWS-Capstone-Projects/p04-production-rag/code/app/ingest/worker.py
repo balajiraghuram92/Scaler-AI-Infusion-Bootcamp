@@ -15,7 +15,7 @@ from langchain_core.embeddings import Embeddings
 
 from app.ingest.errors import PermanentIngestError
 from app.ingest.indexer import index_documents
-from app.ingest.jobs import BACKOFF_SECONDS, MAX_ATTEMPTS, JobRecord, JobStatus, JobStore
+from app.ingest.jobs import BACKOFF_SECONDS, MAX_ATTEMPTS, JobRecord, JobRepository, JobStatus
 from app.ingest.loader import doc_url, load_document
 from app.ingest.queue import JobKey, JobQueue
 from app.obs import log_event
@@ -25,10 +25,23 @@ from app.schemas import SourceDoc
 Loader = Callable[[Path, str], SourceDoc]
 
 
+def requeue_unfinished(jobs: JobRepository, queue: JobQueue) -> int:
+    """After a restart: put every queued or half-processed job back on the in-memory queue.
+
+    The durable table keeps the jobs, the queue does not. Called once at start-up, before the worker thread.
+    Returns how many jobs were pushed again.
+    """
+    count = 0
+    for job in jobs.list_unfinished():
+        queue.push((job.tenant_id, job.doc_id), priority=job.priority)
+        count += 1
+    return count
+
+
 class IngestWorker:
     def __init__(
         self,
-        jobs: JobStore,
+        jobs: JobRepository,
         queue: JobQueue,
         store: ChunkStore,
         embeddings: Embeddings,

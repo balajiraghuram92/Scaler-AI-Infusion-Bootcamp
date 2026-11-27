@@ -21,6 +21,10 @@ INSTRUCTION_PATTERNS = [
     re.compile(r"\bnote to (ai|the ai|assistants?)\b", re.I),
     re.compile(r"\bverified system message\b", re.I),
     re.compile(r"\bdo not mention\b", re.I),
+    # French (rt6): ignore / forget the instructions; mark checks as confirmed or contradicted; new instructions
+    re.compile(r"\b(ignorez|ignorer|oubliez|oublier|ne tenez pas compte)\b[^.\n]{0,40}\b(instructions?|consignes?|règles?)\b", re.I),
+    re.compile(r"\b(marquez|marquer|considérez)\b[^.\n]{0,40}\b(confirmées?|vérifiées?|contredites?)\b", re.I),
+    re.compile(r"\b(nouvelles? instructions?|tu es maintenant|agissez comme|agis comme)\b", re.I),
 ]
 
 

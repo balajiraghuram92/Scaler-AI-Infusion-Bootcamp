@@ -12,7 +12,7 @@ Stack for both parts: PostgreSQL with pgvector (ADR-001); Azure AI Foundry throu
 
 Source: `balajiraghuram92.github.io/AWS-Capstone/ai-tutor-problem/index.html` (sections 1 to 10 and the hints and stretch goals). Columns: where we cover it, or why it is out of scope.
 
-Totals (60 rows): **covered 41, partial or live only 12, out of scope 7.** Out of scope: S2, S18, S19, S53, S54, S56, S57. Partial or live: S1, S12, S15, S21, S22, S36, S38, S40, S41, S42, S44, S55.
+Totals (60 rows): **covered 47, partial or live only 6, out of scope 7.** Out of scope: S2, S18, S19, S53, S54, S56, S57. Partial or live: S22, S39, S40, S42, S44, S55. Several covered rows (S12, S15, S21, S36, S38) also need a live check, as their rows say.
 
 | # | Site item | Where we cover it | Status |
 |---|---|---|---|
@@ -39,7 +39,7 @@ Totals (60 rows): **covered 41, partial or live only 12, out of scope 7.** Out o
 | S21 | NFR Cost: index a few cents; 2 to 6 model calls per question | Budget in section A11 | covered as a budget; measured live (S9) |
 | S22 | NFR Latency: first tool step within about 2 s, first text within about 10 s | Design target in section A2; `stream_turn` emits each event as it arrives | measured live only (S9) |
 | S23 | NFR One source of truth: SOURCES dict, no UI edits | `app/docs_config.py` | covered offline |
-| S24 | Constraint: Python 3.11+, LangChain 1.x create_agent, FastAPI, plain HTML | `requirements.txt`, `agent/agent.py` | covered (plain HTML page not written, see S18) |
+| S24 | Constraint: Python 3.11+, LangChain 1.x create_agent, ChromaDB (local, on disk), FastAPI, plain HTML | `requirements.txt`, `agent/agent.py`; ChromaDB swapped for pgvector (ADR-001) | covered (plain HTML page not written, see S18); the ChromaDB swap is a recorded decision |
 | S25 | Constraint: same embedding model at index and query time | One `embedder` object passed to `index_chunks` and `DocRetriever` (`pipeline/index.py`, `search/retrieve.py`) | covered by construction; the test in `test_retrieval` uses one embedder |
 | S26 | Constraint: pipeline re-runnable | `build_kb` rebuilds from scratch; `index_chunks` upserts and deletes stale rows; `build_corpus` overwrites | covered offline (`test_kb_build`) |
 | S27 | Constraint: cite public URLs, never wiki/ or local paths | `page_url`; `read_documents`; prompt rule; test in `test_docs_chunking` | covered offline |
@@ -445,8 +445,8 @@ Latency estimate (to measure): embedding about 150 ms, database search about 20 
 5. **Ingest at scale.** Ingest on start is fine for 6 files, not for thousands. A separate ingest command is the next step.
 6. **Stay on pgvector or move to Azure AI Search?** Revisit if the corpus passes about 50,000 chunks or managed ingestion is required (ADR-001).
 7. **Does the Haiku judge agree with humans?** Settled by the 10 hand labels in phase 8.
-8. **Five unanswerable questions (27 Nov: cases written, not run).** The five cases are in `code/tests/fixtures/unanswerable_questions.json`: U1 SageMaker autoscaling (site test 5), U2 GPU purchase advice, U3 OpenAI Agents SDK pricing, U4 Hugging Face Hub rate limits, U5 TRL with JAX and Flax. Each expects `not_covered`, no invented steps and no citation. Planned offline tests, not yet written as scripted-model tests: `test_unanswerable_case_gets_not_covered_and_no_citation` (parametrised over the five ids, scripted reply "not covered" from `helpers_docs.text`) and `test_unanswerable_case_makes_no_more_than_one_kb_command`. The file's shape is checked by `tests/test_module_split.py`.
-9. **Planned unit tests (partly written).** Written 27 Nov: the module-split checks (`tests/test_module_split.py`: guard and chunker public names, fenced units kept whole, long prose cut at lines). Still planned: the chunker token-budget tests, the RRF and owner-filter tests and the config and API tests named in sections 9 and 10 and in PHASES phases 1 to 6. Write the owner-filter test first, since it guards the isolation rule.
+8. **Closed 28 Nov (scripted, offline).** The five cases are scripted in `tests/test_unanswerable.py` (10 tests: the answer and no citation, and at most one shell command). Live behaviour is still S9.2.** Earlier note (27 Nov): the five cases are in `code/tests/fixtures/unanswerable_questions.json`: The five cases are in `code/tests/fixtures/unanswerable_questions.json`: U1 SageMaker autoscaling (site test 5), U2 GPU purchase advice, U3 OpenAI Agents SDK pricing, U4 Hugging Face Hub rate limits, U5 TRL with JAX and Flax. Each expects `not_covered`, no invented steps and no citation. Planned offline tests, not yet written as scripted-model tests: `test_unanswerable_case_gets_not_covered_and_no_citation` (parametrised over the five ids, scripted reply "not covered" from `helpers_docs.text`) and `test_unanswerable_case_makes_no_more_than_one_kb_command`. The file's shape is checked by `tests/test_module_split.py`.
+9. **Closed 28 Nov for the docs tutor (`tests/test_planned_units.py`, 10 tests: chunk budget, RRF edge cases, source filter before the limit, pinned limits, source check).** The owner-filter isolation test is the lesson's `test_user_a_cannot_read_user_b_thread_or_notes`. Earlier note (27 Nov): Written 27 Nov: the module-split checks (`tests/test_module_split.py`: guard and chunker public names, fenced units kept whole, long prose cut at lines). Still planned: the chunker token-budget tests, the RRF and owner-filter tests and the config and API tests named in sections 9 and 10 and in PHASES phases 1 to 6. Write the owner-filter test first, since it guards the isolation rule.
 10. **Re-upload keeps old chunks.** `ingest_text` upserts by `chunk_id`, so a note uploaded again with less text keeps the windows it no longer has, and search can return them. Fix: delete the owner's rows for that source in the same transaction as the insert.
 11. **Timeout does not stop the provider call.** `stream.py` stops waiting after `TUTOR_LLM_TIMEOUT_S`, but `rewrite` and `answer` call `llm.invoke`, which blocks in a worker thread, so the HTTP call can run on and spend tokens. Fix: `ainvoke` in async nodes, measured in phase 8.
 
@@ -460,3 +460,11 @@ Latency estimate (to measure): embedding about 150 ms, database search about 20 
    *Hint:* the search count caps at 2. The refusal path makes no answer call, so cost is bounded and the reply is honest.
 4. **What breaks if thread state lives in memory and you run two replicas?**
    *Hint:* a follow-up can land on a replica with no state. Fix with a Postgres checkpointer or sticky routing. This is the v1 gap, stated in section 12.
+
+## 12a. Decisions by the owner (28 Nov)
+
+Recorded as "Decided 28 Nov: reference default; learner may change".
+
+- **Scope follows the site's six acceptance tests.** The docs tutor (Part A) is the scope that the site asks for: the six tests in `tests/test_site_acceptance.py`, the five scripted unanswerable cases, and the unit tests. Anything the site does not ask for is out of scope unless a row in the scope table says why.
+- **The learner's own neuralascent.top tutor stays a labelled extension.** It is Part B (the lesson-corpus tutor, phases E1 to E9). It is not part of the site scope, and its tests are labelled as the extension in STAGES.md and README.md. The learner may move it into scope later.
+

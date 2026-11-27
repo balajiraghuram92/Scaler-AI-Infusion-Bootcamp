@@ -36,3 +36,11 @@ def override_needs_note(ai_recommendation: str, reviewer_action: str, note: str)
     """True when the reviewer's decision differs from the AI's and no written note was given. The API returns 400."""
     decision = "APPROVE" if reviewer_action == "approve" else "REJECT"
     return decision != ai_recommendation and not note.strip()
+
+
+def approval_blocked_by_policy(policy_issues: list, reviewer_action: str) -> bool:
+    """A claim that failed the policy check has no coverage and no amount, so no reviewer can approve it (DESIGN s.12, item 16).
+
+    The API answers 400 before any state change, and the graph refuses it too.
+    """
+    return bool(policy_issues) and reviewer_action == "approve"

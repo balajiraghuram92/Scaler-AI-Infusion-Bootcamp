@@ -1,4 +1,4 @@
-"""Harness: a perfect fake scores 1.0, one broken paradigm is isolated, the table carries the placeholder note."""
+"""Harness: a perfect fake scores 1.0, one broken paradigm is isolated, the table carries the reference-price note."""
 
 import pytest
 
@@ -39,10 +39,10 @@ def test_costs_are_non_negative_decimals_from_the_config(task, key, prices) -> N
     assert all(row.cost >= 0 for row in rows)
 
 
-def test_table_lists_every_paradigm_and_the_placeholder_note(task, key, prices) -> None:
+def test_table_lists_every_paradigm_and_the_reference_price_note(task, key, prices) -> None:
     rows = run_all(task, key, lambda name: scripted(script_for(name, key)), prices)
     table = format_table(rows, prices)
     for name in PARADIGMS:
         assert name in table
-    assert "PLACEHOLDERS" in table
+    assert "REFERENCE PRICES" in table
     assert "in_est" in table and "ESTIMATES" in table

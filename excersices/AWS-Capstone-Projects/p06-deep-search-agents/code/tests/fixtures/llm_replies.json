@@ -25,6 +25,7 @@
   "[EXTRACT] check=c5 url=https://bizdaily.example/2026/03/04/nimbuspay-data-exposure": {"claims": [{"value": "reported", "quote": "NimbusPay reported a data exposure affecting merchant records."}]},
   "[EXTRACT] check=c5 url=https://payments-watch.example/news/nimbuspay-data-exposure": {"claims": [{"value": "reported", "quote": "NimbusPay reported a data exposure affecting merchant records."}]},
   "[EXTRACT] check=c5 url=https://nimbuspay.example/security-notice-march-2026": {"claims": [{"value": "reported", "quote": "NimbusPay reported a data exposure affecting merchant records in March 2026."}]},
+  "[PLAN_REVIEW]": {"accept": true, "reason": "the checks cover the brief and the asserted values match it"},
   "[JUDGE]": {"scores": {"planning_quality": 4, "tool_use_quality": 4, "evidence_relevance": 5, "source_reliability": 5, "temporal_reasoning": 5, "conflict_handling": 5, "provenance_quality": 5, "final_usefulness": 4}, "main_failure": "uptime is unresolved because only one dated source disagrees", "recommended_fix": "add a second independent uptime source"},
   "[NARRATE]": "Licence: the regulator states final authorisation, so the partner file is confirmed. Chief executive: two independent domains give Ananya Rao since January 2026, so the partner file's name is contradicted. Fee: two independent domains give 2.0%, not 1.5%. Uptime: two dated sources give 99.95% and 99.9% within 30 days, so no verdict. Security: two independent origins report a data exposure in March 2026, so the partner file's none is contradicted."
 }

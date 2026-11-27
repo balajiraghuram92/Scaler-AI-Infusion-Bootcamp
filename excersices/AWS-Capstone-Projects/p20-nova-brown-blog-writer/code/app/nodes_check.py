@@ -9,6 +9,7 @@ from app.core.schemas import CitationReport
 from app.state import BlogState, Deps
 from app.tools.citations import check_citations
 from app.tools.files import write_text
+from app.tools.references import number_citations
 
 Node = Callable[[BlogState], Awaitable[dict[str, Any]]]
 
@@ -29,7 +30,7 @@ def citation_check_node(deps: Deps) -> Node:
             else:
                 status = "needs_work"
         if deps.article_dir is not None and draft and sources:
-            write_text(deps.article_dir, "article.md", draft)
+            write_text(deps.article_dir, "article.md", number_citations(draft, sources))  # [n] markers + References
         deps.tracer.event("citation.check", {"ok": report.ok, "status": status, "sources": len(sources)})
         return {"citations": report, "status": status}
 

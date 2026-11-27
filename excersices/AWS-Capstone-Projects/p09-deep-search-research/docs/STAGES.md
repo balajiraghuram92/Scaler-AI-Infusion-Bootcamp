@@ -1332,7 +1332,7 @@ Delivers the planner reply parser, the offline payload parsers, and the live cli
 
 **Pseudocode:**
 1. `_dec(value)`: `None` or empty string gives `None`; otherwise `Decimal(str(value))`.
-2. `parse_amount(cell, table_unit)`: match `CELL_RE`; reject unbalanced parentheses; read digits without commas; refuse a bare parenthesised number under 10 as a footnote; look up the unit; scale to millions; negate for parentheses.
+2. `parse_amount(cell, table_unit, accounting_row=False)`: match `CELL_RE`; reject unbalanced parentheses; read digits without commas; read a bare parenthesised number as positive unless `accounting_row` is true (28 Nov decision); look up the unit; scale to millions; negate for an accounting negative.
 3. `parse_metrics(ticker, income, snapshot)`: take `income_statements[0]` as latest and `[1]` as prior (or `{}`); take `snapshot.price` or `close`; compute the ratios with `pct`, `growth_pct`, `pe_ratio`; read the year end month from `period_end[5:7]`.
 4. `trim_risk_section(text, max_chars)`: for each Item 1A match, find the next Item 1B, keep the longest section; collapse whitespace; cut to `max_chars`.
 5. `format_news(payload)`: one `title (url)` line and the content per usable result, joined by a blank line.
@@ -1340,12 +1340,12 @@ Delivers the planner reply parser, the offline payload parsers, and the live cli
 
 **Learner writes:**
 - `app/fin/data.py` with the constants, `_dec`, `parse_amount`, `parse_metrics`, `trim_risk_section`, `format_news`, `edgar_user_agent`.
-- The test file (twelve cases, including the three amount tests; the footnote case was added in the open-items pass).
+- The test file (twelve cases, including the three amount tests; the footnote case was added in the open-items pass and changed on 28 Nov to the bare-parenthesis rule).
 
 **Review checklist (tutor):**
 1. `parse_metrics` gives `None` for growth when there is no prior year, and `None` for P/E when EPS is zero or negative.
 2. `parse_metrics` raises `ValueError` for an empty statement list, and the message does not echo the payload.
-3. `parse_amount("(1)")` raises the footnote error; `parse_amount("(1,234)")` returns a negative value; `parse_amount("24,631 (1)")` returns 24631.0 because the marker is dropped first.
+3. `parse_amount("(1)")` returns 1.0 (positive, 28 Nov); `parse_amount("(12)", accounting_row=True)` returns -12.0; `parse_amount("(1,234)")` returns a negative value; `parse_amount("24,631 (1)")` returns 24631.0 because the marker is dropped first.
 4. `trim_risk_section` raises `ValueError` when Item 1A is absent, and its message names Item 1A.
 5. `format_news` skips a result with no link or no text.
 6. `edgar_user_agent` raises for a blank address and includes no secret.
@@ -1363,7 +1363,7 @@ Delivers the planner reply parser, the offline payload parsers, and the live cli
 <details><summary>Answer key (tutor only): the three questions</summary>
 
 1. Why do unknown growth and zero growth need different values? Points: `None` versus `0`; the validator and the memo treat them differently.
-2. What does the parser do with a footnote marker in a table? Points: a marker after an amount is dropped (`24,631 (1)` reads as 24,631); a bare `(1)` is refused; `(12)` alone is still read as a negative, which is an open item.
+2. What does the parser do with a footnote marker in a table? Points: a marker after an amount is dropped (`24,631 (1)` reads as 24,631); a bare `(1)` or `(12)` is read as positive unless the row is an accounting row (28 Nov decision; DESIGN section 12).
 3. Why trim the filing text in the tool and not in the prompt? Points: the token cap is set where the text is read, so no later step sees the full filing.
 </details>
 
@@ -1801,3 +1801,86 @@ Delivers the live entry point, a measured live run, and the golden set of 20 to 
   2. Your live confidence is high and the memo is wrong. What do you check first? <details><summary>Answer hint</summary>The validator's coverage and the source of each figure. Confidence counts checks, so a wrong figure that passes every check gets a high score.</details>
   3. What does one live run cost, and how do you keep that number honest? <details><summary>Answer hint</summary>Tokens times the price on the run day, times attempts, plus tool credits. Record the attempts, since a re-plan multiplies the cost.</details>
   4. Name the one measurement you would trust least. <details><summary>Answer hint</summary>Human precision on a small set. Twenty labels leave a wide interval, so say so.</details>
+
+
+## Phase 28 Nov build pass: page cap, bare parentheses, run cost and the golden set (extra)
+Delivers: a page cap in collect, the bare-parenthesis decision in the table parser, run cost as one function, and a first golden set. Done when: `pytest .` in `code/` passes (143 tests).
+
+### Stage 28N.1: The page cap and the bare parenthesised number
+1. **Goal:** collect never admits more than `max_pages` sources, and a bare `(12)` in a filing table is read as positive unless the row is an accounting row.
+2. **Files the learner creates or edits:** `app/graph/collect.py` (`apply_page_cap`, the call in `collect`), `app/fin/data.py` (`parse_amount` with `accounting_row`), `tests/test_page_cap.py`, `tests/test_fin_data.py`.
+3. **Reference:** `code/app/graph/collect.py:8-10` (`apply_page_cap`), `:18-19` (the cap and the `page_cap` count). `code/app/fin/data.py:26-49` (`parse_amount`; the decision note in the docstring at `:27-35`, `bare` at `:42`, `negative` at `:43`, the returned sign at the end). Tests: `code/tests/test_page_cap.py` (three tests); `code/tests/test_fin_data.py` (`test_a_bare_parenthesised_number_is_positive_unless_the_row_is_accounting`, `test_text_and_unbalanced_parentheses_are_still_refused`).
+4. **Concepts to look up:** list slicing `hits[:n]`, `max(0, ...)`, dict unpacking `{**dropped, ...}`, `types.SimpleNamespace` for a test double, `Decimal` sign handling, keyword-only defaults.
+5. **Concept questions before coding:**
+   a. Why cap after sorting, not before?
+   <details><summary>Answer key (tutor only)</summary>Sorting puts the newest first. Capping before the sort would keep an arbitrary set and could drop the freshest sources.</details>
+   b. Why is `(12)` positive by default?
+   <details><summary>Answer key (tutor only)</summary>A table cannot show whether `(12)` is a footnote or a loss. Calling a footnote negative is the bigger error, so the default is the safe one, and the caller says when the row is an accounting row.</details>
+   c. What does the parser still refuse, and why?
+   <details><summary>Answer key (tutor only)</summary>Unbalanced parentheses and text such as "twelve". Neither is an amount, so guessing would hide a broken cell.</details>
+6. **Pseudocode:**
+   1. `apply_page_cap(hits, max_pages)`: return the first `max_pages` hits and the count of the rest (never negative).
+   2. In `collect`, after the newest-first sort, apply the cap and add `page_cap` to the dropped counts.
+   3. `parse_amount`: work out `bare` (parentheses, no suffix, no `$`, no comma, no decimal point); the value is negative when there are parentheses and the number is not bare, or the row is an accounting row.
+7. **Learner writes:** `apply_page_cap`, the two lines in `collect`, the `accounting_row` flag and the sign rule, and the tests.
+8. **Review checklist (tutor):**
+   - The cap happens after the sort.
+   - `page_cap` is counted, so the memo can say how many sources were cut.
+   - A bare `(12)` gives 12 unless `accounting_row=True`.
+   - A `$` or a comma still gives a negative.
+9. **Common mistakes:**
+   - Capping before the sort. Spot: the memo cites old sources and drops the fresh ones.
+   - Treating every parenthesised number as negative. Spot: footnote markers turn into losses.
+10. **Verify:** from `code/`, run `python -m pytest -q -p no:cacheprovider tests/test_page_cap.py tests/test_fin_data.py`. Expect 3 passed for `test_page_cap.py` and 13 passed for `test_fin_data.py`.
+11. **Known reference issues:** the cap is per run, not per worker quota. The quota in `plan.py` still splits `max_pages` across workers, so the cap is a second guard. A bare `(12)` in a real filing still needs the first live check (DESIGN 14.6 item 5).
+12. **Recall questions after the stage:**
+<details><summary>Answer points (tutor only)</summary>
+1. Why cap after sorting? Points: the freshest sources must survive.
+2. Why is a bare `(12)` positive by default? Points: a footnote must never become a loss.
+3. What does `page_cap` do for the memo? Points: it says how many sources were cut.
+</details>
+13. **Done when:** `tests/test_page_cap.py` and the bare-parenthesis tests pass.
+
+### Stage 28N.2: Run cost and the first golden set
+1. **Goal:** run cost is one plain Decimal function that scales with attempts, and the golden set holds at least 10 fictional questions whose expected facts pass the number guard.
+2. **Files the learner creates or edits:** `app/cost.py` (`Prices`, `attempt_cost`, `run_cost`), `tests/fixtures/golden_set.json`, `tests/test_cost.py`, `tests/test_golden_set.py`.
+3. **Reference:** `code/app/cost.py:11-14` (`Prices`), `:17-25` (`attempt_cost`), `:28-36` (`run_cost`). `code/tests/fixtures/golden_set.json` (10 items; `q10` carries `single_source_facts` for `13`). `code/tests/test_golden_set.py:17-18` (`ITEMS`), `:21-22` (`_cites_containing`), `:25-27` (the size check), `:30-41` (the two-domain parametrized test), `:44-53` (the single-domain withheld test). `code/tests/test_cost.py` (worked example: 0.085 per attempt, 0.2550 for three).
+4. **Concepts to look up:** `Decimal(int)`, `Decimal.quantize`, `@dataclass(frozen=True)`, `pytest.mark.parametrize` with `ids=`, `check_memo` in `app/checks/numbers.py`.
+5. **Concept questions before coding:**
+   a. Why does the run cost multiply the whole attempt, searches included?
+   <details><summary>Answer key (tutor only)</summary>Each re-plan calls the model and searches again, so both repeat. Counting only the model tokens would hide the search credits.</details>
+   b. Why is the golden set fictional, and what does that prove and not prove?
+   <details><summary>Answer key (tutor only)</summary>It proves the guard and the scoring work offline. It does not measure the live system. The live numbers need real, labelled questions (F5.1).</details>
+   c. Why must each expected fact have two domains?
+   <details><summary>Answer key (tutor only)</summary>The guard keeps a figure only when two independent domains support it. A fact in one domain would be withheld, so it cannot be an expected fact that passes.</details>
+6. **Pseudocode:**
+   1. `attempt_cost`: input tokens times the input price per million, plus output tokens times the output price per million, plus searches times the credit; refuse negative counts.
+   2. `run_cost`: refuse fewer than one attempt; return attempts times the attempt cost, rounded to four places.
+   3. Golden set: for each item and each expected fact, build one sentence that cites every source containing the figure; the guard must keep it.
+   4. Single-source facts: the same sentence with one cited source must be withheld as `needs_two_domains`.
+7. **Learner writes:** `attempt_cost`, `run_cost`, and the golden set rows; then the two test files.
+8. **Review checklist (tutor):**
+   - `run_cost` refuses zero attempts.
+   - Each golden fact is in at least two sources on different domains.
+   - No golden fact is also a single-source fact.
+   - The fixture says it is fictional.
+9. **Common mistakes:**
+   - Putting a single-domain fact in `expected_facts`. Spot: the golden test fails for the right reason.
+   - Hard-coding prices in `cost.py`. Spot: the cost goes stale on the run day.
+10. **Verify:** from `code/`, run `python -m pytest -q -p no:cacheprovider tests/test_cost.py tests/test_golden_set.py`. Expect 6 passed for `test_cost.py` and 12 passed for `test_golden_set.py`.
+11. **Known reference issues:** the golden set has 10 items, below the 20 to 30 the site asks for. It is fictional, so the score it gives is a check of the guard, not of the system. The storage question is open (DESIGN section 12).
+12. **Recall questions after the stage:**
+<details><summary>Answer points (tutor only)</summary>
+1. Why multiply searches by attempts? Points: each attempt searches again.
+2. What does a fictional golden set prove? Points: the guard and the scoring, offline only.
+3. Why two domains per fact? Points: the guard requires it.
+</details>
+13. **Done when:** the cost and golden set tests pass, and F5.1 is still listed as the learner's live work.
+
+**Phase 28 Nov end**
+- **Evidence Ledger prompt:** *Ran & Passed* (the full suite, 143 tests, from `code/`); *Read statically* (the sign rule and the cap); *Untested* (the live filing layout, and the real 20 to 30 labelled questions).
+- **Four senior interview questions:**
+  1. Why does a page cap belong in code and not in the prompt? <details><summary>Hint (tutor only)</summary>The model can ignore a prompt. The cap is a plain check the run cannot skip.</details>
+  2. A footnote becomes a loss in your memo. Where do you look first? <details><summary>Hint (tutor only)</summary>The parser's sign rule and the accounting flag on that row.</details>
+  3. What does your run cost scale with, and what would you measure first? <details><summary>Hint (tutor only)</summary>Attempts times per-attempt tokens and searches. Measure the re-plan rate on live runs.</details>
+  4. Your golden set passes and the live score drops. What did the fixture not test? <details><summary>Hint (tutor only)</summary>Real layouts, real sources, and the labels themselves. Fixtures test the guard, not the world.</details>

@@ -49,9 +49,9 @@ Source: the site's Sections 7 to 9 (`AWS-Capstone/finance-part-5-teams/index.htm
 | 8.1 sentiment seat (news filter) | none; needs a news feed | open (live data) |
 | 8.1 macro seat (VIX, 10-year, S&P) | none; needs market data | open (live data) |
 | 8.1 seats fan out in parallel into the PM | seats are functions only; not wired into the graph | open |
-| 8.1 PM sizes the position (ACTION, CONFIDENCE, SIZE_PCT) | `app/committee/sizing.py` (P14): conviction times request, halved above the volatility limit, capped, rounded down; not yet called by the chair; caps differ from the site (section 12, item 15) | covered (offline) |
+| 8.1 PM sizes the position (ACTION, CONFIDENCE, SIZE_PCT) | `app/committee/sizing.py` (P14): conviction times request, halved above the volatility limit, capped, rounded down; runs only when `CommitteeFlags.sizing` is on (`graph.py:98`), so the default chair path does not size; caps differ from the site (section 12, item 15) | covered (offline, flag off by default) |
 | 8.1 risk officer: rules then LLM judgment | rules in `risk.py` (P5); LLM layer not built | open |
-| 8.1 single-name cap 3%, volatility 60%, confidence 50 | kept our rubric thresholds (ADR-008) | covered (decided) |
+| 8.1 single-name cap 3%, volatility 60%, confidence 50 | 3% and 60% are `RiskLimits` in `app/committee/risk.py:19-20` (ADR-008). Confidence 50: the chair states `confidence` (`CommitteeChairVerdict`), and `apply_confidence_floor` in `risk.py` makes anything below 50 a PASS with `needs_review` (`chair.py`); on by default via `CommitteeFlags.confidence_floor` (28 Nov build pass, `tests/test_confidence_gate.py`) | covered |
 | 8.2 committee lab in LangGraph | existing committee graph (P5) | covered |
 | 8.3 walk-forward backtest, as-of dates, 0% weeks | `app/backtest/` (P10) | covered |
 | 8.3 metrics: return, Sharpe, drawdown, hit rate, turnover | `app/backtest/metrics.py` (P10) | covered |
@@ -370,8 +370,18 @@ Latency: calls run one after another, so p95 is about the sum of per-call p95 ti
 11. Live data: which feed for prices, news and macro, and who checks it is point-in-time? Blocks the live adapters and the sentiment and macro seats (ADR-006).
 12. Adversarial judge: is a single-provider judge enough, given ADR-008? Measure with the trade log before deciding.
 13. Fraud debate wiring: the debate runs for flagged claims before the human gate, behind the `debate_llm` argument (27 Nov pass). It informs the reviewer only. Confirm that it stays off in the default build until the learner signs off the cost.
-14. Contract-net bidding and negotiation: built offline (P14), not wired into a graph. Is there a claims or committee decision where overlapping specialists justify the bid cost? Open.
-15. PM sizing caps: the site's Section 8 PM uses a 3% single-name cap and a 60% volatility ceiling. The committee's `RiskLimits` use 5% and 45% (`app/committee/risk.py`). `size_position` takes limits as an argument, so the learner picks one set. Decision needed.
+14. Decided 28 Nov (reference default; learner may change): contract-net, negotiation, sizing, the devil and judge, retention and the span export are wired into the committee graph behind `CommitteeFlags` (`app/committee/flags.py`, all off by default). Still open: whether a live decision justifies the extra calls and bid cost (the devil and judge add two calls per run).
+15. Decided 28 Nov (reference default; learner may change): the single-name cap is 3% and the volatility ceiling is 60% (site 8.1, `RiskLimits` in `app/committee/risk.py`). A 60% total-exposure cap on the sum of open positions is also set; it is the owner's decision, not a site number (the site's 60% is a volatility ceiling, and the site has no total-exposure cap). The learner may confirm or change it. Tests and docs were updated to the new values (see `code/README.md`, 'Closed in the 28 Nov build pass').
+
+## 12b. Decisions recorded 28 Nov
+
+Decided 28 Nov: reference default; learner may change.
+
+- PM caps: 3% single-name, 60% volatility ceiling (site 8.1), 60% total exposure (owner decision). Sizing uses the lower of the single-name cap and the book headroom.
+- `gates.review_partial_coverage` (claims) keeps its code default of False; `tests/fixtures/gates.json` turns it on.
+- The devil and judge can only downgrade: a judge BUY never upgrades a chair PASS (`make_review` in `app/committee/nodes_extra.py`).
+- Decision records are stored per requester: `records/<user_id>/<decision_id>.json`, so retention and reads use the same folder.
+- Every flag in `CommitteeFlags` is off by default, so the default graph is the 27 Nov graph (`tests/test_committee_wiring.py::test_default_flags_add_no_nodes`).
 
 ## 13. Four senior interview questions
 

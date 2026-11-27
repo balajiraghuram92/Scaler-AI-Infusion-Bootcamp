@@ -12,12 +12,12 @@ D = Decimal
 
 def test_size_scales_with_conviction_and_rounds_down():
     assert size_position(D("0.5"), D("4"), D("20")) == D("2.0")
-    assert size_position(D("1"), D("3.37"), D("20")) == D("3.3")  # rounded down, never above the computed size
+    assert size_position(D("1"), D("2.37"), D("20")) == D("2.3")  # rounded down, never above the computed size
 
 
 def test_high_volatility_halves_the_size_and_the_cap_holds():
-    assert size_position(D("1"), D("4"), D("50")) == D("2.0")
-    assert size_position(D("1"), D("10"), D("20")) == D("5.0")  # capped at max_position_pct
+    assert size_position(D("1"), D("4"), D("70")) == D("2.0")  # above the 60% ceiling
+    assert size_position(D("1"), D("10"), D("20")) == D("3.0")  # capped at the 3% single-name cap (28 Nov)
 
 
 @pytest.mark.parametrize(("conviction", "requested", "vol"), [(D("1.5"), D("4"), D("20")), (D("0.5"), D("-1"), D("20"))])

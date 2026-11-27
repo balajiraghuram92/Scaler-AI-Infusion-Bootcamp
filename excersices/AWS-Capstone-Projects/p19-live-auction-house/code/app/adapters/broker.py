@@ -11,6 +11,14 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 
+class BrokerOutage(ConnectionError):
+    """The connection to the broker failed. Every row in the batch is affected, so no row is at fault."""
+
+
+class MessageRejected(ValueError):
+    """The broker refused this one message. Only this row is at fault (a poison row)."""
+
+
 @dataclass(frozen=True)
 class BrokerMessage:
     routing_key: str
@@ -37,6 +45,7 @@ class InMemoryBroker:
     messages: list[BrokerMessage] = field(default_factory=list)
     fail_next: bool = False  # test hook: simulate one outage during publish
     fail_confirm_next: bool = False  # test hook: messages sent, but no confirm comes back
+    reject_ids: set[str] = field(default_factory=set)  # test hook: these message ids always refused
 
     def publish(
         self,
@@ -48,7 +57,9 @@ class InMemoryBroker:
     ) -> None:
         if self.fail_next:
             self.fail_next = False
-            raise ConnectionError("simulated broker outage")
+            raise BrokerOutage("simulated broker outage")
+        if message_id in self.reject_ids:
+            raise MessageRejected(f"simulated rejection of message {message_id}")
         self.messages.append(BrokerMessage(routing_key, message_id, body, dict(headers or {})))
 
     def wait_for_confirms(self) -> None:

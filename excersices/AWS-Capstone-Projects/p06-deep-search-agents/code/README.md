@@ -78,7 +78,7 @@ No network, no keys, no `.env` needed:
 python -m pytest -q
 ```
 
-A grep count on 27 Nov 2026 gives 181 test functions in 34 files; pytest expands the parametrised cases.
+A grep count of `def test_` on 27 Nov 2026 gives 211 test functions in 39 files; pytest expands the parametrised cases, so the collected count is higher.
 
 | File | What it proves |
 |---|---|
@@ -100,7 +100,7 @@ A grep count on 27 Nov 2026 gives 181 test functions in 34 files; pytest expands
 | `test_identity.py` | Official domain full match; look-alike zero; gate at 0.5 |
 | `test_copies.py` | Verbatim copy shares its origin's domain; unrelated pages do not |
 | `test_injection.py` | Hidden block counted once; SEO page and poisoned fee page quarantined and never prompted; spotlight tags |
-| `test_redteam.py` | Five attack pages quarantined and never prompted; each has a removed item; the French instruction is a strict xfail (known evasion) |
+| `test_redteam.py` | All six attack pages quarantined and never prompted; each has a removed item; the French instruction (`rt6`) was a strict xfail until 28 Nov and is caught now |
 | `test_extract.py` | Grounded quotes kept; invented quotes dropped and counted; invalid replies rejected |
 | `test_dates.py` | Freshness uses the event date, then last-updated, then publication; an event year not in the quote is dropped; `null` text means no date; the claim keeps all four dates |
 | `test_values.py` | Equal or contained values are one fact; different facts stay apart; the representative does not depend on order; a contained value is not a conflict in verdicts or supersession |
@@ -176,11 +176,11 @@ Each line names the change, the file, and the test that fails without it. Nothin
 - **Value-containment dedup:** `text.same_value` and `cluster_values` (containment with at least two tokens, token Jaccard 0.8) used by the conflict and verdict rules. Test: `test_values.py`.
 - **Weighted reliability:** `checks/reliability.py` (0.45, 0.25, 0.15, 0.15), reported as `SourceRecord.reliability`; verdicts unchanged. Test: `test_reliability.py`.
 - **Retries:** `tools/retry.py` (three attempts, 0.5 s then 1 s, for timeouts, network errors and 429, 502, 503, 504). Test: `test_fetch_retry.py`.
-- **robots.txt:** `security/robots.py`, read once per origin; a 404 allows, any other failure denies. Test: `test_fetch_pinning.py`.
+- **robots.txt:** `security/robots.py`, read once per origin; any 4xx allows, a 200 is parsed, and a 5xx or any other failure denies. Test: `test_fetch_pinning.py`.
 - **USD cap:** `DILIGENCE_MAX_USD` becomes a token ceiling (`Budget.with_usd_cap`); refused without a price. Test: `test_budget_usd.py`.
-- **Model routing:** not done. Needs a decision on a second deployment (DESIGN section 12, item 3).
+- **Model routing:** not done on 27 Nov. Built on 28 Nov (see the 28 Nov build pass below); the price choice is open (DESIGN section 12, item 3).
 - **DNS rebinding:** the connection is pinned to the address the guard checked; redirects are followed by hand, and each hop is checked (`security/ssrf.py` returns the address; `tools/fetch.py`). Tests: `test_fetch_pinning.py`. The live TLS check is open (ADR-011, DESIGN section 12, item 1).
-- **Red-team set:** six fictional pages in `tests/fixtures/redteam/`; five are caught and never reach the model; the sixth (French) is a strict xfail (DESIGN section 12, item 4). Test: `test_redteam.py`.
+- **Red-team set:** six fictional pages in `tests/fixtures/redteam/`; all six are caught and never reach the model. The sixth (French) was a strict xfail until the 28 Nov build pass (DESIGN section 12, item 4). Test: `test_redteam.py`.
 - **More gold cases:** two hand-labelled cases in `tests/fixtures/gold_cases_extra.json`, checked for shape and corpus links. Scoring waits for the live run (P8). Test: `test_gold_extra.py`.
 - **Import order:** `fetch_fakes.py` holds the shared fake web; the fetch tests are split into two files under 150 lines each.
 
@@ -188,7 +188,7 @@ Left open on purpose: the LLM plan reviewer, cross-run memory with its guards, a
 
 ## Verify on first install
 
-1. `python -m pytest -q` from `code/` in a new venv: the pass count should match the grep count (181 functions, with the parametrised cases expanded by pytest). Expect one xfailed test (the French instruction).
+1. `python -m pytest -q` from `code/` in a new venv: the pass count should be at least the grep count (211 `def test_` functions in 39 files; pytest expands the parametrised cases). Expect no xfailed tests (the French instruction was fixed on 28 Nov).
 2. Check `from app.run import build_default_deps` imports without error (no `.env` needed for the import).
 3. Run `python -m app.run "<brief>"` once with a real `.env`, and check `runs/<timestamp>/` holds the four files.
 4. Confirm the Tavily result shape (a `results` list with `url` and `published_date`).
@@ -223,3 +223,21 @@ Nothing has been run. In particular, these are read statically only:
 - No UI. None is built or tested.
 
 Test run 27 Nov: 208 passed, 2 xfailed. Fixed: budget note test expected "kept the first 2" but cap_checks keeps by priority (test corrected); identity Mumbai case marked strict xfail (name+industry = 0.5 passes the gate, ADR-006 gap); added pytest-timeout.
+
+## Closed in the 28 Nov build pass
+
+Decisions by the owner are recorded in `../docs/DESIGN.md` section 12 as "Decided 28 Nov: reference default; learner may change". Each line names the file and the test.
+
+- **Different city is another company:** `config/entity.json` (`other_cities`), `checks/identity.py` (`mentions`, the city rule: score 0.0). ADR-006 amended. Test: `test_identity.py` (the strict xfail is now a passing test; a page naming two cities is rejected too).
+- **Model routing:** `core/llminfo.py` (`get_small_llm`, falls back to the strong name when `AZURE_HAIKU_SMALL_MODEL_NAME` is unset), `graph/deps.py` (`cheap_llm`, `extraction_model()`). Extraction and plan review use the small model; planner and narrative the strong one. ADR-013. Test: `test_routing.py`.
+- **LLM plan reviewer:** `graph/review.py` (review node and router, at most three planner calls, a note after the last objection, fail-open on reviewer errors), wired in `graph/build.py`; prompt in `prompts.py`. Test: `test_review.py`.
+- **Cross-run memory:** `memory.py` (SQLite, leads only, scoped by `user_id`, score floor 0.6, 365-day window, no page text), used in `run.py` (`run_research(..., user_id=, memory=)`). ADR-012. Test: `test_memory.py`.
+- **Per-host delay:** `tools/pacing.py` (`HostPacer`), applied in `tools/fetch.py` `_get` to robots, pages and retries. `DILIGENCE_HOST_GAP_S` (default 1.0 in the CLI; the constructor default is 0, so tests run unpaced). Test: `test_pacing.py`.
+- **French injection:** `security/injection.py` (three French patterns, sentence-bounded). `rt6` is caught; the benign sentence passes. The strict xfail is removed. Test: `test_redteam.py`. ADR-003 amended.
+- **Gold set:** five cases in all (`gold_set.json` plus four in `gold_cases_extra.json`). Test: `test_gold_extra.py`. Scoring waits for the live run.
+- **CI:** `.github/workflows/ci.yml` (install, then `python -m pytest`, in `code/`). Test: `test_ci_workflow.py`. GitHub reads workflows from the repository root only, so the file must be moved or linked before it runs.
+- **Token count:** the fixture run is now 10,200 tokens (the plan review adds 600). `test_run.py` and `test_scorecard.py` changed from 9,600 for this reason.
+
+Test run on 28 Nov 2026: 247 passed, 0 xfailed (was 208 passed, 2 xfailed on 27 Nov).
+
+**Still open after this pass:** the live checks (TLS through the pinned path, small-model quality against the strong model, the per-host gap in practice); the `preferred_sources` and `high_stakes` plan fields; the freshness and open-question report sections; the gold set against the course's 10 to 20; line numbers in the earlier Phase 0 to 11 stages for the files changed here (`identity.py`, `injection.py`, `fetch.py`, `plan.py`, `build.py`, `run.py`, `config.py`, `llminfo.py`, `deps.py`, `page.py`) may have moved, and the Phase 12 stages carry the real numbers for the new code.

@@ -60,9 +60,9 @@ Delivers: config, the LLM factory that fails fast, the package layout and the of
 10. **Verify:** `pytest tests/test_llminfo.py -q` from `code/`. Pass: 6 test cases pass (two original, the default timeout of 60 s and two retries, and the bad `LLM_TIMEOUT_SECONDS` values `abc`, `0` and `-3` each rejected).
 11. **Known reference issues:** "Verify on first install" in `code/README.md`: confirm `ChatAnthropic` takes `base_url` as a constructor name. Nothing has been run.
 12. **Recall questions after the stage:**
-    1. What does `get_llm` return when `AZURE_API_KEY` is empty? *(Points: a `ValueError`, not a model; the message names the variables.)*
-    2. Why is the offline test a `monkeypatch`, not a real `.env` file? *(Points: the test must not depend on the learner's machine; no network; no secrets in tests.)*
-    3. Why does `max_tokens` sit in the factory and not in a global? *(Points: each node sets its own cost ceiling.)*
+    1. What does `get_llm` return when `AZURE_API_KEY` is empty?
+    2. Why is the offline test a `monkeypatch`, not a real `.env` file?
+    3. Why does `max_tokens` sit in the factory and not in a global?
     <details><summary>Recall answer points (tutor only)</summary>
     1. A `ValueError`. Points: names the variables, no model returned.
     2. Points: reproducible on any machine; no network; no secrets in the repo.
@@ -96,9 +96,9 @@ Delivers: config, the LLM factory that fails fast, the package layout and the of
 10. **Verify:** `pytest --collect-only -q` from `code/` lists `test_llminfo.py` and no import error.
 11. **Known reference issues:** the code README "Which tests collect at which phase" table. Earlier tests imported `app.graph` at the top; the fix pass moved those imports.
 12. **Recall questions after the stage:**
-    1. Why must `conftest.py` avoid importing later-phase modules? *(Points: pytest stops on a collection error in any file; a Phase 0 learner must collect with only Phase 0 files.)*
-    2. What does `pythonpath = .` do? *(Points: adds `code/` to `sys.path` so `app` imports.)*
-    3. Why are fixtures data, not code? *(Points: AGENTS.md keeps seed data out of Python modules.)*
+    1. Why must `conftest.py` avoid importing later-phase modules?
+    2. What does `pythonpath = .` do?
+    3. Why are fixtures data, not code?
     <details><summary>Recall answer points (tutor only)</summary>
     1. Points: a collection error aborts the run; phase-by-phase builds need files that collect alone.
     2. Points: puts the package root on the import path.
@@ -151,9 +151,9 @@ Delivers: the call path (`ask_text`, `ask_json`), the prompt builders with the `
 10. **Verify:** `python -c "from app.core.llm_calls import ask_json"` from `code/` imports cleanly. `pytest tests/test_prompts.py -q` passes once Stage 1.2 is done.
 11. **Known reference issues:** `_json_span` keeps the outermost braces, so a reply with two JSON objects is not handled. Note it, do not fix it now.
 12. **Recall questions after the stage:**
-    1. What is the cost ceiling of `ask_json` with the default `retries=1`? *(Points: two model calls at most.)*
-    2. Why is `InvalidReply` a `ValueError` subclass? *(Points: callers that catch `ValueError` still work.)*
-    3. Why does `format_ratios` sort by year? *(Points: stable prompts; the same input gives the same text.)*
+    1. What is the cost ceiling of `ask_json` with the default `retries=1`?
+    2. Why is `InvalidReply` a `ValueError` subclass?
+    3. Why does `format_ratios` sort by year?
     <details><summary>Recall answer points (tutor only)</summary>
     1. Points: `retries + 1` calls; default 2.
     2. Points: compatibility with the existing `ValueError` handling.
@@ -190,9 +190,9 @@ Delivers: the call path (`ask_text`, `ask_json`), the prompt builders with the `
 10. **Verify:** `pytest tests/test_prompts.py -q` from `code/`. Pass: all tests green, including `test_json_prompts_name_their_role_and_ask_for_json_only`.
 11. **Known reference issues:** none beyond the Phase 1.1 note.
 12. **Recall questions after the stage:**
-    1. Why is "name every key, its type and its unit" a prompt rule here? *(Points: valid JSON is not usable JSON; the dashboard reads numbers.)*
-    2. What does `test_ratio_step_prompt_lists_names_and_years_but_no_values` protect? *(Points: the model cannot skip the tool.)*
-    3. Why is the journal prompt limited to the run's facts? *(Points: no market news in the memory; the journal must be reproducible.)*
+    1. Why is "name every key, its type and its unit" a prompt rule here?
+    2. What does `test_ratio_step_prompt_lists_names_and_years_but_no_values` protect?
+    3. Why is the journal prompt limited to the run's facts?
     <details><summary>Recall answer points (tutor only)</summary>
     1. Points: typed numbers; a dashboard breaks on text.
     2. Points: values come only from the tool.
@@ -246,9 +246,9 @@ Delivers: the fixture loaders, 16-field statements, the 18 ratios in `Decimal`, 
 10. **Verify:** `pytest tests/test_ratios.py -q` from `code/`. Pass: all tests green. `test_fixture_matches_expected_ratios` asserts 18 names in both years.
 11. **Known reference issues:** fixed in the 27 Nov open-items pass. `ratios.py` was 161 lines; it is now split into `ratios_core.py` (profitability and valuation), `ratios_liquidity.py` (leverage and liquidity) and the `ratios.py` registry. Test the split with `pytest tests/test_ratio_modules.py -q`.
 12. **Recall questions after the stage:**
-    1. Why does the FY2025 P/E use 48.25 and not the live quote? *(Points: the fixture's price for that year; a fixed value makes the test exact.)*
-    2. What does `ROUND_HALF_EVEN` change compared with the default? *(Points: ties round to the even digit; no upward bias in long sums.)*
-    3. Why is `working_capital` not a ratio? *(Points: it is an amount in USD millions; the page calls it an amount.)*
+    1. Why does the FY2025 P/E use 48.25 and not the live quote?
+    2. What does `ROUND_HALF_EVEN` change compared with the default?
+    3. Why is `working_capital` not a ratio?
     <details><summary>Recall answer points (tutor only)</summary>
     1. Points: fixture value; reproducible; the stance and ratios stay fixed.
     2. Points: even rounding on ties; no systematic upward drift.
@@ -285,9 +285,9 @@ Delivers: the fixture loaders, 16-field statements, the 18 ratios in `Decimal`, 
 10. **Verify:** `pytest tests/test_retriever.py tests/test_guards.py tests/test_market.py -q`. `test_market.py` at this stage must run only its two stub tests; the failure test imports `app.graph` and belongs to Phase 3 onward.
 11. **Known reference issues:** the market failure test in `code/tests/test_market.py` imports `app.graph` inside the test, so the stub tests collect at this phase. Check that the learner's version does the same.
 12. **Recall questions after the stage:**
-    1. Why does a malformed year raise `ValueError` and not `KeyError`? *(Points: different rule, different message; the loop treats both as observations but the message says why.)*
-    2. What is the job of `MarketDataSource`? *(Points: a port; the graph sees only the interface; tests use the stub.)*
-    3. Why is the ticker check an input guardrail? *(Points: it runs before any data call; the model never sets it.)*
+    1. Why does a malformed year raise `ValueError` and not `KeyError`?
+    2. What is the job of `MarketDataSource`?
+    3. Why is the ticker check an input guardrail?
     <details><summary>Recall answer points (tutor only)</summary>
     1. Points: the cause is named; the loop can show the reason.
     2. Points: decouples the graph from yfinance; offline tests.
@@ -339,9 +339,9 @@ Delivers: the user-scoped store with its cap, the working state, `user_id` from 
 10. **Verify:** `pytest tests/test_memory.py -q`. Pass: 5 passed.
 11. **Known reference issues:** the store is process memory. Notes are lost on restart; ADR-002 says so. Postgres is a later phase.
 12. **Recall questions after the stage:**
-    1. Why is isolation enforced in the store and not in the prompt? *(Points: the model never sees the key; a prompt can be ignored.)*
-    2. What happens to the oldest note at the 51st `put`? *(Points: dropped; upkeep, not a decay score.)*
-    3. What would the Postgres version change? *(Points: the same protocol; a `WHERE user_id = ...` in every query.)*
+    1. Why is isolation enforced in the store and not in the prompt?
+    2. What happens to the oldest note at the 51st `put`?
+    3. What would the Postgres version change?
     <details><summary>Recall answer points (tutor only)</summary>
     1. Points: code enforces; prompts can be ignored.
     2. Points: removed; the cap is the built upkeep.
@@ -377,9 +377,9 @@ Delivers: the user-scoped store with its cap, the working state, `user_id` from 
 10. **Verify:** `python -c "from app.graph import load_company"` from `code/` imports once Phase 3 is complete. The isolation test runs in Phase 7 with the full graph.
 11. **Known reference issues:** `load_company` and `write_memory` import the graph module, which imports later agents. Until Phase 7, run the memory tests only; do not import `app.graph` in a Phase 3 test.
 12. **Recall questions after the stage:**
-    1. Where does `user_id` come from in the CLI? *(Points: `--user-id`, passed into config.)*
-    2. Why is `warnings` an add-reducer list? *(Points: many nodes add warnings; none erases another's.)*
-    3. What is recalled, and what is it used for? *(Points: the newest three notes for this user, shown to the PM as context only.)*
+    1. Where does `user_id` come from in the CLI?
+    2. Why is `warnings` an add-reducer list?
+    3. What is recalled, and what is it used for?
     <details><summary>Recall answer points (tutor only)</summary>
     1. Points: the CLI argument, then the config.
     2. Points: append-only; no lost warnings.
@@ -414,9 +414,9 @@ Delivers: the user-scoped store with its cap, the working state, `user_id` from 
 10. **Verify:** `pytest tests/test_rebalance.py tests/test_rebalance_chat.py -q` from `code/`. Pass: 7 and 2 tests.
 11. **Known reference issues:** the chat turn is not a node in the batch graph (ADR-004). That is a design choice, not a bug; say so if a reviewer asks.
 12. **Recall questions after the stage:**
-    1. Why is the defensive floor inclusive? *(Points: "at least 30 percent" includes 30.)*
-    2. What does `apply_trades` refuse, and why? *(Points: unbalanced trades and overselling; both would invent money or shares.)*
-    3. What is the chat's working memory, and where does it live? *(Points: the history list in the caller; not in model memory.)*
+    1. Why is the defensive floor inclusive?
+    2. What does `apply_trades` refuse, and why?
+    3. What is the chat's working memory, and where does it live?
     <details><summary>Recall answer points (tutor only)</summary>
     1. Points: the rule says at least; equal passes.
     2. Points: money must net to zero; no negative holding.
@@ -468,9 +468,9 @@ Delivers: the summary node with typed figures (Lab 1A) and the quote grounding c
 10. **Verify:** `pytest tests/test_quotes.py -q`. Pass: 3 passed.
 11. **Known reference issues:** the quote check is substring-only. A paraphrase that is not a quote is rejected even when it is right. That is intended; it is a stricter rule than a judge would apply.
 12. **Recall questions after the stage:**
-    1. Why check quotes in code and not with a judge? *(Points: a substring test is exact and cheap; a judge can be wrong.)*
-    2. What does the figures contract stop? *(Points: text numbers and missing units.)*
-    3. Why is `revenue_growth_yoy_pct` 25 for +25 percent? *(Points: a named unit; the test and prompt say so.)*
+    1. Why check quotes in code and not with a judge?
+    2. What does the figures contract stop?
+    3. Why is `revenue_growth_yoy_pct` 25 for +25 percent?
     <details><summary>Recall answer points (tutor only)</summary>
     1. Points: exact; cheap; no model call.
     2. Points: text numbers; unknown units.
@@ -505,9 +505,9 @@ Delivers: the summary node with typed figures (Lab 1A) and the quote grounding c
 10. **Verify:** `pytest tests/test_summariser.py -q`. Pass: 5 passed.
 11. **Known reference issues:** the live model may not keep the figures contract on the first try. The retry covers one miss; the live eval checks the rate (DESIGN section 10).
 12. **Recall questions after the stage:**
-    1. How many model calls can one summary make? *(Points: two; one retry.)*
-    2. What does the memo show when the summary is skipped? *(Points: the Warnings section.)*
-    3. Why is the as-of date an input and not a constant? *(Points: the caller decides the window; tests pass a fixed date.)*
+    1. How many model calls can one summary make?
+    2. What does the memo show when the summary is skipped?
+    3. Why is the as-of date an input and not a constant?
     <details><summary>Recall answer points (tutor only)</summary>
     1. Points: at most two.
     2. Points: the warning, not a silent gap.
@@ -559,9 +559,9 @@ Delivers: the desk's news rules in code, the writer, the evaluator and the revis
 10. **Verify:** `pytest tests/test_news_rules.py -q`. Pass: 6 passed.
 11. **Known reference issues:** the fixture source is fictional. The allow-list is a name check; a live feed needs a real source field.
 12. **Recall questions after the stage:**
-    1. Why does the test pass an explicit `AS_OF`? *(Points: a fixed date; the window does not move with the calendar.)*
-    2. What is the cost of a stale bullet that the code check catches? *(Points: no model call; one feedback line.)*
-    3. Why is the link not checked here? *(Points: `NewsItem.url` must be an https link at load time; the memo prints it.)*
+    1. Why does the test pass an explicit `AS_OF`?
+    2. What is the cost of a stale bullet that the code check catches?
+    3. Why is the link not checked here?
     <details><summary>Recall answer points (tutor only)</summary>
     1. Points: reproducible.
     2. Points: zero model cost; a clear reason.
@@ -597,9 +597,9 @@ Delivers: the desk's news rules in code, the writer, the evaluator and the revis
 10. **Verify:** `pytest tests/test_news_loop.py -q`. Pass: 6 passed.
 11. **Known reference issues:** `route_after_eval` allows exactly three writer rounds. The page's loop allows five searches; DESIGN D13 keeps three on purpose.
 12. **Recall questions after the stage:**
-    1. How many writer calls happen if the evaluator always fails? *(Points: three.)*
-    2. Why does a failed source check not count as an evaluator call? *(Points: the evaluator is not called; the cost is one writer call.)*
-    3. What would you change to keep the best draft instead of the last? *(Points: store each round's score; keep the highest; name the trade-off.)*
+    1. How many writer calls happen if the evaluator always fails?
+    2. Why does a failed source check not count as an evaluator call?
+    3. What would you change to keep the best draft instead of the last?
     <details><summary>Recall answer points (tutor only)</summary>
     1. Points: three; the bound is in the route and tested.
     2. Points: the code check is free; the round still fails.
@@ -649,9 +649,9 @@ Delivers: the Python threshold stance and the three-line watchlist, the ratio lo
 10. **Verify:** `pytest tests/test_decision.py -q`. Pass: 8 threshold cases and the watchlist test.
 11. **Known reference issues:** the SELL line for ROE is "below 0" in the watchlist text but the table has no ROE SELL threshold entry. The code tests `ratios["roe"] < 0`. Keep the text and the code aligned if either changes.
 12. **Recall questions after the stage:**
-    1. Why does the FY2025 fixture come out HOLD? *(Points: current ratio 1.1 is below the 1.2 buy line; the sell line is 1.0.)*
-    2. Why is the watchlist built in Python? *(Points: the tripwires must match the rules; the model would invent them.)*
-    3. What changes if the buy threshold for ROE moves to 0.12? *(Points: the stance table and the watchlist text change together; the boundary tests must be updated.)*
+    1. Why does the FY2025 fixture come out HOLD?
+    2. Why is the watchlist built in Python?
+    3. What changes if the buy threshold for ROE moves to 0.12?
     <details><summary>Recall answer points (tutor only)</summary>
     1. Points: below the buy line; above the sell line.
     2. Points: one source of truth.
@@ -689,9 +689,9 @@ Delivers: the Python threshold stance and the three-line watchlist, the ratio lo
 10. **Verify:** `pytest tests/test_ratio_lookup.py -q`. Pass: 5 passed.
 11. **Known reference issues:** `tool.invoke` must re-raise `KeyError` and `ValueError` unchanged. Confirm on the first install (code README "Verify on first install").
 12. **Recall questions after the stage:**
-    1. What is the most steps this loop can make? *(Points: three model calls, each possibly a tool call.)*
-    2. Who picks the number the analysts see? *(Points: the retriever; the model picks only the name and year.)*
-    3. What does the analyst see when the loop stops on the limit? *(Points: the lookups so far and the warning in the memo.)*
+    1. What is the most steps this loop can make?
+    2. Who picks the number the analysts see?
+    3. What does the analyst see when the loop stops on the limit?
     <details><summary>Recall answer points (tutor only)</summary>
     1. Points: three; the bound is tested.
     2. Points: code.
@@ -703,7 +703,7 @@ Delivers: the Python threshold stance and the three-line watchlist, the ratio lo
 
 1. **Goal:** the analysts write text; the PM writes the rationale; numbers the PM invents become a warning; the graph runs in order.
 2. **Files the learner creates or edits:** `app/agents/trade_call.py`, `app/graph.py` (`build_graph`), `tests/test_trade_call.py`, `tests/test_graph.py` (the happy path, later).
-3. **Reference:** `code/app/agents/trade_call.py:18-71` (`_facts` 18, `bull_analyst` 27, `bear_analyst` 31, `portfolio_manager` 35-71, with the 27 Nov warnings for a key risk that names no ratio and for account-like numbers); `code/app/finance/guards.py:37-40` (`unsupported_numbers`); `code/tests/test_guards_extra.py`; `code/app/graph.py:75-136` (`build_graph`, the edges at 111-134).
+3. **Reference:** `code/app/agents/trade_call.py:19-74` (`_facts` 19, `bull_analyst` 28, `bear_analyst` 32, `portfolio_manager` 36-74, with the 27 Nov warnings for a key risk that names no ratio and for account-like numbers); `code/app/finance/guards.py:37-40` (`unsupported_numbers`); `code/tests/test_guards_extra.py`; `code/app/graph.py:76-145` (`build_graph`, the node registrations at 122-132 and the edges at 134-145).
 4. **Concepts to look up:** `StateGraph.add_node`, `add_edge`, `add_conditional_edges`, `END`, `START`, `model_dump()`.
 5. **Concept questions before coding:**
    1. Why does the PM's output guardrail not change the stance?
@@ -727,9 +727,9 @@ Delivers: the Python threshold stance and the three-line watchlist, the ratio lo
 10. **Verify:** `pytest tests/test_trade_call.py -q`. Pass: 5 passed (the three original and the two new).
 11. **Known reference issues:** `build_graph` returns a compiled graph; the batch run is tested end to end only in Phase 7 (`test_graph.py`).
 12. **Recall questions after the stage:**
-    1. What does the PM's rationale control? *(Points: the words only.)*
-    2. What does the output guardrail check? *(Points: numbers the facts do not contain; not the meaning.)*
-    3. Which node runs after the PM in Phase 7? *(Points: `write_journal`, then `write_memory`.)*
+    1. What does the PM's rationale control?
+    2. What does the output guardrail check?
+    3. Which node runs after the PM in Phase 7?
     <details><summary>Recall answer points (tutor only)</summary>
     1. Points: words only; the stance is fixed.
     2. Points: numbers; meaning is a live eval.
@@ -757,7 +757,7 @@ Delivers: the Lab 2C journal page, the market failure path, the memo with links 
 
 1. **Goal:** after each run, the model writes one journal page as typed JSON; the graph files its first lesson with the stance note.
 2. **Files the learner creates or edits:** `app/agents/journal.py`, `app/finance/schemas.py` (`EpisodicNote`), `tests/test_journal.py`, and the `write_journal` wiring in `app/graph.py`.
-3. **Reference:** `code/app/agents/journal.py:11-28` (`_run_facts` 11, `write_journal` 22); `code/app/finance/schemas.py:100-106` (`EpisodicNote`); `code/app/finance/prompts.py:99-109` (`journal_prompt`); `code/app/graph.py:63-72` (`write_memory`), `:109` and `:131-133` (the journal node and its edges).
+3. **Reference:** `code/app/agents/journal.py:11-28` (`_run_facts` 11, `write_journal` 22); `code/app/finance/schemas.py:100-106` (`EpisodicNote`); `code/app/finance/prompts.py:99-109` (`journal_prompt`); `code/app/graph.py:64-73` (`write_memory`), `:119-120` (the journal node), `:131` (its `add_node`) and `:143-144` (its edges).
 4. **Concepts to look up:** `EpisodicNote`, `model_dump()`, `dict.get(...) or [...]`, the Lab 2C "journal, cabinet, retrieve" idea.
 5. **Concept questions before coding:**
    1. Who chooses the key the journal is filed under?
@@ -780,9 +780,9 @@ Delivers: the Lab 2C journal page, the market failure path, the memo with links 
 10. **Verify:** `pytest tests/test_journal.py -q`. Pass: 3 passed.
 11. **Known reference issues:** the in-memory vector cabinet (Lab 2C's search by meaning) is built in Phase 9 (Stage 9.3), with a fake embedding in tests. The live store with real embeddings is reference code not written. Say so in the evidence ledger.
 12. **Recall questions after the stage:**
-    1. What does the journal add that the stance note does not? *(Points: the lessons, the summary and what did not work.)*
-    2. Why is the recall "the newest three notes" and not "the most similar"? *(Points: this stage keeps the simple store; Phase 9 adds the vector cabinet, which ranks by similarity times retention.)*
-    3. What is the risk of storing model text as a memory? *(Points: it becomes context for the next run; it is labelled context, never a fact.)*
+    1. What does the journal add that the stance note does not?
+    2. Why is the recall "the newest three notes" and not "the most similar"?
+    3. What is the risk of storing model text as a memory?
     <details><summary>Recall answer points (tutor only)</summary>
     1. Points: lessons and context.
     2. Points: no embeddings; recency only.
@@ -817,9 +817,9 @@ Delivers: the Lab 2C journal page, the market failure path, the memo with links 
 10. **Verify:** `pytest tests/test_market.py -q`. Pass: 3 passed.
 11. **Known reference issues:** the yfinance adapter has no offline test; it needs the network. The code README lists it as untested.
 12. **Recall questions after the stage:**
-    1. Does a price failure stop the trade call? *(Points: no; the call does not use the price.)*
-    2. Why is `from exc` used? *(Points: the original error stays in the traceback.)*
-    3. Where would a cache go? *(Points: inside the adapter, behind the port; a stretch item.)*
+    1. Does a price failure stop the trade call?
+    2. Why is `from exc` used?
+    3. Where would a cache go?
     <details><summary>Recall answer points (tutor only)</summary>
     1. Points: no; a warning.
     2. Points: traceback chain.
@@ -855,9 +855,9 @@ Delivers: the Lab 2C journal page, the market failure path, the memo with links 
 10. **Verify:** `pytest -q` from `code/` (the whole suite, offline). Then `python -m app.evals`. Pass: both rows at 100 percent. Live: `python -m app.cli --user-id user-asha --ticker BHLX --as-of 2026-11-20` only after `.env` is set.
 11. **Known reference issues:** the CLI's `--as-of` default matches the fixture news dates; a live run with today's date will find no in-window news (documented in the code README).
 12. **Recall questions after the stage:**
-    1. What must a reviewer see in the memo before trusting it? *(Points: stance, watchlist, links, warnings, disclaimer.)*
-    2. Why is the as-of date printed in the title? *(Points: the lie detector; a stale memo is visible.)*
-    3. What does `python -m app.evals` prove, and what does it not? *(Points: the maths and the stance rules on fixtures; not the live model.)*
+    1. What must a reviewer see in the memo before trusting it?
+    2. Why is the as-of date printed in the title?
+    3. What does `python -m app.evals` prove, and what does it not?
     <details><summary>Recall answer points (tutor only)</summary>
     1. Points: the stance and its reasons, the checks, the warnings, the disclaimer.
     2. Points: a stale date is visible to the reader.
@@ -908,9 +908,9 @@ Delivers: a clean-checkout run, the learner's README, the linked ADRs and the ev
 10. **Verify:** `python -m pytest -q` and `python -m app.evals` from a fresh venv.
 11. **Known reference issues:** nothing has been run on any machine. The first run is the test of this build.
 12. **Recall questions after the stage:**
-    1. Why is a clean run a stronger claim than a passing local run? *(Points: no hidden state.)*
-    2. What goes in the ledger's *Untested* list? *(Points: what was not run, with the reason.)*
-    3. What does the eval table not show? *(Points: the live model's quality.)*
+    1. Why is a clean run a stronger claim than a passing local run?
+    2. What goes in the ledger's *Untested* list?
+    3. What does the eval table not show?
     <details><summary>Recall answer points (tutor only)</summary>
     1. Points: no local state; reproducible.
     2. Points: live calls, the network, anything not executed.
@@ -944,9 +944,9 @@ Delivers: a clean-checkout run, the learner's README, the linked ADRs and the ev
 10. **Verify:** `grep -c "ADR-00" docs/DESIGN.md` returns at least seven hits; `grep -rn "AZURE_API_KEY=" --include=*.md .` returns nothing with a value after the equals sign.
 11. **Known reference issues:** `DESIGN.md` section 4 cites ADR-004 to ADR-006; section 12 cites ADR-005 for the live search adapter.
 12. **Recall questions after the stage:**
-    1. What is the difference between *Read statically* and *Untested*? *(Points: read means the code was checked by reading; untested means it was never executed.)*
-    2. Why keep the scope table in DESIGN.md? *(Points: every site item has a file or a reason; a reviewer can check the claim.)*
-    3. What is the one thing the README must never contain? *(Points: a secret value.)*
+    1. What is the difference between *Read statically* and *Untested*?
+    2. Why keep the scope table in DESIGN.md?
+    3. What is the one thing the README must never contain?
     <details><summary>Recall answer points (tutor only)</summary>
     1. Points: reading versus running.
     2. Points: traceable coverage and honest exclusions.
@@ -1036,7 +1036,7 @@ One line: the offline items the site asks for that Phases 0 to 8 did not build (
    - Returning the first label on a tie. Spot it in the 2-2-1 test.
    - Forgetting `paths < 1` is refused. Spot it in the review of the first line of `self_consistency`.
 10. **Verify:** `python -m pytest -q tests/test_surprise_and_consistency.py tests/test_guards_extra.py tests/test_trade_call.py`. Pass: all green, including the tie test and the two new warnings.
-11. **Known reference issues:** the self-consistency vote is not wired into the PM node (DESIGN open question 8). The risk check finds names, not truth (open question 12). The restricted list is empty by default and no graph node calls `check_not_restricted` yet (open question 9).
+11. **Known reference issues:** the vote is wired into the PM node behind a flag that is off by default (DESIGN open question 8, Stage 9.4). The risk check finds names, not truth (open question 12). The restricted list is empty by default (open question 9, Stage 9.4).
 12. **Recall questions after the stage:**
     <details><summary>Answer key (tutor only)</summary>
     1. What does a majority of 3 out of 5 buy you that one call does not? Points: it reduces variance in the label; it costs five calls.
@@ -1082,6 +1082,45 @@ One line: the offline items the site asks for that Phases 0 to 8 did not build (
     3. What would a Chroma swap change in this code, and what would stay? Points: the storage and the nearest-neighbour search change; the per-user rule, the decay and the ranking stay.
     </details>
 13. **Done when:** the decay and cabinet tests pass offline, and the cap and recall tests show the behaviour in the file.
+
+### Stage 9.4: PM stance vote behind a flag, and the restricted-ticker wiring (28 Nov build pass)
+
+1. **Goal:** when the flag is on, the PM stance gets a self-consistency check: five AGREE or DISAGREE answers, counted in Python. The vote only adds a warning, because Python keeps the stance. With the flag off (the default), the PM makes one call, as before. The graph also refuses a restricted ticker before any data call.
+2. **Files the learner creates or edits:** `app/agents/stance_vote.py` (new), `app/agents/trade_call.py` (the `vote_paths` argument and the warning block), `app/graph.py` (the `pm_vote_paths` and `restricted` arguments), `app/cli.py` (the `--pm-votes` flag), `tests/test_stance_vote.py` (new), and `tests/test_guards_extra.py` (the graph-level restricted test).
+3. **Reference:** `code/app/agents/stance_vote.py:12-13` (`AGREE`, `DISAGREE`), `:16-22` (`stance_prompt`), `:25-31` (`stance_vote_warnings`); `code/app/agents/trade_call.py:36` (`vote_paths: int = 0`), `:68-69` (the vote block, after the other warnings); `code/app/graph.py:76-84` (the new `build_graph` arguments), `:31` and `:34` (`restricted` in `load_company`), `:117` (`vote_paths=pm_vote_paths`); `code/app/cli.py:28` (`--pm-votes`), `:36` (`pm_vote_paths=args.pm_votes`).
+4. **Concepts to look up:** `list.extend`, default keyword arguments as a feature flag, `frozenset` and why it is hashable, `langchain_core.runnables.Runnable`, the difference between a warning and a raise, and the cost of N model calls per run.
+5. **Concept questions before coding:**
+   - Q: Why does the vote only add a warning and never change the stance?
+     <details><summary>Answer key (tutor only)</summary>The stance is a rule in Python so that the same ratios give the same call (Module warm-up, question 3). The vote is a second opinion from the model. It can flag a doubt for a human, but it cannot overrule the rule.</details>
+   - Q: Why is the flag's default zero and not five?
+     <details><summary>Answer key (tutor only)</summary>Five paths are five extra model calls per run, which multiplies the cost (DESIGN section 2, the ₹10 per run target). A default of zero keeps the cost at the base level, and the learner turns the vote on when the budget allows.</details>
+6. **Pseudocode:**
+   1. `stance_prompt(stance, facts)`: say that Python set the stance, show the facts, and end with `FINAL: AGREE` or `FINAL: DISAGREE`.
+   2. `stance_vote_warnings(llm, stance, facts, paths)`: call `self_consistency` with that prompt; return an empty list when the winner is `AGREE`.
+   3. If the winner is `None`, return one "split with no majority" warning that shows every label; otherwise return one "disagrees" warning that shows every label.
+   4. In `portfolio_manager`, after the other warnings and before building `TradeCall`: when `vote_paths > 0`, extend `warnings` with the vote warnings.
+   5. In `build_graph`, accept `pm_vote_paths` and `restricted`, pass `vote_paths=pm_vote_paths` into the PM node, and pass `restricted` into `load_company`.
+   6. In `load_company`, wrap the checked ticker with `check_not_restricted(...)` before any data call.
+7. **Learner writes:** `stance_vote.py`; the `vote_paths` block in `trade_call.py`; the two arguments in `graph.py`; the `--pm-votes` flag in `cli.py`; the tests named in the file list.
+8. **Review checklist (tutor):**
+   - The vote block sits after the PM's own warnings, so the stance is set before the vote runs.
+   - The vote uses `_facts(state)`, so the model sees the same facts as the analysts.
+   - `restricted` defaults to an empty `frozenset`, so the default run is unchanged.
+   - A reply without a `FINAL:` line raises, which the test `test_a_vote_reply_without_a_final_line_fails_fast` checks.
+   - The graph test expects 14 prompts: nine for the happy path and five for the vote.
+9. **Common mistakes:**
+   - Changing `stance` from the vote result. Spot it in `test_a_disagreeing_majority_warns_and_keeps_the_python_stance`.
+   - Calling the vote when `vote_paths` is 0, which costs five calls by surprise. Spot it in `test_the_pm_makes_one_call_when_the_vote_is_off`.
+   - Checking the restricted list after the data call. Spot it in `test_the_graph_stops_a_restricted_ticker_before_any_data_call`, which expects no data call.
+10. **Verify:** from `code/`, `python -m pytest -q tests/test_stance_vote.py tests/test_guards_extra.py tests/test_trade_call.py tests/test_graph.py`. Pass: all green, with the 14-prompt count in the graph test.
+11. **Known reference issues:** the vote's prompt is a reference wording and has not been judged on a live model (DESIGN open question 8). The restricted list is a fictional placeholder (open question 9). Live runs are not part of this stage.
+12. **Recall questions after the stage:**
+    <details><summary>Answer key (tutor only)</summary>
+    1. What does a DISAGREE majority change in the memo, and what does it leave alone? Points: it adds a warning; the stance and the watchlist stay as Python set them.
+    2. Why is a split vote returned as a warning and not as a fallback label? Points: a tie has no honest winner; the memo says so and a person decides.
+    3. What is the cost of `--pm-votes 5` for one run? Points: five extra model calls, on top of the base calls; the learner checks it against the per-run budget.
+    </details>
+13. **Done when:** the vote tests pass with the flag off and on, the restricted ticker stops the run before the data call, and the full suite is green.
 
 **Phase 9 end**
 - **Evidence Ledger prompt:** ask for *Ran & Passed* (the offline tests of the phase), *Read statically* (the ratio split, the guard wiring in `trade_call.py`), and *Untested* (the live parts: Chroma, live embeddings, the live news source, a live PM vote).

@@ -9,13 +9,8 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 
 from app.graph.deps import Deps
-from app.graph.nodes_decision import (
-    check_citations,
-    make_coverage,
-    make_decide,
-    make_fraud,
-    make_payable,
-)
+from app.graph.nodes_coverage import check_citations, make_coverage
+from app.graph.nodes_decision import make_decide, make_fraud, make_payable
 from app.graph.nodes_intake import extract_documents, make_intake, make_retrieve
 from app.graph.nodes_motor import (
     make_motor_assess,

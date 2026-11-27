@@ -34,8 +34,9 @@ These rows come from the site pages (DESIGN.md section 0 has the full table). Th
 | Phase | Build | Done when (testable) | Concepts | Time |
 |---|---|---|---|---|
 | F7 Motor wiring, reader interface, override note, list endpoint **(extra)** | `domain/readers.py` (`DocumentReader`, merge), `schemas_motor.py`, `graph/nodes_motor.py`, `graph/nodes_motor_route.py`, `graph/build.py` (motor branch), `api/claims.py` (`GET /claims`, override 400), `core/prices.py`, `deploy/teardown.sh` (not run) | `test_motor_graph.py` (CLM-M1001 auto-approved for 12,050.00; CLM-M1019 SIU with score 70; failed policy check with no model call); `test_motor_api.py` (cross-user list; override 400; owner refused on a motor claim); `test_readers.py` (disagreement raises); `test_age_and_prices.py` | interface with a fake, merge without overwrite, conditional edges, payload binding, least-privilege reads | 2 days |
+| F8 Signed tokens, policy-failed approval guard, node split, 20-claim scorecard **(extra)** | `app/auth.py` (HMAC bearer tokens, 401/403), `api/claims.py` (guard 400), `domain/motor_route.py` (`approval_blocked_by_policy`), `graph/nodes_coverage.py` and `graph/nodes_decision.py` (split), `app/scorecard.py` and `data/claims_pack.json` (20 labelled claims) | `test_auth_tokens.py` (forged role header ignored; expired, tampered, missing 401); `test_policy_failed_approval.py` (approve refused, reject allowed); `test_scorecard_runner.py` (20 labels match; cost 0.30 per claim on fakes) | HMAC over a payload, constant-time compare, fail-fast config, scorecard by label group | 1.5 days |
 
-Stages: F7.1 (reader and policy check), F7.2 (amount, fraud, queues and wiring), F7.3 (override note, list and letter). The LLM reader and the 20-claim scorecard are not in F7.
+Stages: F7.1 (reader and policy check), F7.2 (amount, fraud, queues and wiring), F7.3 (override note, list and letter). The LLM reader is not in F7. F8 (28 Nov pass) adds the signed tokens, the policy-failed approval guard, the node split and the 20-claim scorecard runner.
 
 ## Total
 

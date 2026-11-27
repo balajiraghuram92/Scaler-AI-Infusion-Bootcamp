@@ -11,6 +11,7 @@ from langgraph.types import interrupt
 
 from app.domain.audit import append_audit
 from app.domain.letter import render_letter
+from app.domain.motor_route import approval_blocked_by_policy
 from app.graph.config import user_id_from
 from app.graph.deps import Deps
 from app.graph.state import ClaimState
@@ -23,6 +24,10 @@ class PayloadMismatchError(ValueError):
 
 class OwnerReviewError(PermissionError):
     """The claim owner tried to review their own claim. The API refuses it first; the graph refuses it too."""
+
+
+class PolicyFailedApprovalError(ValueError):
+    """A reviewer tried to approve a motor claim that failed the policy check. The API answers 400."""
 
 
 def reviewer_interrupt(state: ClaimState, config: RunnableConfig) -> dict:
@@ -43,6 +48,8 @@ def reviewer_interrupt(state: ClaimState, config: RunnableConfig) -> dict:
         raise OwnerReviewError("the claim owner cannot review their own claim")
     if not hmac.compare_digest(action.payload_hash, state["payload_hash"]):
         raise PayloadMismatchError("reviewer payload hash does not match the decision shown")
+    if approval_blocked_by_policy(state.get("policy_issues", []), action.action):
+        raise PolicyFailedApprovalError("a claim that failed the policy check cannot be approved")
     return {
         "reviewer": action.model_dump(),
         "audit": append_audit(

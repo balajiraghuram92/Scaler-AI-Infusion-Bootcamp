@@ -18,6 +18,10 @@ All four are small and sit behind plain Python interfaces, so Redis plus RQ, Azu
 ## Consequences
 
 - One process only. Two API replicas would each hold their own job list. This is the main limit of the reference.
-- A restart loses queued and processing jobs. The chunks already indexed survive, because they are in pgvector. The learner's live test (DESIGN section 9) shows this.
+- A restart no longer loses jobs (28 Nov): the rows are in `ingest_jobs` and `requeue_unfinished` puts them back on the queue. Live, this is untested until PostgreSQL runs the migration (DESIGN section 9).
 - Retries, back-off, dead-letter and de-duplication are tested offline with a fake clock (`tests/test_worker.py`).
-- Target for production: `JobStore` becomes a table with a status column and a unique (tenant, sha256) index; `JobQueue` becomes Azure Service Bus with two queues; `LocalBlobStore` becomes Azure Blob Storage. Those are the three swaps to record in a new ADR when made.
+- Target for production: the job table is built (28 Nov). `JobQueue` becomes Azure Service Bus with two queues; `LocalBlobStore` becomes Azure Blob Storage. Those are the three swaps to record in a new ADR when made.
+
+## Update 28 Nov: the job rows are durable
+
+The job state moved from memory to the `ingest_jobs` table (`migrations/001_ingest_jobs.sql`, `app/ingest/pg_jobs.py`), behind the `JobRepository` interface. A restart no longer loses a queued job: `requeue_unfinished` pushes the queued and processing rows back onto the in-process queue at start-up. The queue itself stays in memory, so the worker still runs in the API process, and one process is still the limit. The trade-off is one more table to migrate and a second source of truth, which is why the restart test runs against a file database. The move to Redis with RQ or Azure Service Bus is still open, and it needs a live database to test (DESIGN section 12, item 14).

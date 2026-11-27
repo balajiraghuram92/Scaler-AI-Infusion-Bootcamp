@@ -62,7 +62,7 @@ def _status_and_identity(deps: "Deps", page: FetchedPage, text: str, has_strips:
 async def _extract(deps: "Deps", check: CheckSpec, page: FetchedPage, text: str, update: dict) -> None:
     prompt = build_extract_prompt(check, page.url, spotlight(text, deps.nonce()))
     try:
-        reply, tokens, _ = await ask_structured(deps.llm, prompt, parse_claims)
+        reply, tokens, _ = await ask_structured(deps.extraction_model(), prompt, parse_claims)
     except Exception as exc:
         update["errors"].append(f"{check.id} extraction: {type(exc).__name__}")
         return

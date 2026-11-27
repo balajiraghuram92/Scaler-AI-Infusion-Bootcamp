@@ -5,12 +5,15 @@ It is part of the production prompt, so the tests run the same code path as the 
 Handbook and web text is wrapped in <passage> tags and must be read as data (fence, UNTRUSTED).
 """
 
+import logging
 import time
 from collections.abc import Callable
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from app.core.deadline import RunDeadline, RunDeadlineExceeded
+from app.core.provider_errors import ProviderCreditError, is_not_found, is_payment_required, is_rate_limit
 from app.core.ratelimit import RateGate
 from app.graph.schemas import DraftAnswer
 from app.retrieval.store import Passage
@@ -73,9 +76,7 @@ def direct_rules(topic: str) -> str:
     return DIRECT_RULES.replace("{topic}", topic)
 
 
-def is_rate_limit(exc: Exception) -> bool:
-    """HTTP 429 from the provider. The Anthropic SDK sets status_code; other clients use a class name."""
-    return getattr(exc, "status_code", None) == 429 or "RateLimit" in type(exc).__name__
+log = logging.getLogger(__name__)
 
 
 def ask(
@@ -85,25 +86,37 @@ def ask(
     payload: str,
     gate: RateGate | None = None,
     sleep: Callable[[float], None] = time.sleep,
+    deadline: RunDeadline | None = None,
 ) -> str:
     """The one place the graph calls a model. Returns the raw text; parsing is the caller's job.
 
-    Each attempt waits at the rate gate first. A 429 is retried with a 2 s then 4 s pause; any other
-    error is raised at once, so a real failure is never hidden behind retries.
+    Each attempt waits at the rate gate first. A 429 is retried with a 2 s then 4 s pause. A 402 (no
+    credit) raises ProviderCreditError at once. A 404 (model not found) is not retried: it returns ""
+    and logs a note. Any other error is raised at once. A deadline stops a call before an attempt.
     """
     messages = [
         SystemMessage(content=f"[role={role}]\n{instructions}"),
         HumanMessage(content=payload),
     ]
     for attempt in range(1, RETRY_ATTEMPTS + 1):
+        if deadline is not None:
+            deadline.check()
         if gate is not None:
             gate.wait()
         try:
             return str(llm.invoke(messages).content)
         except Exception as exc:
+            if is_payment_required(exc):
+                raise ProviderCreditError("provider answered HTTP 402: no credit left; top up, then rerun") from exc
+            if is_not_found(exc):
+                log.warning("provider answered HTTP 404 for role %s: model or endpoint not found; empty reply", role)
+                return ""
             if attempt == RETRY_ATTEMPTS or not is_rate_limit(exc):
                 raise
-            sleep(2.0**attempt)
+            pause = 2.0**attempt
+            if deadline is not None and pause >= deadline.remaining():
+                raise RunDeadlineExceeded("no time left for a 429 retry") from exc
+            sleep(pause)
     raise AssertionError("unreachable: the loop returns or raises")
 
 

@@ -60,3 +60,21 @@ def test_counts_hold_labels_not_values() -> None:
     _, counts = redact_pii("98765 43210 and priya.s@example.com")
     assert all(key.isupper() for key in counts)
     assert "priya" not in " ".join(counts.keys())
+
+
+def test_a_name_after_an_honorific_is_redacted() -> None:
+    text, counts = redact_pii("Dr. Priya Sharma approved the refund on the 3rd.")
+    assert text == "[PII_NAME] approved the refund on the 3rd."
+    assert counts["NAME"] == 1
+
+
+def test_a_name_after_a_customer_label_is_redacted() -> None:
+    text, counts = redact_pii("Customer: Ravi Kumar, order paid in full.")
+    assert "Ravi Kumar" not in text
+    assert counts["NAME"] == 1
+
+
+def test_a_label_without_a_capitalised_name_is_not_redacted() -> None:
+    text, counts = redact_pii("Name: returns policy applies to all items.")
+    assert text == "Name: returns policy applies to all items."
+    assert counts["NAME"] == 0

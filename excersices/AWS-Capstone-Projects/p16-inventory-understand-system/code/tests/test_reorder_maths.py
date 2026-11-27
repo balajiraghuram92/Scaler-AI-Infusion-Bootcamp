@@ -44,10 +44,12 @@ def test_rounds_up_not_to_nearest():
     assert result.value == 31
 
 
-def test_zero_demand_gives_zero_reorder_point():
+def test_zero_demand_is_refused_like_p15():
+    # Decided 28 Nov 2026 (DESIGN section 12, item 4): p15 raises on demand of zero, so this package refuses it too.
     result = reorder_point(0, 5, 0)
-    assert result.ok
-    assert result.value == 0
+    assert not result.ok
+    assert result.value is None
+    assert "avg_daily_demand must be above zero" in result.error
 
 
 def test_zero_demand_gives_zero_eoq():

@@ -37,4 +37,4 @@ The full mapping per step is in `docs/DESIGN.md` section 3.
 
 - Some course steps have no direct equivalent and are changed: there are no stack outputs, the front door is `https` by default (the course says `http`), and scale to zero wakes the app on request (the course's ECS service does not). Pause means stopping PostgreSQL, because the apps already scale to zero (phase 10).
 - Cost figures in the course do not apply. DESIGN section 11 gives the Azure estimate, to be checked on the day.
-- The five-minute check uses p15's fictional seed (`FX-001`, `FX-008`), not the course's `SKU001`, because the app and its data are p15's (phase 9).
+- The five-minute check uses p15's fictional seed (`SKU001`, `SKU002`), which hold the same numbers as the course page, because the app and its data are p15's (phase 9).

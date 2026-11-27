@@ -71,7 +71,7 @@ Source: `balajiraghuram92.github.io/AWS-Capstone/finance-part-6-agentic-rag/inde
 | 57 | Quiz: ten questions with answers | STAGES appendix (quiz), each question mapped to a stage | Added (docs) |
 | 58 | Disclaimer: fictional Acme, Future with Shivank Bank, policy | Fixture notes in `tests/fixtures/acme/` | Covered |
 
-**Count:** 58 rows. Under each row's first status: Covered 19, Added 22, Designed 4, Out of scope 13. Rows 1, 2, 9, 19 (and others) mix statuses, as the table shows; the first status is the main one.
+**Count:** 58 rows. Under each row's first status: Covered 19, Added 21, Aligned 1 (row 21), Designed 4, Out of scope 13 (58 rows in total). Rows 1, 2, 9, 19 (and others) mix statuses, as the table shows; the first status is the main one.
 
 **Swaps and decisions:** Azure and LangChain instead of LlamaIndex, Claude direct and OpenAI keys (row 45, ADR-005). JSON actions instead of provider tool calling (row 14, ADR-006). The figure gate and Decimal cost (rows 41 and 55, ADR-007).
 
@@ -96,7 +96,7 @@ Source: `balajiraghuram92.github.io/AWS-Capstone/finance-part-6-agentic-rag/inde
 - F6. Pattern 6 calls the web tool only when fewer than `MIN_RELEVANT` chunks are graded relevant.
 - F7. RAG triad: three LLM judges (context relevance, groundedness, answer relevance) return JSON. Plain Python compares each score with its threshold.
 - F8. A CLI runs all eight patterns on one question and prints model calls, searches, web calls, abstention, key-fact hits and the triad result.
-- F9. Pattern 9 (tool-using agent): each step the model picks one action, `search` one corpus domain, `calculate` `quick_ratio` or `current_ratio`, or `answer`. Code rejects unknown domains. At most `AGENT_MAX_STEPS = 8` steps; at the cap the agent abstains (ADR-004).
+- F9. Pattern 9 (tool-using agent): each step the model picks one action, `search` one corpus domain, `calculate` `quick_ratio` or `current_ratio`, or `answer`. Code rejects unknown domains. At most `AGENT_MAX_STEPS = 8` steps. At the cap the agent makes one draft call: it writes a labelled `INCOMPLETE:` answer only if every figure in the draft is in the evidence, otherwise it abstains (D15, ADR-004).
 - F10. Pattern 10 (hybrid then rerank): a hybrid pool of `RERANK_POOL = 6` candidates. An LLM reranker scores them in batches of `RERANK_BATCH = 10` and keeps the best `RERANK_TOP_N = 2`.
 - F11. Figure gate: every number in a non-abstaining answer must appear in the text of the context it was written from. A failure fails the verdict as `figures`. Claim-level faithfulness (supported ÷ total) is printed by the CLI.
 - F12. Cost per question in INR, in Decimal, from estimated tokens and two prices read from the environment. The CLI says whether each pattern is within `COST_CAP_INR = 1`.
@@ -132,7 +132,7 @@ Source: `balajiraghuram92.github.io/AWS-Capstone/finance-part-6-agentic-rag/inde
 | D5 | Judges and graders | Free text parsed with regex; tool calling | **JSON parsed into Pydantic; invalid output fails closed** | One code path for offline and live. Bad output is visible in the trace. See ADR-002. |
 | D6 | Offline model double | `FakeListChatModel` | **Custom `ScriptedChatModel` routed by `[[TASK: name]]` tag** | Call counts vary with retries and hops. A sequential list cycles silently. A tag fails loudly. See ADR-002. |
 | D7 | Web fallback | LangChain Tavily tool; Azure-hosted search | **`WebSearch` Protocol with a sync `httpx` call to the Tavily REST API, used only on weak retrieval** | It is a REST call, not an LLM call, so `httpx` is allowed. The Protocol keeps the tool swappable. See ADR-003. |
-| D8 | Loop limits | Model decides when to stop; time budget | **Explicit caps in `config.py`; abstain at the cap** | Bounded cost and latency. Compliance prefers abstention to a confident guess. See ADR-004. |
+| D8 | Loop limits | Model decides when to stop; time budget | **Explicit caps in `config.py`; at the cap, `INCOMPLETE:` only if the figure gate passes, else abstain (D15)** | Bounded cost and latency. Compliance prefers abstention to a confident guess. See ADR-004. |
 | D9 | HyDE query | Question plus passage; passage only | **Passage only (pure HyDE)** | Matches the pattern as taught. Risk: a wrong passage pulls wrong chunks. The answer is written from real chunks and the question. |
 | D10 | Models | Course OpenAI and Chroma stack | **Claude Haiku via Azure AI Foundry for chat; Azure OpenAI embeddings** | The learner's stack (`AZURE_REPLACEMENTS.md`). Framework swap from LlamaIndex: ADR-005. |
 | D11 | Which pattern to use | Always the agent (the site's "agent on top" lesson) | **The least autonomy that answers: router, then decomposition, then the tool agent.** A cheap router sends easy questions to plain RAG | Each step up costs more calls and is harder to test. The site's race table: naive 1 call, router about 2, decomposition about 4, agent 5 to 9. Pattern 10 adds one batch call to the hybrid pool. |
@@ -180,7 +180,7 @@ flowchart LR
 | Prompts | `app/llm/prompts.py` | One builder per task; each starts with `[[TASK: name]]` |
 | Run bookkeeping | `app/patterns/common.py` | `Run`: counts calls, traces steps, builds `Result` |
 | Patterns 1-8 | `app/patterns/*.py` | One module per pattern, each exposes `answer(...)` |
-| Pattern 9 | `app/patterns/tool_agent.py`, `agent_tools.py` | JSON action loop: search one domain, calculate, or answer; step cap; abstain at the cap |
+| Pattern 9 | `app/patterns/tool_agent.py`, `agent_tools.py` | JSON action loop: search one domain, calculate, or answer; step cap; at the cap, `INCOMPLETE:` or abstain (D15) |
 | Pattern 10 | `app/patterns/rerank_answer.py` | Hybrid pool of 6, LLM rerank to the best 2, answer |
 | Reranker | `app/retrieval/rerank.py` | Batched listwise scores (JSON), sort, keep `top_n`, drop unknown ids |
 | Finance tools | `app/tools/finance_math.py` | Quick and current ratio in Decimal; policy 2.1 to 2.3 and 3.2 checks |
@@ -248,7 +248,7 @@ flowchart LR
 | Model provider down or 5xx | Exception propagates; no partial `Result`; CLI exits non-zero | Untested |
 | Cited id not in the retrieved context (invented, or a real id that was not retrieved) | `unknown_citations` is filled, `citations_valid` is false, and the verdict is FAIL with `citations` | `test_citation_gate.py::test_id_outside_the_retrieved_context_fails`, `test_citation_gate.py::test_real_policy_id_that_was_not_retrieved_still_fails` |
 | Cited id is in the context but does not support the claim | Only the groundedness judge scores it | Untested (gap, §8) |
-| Agent keeps searching past the step cap | Loop ends at `AGENT_MAX_STEPS`. The agent abstains and makes no final answer call | `test_tool_agent.py::test_the_step_cap_stops_a_loop_and_the_agent_abstains` |
+| Agent keeps searching past the step cap | Loop ends at `AGENT_MAX_STEPS`. One draft call from the evidence: `INCOMPLETE:` if every figure passes the figure gate, otherwise abstain. No evidence means abstain with no draft call | `test_tool_agent.py::test_the_step_cap_writes_an_incomplete_answer_when_its_figures_are_in_the_evidence`, `test_the_step_cap_abstains_when_the_draft_has_a_figure_no_evidence_contains`, `test_the_step_cap_with_no_evidence_abstains_without_a_draft_call` |
 | Agent names a domain outside the corpus | Rejected before any search. Counts as a step | `test_tool_agent.py::test_a_domain_outside_the_corpus_is_rejected_without_a_search` |
 | Agent step is prose, not JSON | Loop stops; abstains if there is no evidence | `test_tool_agent.py::test_an_unreadable_action_stops_the_loop` |
 | Calculation missing an input, or zero liabilities | Rejected with a note; no evidence chunk is added | `test_tool_agent.py::test_a_calculation_with_a_missing_input_is_rejected`, `test_finance_math.py::test_zero_liabilities_are_rejected` |
@@ -276,7 +276,7 @@ flowchart LR
 - Citation gate: invented and unretrieved ids fail, retrieved ids pass, and a failed gate fails the verdict (`test_citation_gate.py`).
 - Tavily reply parser and request shape, including null fields and unexpected shapes, offline with `httpx.MockTransport` (`test_web.py`).
 - Patterns 3 and 8 cut query lists to `MAX_QUERIES` (`test_patterns.py`).
-- Pattern 9 on the Acme corpus: two sources searched then answered; step cap abstains; rejected domain; prose step; calculator evidence is citable (`test_tool_agent.py`).
+- Pattern 9 on the Acme corpus: two sources searched then answered; step cap gives `INCOMPLETE:` or abstains per the figure gate; rejected domain; prose step; calculator evidence is citable (`test_tool_agent.py`).
 - Pattern 10 and the reranker: top-n, ties, invented ids, unreadable batch, batch size (`test_rerank.py`).
 - Site corpus: the site's figures are in the fixtures, quick-ratio keyword search finds clause 2.1, routing to the call searches only that domain (`test_site_corpus.py`).
 - Finance maths: 1.23 and 1.62 from the site's figures, policy 2.1 to 2.3 and 3.2 findings, zero liabilities (`test_finance_math.py`).
@@ -309,7 +309,7 @@ Worst-case model calls per question (before the triad):
 | 6 corrective | 5 (4 chunk grades, answer) | 1 | 0 or 1 |
 | 7 HyDE | 2 (passage, answer) | 1 | 0 |
 | 8 planner-checker | 5 (plan, draft, 2 checks, 1 revision) | 3 | 0 |
-| 9 tool agent | up to 9 (8 steps, each a search or calculate or answer; 1 answer call at the end, none at the cap) | up to 8 | 0 |
+| 9 tool agent | up to 9 (8 steps, each a search or calculate or answer; 1 answer call at the end, or 1 draft call at the cap when there is evidence) | up to 8 | 0 |
 | 10 rerank | 2 (one rerank batch for up to 10 candidates, one answer) | 1 | 0 |
 
 Triad, claim faithfulness and the figure gate add judge calls only in the CLI: 3 for the triad and 1 for claims per pattern. The figure gate is free (no model call).
@@ -323,14 +323,22 @@ Triad, claim faithfulness and the figure gate add judge calls only in the CLI: 3
 ## 12. Open questions
 
 1. Judge bias: if the judge and the answerer are the same model family, do the triad scores flatter the answers? Should the judge use a different deployment?
+   - Decided 28 Nov: reference default; learner may change. Keep one deployment for now, and calibrate the judges offline on the ten labelled items (`app/evaluation/calibration.py`). A different judge deployment is the learner's choice, recorded in an ADR if chosen.
 2. Should abstention reach the analyst as a refusal, or as "needs human review" with a route to Compliance?
+   - Decided 28 Nov: reference default; learner may change. Abstention reaches the analyst as a refusal with the reason. A route to Compliance is a live workflow, out of scope for the reference.
 3. Web fallback: may compliance questions leave the bank's network? Which search provider is allowed?
+   - Decided 28 Nov: reference default; learner may change. The web fallback stays gated and off by default (ADR-003). No provider is chosen for the reference.
 4. Chunk size: a 500-character cap is a guess. Should it be measured in tokens?
+   - Decided 28 Nov: reference default; learner may change. Keep 500 characters for the reference, and measure in tokens only once a tokenizer is chosen.
 5. At what corpus size does in-memory give way to pgvector, and when does Azure AI Search become the better choice?
+   - Decided 28 Nov: reference default; learner may change. In-memory for the reference; the move to pgvector is a live stage, with no size threshold set here.
 6. Pattern 9 at the step cap (27 Nov): it writes an `INCOMPLETE:` answer only when the figure gate passes, otherwise it abstains. Does the compliance team accept an incomplete answer at all, or should it always be an abstention with the draft shown to a reviewer?
-7. (Closed 27 Nov, in part.) The figure gate now maps number words to values ("two" matches "2"; "twenty-one" matches "21"). The single word "one" is not checked, because it is usually a pronoun. "One and a quarter" as 1.25 is not mapped. Decide whether to check "one" when it follows a unit.
+   - Decided 28 Nov: reference default; learner may change. Keep the 27 Nov behaviour: an `INCOMPLETE:` answer only when the figure gate passes; otherwise abstain.
+7. (Closed 27 Nov, in part.) Decided 28 Nov: reference default; learner may change. The word "one" stays unchecked, because it is usually a pronoun, and "one and a quarter" stays unmapped. A learner who wants "one" checked should check it only before a unit word, as the Part 8 number check does. The figure gate now maps number words to values ("two" matches "2"; "twenty-one" matches "21"). The single word "one" is not checked, because it is usually a pronoun. "One and a quarter" as 1.25 is not mapped. Decide whether to check "one" when it follows a unit.
 8. Claim faithfulness: is 1.0 the right bar for finance, given that the claim judge has not been calibrated? Measure it in P10 before choosing.
+   - Decided 28 Nov: reference default; learner may change. The bar stays 1.0 as a report, not a gate, until the claim judge is calibrated on live labels (Stage 10.2).
 9. The site's Acme figures are fictional but realistic. Should the P10 labelled set use them, the eight Harbour Bank policies, or both?
+   - Decided 28 Nov: reference default; learner may change. Both. The offline calibration set (ten items) uses the Harbour Bank policy wording; the Acme 10-K excerpt stays in the fixtures for the live set.
 
 ## 13. Four senior interview questions
 

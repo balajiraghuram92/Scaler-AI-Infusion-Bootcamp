@@ -15,6 +15,7 @@ from app.schemas import FetchedPage
 from app.security.robots import USER_AGENT, RobotsDisallowed, allow_all, deny_all, is_allowed, parse_robots
 from app.security.ssrf import Resolver, UnsafeURL, check_url, is_ip_literal, resolve_host
 from app.sources.domains import TrustConfig
+from app.tools.pacing import HostPacer
 from app.tools.retry import RETRY_STATUS, Retryable, with_retries
 from app.tools.search import parse_date
 
@@ -50,8 +51,10 @@ class HttpxFetchTool:
         transport: httpx.AsyncBaseTransport | None = None,
         sleep=asyncio.sleep,
         resolve: Resolver = resolve_host,
+        pacer: HostPacer | None = None,
     ) -> None:
         self._trust = trust
+        self._pacer = pacer
         self._timeout_s = timeout_s
         self._transport = transport
         self._sleep = sleep
@@ -85,6 +88,8 @@ class HttpxFetchTool:
         raise TooManyHops(f"more than {MAX_HOPS} redirects")
 
     async def _get(self, client: httpx.AsyncClient, url: str) -> httpx.Response:
+        if self._pacer is not None:
+            await self._pacer.wait_turn(url)  # politeness: one host, one request per gap (DESIGN section 12, item 9)
         response = await self._pinned_get(client, url)
         if response.status_code in RETRY_STATUS:
             raise Retryable(f"status {response.status_code}")

@@ -55,7 +55,7 @@ def format_table(rows: list[Row], prices: Prices) -> str:
             f"{result.input_tokens_estimate:>8}{result.output_tokens_estimate:>9}"
             f"{result.latency_ms:>10.1f}{str(row.cost):>12}"
         )
-    lines.append(f"cost is in {prices.currency} per run. PRICES ARE PLACEHOLDERS: {prices.label}")
+    lines.append(f"cost is in {prices.currency} per run. REFERENCE PRICES (decided 28 Nov, learner may change): {prices.label}")
     lines.append("in_est and out_est are ESTIMATES (characters / 4), not provider usage (ADR-003).")
     for row in rows:  # a failed paradigm shows as zeros, so name its first error here
         errors = [step for step in row.result.steps if step.startswith("error")]

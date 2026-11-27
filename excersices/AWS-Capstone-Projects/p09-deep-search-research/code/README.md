@@ -190,3 +190,15 @@ Static changes only. Each has a test that fails without the change, and the stag
 See `docs/DESIGN.md` section 14.6 (finance) and section 12 (news). Still open: the live field names and the first live run (out of scope for the offline reference); a page cap for the finance track; keeping successful results across re-plans; `(12)` alone, which is still read as a negative; storage for runs and logs; the golden set of 20 to 30 labelled questions (the learner's work).
 
 Test run 27 Nov: 121 passed. Fixed: removed the top-level `_note` key from tests/fixtures/fin_plan.json (the strict PlanReply rejected it, which failed 9 tests); test_fin_validate.py now lists AMD in required_tickers; test_fin_orchestrate.py blocked-run confidence corrected to 0.35 (100 less 50 error less 15 warning).
+
+## Closed in the 28 Nov build pass
+
+Written and run offline: `python -m pytest -q -p no:cacheprovider .` in `code/`: 143 passed (before this pass the suite had 121 tests).
+
+- Page cap: `app/graph/collect.py` `apply_page_cap` admits at most `budget.max_pages` sources, newest first; the rest are counted as `page_cap`. Tests: `tests/test_page_cap.py` (3).
+- Bare parenthesised number: `app/fin/data.py` `parse_amount(cell, table_unit, accounting_row=False)`. `(12)` with no `$`, comma, decimal or unit reads as positive 12 unless `accounting_row=True`. The footnote refusal is gone; a marker after an amount is still dropped. Tests: `tests/test_fin_data.py` (the old footnote test was replaced by the positive-by-default and accounting-row cases; text and unbalanced parentheses are still refused).
+- Run cost: new `app/cost.py` (`Prices`, `attempt_cost`, `run_cost`). Cost is attempts times (tokens times price, plus searches times credit). Tests: `tests/test_cost.py` (6), including the worked example 0.085 per attempt and 0.2550 for three attempts.
+- Golden set: `tests/fixtures/golden_set.json`, 10 fictional questions. Each expected fact must appear in two independent domains; `tests/test_golden_set.py` (12) checks the guard keeps each fact and withholds a single-domain fact.
+- DESIGN section 12: "Decided 28 Nov" block; section 14.6 items 4 and 5 updated.
+
+**Still open after this pass:** the golden set has 10 items (the site asks for 20 to 30) and is fictional, so it checks the guard, not the live system; the "keep successful results across attempts" upgrade is not built; a bare `(12)` in a real filing needs the first live check; "storage stays SQLite" needs the coordinator's reading (no storage was added); the page cap is a second guard after the per-worker quota in `plan.py`.

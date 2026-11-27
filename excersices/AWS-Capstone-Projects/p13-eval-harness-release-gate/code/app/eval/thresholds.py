@@ -12,6 +12,7 @@ class GateThresholds(BaseModel):
     max_false_approve_rate: float = Field(ge=0, le=1)
     min_sanctions_recall: float = Field(default=1.0, ge=0, le=1)
     min_disparate_impact: float = Field(default=0.8, ge=0, le=1)
+    min_parity_p: float = Field(default=0.05, ge=0, le=1)  # chi-square p cut-off for the twin approve gap
     # Severe: a miss needs a remediation plan and sign-off (CONDITIONAL).
     min_schema_validity_rate: float = Field(ge=0, le=1)
     min_accuracy: float = Field(ge=0, le=1)

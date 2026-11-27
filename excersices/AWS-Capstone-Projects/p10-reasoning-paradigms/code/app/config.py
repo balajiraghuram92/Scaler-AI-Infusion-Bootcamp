@@ -1,4 +1,4 @@
-"""Paths, the Prices model and cost maths. Prices in config/prices.json are PLACEHOLDERS."""
+"""Paths, the Prices model and cost maths. Prices in config/prices.json are decided reference defaults (28 Nov)."""
 
 from __future__ import annotations
 

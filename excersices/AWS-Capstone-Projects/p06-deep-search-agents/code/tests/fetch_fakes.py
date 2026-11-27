@@ -31,7 +31,7 @@ def site(pages: dict, seen: list) -> Callable[[httpx.Request], httpx.Response]:
     return handler
 
 
-def make_tool(handler, sleeps: list[float] | None = None, resolve=None) -> HttpxFetchTool:
+def make_tool(handler, sleeps: list[float] | None = None, resolve=None, pacer=None) -> HttpxFetchTool:
     async def sleep(seconds: float) -> None:
         if sleeps is not None:
             sleeps.append(seconds)
@@ -39,6 +39,8 @@ def make_tool(handler, sleeps: list[float] | None = None, resolve=None) -> Httpx
     kwargs = {"transport": httpx.MockTransport(handler), "sleep": sleep}
     if resolve is not None:
         kwargs["resolve"] = resolve
+    if pacer is not None:
+        kwargs["pacer"] = pacer
     return HttpxFetchTool(load_trust_config(DEFAULT_TRUST_CONFIG), **kwargs)
 
 

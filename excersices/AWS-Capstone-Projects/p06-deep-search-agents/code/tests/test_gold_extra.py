@@ -13,9 +13,15 @@ def _cases() -> list[dict]:
     return raw["cases"]
 
 
-def test_there_are_two_extra_cases_with_unique_ids():
+def test_there_are_four_extra_cases_with_unique_ids():
+    """28 Nov: the gold set reaches five cases (gold_set.json holds one, these four are added to it)."""
     ids = [case["id"] for case in _cases()]
-    assert len(ids) == 2 and len(set(ids)) == 2
+    assert len(ids) == 4 and len(set(ids)) == 4
+
+
+def test_the_gold_set_has_at_least_five_cases():
+    main = json.loads((FIXTURES / "gold_set.json").read_text(encoding="utf-8"))
+    assert 1 + len(_cases()) >= 5 and main["verdicts"]
 
 
 def test_each_case_has_every_field_the_scorer_reads():

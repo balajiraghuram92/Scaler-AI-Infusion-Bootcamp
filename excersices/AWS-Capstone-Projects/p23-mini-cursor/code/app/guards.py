@@ -8,9 +8,11 @@ from pathlib import Path, PurePosixPath
 from app.errors import GuardError
 
 # Names the agent may never read, list, grep or write. Checked on every part of a path.
+# 28 Nov 2026: a keyword followed by another letter (tokenizer.py, passwordless) is no longer refused.
+# A plural (tokens.txt) or a separator (session_token.json) still is. Decided as a reference default.
 DENY_NAME = re.compile(
     r"^(\.env(\..+)?|\.git|\.ssh|\.aws|.*\.(pem|key|p12|pfx)|id_(rsa|ed25519)(\.pub)?"
-    r"|.*(secret|credential|password|token|api[ _-]?key).*)$",
+    r"|.*(secret|credential|password|token|api[ _-]?key)(?![a-rt-z]).*)$",
     re.IGNORECASE,
 )
 

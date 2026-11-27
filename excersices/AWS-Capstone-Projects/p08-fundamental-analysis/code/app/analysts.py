@@ -4,6 +4,7 @@ get the narrative from the LLM.
 Failure isolation: any error in one analyst becomes its own error report. The other analysts are unaffected.
 """
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from decimal import Decimal
@@ -11,15 +12,19 @@ from typing import Any
 
 from langchain_core.language_models import BaseChatModel
 
+from app.budget import RunBudget
 from app.metrics import growth_metrics, news_lens, ratio_metrics, risk_metrics, valuation_metrics
 from app.narrative import LLMAnalystJSON, ask_json
 from app.numbercheck import allowed_values, unmatched
 from app.prompts import ANALYST_JSON_SHAPE, analyst_user_prompt, system_prompt
 from app.reports import AnalystReport
+from app.retry import backoff_delays
 from app.risk import STRESS_REVENUE_FALL
 from app.schemas import CompanyFinancials
 from app.stance import growth_stance, ratio_stance, risk_stance, sentiment_stance, valuation_stance
 from app.state import AnalysisState
+
+Sleep = Callable[[float], Awaitable[None]]
 
 Metrics = dict[str, Decimal]
 MAX_ATTEMPTS = 2  # first call plus one retry (27 Nov open-items pass; DESIGN section 12, item 4)
@@ -65,7 +70,13 @@ ANALYSTS: tuple[AnalystSpec, ...] = (
 )
 
 
-async def analyst_report(spec: AnalystSpec, state: AnalysisState, llm: BaseChatModel) -> AnalystReport:
+async def analyst_report(
+    spec: AnalystSpec,
+    state: AnalysisState,
+    llm: BaseChatModel,
+    budget: RunBudget | None = None,
+    sleep: Sleep = asyncio.sleep,
+) -> AnalystReport:
     if state.get("input_error"):
         return AnalystReport.failed(spec.role, spec.title, str(state["input_error"]))
     financials = state["financials"]
@@ -79,13 +90,17 @@ async def analyst_report(spec: AnalystSpec, state: AnalysisState, llm: BaseChatM
     user = analyst_user_prompt(financials.name, metrics, stance)
     allowed = allowed_values(metrics, [y.fiscal_year for y in financials.years], [STRESS_REVENUE_FALL * 100])
     problem = "narrative not requested"
-    for _ in range(MAX_ATTEMPTS):  # one retry: a provider error, a bad JSON reply, or a number the metrics do not hold
+    pauses = backoff_delays(MAX_ATTEMPTS)
+    for attempt in range(MAX_ATTEMPTS):  # one retry: a provider error, a bad JSON reply, or a number the metrics do not hold
+        if attempt:
+            await sleep(pauses[attempt - 1])  # exponential backoff: 1 s, then 2 s (app/retry.py)
         try:
             narrative = await ask_json(
                 llm,
                 system_prompt(spec.role, spec.instructions, ANALYST_JSON_SHAPE),
                 user,
                 LLMAnalystJSON,
+                budget,
             )
         except Exception as exc:  # one provider or parse failure must not stop the other analysts
             problem = f"narrative failed: {type(exc).__name__}: {exc}"
@@ -105,8 +120,10 @@ async def analyst_report(spec: AnalystSpec, state: AnalysisState, llm: BaseChatM
     return AnalystReport.failed(spec.role, spec.title, problem)
 
 
-def analyst_node(spec: AnalystSpec, llm: BaseChatModel) -> Callable[[AnalysisState], Awaitable[dict[str, Any]]]:
+def analyst_node(
+    spec: AnalystSpec, llm: BaseChatModel, budget: RunBudget | None = None
+) -> Callable[[AnalysisState], Awaitable[dict[str, Any]]]:
     async def node(state: AnalysisState) -> dict[str, Any]:
-        return {"reports": [await analyst_report(spec, state, llm)]}
+        return {"reports": [await analyst_report(spec, state, llm, budget)]}
 
     return node

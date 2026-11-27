@@ -13,4 +13,5 @@
   - A page that names the company but no other anchor (for example "NimbusPay said on Monday") scores 0.25 and is rejected. We accept that; the report lists the rejected page under security notes so the analyst can see it.
   - The ablation (`validate=False`) turns both off. The scorecard then shows the leak (`tests/test_scorecard.py`).
 - **Tests:** `tests/test_identity.py` (official domain, look-alike, gate boundary); `tests/test_copies.py` (copy takes origin domain); `tests/test_run.py` (a copy of one article does not corroborate; the look-alike is rejected end to end).
-- **Revisit when:** live pages show many false rejections on the four anchors.
+- **28 Nov amendment (owner decision, reference default):** a page that names another city from the profile (`other_cities`, whole-word match) scores 0.0 whatever its other anchors. Same name and industry in another city is another company. Trade-off: a page about a real branch in another city is rejected. Test: `tests/test_identity.py` (the strict xfail is now a passing test).
+- **Revisit when:** live pages show many false rejections on the four anchors, or on a city.

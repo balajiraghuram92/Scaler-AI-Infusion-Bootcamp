@@ -60,10 +60,14 @@ def test_decision_quantity_rounds_up_to_a_whole_unit():
     assert result.value.quantity == 62
 
 
-def test_zero_demand_with_stock_above_rop_has_no_days_left():
-    result = reorder_decision(50, 0, 5, 0)  # ROP 0; 50 > 0; dividing by zero demand is refused
-    assert not result.ok
-    assert "must be above zero to count days left" in result.error
+def test_zero_demand_is_refused_whatever_the_stock_level():
+    # Decided 28 Nov 2026, same rule as p15 (DESIGN section 12, item 4). Stock above the ROP and stock
+    # below it are both refused, so no caller gets days left or a quantity from a demand of zero.
+    above = reorder_decision(50, 0, 5, 0)  # would divide by zero for days left
+    below = reorder_decision(0, 0, 5, 20)  # ROP 20; 0 <= 20 would be a reorder
+    for result in (above, below):
+        assert not result.ok
+        assert "avg_daily_demand must be above zero" in result.error
 
 
 def test_negative_current_stock_is_an_error_value():

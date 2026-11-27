@@ -97,7 +97,7 @@ Wrap-up bullets on the page restate these rows and get no separate row. Time est
 - Data retention: runs and callbacks are kept for audit. Callback rows store the theme reason and no comment text; the 60-character snippet is shown on the approval card only. The saved brief may quote short comment fragments (open question 9). No automatic deletion in v1 (open question 4).
 - Testable without an LLM: every tool is a pure function; the graph runs offline with a routed fake model.
 
-**Out of scope (v1):** CSV upload from the UI, real email or CRM sending, dashboards, follow-up Q&A on a finished brief, LLM theme tagging, per-user memory, token streaming (`--stream`, S35), the presentation slide (S41). See section 0 for every row.
+**Out of scope (v1):** CSV upload from the UI, real email or CRM sending, dashboards, LLM theme tagging, per-user memory beyond finished briefs, token streaming (`--stream`, S35), the presentation slide (S41). See section 0 for every row.
 
 ## 3. What we reuse from Trip Buddy
 
@@ -110,7 +110,7 @@ Trip Buddy is the learner's shared app. This project is standalone, so it copies
 | `get_llm` / `enquire_llm` in `core/llminfo.py` | **changed** | Takes the model as an argument so tests pass a fake through the same function. JSON text is parsed into Pydantic (ADR-002). |
 | Approved payload hashed, checked with `hmac.compare_digest` | **reused** | Hash is over sorted response ids (ADR-003). |
 | SQLAlchemy 2.0 models and `DATABASE_URL` | **changed** | Own models: `nps_runs`, `nps_callbacks`. SQLite in tests. |
-| Postgres checkpointer and `BaseStore` memories | **not reused** | v1 uses `MemorySaver`; no per-user memory is needed for a one-off brief. |
+| Postgres checkpointer and `BaseStore` memories | **reused in the 28 Nov build pass** | `CHECKPOINTER` selects memory (default), sqlite or postgres (ADR-006); `BaseStore` keeps finished briefs per user for follow-ups (N7). |
 | pgvector hybrid RAG and `eval_rag.py` | **not reused** | No corpus to retrieve from; the evals here are numeric and rubric-based. |
 
 ## 4. Decisions and trade-offs
@@ -127,8 +127,8 @@ Trip Buddy is the learner's shared app. This project is standalone, so it copies
 | D8 | Assumptions | Hard-coded in code | **`config.py` defaults plus a scenario picker**, echoed above every brief with any settings warning | An assumption a person can see is one they can challenge. |
 | C1 | **Changed from learner N3:** the analysts call no tools | Learner N3: each analyst is a tool-calling agent (`bind_tools`, `response_format`) that chooses its own drill-downs | **Code computes every number; the LLM writes a short JSON narrative** (ADR-001). The analysts do not call tools, and the LLM never sets a number, rate or rank. | Stops the LLM copying numbers, which cannot be tested offline. Trade-off: the analysts are less agentic and the drill-downs are fixed (worst month by channel and product). The learner can bring back `bind_tools` for the score analyst (open question 6). |
 | C2 | Churn analyst tools | Learner: revenue, mismatches and segment NPS | **Changed (27 Nov):** revenue, mismatches and segment NPS by product (`get_nps_by_segment("product")`, S21), so the brief can compare complaints with money. | The site's tool list gives the churn agent segment NPS too. Cost: one more tool call, no LLM. |
-| C3 | Follow-up Q&A (learner N7) | Build now | **Not built** | Out of this build. Needs a `route_start` and reads of checkpoint state. |
-| C4 | Checkpointer | Postgres (Trip Buddy) | **`MemorySaver` in v1** | A local demo does not need durable state. A restart loses open approvals (section 9). |
+| C3 | Follow-up Q&A (learner N7) | Build now | **Built 28 Nov** (`app/followup.py`, brief read from the per-user `BaseStore`; no HTTP route yet) | The brief is saved after approval, so follow-ups cannot see an unapproved brief. |
+| C4 | Checkpointer | Postgres (Trip Buddy) | **Selected by env (28 Nov):** memory by default, sqlite or postgres (ADR-006) | A restart keeps approvals on sqlite or postgres. The postgres restart is not run. |
 | C5 | Thread key | Client thread id as given | **Namespaced by user id** (`user:thread`) | One user cannot resume another user's run by guessing a thread id. |
 | C6 | Writer model | Same model as analysts | **Separate instance with `max_tokens=1500`** | Learner's S4 advice: the brief is longer than the analyst JSON. |
 | C7 | Token streaming (`--stream`) | Stream the brief to the terminal | **Not built** | The writer is one call and the API returns the final reply. Streaming is UI work (S35). |
@@ -277,17 +277,17 @@ The three analysts write different keys, so no reducer is needed.
 
 ## 12. Open questions
 
-1. **Durability:** swap `MemorySaver` for a Postgres checkpointer so a restart keeps open approvals?
+1. **Durability:** closed 28 Nov in code: `CHECKPOINTER=postgres` (or sqlite) keeps open approvals. Open: the live Postgres restart is not run.
 2. **Timeouts and retry:** the defaults are set (60 s per request, 2 SDK retries, `LLM_TIMEOUT_SECONDS` to override). Does the learner want other numbers for the Azure deployment? Should a timeout after the retries return 503 from the API instead of an unhandled 500? The API only maps `ValueError` today.
 3. **Identity:** which claim replaces `X-User-Id` (Entra ID token)?
 4. **Retention:** how long must `nps_runs` and `nps_callbacks` be kept, and who deletes them?
 5. **Idempotency:** should a run id be the approval key, so a double click cannot queue twice?
 6. **Analyst agency:** does the LLM ever need to choose drill-downs? If yes, bring back `bind_tools` for the score analyst (ADR-001 revisit).
 7. **Themes:** keyword themes miss synonyms. An LLM tagger with fixed labels, cached to CSV, could be compared with keywords (stretch).
-8. **Follow-ups:** the learner's N7 (questions about a finished brief) needs a router and checkpoint reads.
+8. **Follow-ups:** built 28 Nov as `answer_followup` over the `BaseStore`. Open: an HTTP route and a router.
 9. **Quotes in the saved brief:** the voc quotes carry up to 120 characters of a comment, and the writer may copy them into the brief. `nps_runs.brief` then stores that fragment. Decide whether to strip quotes before saving, or accept it and widen the retention note.
-10. **Churn thresholds:** the 10% and 5% share-of-revenue cut-offs for HIGH and MEDIUM are house assumptions (S5). Who sets them, and should they be per product?
-11. **Per-user memory (`BaseStore`):** the site page asks for no memory, and v1 has none (section 3). Does the learner want a per-user store, for example for a CX lead's standing focus? If yes, it needs the Postgres store of Phase 10 and a `user_id` filter on every read.
+10. **Churn thresholds:** Decided 28 Nov: reference default (house assumption); learner may change. The 10% and 5% share-of-revenue cut-offs for HIGH and MEDIUM stay in `config.py` and are not per product (S5).
+11. **Per-user memory (`BaseStore`):** built 28 Nov for finished briefs only (`app/memory.py`), namespace `(briefs, user_id)`. The site page asks for no memory, so the learner may remove it or extend it to a standing focus.
 12. **Low-sample guard:** a segment under 30 answers may not be called best or worst, and today that is a prompt rule only (row S10). Should code block or warn on a brief that does this? A keyword guard can flag a correct sentence, so the learner picks the trade-off.
 
 ## 13. Senior interview questions (grounded in this design)

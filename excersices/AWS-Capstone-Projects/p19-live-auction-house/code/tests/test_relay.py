@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
 from sqlalchemy import select
 
-from app.db.models import DeadLetter
+from app.db.models import DeadLetter, OutboxEvent
 from app.services.bid_events import place_bid_with_outbox as place_bid
 from app.services.relay import OutboxRelay
 from tests.helpers import fixed_clock, unpublished_count
@@ -53,8 +55,10 @@ def test_broker_failure_leaves_rows_unpublished(
         relay.run_once(now)
     assert unpublished_count(session_factory) == 1
     assert broker.messages == []
+    assert relay.circuit_open_until == now + timedelta(seconds=1), "an outage opens a 1 s circuit"
 
-    assert relay.run_once(now) == 1
+    # The circuit closes after its 1 s (services/relay_circuit.py). Fake clock: move time on.
+    assert relay.run_once(now + timedelta(seconds=1)) == 1
     assert len(broker.messages) == 1
     assert unpublished_count(session_factory) == 0
 
@@ -100,28 +104,28 @@ def test_missing_confirm_sends_again_and_consumers_see_the_same_id(
 def test_poison_row_is_dead_lettered_and_the_rest_still_publish(
     session_factory, tracer, make_auction, now, broker, pubsub
 ):
-    """A row that always fails is retried max_attempts times, then parked (ADR-007). Later rows still go out."""
+    """A row the broker always refuses is tried max_attempts times, then parked (ADR-007). Later rows still go out."""
     auction_id = make_auction()
-    _place_five_bids(session_factory, tracer, auction_id, now)  # the first row is the poison row
+    _place_five_bids(session_factory, tracer, auction_id, now)
+    poison_id = _first_event_id(session_factory)
+    broker.reject_ids = {str(poison_id)}
     relay = OutboxRelay(session_factory, broker, pubsub, tracer, max_attempts=3)
 
-    for _ in range(3):
-        broker.fail_next = True
-        with pytest.raises(ConnectionError):
-            relay.run_once(now)
+    # Failures at t=0, +1 s, +3 s (the backoff). The four healthy rows go out at t=0.
+    assert relay.run_once(now) == 4
+    assert relay.run_once(now + timedelta(seconds=1)) == 0
+    assert relay.run_once(now + timedelta(seconds=3)) == 0
 
     with session_factory() as session:
         parked = session.scalars(select(DeadLetter)).all()
     assert len(parked) == 1
     assert parked[0].attempts == 3
-    assert "ConnectionError" in parked[0].last_error
+    assert "MessageRejected" in parked[0].last_error
 
-    assert relay.run_once(now) == 4, "the four healthy rows publish; the parked row is never retried"
+    assert relay.run_once(now + timedelta(hours=1)) == 0, "the parked row is never retried"
     assert len(broker.messages) == 4
-    assert unpublished_count(session_factory) == 1, "the parked row stays unpublished, for an operator"
-
-
-def test_a_failure_below_the_limit_only_counts_an_attempt(
+    assert unpublished_count(session_factory) == 1, "parked rows stay unpublished, for an operator"
+def test_a_rejection_below_the_limit_only_counts_an_attempt(
     session_factory, tracer, make_auction, now, broker, pubsub
 ):
     auction_id = make_auction()
@@ -129,10 +133,17 @@ def test_a_failure_below_the_limit_only_counts_an_attempt(
               amount_minor=110_000, expected_version=0, clock=fixed_clock(now))
     relay = OutboxRelay(session_factory, broker, pubsub, tracer, max_attempts=3)
 
-    broker.fail_next = True
-    with pytest.raises(ConnectionError):
-        relay.run_once(now)
+    broker.reject_ids = {str(_first_event_id(session_factory))}
+    assert relay.run_once(now) == 0
 
     with session_factory() as session:
         assert session.scalars(select(DeadLetter)).all() == []
-    assert relay.run_once(now) == 1
+        assert session.scalar(select(OutboxEvent.attempts)) == 1
+    assert relay.run_once(now) == 0, "the row is backing off: nothing is due at the same instant"
+    broker.reject_ids.clear()
+    assert relay.run_once(now + timedelta(seconds=1)) == 1
+
+
+def _first_event_id(session_factory) -> int:
+    with session_factory() as session:
+        return session.scalar(select(OutboxEvent.id).order_by(OutboxEvent.id))

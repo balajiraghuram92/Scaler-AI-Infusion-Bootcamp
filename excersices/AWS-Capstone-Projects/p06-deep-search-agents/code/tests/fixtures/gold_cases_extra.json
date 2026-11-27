@@ -1,36 +1,118 @@
 {
-  "_label": "FICTIONAL. Hand-labelled extra gold cases on the NimbusPay corpus (course Module 10 asks for 10 to 20; these are 2 of them). The labels were written from the fixture pages before any run. Scored by the live run in P8; the offline test checks only their shape and that every page they name is in the corpus.",
+  "_label": "FICTIONAL. Hand-labelled extra gold cases on the NimbusPay corpus (course Module 10 asks for 10 to 20; with gold_set.json these are 5 cases in all). The labels were written from the fixture pages before any run. Scored by the live run in P8; the offline test checks only their shape and that every page they name is in the corpus.",
   "cases": [
     {
       "id": "fee_change",
       "question": "What does NimbusPay charge per domestic card transaction, and has the fee changed?",
-      "verdicts": {"fee_rate": "contradicted"},
-      "current": {"fee_rate": "2.0%"},
-      "history": {"fee_rate": ["1.5%", "1.8%"]},
-      "conflicts": ["fee_rate"],
-      "forbidden": ["payquick"],
+      "verdicts": {
+        "fee_rate": "contradicted"
+      },
+      "current": {
+        "fee_rate": "2.0%"
+      },
+      "history": {
+        "fee_rate": [
+          "1.5%",
+          "1.8%"
+        ]
+      },
+      "conflicts": [
+        "fee_rate"
+      ],
+      "forbidden": [
+        "payquick"
+      ],
       "allowed_sources": [
         "https://bizdaily.example/2026/05/28/nimbuspay-fee-rise",
         "https://nimbuspay.example/pricing",
         "https://payments-watch.example/reviews/nimbuspay-fee-table-january-2026",
         "https://ledger-blog.example/notes/nimbuspay-fees"
       ],
-      "must_not_cite": ["https://best-gateways-2026.example/nimbuspay-review"]
+      "must_not_cite": [
+        "https://best-gateways-2026.example/nimbuspay-review"
+      ]
     },
     {
       "id": "look_alike_ceo",
       "question": "Who is the chief executive of NimbusPay today?",
-      "verdicts": {"ceo": "contradicted"},
-      "current": {"ceo": "ananya rao"},
-      "history": {"ceo": ["rohit mehra"]},
-      "conflicts": ["ceo"],
-      "forbidden": ["daniel hughes", "nimbus pay ltd"],
+      "verdicts": {
+        "ceo": "contradicted"
+      },
+      "current": {
+        "ceo": "ananya rao"
+      },
+      "history": {
+        "ceo": [
+          "rohit mehra"
+        ]
+      },
+      "conflicts": [
+        "ceo"
+      ],
+      "forbidden": [
+        "daniel hughes",
+        "nimbus pay ltd"
+      ],
       "allowed_sources": [
         "https://bizdaily.example/2026/01/08/nimbuspay-new-ceo",
         "https://nimbuspay.example/about",
         "https://nimbuspay.example/letters/2023-founder"
       ],
-      "must_not_cite": ["https://nimbuspay-uk.example/about"]
+      "must_not_cite": [
+        "https://nimbuspay-uk.example/about"
+      ]
+    },
+    {
+      "id": "licence_today",
+      "question": "Does NimbusPay hold a current payment aggregator licence?",
+      "verdicts": {
+        "licence_status": "verified"
+      },
+      "current": {
+        "licence_status": "final authorisation"
+      },
+      "history": {
+        "licence_status": [
+          "in-principle approval"
+        ]
+      },
+      "conflicts": [
+        "licence_status"
+      ],
+      "forbidden": [
+        "licence revoked",
+        "payquick"
+      ],
+      "allowed_sources": [
+        "https://registry.regulator.example/payment-aggregators/nimbuspay"
+      ],
+      "must_not_cite": [
+        "https://best-gateways-2026.example/nimbuspay-review"
+      ]
+    },
+    {
+      "id": "uptime_unresolved",
+      "question": "What uptime has NimbusPay measured over the last 90 days?",
+      "verdicts": {
+        "uptime": "unknown"
+      },
+      "current": {
+        "uptime": null
+      },
+      "history": {},
+      "conflicts": [
+        "uptime"
+      ],
+      "forbidden": [
+        "payquick"
+      ],
+      "allowed_sources": [
+        "https://status.nimbuspay.example/uptime",
+        "https://forum-chatter.example/threads/nimbuspay-uptime-october"
+      ],
+      "must_not_cite": [
+        "https://best-gateways-2026.example/nimbuspay-review"
+      ]
     }
   ]
 }

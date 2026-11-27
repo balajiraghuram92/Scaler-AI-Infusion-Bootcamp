@@ -1,27 +1,17 @@
 """Queries for admin work: generation jobs and batches, review lists and variant detail.
 
-Sync functions. Callers run them through asyncio.to_thread. Batch claims use a conditional UPDATE, so
-two workers (or a duplicate queue message) cannot both claim the same batch.
+Sync functions. Callers run them through asyncio.to_thread. Batch claims and leases live in leases.py.
 """
 
 from dataclasses import dataclass
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.orm import sessionmaker
 
-from app.domain import BATCH_DONE, BATCH_QUEUED, BATCH_RUNNING, VARIANT_APPROVED, VARIANT_PENDING, utc_now
+from app.domain import BATCH_QUEUED, VARIANT_APPROVED, VARIANT_PENDING, utc_now
 from app.models import Lesson, LessonVariant
 from app.models_jobs import GenerationBatch, GenerationJob
 from app.schemas import PendingReviewOut
-
-
-@dataclass(frozen=True)
-class BatchClaim:
-    batch_id: int
-    job_id: str
-    level: str
-    lesson_ids: list[str]
-    attempts: int
 
 
 @dataclass(frozen=True)
@@ -104,36 +94,6 @@ def batch_counts(sf: sessionmaker, job_id: str) -> dict[str, int]:
             .group_by(GenerationBatch.status)
         ).all()
         return {status: n for status, n in rows}
-
-
-def claim_batch(sf: sessionmaker, batch_id: int) -> BatchClaim | None:
-    """Move a queued batch to running. Returns None when it is not queued (a duplicate or a finished batch)."""
-    with sf() as s, s.begin():
-        result = s.execute(
-            update(GenerationBatch)
-            .where(GenerationBatch.batch_id == batch_id, GenerationBatch.status == BATCH_QUEUED)
-            .values(status=BATCH_RUNNING, attempts=GenerationBatch.attempts + 1)
-        )
-        if result.rowcount != 1:
-            return None
-        batch = s.get(GenerationBatch, batch_id)
-        job = s.get(GenerationJob, batch.job_id)
-        return BatchClaim(
-            batch_id=batch_id,
-            job_id=job.job_id,
-            level=job.level,
-            lesson_ids=batch.lesson_ids.split(","),
-            attempts=batch.attempts,
-        )
-
-
-def finish_batch(sf: sessionmaker, batch_id: int, status: str, error: str = "") -> None:
-    with sf() as s, s.begin():
-        s.execute(
-            update(GenerationBatch)
-            .where(GenerationBatch.batch_id == batch_id)
-            .values(status=status, last_error=error[:500])
-        )
 
 
 def pending_variants_for_job(sf: sessionmaker, job_id: str, limit: int) -> list[PendingReviewOut]:

@@ -32,6 +32,11 @@ class Deps:
     clock: Callable[[], float] = time.monotonic
     nonce: Callable[[], str] = lambda: secrets.token_hex(4)
     gate: ToolGate = field(default_factory=ToolGate)
+    cheap_llm: BaseChatModel | None = None  # the small model (ADR-013); None means extraction uses llm
+
+    def extraction_model(self) -> BaseChatModel:
+        """Extraction and plan review use the small model when one is configured; planner and narrative use llm."""
+        return self.cheap_llm or self.llm
 
     def tier_of(self, domain: str) -> int:
         return self.trust.tier_of(domain) if self.validate else 1

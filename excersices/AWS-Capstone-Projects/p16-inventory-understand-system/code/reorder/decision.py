@@ -40,8 +40,8 @@ def reorder_decision(current_stock: Any, avg_daily_demand: Any, lead_time_days: 
       SKU003: d = 5, L = 10, SS = 10, stock = 200
         ROP = 5 x 10 + 10 = 60, 200 > 60, days left = (200 - 60) / 5 = 28.0
 
-    Zero demand with stock above the ROP has no days left, so it returns an error value.
-    This is a stated choice (DESIGN section 12, item 4): the site is silent on this case.
+    Zero demand is refused for every stock level, the same rule as p15 (DESIGN section 12, item 4,
+    decided 28 Nov 2026). Days left would divide by zero, and nothing sells, so no order is due.
     """
     values, error = _prepare(
         {
@@ -49,7 +49,8 @@ def reorder_decision(current_stock: Any, avg_daily_demand: Any, lead_time_days: 
             "avg_daily_demand": avg_daily_demand,
             "lead_time_days": lead_time_days,
             "safety_stock": safety_stock,
-        }
+        },
+        positive=frozenset({"avg_daily_demand"}),
     )
     if error:
         return Result(error=error)
@@ -60,6 +61,4 @@ def reorder_decision(current_stock: Any, avg_daily_demand: Any, lead_time_days: 
     if stock <= rop:
         quantity = _round_up(rop + demand * values["lead_time_days"] - stock)
         return Result(value=Decision(True, rop, quantity, Decimal(0)))
-    if demand == 0:
-        return Result(error="avg_daily_demand must be above zero to count days left")
     return Result(value=Decision(False, rop, Decimal(0), (stock - rop) / demand))

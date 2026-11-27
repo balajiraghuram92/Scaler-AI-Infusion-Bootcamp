@@ -161,3 +161,19 @@ It runs the close sweep, the scheduler and the outbox relay once per tick. Stop 
 - The live PostgreSQL race has not been run (Phase 8, DESIGN section 12, item 10).
 - ADR-002's file name is confirmed in the fix pass (DESIGN section 12, item 11).
 - Test run 27 Nov: 88 passed. Fixed a stale test: `tests/test_api.py` `_create_auction` now sends `increment_minor: 10_000` (the 120_000 minimum assumed that step; the 100 default is pinned by `test_money.py`). No app code changed.
+
+## Closed in the 28 Nov build pass
+
+Owner decisions, 28 Nov 2026: reference defaults, learner may change (DESIGN section 12, items 14 and 16).
+
+- **Webhook replay protection**: the body carries `sent_at`. An event more than 5 minutes old, or 5 minutes ahead, is refused before any database work (`stale_timestamp`, `future_timestamp`). Tests: `tests/test_webhook_replay.py` (6 tests). The existing webhook tests gained the `sent_at` field (`SENT_AT`, the NOW fixture's instant).
+- **DLQ backoff**: `app/services/backoff.py` gives 1, 2, 4, 8, 16, 32, then 60 s (cap). The relay stores `outbox_events.next_attempt_at`, and loads only due rows, so other rows still publish. Tests: `tests/test_backoff.py` (fake clock, 12 tests). `test_relay.py` and `test_worker.py` now move the clock forward past the backoff. No assertion was weakened.
+- **Schema change**: `next_attempt_at` is a new column. A database created earlier needs `ALTER TABLE outbox_events ADD COLUMN next_attempt_at TIMESTAMP;`.
+- **Stage 17.1 and 17.2** in `docs/STAGES.md`, with line numbers read after this pass.
+- **Outage circuit and re-drive (29 Nov, DESIGN section 12 item 18)**: a `BrokerOutage` opens a broker-wide circuit (1, 2, 4 ... 60 s, `app/services/relay_circuit.py`) and charges no row; only a `MessageRejected` poison row counts an attempt. `app/services/redrive.py` moves parked rows back to the outbox. Tests: `tests/test_relay_circuit.py`, `tests/test_redrive.py` (fake clock, fake broker); `test_relay.py` and `test_backoff.py` inject refusals with `broker.reject_ids` now, because an outage no longer counts against a row. See `docs/STAGES.md` Stage 17.3.
+
+## Still open after the 28 Nov build pass
+
+- A real provider's timestamp header scheme is not modelled (DESIGN section 12 item 16).
+- The broker's own dead-letter exchange is still not built (live phase).
+- Nothing has run against PostgreSQL or a live broker.

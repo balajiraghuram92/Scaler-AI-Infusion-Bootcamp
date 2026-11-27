@@ -49,7 +49,8 @@ def test_round_two_runs_only_for_the_unknown_check(brief):
 def test_the_numbers_for_the_fixture_run(brief):
     result = asyncio.run(run_research(brief, make_deps()))
     assert result.pages == 16
-    assert result.tokens == 9600  # plan 600 + 14 extractions at 600 + narrative 600
+    # plan 600 + plan review 600 (28 Nov: the reviewer call) + 14 extractions at 600 + narrative 600
+    assert result.tokens == 10200
     assert result.injected_lines == 1  # the SEO page's hidden block
     assert result.dropped_claims == 0
 

@@ -6,6 +6,7 @@ Offline: SQLite file in tmp_path, in-memory broker and pub/sub, fake provider. N
 from __future__ import annotations
 
 import threading
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 from app.container import Container, build_container
@@ -64,7 +65,10 @@ def test_loop_keeps_going_after_a_failed_tick(settings, now, broker, pubsub, pro
     broker.fail_next = True  # the first tick's relay hits a broker outage
 
     stop = threading.Event()
-    assert run_loop(container, stop, interval_seconds=0, max_ticks=2) == 2
+    assert run_loop(container, stop, interval_seconds=0, max_ticks=1) == 1  # the first tick fails
+    # The outage opens a 1 s circuit (services/relay_circuit.py). Fake clock: the second tick runs 2 s later.
+    later = replace(container, clock=lambda: now + timedelta(seconds=2))
+    assert run_loop(later, stop, interval_seconds=0, max_ticks=1) == 1
     assert len(broker.messages) == 1, "the second tick relays the row the first tick could not"
     assert unpublished_count(container.session_factory) == 0
 

@@ -8,7 +8,9 @@ so two workers finishing at once cannot lose an update.
 
 import asyncio
 import logging
+import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from sqlalchemy.orm import sessionmaker
@@ -16,9 +18,11 @@ from sqlalchemy.orm import sessionmaker
 from app import repository_admin as ra
 from app.cost_cap import DailyCapExceeded
 from app.counters import Counters
-from app.domain import BATCH_DEAD, BATCH_DONE, BATCH_QUEUED, BATCH_RUNNING, MAX_BATCH_ATTEMPTS, NothingToGenerate
+from app.domain import BATCH_DEAD, BATCH_DONE, BATCH_LEASE_SECONDS, BATCH_QUEUED, MAX_BATCH_ATTEMPTS, NothingToGenerate
 from app.generator import VariantGenerator
 from app.job_queue import JobQueue
+from app.job_status import JobView, job_status
+from app.leases import claim_batch, finish_batch, reap_expired
 
 logger = logging.getLogger(__name__)
 
@@ -30,28 +34,6 @@ class JobCreated:
     accepted: int
 
 
-@dataclass(frozen=True)
-class JobView:
-    job_id: str
-    status: str  # PENDING | PROCESSING | COMPLETED | PARTIAL | FAILED
-    progress: str
-    requested: int
-    accepted: int
-
-
-def job_status(counts: dict[str, int]) -> str:
-    total = sum(counts.values())
-    done = counts.get(BATCH_DONE, 0)
-    dead = counts.get(BATCH_DEAD, 0)
-    if total and done + dead == total:
-        if dead == 0:
-            return "COMPLETED"
-        return "FAILED" if done == 0 else "PARTIAL"
-    if counts.get(BATCH_RUNNING, 0) or done or dead:
-        return "PROCESSING"
-    return "PENDING"
-
-
 class JobService:
     def __init__(
         self,
@@ -60,8 +42,12 @@ class JobService:
         queue: JobQueue,
         batch_size: int,
         counters: Counters | None = None,
+        clock: Callable[[], float] = time.time,
+        lease_seconds: float = BATCH_LEASE_SECONDS,
     ) -> None:
         self.sf = sf
+        self.clock = clock  # epoch seconds; tests pass a fake clock
+        self.lease_seconds = lease_seconds
         self.generator = generator
         self.queue = queue
         self.batch_size = batch_size
@@ -82,7 +68,7 @@ class JobService:
 
     async def run_claimed(self, batch_id: int) -> str:
         """Process one queue message. Returns the outcome: skipped, done, requeued or dead."""
-        claim = await asyncio.to_thread(ra.claim_batch, self.sf, batch_id)
+        claim = await asyncio.to_thread(claim_batch, self.sf, batch_id, self.clock(), self.lease_seconds)
         if claim is None:  # duplicate delivery, or the batch already finished
             self.counters.incr("batches_skipped")
             return "skipped"
@@ -92,32 +78,33 @@ class JobService:
                     continue  # a retry after a crash must not write a second variant for this lesson
                 await self.generator.generate(lesson_id, claim.level, job_id=claim.job_id)
         except DailyCapExceeded as exc:
-            await asyncio.to_thread(ra.finish_batch, self.sf, batch_id, BATCH_DEAD, f"daily cap: {exc}")
+            await asyncio.to_thread(finish_batch, self.sf, batch_id, BATCH_DEAD, f"daily cap: {exc}")
             self.counters.incr("batches_dead")
             return "dead"
         except Exception as exc:
             if claim.attempts < MAX_BATCH_ATTEMPTS:
-                await asyncio.to_thread(ra.finish_batch, self.sf, batch_id, BATCH_QUEUED, repr(exc))
+                await asyncio.to_thread(finish_batch, self.sf, batch_id, BATCH_QUEUED, repr(exc))
                 self.queue.put(batch_id)
                 self.counters.incr("batches_requeued")
                 logger.warning("batch %d failed on attempt %d; requeued", batch_id, claim.attempts)
                 return "requeued"
-            await asyncio.to_thread(ra.finish_batch, self.sf, batch_id, BATCH_DEAD, repr(exc))
+            await asyncio.to_thread(finish_batch, self.sf, batch_id, BATCH_DEAD, repr(exc))
             self.counters.incr("batches_dead")
             logger.error("batch %d gave up after %d attempts", batch_id, claim.attempts)
             return "dead"
         except BaseException:  # cancelled mid-batch (CancelledError is not an Exception): never leave it 'running'
             status = BATCH_QUEUED if claim.attempts < MAX_BATCH_ATTEMPTS else BATCH_DEAD
-            await asyncio.to_thread(ra.finish_batch, self.sf, batch_id, status, "interrupted mid-batch")
+            await asyncio.to_thread(finish_batch, self.sf, batch_id, status, "interrupted mid-batch")
             if status == BATCH_QUEUED:
                 self.queue.put(batch_id)
             raise
-        await asyncio.to_thread(ra.finish_batch, self.sf, batch_id, BATCH_DONE)
+        await asyncio.to_thread(finish_batch, self.sf, batch_id, BATCH_DONE)
         self.counters.incr("batches_done")
         return "done"
 
     async def drain(self, limit: int = 1000) -> int:
-        """Process queued batches until the queue is empty or `limit` messages were handled."""
+        """Requeue expired leases, then process queued batches until the queue is empty or `limit` handled."""
+        await asyncio.to_thread(reap_expired, self.sf, self.queue, self.counters, self.clock())
         handled = 0
         while handled < limit:
             batch_id = self.queue.get()

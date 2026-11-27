@@ -69,7 +69,7 @@ Done when (PHASES.md): `test_ingest.py::test_eight_policies_with_distinct_domain
 **Review checklist (tutor):**
 - `config.py` has all 11 constants with the reference names. `test_patterns.py:5` and `test_self_reflective.py:5` import them.
 - `ABSTAIN_TOKEN` is exactly `INSUFFICIENT_EVIDENCE`. `is_abstention` and the tests depend on the text.
-- The `Chunk.chunk_id` comment names both shapes: `<doc_id>#<n>` and `web:<n>`.
+- The `Chunk.chunk_id` comment names both shapes: `<doc_id>#<n>` and `web:<n>`. `Chunk.url` holds a web result's source URL; `doc_id` stays stem-style.
 - Every list field uses `Field(default_factory=list)`.
 - `abstained` defaults to `False`, and the counters default to `0`.
 - `citations_valid` is a property that reads `unknown_citations`.
@@ -1120,7 +1120,7 @@ Done when (PHASES.md): `test_self_reflective.py` and `test_corrective.py` pass, 
 **Known reference issues:**
 - The Tavily request and reply shapes were written from memory (`code/README.md` "Verify on first install"; the open-items row "P5, P12, P20, P7" in `excersices/AWS-Capstone-Projects/README.md`). Run one live search and compare the reply with the current Tavily docs. P12 uses no LangGraph, so only the Tavily part of that row applies. ADR-003 lists the same check.
 - `code/tests/test_web.py:63` uses `httpx.MockTransport`. Check it exists in the installed httpx.
-- `code/app/web/search.py:44` puts the URL into `Chunk.doc_id`, but `code/app/schemas.py:14` defines `doc_id` as the file stem. Pick one meaning and fix the other.
+- Fixed in the 28 Nov build pass: `code/app/web/search.py` now sets `Chunk.doc_id` to a stem-style `web-<n>` and puts the URL in `Chunk.url` (`code/app/schemas.py`). `Document.doc_id` stays the file stem.
 - Web text leaves the network for a third party (DESIGN section 8; ADR-003). Keep customer data out of questions.
 
 **Recall questions after the stage:**
@@ -1306,7 +1306,7 @@ Done when (PHASES.md): `test_triad.py` passes, and `test_citation_gate.py` rejec
 
 **Files the learner creates or edits:** `app/evaluation/figures.py` (new), `app/schemas.py` (add `unsupported_figures` to `Result`), `app/patterns/common.py` (the `_CITATION` regex gains `calc:\d+`, and `finish` fills the list), `app/evaluation/triad.py` (`verdict`), `tests/test_figures.py` (new), `tests/test_citation_gate.py` (add the figure test and change the verdict expectation).
 
-**Reference:** `code/app/evaluation/figures.py:7` (`_CITATION`), `:9` (`_NUMBER`), `:12-13` (`_numbers`), `:16-24` (`unsupported_figures`). `code/app/schemas.py:32` (`unsupported_figures` field). `code/app/patterns/common.py:17` (`_CITATION` with `calc:`), `:96-116` (`finish`, which skips the check when abstaining). `code/app/evaluation/triad.py:77-83` (`verdict`). `code/tests/test_figures.py:1-24`. The two gate tests at the end of `code/tests/test_citation_gate.py` (`test_failed_gate_fails_the_verdict_even_when_the_judges_pass` and `test_a_number_in_no_retrieved_context_fails_the_figure_gate`).
+**Reference:** `code/app/evaluation/figures.py:10` (`_CITATION`), `:12` (`_NUMBER`), `:26-38` (`_word_value`, `_figures`), `:40-48` (`unsupported_figures`). `code/app/schemas.py:32` (`unsupported_figures` field). `code/app/patterns/common.py:17` (`_CITATION` with `calc:`), `:96-116` (`finish`, which skips the check when abstaining). `code/app/evaluation/triad.py:77-83` (`verdict`). `code/tests/test_figures.py:1-24`. The two gate tests at the end of `code/tests/test_citation_gate.py` (`test_failed_gate_fails_the_verdict_even_when_the_judges_pass` and `test_a_number_in_no_retrieved_context_fails_the_figure_gate`).
 
 **Concepts to look up:** `re.compile` with a negative lookbehind `(?<![A-Za-z0-9.])`, `re.sub`, `decimal.Decimal` (comparison and hashing by value), a list that keeps its first-seen order, `tuple` concatenation, `Field(default_factory=list)`.
 
@@ -1608,7 +1608,7 @@ This phase adds the finance maths, the LLM reranker with pattern 10, and the JSO
 
 **Files the learner creates or edits:** `app/llm/outputs.py` (`AgentAction`), `app/llm/prompts_agent.py` (`agent_step_prompt`), `app/patterns/agent_tools.py` (new), `app/patterns/tool_agent.py` (new), `app/patterns/__init__.py` (add `"9-tool-agent"`), `tests/fakes.py` (the `agent_step` default), `tests/test_tool_agent.py`, and the Acme fixtures in `tests/fixtures/acme/` (copy the reference files).
 
-**Reference:** `code/app/llm/outputs.py:46-56` (`AgentAction`). `code/app/llm/prompts_agent.py:17-30` (`agent_step_prompt`). `code/app/patterns/agent_tools.py:8` (`CALC_NAMES`), `:11-38` (`calculation_chunk`). `code/app/patterns/tool_agent.py:15` (`PATTERN`), `:18-55` (`answer`, with the `for ... else` cap). `code/tests/test_tool_agent.py:1-105`. ADR-004, ADR-006.
+**Reference:** `code/app/llm/outputs.py:46-56` (`AgentAction`). `code/app/llm/prompts_agent.py:17-30` (`agent_step_prompt`). `code/app/patterns/agent_tools.py:8` (`CALC_NAMES`), `:11-38` (`calculation_chunk`). `code/app/patterns/tool_agent.py:20` (`PATTERN`), `:23-69` (`answer`, with the `for ... else` cap at 55-66). `code/tests/test_tool_agent.py:1-105`. ADR-004, ADR-006.
 
 **Concepts to look up:** `typing.Literal`, Pydantic `Decimal | None` fields, `for ... else`, `continue` and `break` inside a loop, `Chunk` construction, `dedupe`.
 
@@ -2123,3 +2123,51 @@ Delivers: the figure gate for numbers written as words, the site's cap rule for 
   2. How do you check a number the model wrote as "two" against a source that says "2"? <details><summary>Answer hint</summary>Parse both into one value type (Decimal), and compare values, not strings.</details>
   3. When is a cross-encoder better than an LLM reranker? <details><summary>Answer hint</summary>When the pool is large, the latency budget is tight, and a local model can score pairs. An LLM reranker is better when the judgment needs reasoning across the whole list.</details>
   4. What would make you trust a judge's score? <details><summary>Answer hint</summary>A fixed labelled set, a pinned judge version, and agreement with human grades on a sample. Until then the score is a number, not a gate.</details>
+
+## Phase 15: 28 Nov build pass: judge calibration (offline harness)
+
+One line: the judges are compared with ten hand labels on a fixed set, so the harness and the judges can be measured offline. Done when: `pytest -q` passes `tests/test_calibration.py` and the existing triad tests. The live judge run stays Stage 10.2.
+
+### Stage 15.1: The labelled set and the agreement harness
+
+1. **Goal:** `load_calibration` reads the ten items and refuses a set under ten. `judge_agreement` runs the triad on each item and reports, per judge, the share of items where the judge's pass or fail matches the human label.
+2. **Files the learner creates or edits:** `tests/fixtures/calibration/judge_calibration.json` (reference data, copy it), `app/evaluation/calibration.py` (new), `tests/test_calibration.py` (new).
+3. **Reference:** `code/app/evaluation/calibration.py:15` (`MIN_ITEMS`), `:19-25` (`CalibrationItem`), `:27-37` (`load_calibration`), `:40-48` (`judge_agreement`); `code/tests/test_calibration.py:16-29` (`reply`, `model_for`, the scripted judges by label); `code/tests/fixtures/calibration/judge_calibration.json` (items cal-01 to cal-10).
+4. **Concepts to look up:** `dataclasses.dataclass(frozen=True)`, `getattr` on a dataclass, `pytest.approx`, `tmp_path`, `set` comparison for label keys, a threshold that a score must reach (`>=`).
+5. **Concept questions before coding:**
+   - Q: Why compare pass or fail and not the raw score?
+     <details><summary>Answer key (tutor only)</summary>Humans grade at a threshold, and the triad passes or fails at a threshold. Agreement on the side of the threshold is the question the triad answers. A raw score gap of 0.1 near the line does not change a decision.</details>
+   - Q: What does 100 percent agreement on this set prove?
+     <details><summary>Answer key (tutor only)</summary>That the harness and the scripted judges agree with the labels. It does not show that a live model agrees. Ten items are too few for a claim about a live judge.</details>
+6. **Pseudocode:**
+   1. `load_calibration(path)`: read `items`; refuse fewer than `MIN_ITEMS`; build a `CalibrationItem` for each; refuse any item without a label for each judge.
+   2. `judge_agreement(items, model)`: for each item, run `evaluate_triad`; the judge passes when its score is at or above its threshold; count the matches; divide by the item count.
+   3. In the test, build a scripted model per judge tag: score 0.9 for a label of pass, 0.3 for fail; flip positions to test disagreement.
+7. **Learner writes:** `app/evaluation/calibration.py`; `tests/test_calibration.py`. Copy the fixture.
+8. **Review checklist (tutor):**
+   - The threshold test uses `>=`, the same rule as `aggregate` in `triad.py`.
+   - `judge_agreement` divides by `len(items)`, not by a hard-coded ten.
+   - The unreadable-output test expects a fail: `0.0` is below every threshold.
+   - The fixture has both outcomes for every judge (the first test checks this).
+9. **Common mistakes:**
+   - Using `>` instead of `>=` at the threshold. Spot it in a score of exactly 0.7 for context relevance.
+   - Counting the judges' own scores as the labels. Spot it in the reasoning of `model_for`: the labels come from the file.
+10. **Verify:** from `code/`, `python -m pytest -q tests/test_calibration.py tests/test_triad.py`. Pass: all green.
+11. **Known reference issues:** the labels are hand-written for the harness, not a live human study (DESIGN section 12, item 1). The same model family judges the answers (item 1).
+12. **Recall questions after the stage:**
+    <details><summary>Answer key (tutor only)</summary>
+    1. A judge agrees on 9 of 10 items. What does that tell you, and what does it not? Points: 90 percent on ten items is a small sample; it shows the judge is not random on this set.
+    2. Why does an unreadable judge reply count as a fail in the agreement? Points: the triad fails closed, so that is what the pipeline does; the calibration must match the pipeline.
+    3. What would a bigger set need? Points: more items per judge, labels from more than one person, and a record of who labelled what.
+    </details>
+13. **Done when:** the calibration tests pass offline, and the agreement numbers in the test match the labels.
+
+**Phase 15 end**
+- **Evidence Ledger prompt:** *Ran & Passed*: the calibration tests and the triad tests. *Read statically*: the fixture labels against the thresholds in `triad.py`. *Untested*: a live judge against the same labels (Stage 10.2).
+<details><summary>Senior interview questions (tutor only; ask four)</summary>
+
+1. Why calibrate a judge before you trust its pass rate? Hint: a judge that is always lenient passes everything; agreement with labels is what makes the number mean something.
+2. What does a labelled set of ten prove, and what would you need before quoting it? Hint: sample size, label quality, and a second labeller.
+3. Why should the judge fail closed? Hint: an unreadable reply that passes would hide a broken judge.
+4. How do you keep the judge and the answerer from being the same model family? Hint: a different deployment for the judge, and a record of the choice in an ADR.
+</details>

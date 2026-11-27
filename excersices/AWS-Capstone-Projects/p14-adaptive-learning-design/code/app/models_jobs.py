@@ -6,7 +6,7 @@ copy of the truth to drift out of step (see jobs.py, job_status).
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import DateTime, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -33,3 +33,5 @@ class GenerationBatch(Base):
     status: Mapped[str] = mapped_column(String(16))  # queued | running | done | dead
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     last_error: Mapped[str] = mapped_column(Text, default="")
+    # Epoch seconds, set by claim_batch (a float avoids SQLite's timezone loss). Only running rows are swept (leases.py).
+    lease_expires_at: Mapped[float] = mapped_column(Float, default=0.0)

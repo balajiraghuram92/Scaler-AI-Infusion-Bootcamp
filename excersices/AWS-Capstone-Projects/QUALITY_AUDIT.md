@@ -88,3 +88,20 @@ Written 26 Nov 2026. A read-only audit (nothing run) against two benchmarks: the
 ## Fix pass (27 Nov 2026)
 
 All 22 projects went through the fix pass in `FIX_BRIEF.md`. Each `DESIGN.md` now opens with a "Scope from the site page" table that maps every site deliverable to code, a phase, or out of scope with a reason. The bugs in the table above were fixed, each with a test. Every `STAGES.md` was updated: answers sit inside `<details>` blocks (balanced in all 22 files), each phase has its phase-end block, and the new phases have stages. Nothing was run. A second audit against this file has not been done yet. Each project's remaining open items are in its `code/README.md` under "Fix pass (27 Nov)".
+
+
+## Second audit (28 Nov 2026, static, 22 projects)
+
+Read-only audit by parallel agents against the same five checks; doc-only fixes were applied by the auditors (stale line pointers, wrong counts, overstated "covered" rows, answers outside `<details>`). Offline tests were run separately: all 22 suites pass in clean Python 3.12 venvs (2,870 passed).
+
+| Verdict | Projects |
+|---|---|
+| MINOR FIXES | P2, P3, P5, P7, P8, P9, P10, P11, P12, P13, P14, P15, P16, P18, P20, P23 |
+| NEEDS WORK | P4 (30 design-only scope rows), P6 (stages 9-12 lack phase-end blocks), P17, P19, P21, P22 (stage guides) |
+| PASS | none |
+
+**Shared remaining gap (open in every project):** `docs/STAGES.md` breaks the "2 or 3 stages per phase" rule in places (phases with one stage or four) and some phases lack a phase-end block. Fixing it means restructuring the guides, so it is left for the learner or a later pass.
+
+**Other open items found:** P6 CI workflow sits in `code/.github/` and runs from the repo root only; P7 has no retry loop (S15), per-field freshness (rule 8) or server-side group derivation (S23); P8 and P9 have no per-call provider timeout; P14 `scan()` has no offline test; P15 Python health check script added but no Dockerfile exists; P17 admin password on the az command line (known); P18 destroy leaves the Entra app by default; P23 `web_search` is not wired into dispatch (live-only); P16 accepts numeric strings (decision pending).
+
+**Security checks passed:** P11 every per-user read filters on `user_id` (and the owner filter is now tested through a graph path); P22 roles come only from the verified token, no route reads `X-User-Id` or `X-User-Roles`.

@@ -30,3 +30,21 @@ def test_a_risk_must_name_a_ratio():
 def test_ratio_names_match_whole_words_only():
     # 'pe' must not match inside 'People'
     assert risks_without_ratio(["People may leave"], RATIO_FUNCS) == ["People may leave"]
+
+
+def test_the_graph_stops_a_restricted_ticker_before_any_data_call():
+    from app.finance.fixtures_io import load_price
+    from app.graph import build_graph
+    from app.market.stub_source import StubMarketSource
+    from app.memory.store import InMemoryEpisodicStore
+    from tests.helpers import FIXTURES, scripted
+
+    graph = build_graph(
+        llm=scripted(),  # no reply is needed: the run stops at load_company
+        market=StubMarketSource(load_price(FIXTURES)),
+        store=InMemoryEpisodicStore(),
+        data_dir=FIXTURES,
+        restricted=RESTRICTED,
+    )
+    with pytest.raises(ValueError, match="restricted list"):
+        graph.invoke({"ticker": "BHLX", "as_of": "2026-11-20"}, config={"configurable": {"user_id": "user-asha"}})

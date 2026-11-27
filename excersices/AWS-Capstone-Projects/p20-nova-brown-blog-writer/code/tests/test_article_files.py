@@ -22,7 +22,11 @@ def test_a_passing_run_leaves_research_draft_and_article_on_disk(tmp_path):
         "article_000.md",
         "research.md",
     ]
-    assert (tmp_path / "article.md").read_text(encoding="utf-8") == DRAFT_CITED
+    article = (tmp_path / "article.md").read_text(encoding="utf-8")
+    assert "[S1]" not in article and "[1]" in article and "[2]" in article, "inline markers are numbered"
+    entries = article.split("## References")[1].strip().splitlines()
+    assert [entry[:3] for entry in entries] == ["1. ", "2. "], "one numbered entry per cited source"
+    assert article.split("## References")[0].rstrip() == DRAFT_CITED.replace("[S1]", "[1]").replace("[S2]", "[2]")
     assert "<details>" in (tmp_path / "research.md").read_text(encoding="utf-8")
 
 

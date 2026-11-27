@@ -5,12 +5,14 @@ judge see verdict lines or the report. Page text never reaches the planner or th
 from app.schemas import CheckSpec
 
 PLAN_MARKER = "[PLAN]"
+PLAN_REVIEW_MARKER = "[PLAN_REVIEW]"
 EXTRACT_MARKER = "[EXTRACT]"
 NARRATE_MARKER = "[NARRATE]"
 JUDGE_MARKER = "[JUDGE]"
 
 
-def build_planner_prompt(brief: str, max_checks: int) -> str:
+def build_planner_prompt(brief: str, max_checks: int, review_notes: str = "") -> str:
+    notes = f"A reviewer asked for a change to the previous plan: {review_notes}\nFix that, and keep the same JSON shape.\n" if review_notes else ""
     return (
         f"{PLAN_MARKER}\n"
         f"Split the due-diligence brief into at most {max_checks} checks that a web search can answer. "
@@ -19,8 +21,20 @@ def build_planner_prompt(brief: str, max_checks: int) -> str:
         '{"checks": [{"id": "c1", "key": "licence_status", "description": "...", "asserted_value": "...", '
         '"lens": "claim", "priority": "high"}]}\n'
         "asserted_value is the value the brief states, as a short phrase. lens is one of entity, claim, time, "
-        "source_type, decision. priority is high, medium or low; put the checks that decide the answer first.\n\n"
-        f"Brief: {brief}"
+        "source_type, decision. priority is high, medium or low; put the checks that decide the answer first.\n"
+        f"{notes}\nBrief: {brief}"
+    )
+
+
+def build_review_prompt(brief: str, checks: list[CheckSpec]) -> str:
+    """The reviewer sees the brief and the checks only. No page text."""
+    listing = "\n".join(f"{c.id}: {c.key}; {c.description}; asserted value: {c.asserted_value}" for c in checks)
+    return (
+        f"{PLAN_REVIEW_MARKER}\n"
+        "Review this plan against the brief. Accept it when the checks cover what the brief asks and each asserted value "
+        "is the one the brief states. Ask for a change when a check is missing, duplicated, or about another company. "
+        'Reply with JSON only: {"accept": true or false, "reason": "one sentence"}.\n'
+        f"Brief: {brief}\nChecks:\n{listing}"
     )
 
 

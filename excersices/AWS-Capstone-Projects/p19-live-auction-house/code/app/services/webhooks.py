@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import select, update
@@ -30,7 +30,9 @@ _REQUIRED_FIELDS: dict[str, type] = {
     "amount_minor": int,
     "currency": str,
     "charge_id": str,
+    "sent_at": int,  # unix seconds, UTC, inside the signed body (replay protection)
 }
+REPLAY_TOLERANCE = timedelta(minutes=5)  # decided 28 Nov 2026 (DESIGN section 12); reference default
 
 
 class WebhookRejected(DomainError):
@@ -66,6 +68,7 @@ def apply_paid_webhook(
     if not verify_webhook_signature(body, signature, secret):
         raise WebhookRejected("bad_signature")
     event = _parse(body)
+    _check_timestamp(event["sent_at"], now)  # before any database work
     with session_factory() as session:
         try:
             with session.begin():
@@ -104,6 +107,19 @@ def apply_paid_webhook(
                 return "paid"
         except IntegrityError:
             return "duplicate"
+
+
+def _check_timestamp(sent_at: int, now: datetime) -> None:
+    """Refuse an event sent more than REPLAY_TOLERANCE ago, or stamped that far ahead (a replay or a clock fault)."""
+    try:
+        sent = datetime.fromtimestamp(sent_at, tz=timezone.utc).replace(tzinfo=None)
+    except (OverflowError, OSError, ValueError) as exc:
+        raise WebhookRejected("malformed") from exc
+    skew = now - sent
+    if skew > REPLAY_TOLERANCE:
+        raise WebhookRejected("stale_timestamp")
+    if -skew > REPLAY_TOLERANCE:
+        raise WebhookRejected("future_timestamp")
 
 
 def _parse(body: bytes) -> dict[str, Any]:

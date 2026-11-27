@@ -178,7 +178,7 @@ Delivers: the folder, the fixture, the typed contracts, the scorer, and the fail
 **Reference:**
 - `code/app/config.py:11-43` (paths 11-13, `Prices` 19-23, `load_prices` 26-36, `estimate_cost` 39-43)
 - `code/app/core/llminfo.py:8-39` (`DEFAULT_MAX_TOKENS` 8, `DEFAULT_TEMPERATURE` 9, `_env` 12-13, `get_llm` 16-39, temperature range check 20-21, env check 26-30, `settings` dict 31-38, `ChatAnthropic` 39)
-- `code/config/prices.json:1-6` (labelled PLACEHOLDER)
+- `code/config/prices.json:1-6` (labelled as reference assumptions)
 - `code/tests/test_config.py:11-37`, `code/tests/test_llminfo.py:8-32` (the fail-fast and max-tokens tests, then the temperature range and pass-through tests)
 
 **Concepts to look up:** `pathlib.Path(__file__).resolve().parent`, `json.loads`, `pydantic.Field(ge=0)`, `Decimal(int) / Decimal(1000)`, `Decimal.quantize`, `dotenv.load_dotenv`, `os.getenv`, `str.removesuffix`, `langchain_anthropic.ChatAnthropic`, `pytest.raises(..., match=...)`, `monkeypatch.setenv`.
@@ -198,10 +198,10 @@ Delivers: the folder, the fixture, the typed contracts, the scorer, and the fail
 7. Return `ChatAnthropic(...)` with model, key, base URL, max tokens and temperature 0.0. Reject `max_tokens <= 0` before anything else.
 
 **Learner writes:**
-- [ ] `config/prices.json` with the label "PLACEHOLDER ...", currency, and two prices as strings.
+- [ ] `config/prices.json` with the label "Decided 28 Nov: reference default ... reference assumptions ...", currency, and two prices as strings.
 - [ ] `config.py` with paths, `Prices`, `load_prices`, `estimate_cost`.
 - [ ] `llminfo.py` with `get_llm(max_tokens, temperature)` that fails fast, and refuses a temperature outside 0 to 1 (`None` leaves the setting out).
-- [ ] `tests/test_config.py`: shipped label is a placeholder; missing file refused; negative price refused; cost of 1000 in and 2000 out equals `Decimal("0.011")`.
+- [ ] `tests/test_config.py`: shipped label is a reference assumption; missing file refused; negative price refused; cost of 1000 in and 2000 out equals `Decimal("0.011")`.
 - [ ] `tests/test_llminfo.py`: empty env raises with `AZURE_HAIKU_ENDPOINT` in the message; `max_tokens=0` raises.
 
 **Review checklist (tutor):**
@@ -209,7 +209,7 @@ Delivers: the folder, the fixture, the typed contracts, the scorer, and the fail
 2. `load_prices` maps `FileNotFoundError` and `JSONDecodeError` to `ValueError`, and `ValidationError` to `ValueError` with "invalid".
 3. The `get_llm` error message names the variables but does not print their values.
 4. `get_llm` does not call the model or the network. It only constructs `ChatAnthropic`.
-5. The price label contains "PLACEHOLDER" and the shipped file keeps it.
+5. The price label contains "reference assumptions" and the shipped file keeps it.
 6. `max_tokens` is checked before the env is read, so the test for it needs no env.
 
 **Common mistakes:**
@@ -217,17 +217,17 @@ Delivers: the folder, the fixture, the typed contracts, the scorer, and the fail
 - Printing the endpoint in the error message. Spot it by reading the `ValueError` text; it must name variables only.
 - Returning a fake model when config is missing. Spot it: `get_llm()` with empty env does not raise.
 
-**Verify:** `python -m pytest tests/test_config.py tests/test_llminfo.py -q` from the learner folder. A pass shows the placeholder check and the fail-fast tests green. Check by hand that `estimate_cost(1000, 2000, prices)` returns `Decimal("0.011")` for the test prices.
+**Verify:** `python -m pytest tests/test_config.py tests/test_llminfo.py -q` from the learner folder. A pass shows the reference assumption check and the fail-fast tests green. Check by hand that `estimate_cost(1000, 2000, prices)` returns `Decimal("0.011")` for the test prices.
 
 **Known reference issues:**
 - `code/README.md:144` (Verify on first install): check that `ChatAnthropic` accepts `model`, `api_key`, `base_url`, `max_tokens` in your installed `langchain-anthropic`. These names were written from memory.
 - `code/app/core/llminfo.py:22`: the comment says it reads `code/.env`. `load_dotenv()` with no path searches upward from the calling file's folder, so it can also find a `.env` higher in the repo. Note this for the learner; it is not a test failure.
-- Prices are placeholders, so every cost figure is an estimate (open-items table, `excersices/AWS-Capstone-Projects/README.md:66`).
+- Prices are reference assumptions, so every cost figure is an estimate (open-items table, `excersices/AWS-Capstone-Projects/README.md:66`).
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only)</summary>
 
-1. Why `Decimal` for cost? Good answer: exact money maths; the same rule as the surprise maths; placeholders still need correct arithmetic.
+1. Why `Decimal` for cost? Good answer: exact money maths; the same rule as the surprise maths; reference assumptions still need correct arithmetic.
 2. Why is the no-network property important? Good answer: the offline suite must run without a `.env` or a network; `get_llm` only builds the object.
 3. What should happen with no key? Good answer: `ValueError` before any call, so a run never prints six rows of zeros.
 </details>
@@ -290,7 +290,7 @@ Delivers: the folder, the fixture, the typed contracts, the scorer, and the fail
 
 **Phase 1 end**
 
-- **Evidence Ledger prompt:** ask the learner to list what ran and passed (the four Phase 1 test files, with the command), what was only read (the `get_llm` env names and the price placeholder rule), and what is untested (a live Foundry call, which Phase 12 covers).
+- **Evidence Ledger prompt:** ask the learner to list what ran and passed (the four Phase 1 test files, with the command), what was only read (the `get_llm` env names and the price reference assumption rule), and what is untested (a live Foundry call, which Phase 12 covers).
 - **Senior interview questions (answer hints in the dropdown):**
   1. Why is `Decimal` used for EPS and surprise %, and what breaks with `float` at the +5.0 boundary?
   <details><summary>Answer key (tutor only)</summary>`float` cannot hold 1.26 or 0.1 exactly, so a surprise of exactly +5.00 can come out as 4.9999 and the Overweight rule flips. `Decimal("1.26")` keeps the exact value, and `quantize` with `ROUND_HALF_UP` fixes the display.</details>
@@ -1005,7 +1005,7 @@ Delivers: a breadth-first beam search with beam width 2, three first-pass though
 
 ## Phase 7: Plan-and-execute and the harness
 
-Delivers: a plan-and-execute paradigm with a cleaned plan, the seven-paradigm registry, and a harness that isolates errors and prints the table. Done when (PHASES.md): plan-execute with a bad plan makes 7 calls and reaches 1.0, a plain-text plan falls back to company order, and the harness gives the perfect fake 1.0 on all seven and labels the table PLACEHOLDER.
+Delivers: a plan-and-execute paradigm with a cleaned plan, the seven-paradigm registry, and a harness that isolates errors and prints the table. Done when (PHASES.md): plan-execute with a bad plan makes 7 calls and reaches 1.0, a plain-text plan falls back to company order, and the harness gives the perfect fake 1.0 on all seven and labels the table REFERENCE ASSUMPTION.
 
 ### Stage 7.1: Plan parsing and cleaning
 
@@ -1126,21 +1126,21 @@ Delivers: a plan-and-execute paradigm with a cleaned plan, the seven-paradigm re
 
 ### Stage 7.3: The harness, error isolation and cost
 
-**Goal:** `app/harness.py` runs all seven paradigms on one task, scores each, computes cost with `Decimal`, prints a table with the PLACEHOLDER note, and isolates one paradigm's failure from the rest.
+**Goal:** `app/harness.py` runs all seven paradigms on one task, scores each, computes cost with `Decimal`, prints a table with the reference-price note, and isolates one paradigm's failure from the rest.
 
 **Files the learner creates or edits:** `app/harness.py`, `tests/test_harness.py`.
 
 **Reference:**
 - `code/app/harness.py:19-21` (`ModelFactory`, `LIVE_MAX_TOKENS = 800`, `SAMPLING_TEMPERATURE`), `24-27` (`Row`), `30-41` (`run_all`; model built at line 32, catch at 35-36), `44-64` (`format_table`; footer at 58-59, error lines at 60-63), `67-70` (`_live_model`, which picks 0.8 for self-consistency), `73-78` (`main`)
 - `code/tests/test_harness.py:10-48` (perfect fake, broken paradigm, missing config, table labels)
-- `code/config/prices.json:1-6` (the placeholder label the table prints)
+- `code/config/prices.json:1-6` (the reference-price label the table prints)
 
 **Concepts to look up:** `Callable` type alias, `pydantic.BaseModel` for a row, `Decimal` in a table, `str.startswith("error")`, `f"{x:>7.3f}"` formatting, `try`/`except Exception`, `pytest.raises(ValueError, match=...)`.
 
 **Concept questions before coding:**
 1. Why build the model outside the `try` block in `run_all`?
 2. What does the table show for a paradigm that crashed, and why is that a problem?
-3. Why print the placeholder note and the estimate note under the table?
+3. Why print the reference-price note and the estimate note under the table?
 
 **Pseudocode:**
 1. `Row`: holds a `Result`, a `Score`, and a `Decimal` cost.
@@ -1152,20 +1152,20 @@ Delivers: a plan-and-execute paradigm with a cleaned plan, the seven-paradigm re
 
 **Learner writes:**
 - [ ] `Row`, `run_all`, `format_table`, `_live_model`, `main`, and the `if __name__ == "__main__"` guard in `app/harness.py`.
-- [ ] `tests/test_harness.py` with four tests: perfect fake gives 1.0 on all seven and the call counts match; one broken paradigm does not hide the rest; missing config stops the run; the table has the seven names, "PLACEHOLDERS" and "in_est" with "ESTIMATES".
+- [ ] `tests/test_harness.py` with four tests: perfect fake gives 1.0 on all seven and the call counts match; one broken paradigm does not hide the rest; missing config stops the run; the table has the seven names, "REFERENCE PRICES" and "in_est" with "ESTIMATES".
 
 **Review checklist (tutor):**
 1. `model_for(name)` is called before the `try`, so a config error is not caught.
 2. The `except` catches `Exception` and records an error row. It does not catch `BaseException`.
 3. The error row's result has `llm_calls` of 0 (the known gap). The learner should be able to say why.
 4. Cost is `Decimal` from `estimate_cost`, never a float.
-5. The footer prints the placeholder label and the "ESTIMATES" line.
+5. The footer prints the reference-price label and the "ESTIMATES" line.
 6. The table's first error line is the first step that starts with "error", for each failed row.
 
 **Common mistakes:**
 - Moving `model_for` inside the `try`. Spot it: missing config prints seven zero rows, and the missing-config test fails.
 - Catching only `RuntimeError`. Spot it: a `ValueError` from a tool crashes the whole run.
-- Forgetting the footer, so the placeholder note is missing. Spot it: the table test fails on "PLACEHOLDERS".
+- Forgetting the footer, so the reference-price note is missing. Spot it: the table test fails on "REFERENCE PRICES".
 
 **Verify:** `python -m pytest tests/test_harness.py -q` from the learner folder. A pass shows four tests green. Read the output of the perfect-fake test by hand: all seven totals are 1.000.
 
@@ -1179,10 +1179,10 @@ Delivers: a plan-and-execute paradigm with a cleaned plan, the seven-paradigm re
 
 1. Why build the model outside the `try`? Good answer: a missing config must stop the run before any call; otherwise the table shows zero rows that look like results.
 2. Why does a failed row show zero calls, and how would you fix it? Good answer: the meter is inside the paradigm and lost on a crash; fix by passing the meter in from the harness or by storing the count on the exception.
-3. Why keep the cost in the table with the placeholder label? Good answer: the number is a formula with placeholder prices; the label stops it being quoted as real.
+3. Why keep the cost in the table with the reference-price label? Good answer: the number is a formula with reference prices; the label stops it being quoted as real.
 </details>
 
-**Done when:** the four harness tests pass and the table prints all seven rows with the placeholder footer.
+**Done when:** the four harness tests pass and the table prints all seven rows with the reference assumption footer.
 
 **Phase 7 end**
 
@@ -1192,7 +1192,7 @@ Delivers: a plan-and-execute paradigm with a cleaned plan, the seven-paradigm re
   <details><summary>Answer key (tutor only)</summary>The error row is visible in the table and in a footer line. The test checks that one broken paradigm leaves six real rows. Measure the error rate per paradigm over live runs.</details>
   2. Why is the planner's plan cleaned in code rather than repaired by another model call?
   <details><summary>Answer key (tutor only)</summary>Another call costs budget and adds its own errors. The clean rules are deterministic and test-covered, and the plan always has one step per company.</details>
-  3. Cost is a placeholder. What must change before you quote a cost per run, and what would you check?
+  3. Cost is a reference assumption. What must change before you quote a cost per run, and what would you check?
   <details><summary>Answer key (tutor only)</summary>Replace the prices in `config/prices.json` with the current rate card, keep the label accurate, and compare the estimate with provider usage on a few live runs (ADR-003).</details>
   4. Why does the harness build a fresh model per paradigm instead of sharing one?
   <details><summary>Answer key (tutor only)</summary>Isolation: one model object's state cannot leak between paradigms, and each run starts clean. The cost is a little construction time, which is small next to network calls. Discuss whether the reference's choice is worth it.</details>
@@ -1740,7 +1740,7 @@ Live runs cost real calls. Confirm with the learner before the first run, and st
 **Verify:** the learner runs `python -m app.harness` from the learner folder five times and pastes each table. A pass means five tables are recorded, every paradigm has a mean and min-max, and the ReAct mean is stated against 0.90.
 
 **Known reference issues:** `code/app/core/llminfo.py:22`: `load_dotenv()` may find a `.env` higher in the repo than the learner folder. Check which values the run used (names only, not values). `code/README.md:144`: `ChatAnthropic` keyword arguments, and the temperature `None` case, were written from memory. A first live error is most likely here. Read the error before changing the code.
-Prices are placeholders, so the cost column is a formula only (open-items table, `excersices/AWS-Capstone-Projects/README.md:66`).
+Prices are reference assumptions, so the cost column is a formula only (open-items table, `excersices/AWS-Capstone-Projects/README.md:66`).
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only)</summary>
@@ -1761,7 +1761,7 @@ Prices are placeholders, so the cost column is a formula only (open-items table,
 **Reference:**
 - `code/README.md:151` (token counts are estimates until phase 12; ADR-003), `:153` (error row reports zero calls), `:149-155` (open items)
 - `docs/DESIGN.md` section 10 (live evals) and section 11 (calls per paradigm)
-- `excersices/AWS-Capstone-Projects/README.md:66` (prices are placeholders)
+- `excersices/AWS-Capstone-Projects/README.md:66` (prices are reference assumptions)
 
 **Concepts to look up:** p95 latency (the 95th percentile of run times), mean and min-max, "score per call" and "score per millisecond", the ADR template (context, decision, alternatives, consequences).
 
@@ -1795,11 +1795,11 @@ Prices are placeholders, so the cost column is a formula only (open-items table,
 
 **Common mistakes:**
 - Quoting score per second for a method that is slow but accurate, to make it look good. Spot it: the constraint named first does not match the metric.
-- Treating the placeholder cost as a real figure. Spot it: a currency value with no rate card source.
+- Treating the reference assumption cost as a real figure. Spot it: a currency value with no rate card source.
 
 **Verify:** the learner checks the comparison table by hand against the five recorded tables. A pass means each number traces to a recorded run, and the ReAct gate (0.90 mean) is stated with its number. Also run the offline suite once more, from the learner folder: `python -m pytest -q`, expecting the full suite to stay green.
 
-**Known reference issues:** `code/README.md:151`: token counts are estimates until phase 12. The phase 12 check is the one this stage asks for. `code/README.md:153`: an error row reports `llm_calls = 0`. If any live row errored, the call column for that row is not a real count. `excersices/AWS-Capstone-Projects/README.md:66`: prices are placeholders, so cost figures are estimates.
+**Known reference issues:** `code/README.md:151`: token counts are estimates until phase 12. The phase 12 check is the one this stage asks for. `code/README.md:153`: an error row reports `llm_calls = 0`. If any live row errored, the call column for that row is not a real count. `excersices/AWS-Capstone-Projects/README.md:66`: prices are reference assumptions, so cost figures are estimates.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only)</summary>

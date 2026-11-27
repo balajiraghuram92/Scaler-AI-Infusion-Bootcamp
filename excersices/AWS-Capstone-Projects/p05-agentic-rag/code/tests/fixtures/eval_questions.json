@@ -1,0 +1,130 @@
+{
+  "_note": "FICTIONAL. Questions for the Ardenvale handbook fixture (tests/fixtures/ardenvale_handbook.md). expected_facts are exact substrings of that handbook; unanswerable items have none.",
+  "source": "tests/fixtures/ardenvale_handbook.md",
+  "questions": [
+    {
+      "id": "q01",
+      "question": "How much is the annual membership fee?",
+      "expected_route": "pdf",
+      "expected_facts": [
+        "480 credits"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "q02",
+      "question": "How many minutes does membership cover at no extra charge on each ride?",
+      "expected_route": "pdf",
+      "expected_facts": [
+        "30 minutes"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "q03",
+      "question": "What is the overtime charge per 15 minutes on a Mark III bike?",
+      "expected_route": "pdf",
+      "expected_facts": [
+        "8 credits"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "q04",
+      "question": "How many days after purchase can I cancel a membership for a full refund?",
+      "expected_route": "pdf",
+      "expected_facts": [
+        "14 days"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "q05",
+      "question": "How much is charged for a lost bike?",
+      "expected_route": "pdf",
+      "expected_facts": [
+        "300 credits"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "q06",
+      "question": "What hours are the stations open?",
+      "expected_route": "pdf",
+      "expected_facts": [
+        "06:00",
+        "22:00"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "q07",
+      "question": "How often must each bike be serviced?",
+      "expected_route": "pdf",
+      "expected_facts": [
+        "500 km",
+        "six months"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "q08",
+      "question": "Which bike model has disc brakes?",
+      "expected_route": "pdf",
+      "expected_facts": [
+        "Mark III"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "q09",
+      "question": "Are helmets supplied with the bikes?",
+      "expected_route": "pdf",
+      "expected_facts": [
+        "Helmets are not supplied"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "q10",
+      "question": "What is the support phone number?",
+      "expected_route": "pdf",
+      "expected_facts": [
+        "555-0100"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "q11",
+      "question": "Can a Mark II bike be ridden in heavy rain?",
+      "expected_route": "pdf",
+      "expected_facts": [
+        "must not be ridden in heavy rain"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "q12",
+      "question": "How soon must a crash be reported?",
+      "expected_route": "pdf",
+      "expected_facts": [
+        "24 hours"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "q13",
+      "question": "What is the weather forecast for tomorrow?",
+      "expected_route": "web",
+      "expected_facts": [],
+      "answerable": false
+    },
+    {
+      "id": "q14",
+      "question": "What did the city council vote on this morning?",
+      "expected_route": "web",
+      "expected_facts": [],
+      "answerable": false
+    }
+  ]
+}

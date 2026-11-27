@@ -17,6 +17,9 @@ app/
   prompts.py           one system prompt per agent (ROLE:<node> markers)
   core/llminfo.py      get_llm (fail fast; 60 s timeout, 2 retries), enquire_llm / enquire_text (LangChain only)
   store.py             SQLAlchemy 2.0 models: nps_runs, nps_callbacks
+  core/checkpoint.py   checkpointer by env: memory (default), sqlite, postgres (28 Nov)
+  memory.py            BaseStore for finished briefs, keys (briefs, user_id) (28 Nov)
+  followup.py          follow-up Q&A over the stored brief (28 Nov)
   graph.py             fixed-edge StateGraph wiring
   trace.py             LangChain callback: CALL and OUTPUT lines per model call
   cli.py               terminal run: answers both cards on stdin; --trace, --verbose, --log-dir, --survey
@@ -145,3 +148,22 @@ One line per change:
 - **Stretch picks:** two are chosen (the guardrail and the label-aware check), as the site asks. The older note that three picks are open is out of date.
 
 Test run 27 Nov: 65 passed. Fixed `app/trace.py` (chat models fire `on_llm_end`, not `on_chat_model_end`, so no OUTPUT lines appeared) and corrected the `--log-dir` assertion in `tests/test_cli.py` (the cards are shown on purpose; it now checks no CALL/OUTPUT lines and the reply last).
+
+## Closed in the 28 Nov build pass
+
+Offline only. Tests: 78 passed (65 before, 13 new). Nothing was run against a live Postgres or Azure.
+
+- **Checkpointer by env.** `app/core/checkpoint.py` (new): `CHECKPOINTER` = memory (default), sqlite (`CHECKPOINT_PATH`) or postgres (`CHECKPOINT_URL`). Missing values raise `ValueError` before any connection. `app/main.py` passes the saver to `build_graph`. Tests: `tests/test_checkpoint.py` (6), including a resumed thread on a new graph and saver.
+- **Per-user store for follow-ups (N7).** `app/memory.py` (new): `BaseStore` with namespace `(briefs, user_id)`; `build_store` is in memory unless a Postgres URL is given. `app/nodes/team.py` `save_run` saves the brief after approval only. `app/followup.py` (new): `answer_followup`, which refuses another user's thread. Tests: `tests/test_followup.py` (7).
+- **Churn thresholds.** PM decision recorded (28 Nov): reference default (house assumption); learner may change. Comment in `app/config.py`; DESIGN section 12 item 10.
+- **Requirements.** `langgraph-checkpoint-sqlite`, `langgraph-checkpoint-postgres`, `psycopg[binary]`, `psycopg-pool` added to `requirements.txt`.
+- **Docs.** ADR-006; DESIGN rows C3, C4, open questions 1, 8, 10, 11; PHASES P10 row and not-built list; STAGES Phase 10 rewritten with Stages 10.1 and 10.2.
+
+## Open items after the 28 Nov build pass
+
+- Live Postgres restart (approval card survives a process restart) and `PostgresStore` against a real server: not run.
+- No HTTP route for follow-up questions yet; `answer_followup` is a function only.
+- `CHECKPOINTER=sqlite` keeps approvals but the store stays in memory, so follow-ups do not survive a restart on that setting.
+- Churn thresholds: learner may change the 10% and 5% cut-offs; not per product.
+
+Test run 28 Nov: 78 passed.

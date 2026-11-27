@@ -490,7 +490,7 @@ Delivers: a guard that validates one command and a runner with `shell=False`, a 
 
 1. **Goal:** `kbshell/run.py` runs a validated command with `shell=False`, a timeout, an output cap, and returns the raw pages read. Refusals return exit code 2 and an `error:` line.
 2. **Files the learner creates or edits:** `app/kbshell/run.py`, `tests/test_kb_shell.py`.
-3. **Reference:** `code/app/kbshell/run.py:16-21` (`KbResult`), `23-62` (`execute_command`; refusal 29-32, subprocess 34-42, FileNotFound 43-49, Timeout 50-57, output cap 58-60, read paths 61-62). `code/tests/test_kb_shell.py:1-120` (fixture 22-29, allowed list 31-39, attack list 58-80, shell and timeout spies 96-116).
+3. **Reference:** `code/app/kbshell/run.py:16-21` (`KbResult`), `23-62` (`execute_command`; refusal 29-32, subprocess 34-42, FileNotFound 43-49, Timeout 50-55, output cap 59-60, read paths 61-62). `code/tests/test_kb_shell.py:1-120` (fixture 17-25, allowed list 28-39, attack list 46-65, shell and timeout spies 96-108).
 4. **Concepts to look up:** `subprocess.run(argv, shell=False, capture_output=True, text=True, timeout=...)`, `subprocess.TimeoutExpired`, `FileNotFoundError`, `monkeypatch.setattr`, `pytest.mark.parametrize`.
 5. **Concept questions before coding:**
    - Why return an error result instead of raising for a refused command?
@@ -592,7 +592,7 @@ Delivers: the system prompt, the two tools, `create_agent` with the middleware, 
 
 1. **Goal:** `agent/agent.py` builds `create_agent` with the two middleware and per-thread memory; `agent/events.py` turns the agent's streams into UI events.
 2. **Files the learner creates or edits:** `app/agent/agent.py`, `app/agent/events.py`, `tests/test_docs_agent.py`, and `tests/helpers_docs.py` (the scripted model).
-3. **Reference:** `code/app/agent/agent.py:24-41` (`build_agent`; tools 26, middleware 30-36, create_agent 33-41). `code/app/agent/events.py:16` (`PREVIEW_CHARS`), `19-51` (`stream_turn`; messages mode 28-31, updates mode 33-47, sources and finish 49-50). `code/tests/helpers_docs.py:1-102` (`ScriptedToolModel` 22-43, `tool_calls` 53-58, `build_fixture_site` 61-79, `run_turn` 82-95).
+3. **Reference:** `code/app/agent/agent.py:24-41` (`build_agent`; tools 26, `tutor_prompt` 28-30, middleware 35-38, create_agent 32-41). `code/app/agent/events.py:16` (`PREVIEW_CHARS`), `19-51` (`stream_turn`; messages mode 28-31, updates mode 33-47, sources and finish 49-50). `code/tests/helpers_docs.py:1-102` (`ScriptedToolModel` 22-43, `tool_calls` 53-58, `build_fixture_site` 61-79, `run_turn` 82-95).
 4. **Concepts to look up:** `langchain.agents.create_agent`, `langchain.agents.middleware` (`dynamic_prompt`, `ModelRequest`, `ToolCallLimitMiddleware` with `tool_name` and `run_limit`), `langgraph.checkpoint.memory.InMemorySaver`, `agent.astream(stream_mode=["messages", "updates"])`, `AIMessage.tool_calls`, `ToolMessage.artifact`.
 5. **Concept questions before coding:**
    - Why does a parallel step put two tool calls in one message?
@@ -648,7 +648,7 @@ Delivers: the six site acceptance tests (offline, mechanics), `site_api.py` (`GE
 
 1. **Goal:** `tests/test_site_acceptance.py` runs the six site tests through `stream_turn`, with the model scripted to make the tool choices the site expects.
 2. **Files the learner creates or edits:** `tests/test_site_acceptance.py`.
-3. **Reference:** `code/tests/test_site_acceptance.py:1-8` (docstring: mechanics, not quality), `13-20` (test 1), `23-37` (test 2, parallel), `40-49` (test 3, memory), `52-62` (test 4, KB shell then read), `65-77` (test 5, not covered), `80-84` (test 6, decline). Constants 11-14. Helper `_urls` 16-17.
+3. **Reference:** `code/tests/test_site_acceptance.py:1-8` (docstring: mechanics, not quality), `20-30` (test 1), `32-46` (test 2, parallel), `48-59` (test 3, memory), `61-72` (test 4, KB shell then read), `74-88` (test 5, not covered), `90-95` (test 6, decline). Constants 11-14. Helper `_urls` 16-17.
 4. **Concepts to look up:** `pytest` parametrized-free tests, `events_of` filtering, `answer_text`, `model.seen`, `tool_call` and `tool_calls` helpers.
 5. **Concept questions before coding:**
    - Why does each test script the model's tool choices?
@@ -734,6 +734,93 @@ Delivers: the six site acceptance tests (offline, mechanics), `site_api.py` (`GE
     3. What does `ask.py` share with the API? Points: the same `stream_turn` and the same `SiteState`.
     </details>
 13. **Done when:** the API tests pass and the learner can explain why the first event is `thread`.
+
+### Stage S7.3: The five unanswerable questions (scripted)
+
+1. **Goal:** when a question is outside the three docs, the tutor says the docs do not cover it, names what they do cover, gives no citation link, invents no steps, and makes at most one shell command.
+2. **Files the learner creates or edits:** `tests/test_unanswerable.py` (new). The fixture `tests/fixtures/unanswerable_questions.json` already exists (U1 to U5).
+3. **Reference:** `code/tests/test_unanswerable.py:16` (`CASES`, the five rows loaded from the fixture), `:17` (`KEYWORD`, one grep term per case), `:20-21` (`_refusal`, the scripted "not covered" reply that names `may_offer[0]`), `:24-33` (the parametrised test `test_unanswerable_case_gets_not_covered_and_no_citation`: the answer has "do not cover", no `http`, no code fence and no numbered step), `:36-48` (the parametrised test `test_unanswerable_case_makes_no_more_than_one_kb_command`: one `run_kb_command` at most). Helpers: `code/tests/helpers_docs.py` (`build_fixture_site`, `run_turn`, `answer_text`, `events_of`, `tool_call`, `text`).
+4. **Concepts to look up:** `pytest.mark.parametrize` with `ids=`, `json.loads` on a `Path.read_text`, `re.search(..., re.M)` for a numbered line, and what "a scripted model" can and cannot prove.
+5. **Concept questions before coding:**
+   - Why does a scripted reply test the wiring and not the answer quality?
+   - Why does the no-citation check look for `http` in the answer and not in the sources panel?
+   - Why is the grep term per case in a dictionary and not taken from the question?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. The model is scripted, so the test proves the tutor passes the reply through, runs the expected tools, and that the checks catch a bad reply. Quality needs the live run (S9).
+2. The sources panel lists what the search returned. A link in the answer is the citation the learner sees. The fixture's "no citation" means no link in the answer.
+3. The question wording is the learner's. A fixed term keeps the command predictable and the test stable.
+
+</details>
+
+6. **Pseudocode:**
+   1. Load the five rows from the fixture; assert each `expected` is `not_covered`.
+   2. Script two steps: one `retrieve_tutor_context` call, then the refusal text built from `may_offer[0]`.
+   3. Run one turn through `run_turn` with no source filter, so all three sources are searched.
+   4. Assert: "do not cover" in the answer; no `http` in the answer; no code fence; no line that starts with a number and a dot.
+   5. For the shell test, script one `run_kb_command` with `grep -rn -i -m 20 <term> raw`, then count the `run_kb_command` tool-call events and assert the count is at most one.
+7. **Learner writes:** the two test functions, and `_refusal`. The learner then checks the five fixture rows against the site's acceptance test 5.
+8. **Review checklist (tutor):**
+   1. Each test is parametrised over the five ids, and the ids show in the test report.
+   2. The assertions check the answer text, not only the event types.
+   3. The shell test counts tool-call events, not the script length.
+   4. No test calls a network or a live model.
+9. **Common mistakes:**
+   - Asserting only the tool calls, so a confident wrong answer passes. Spot: the `answer_text` assertions.
+   - Checking `sources` for a link. The sources panel is retrieval data. Spot: the `"http" not in answer` line.
+   - Using a question word as the grep term, which can match nothing and hide a real miss. Spot: `KEYWORD`.
+10. **Verify:** `python -m pytest tests/test_unanswerable.py -q`. Pass: 10 passed (five cases, two tests each).
+11. **Known reference issues:** the test is scripted, so it cannot catch a live model that cites a page while saying "not covered". The live check is S9.2 (faithfulness and citation count on the five cases). The `may_offer` text is shown in the reply, so the refusal names real topics the docs cover.
+12. **Recall questions (answer after the stage):**
+    1. Why does "do not cover" appear in the scripted reply and not in a fixed program message? <details><summary>Points</summary>The reply is the model's output. The test checks the tutor's wording contract, so a model that drifts shows up in S9.</details>
+    2. What does a citation look like to the learner? <details><summary>Points</summary>A link in the answer text, from the tool's URL. Sources are the list of what was searched.</details>
+    3. Why at most one shell command here, when the cap is eight? <details><summary>Points</summary>The cap is a safety limit. The expected behaviour for an out-of-scope question is one check that finds nothing, so a second command would be wasted cost.</details>
+13. **Done when:** `tests/test_unanswerable.py` passes (10 tests), and the five cases are listed in DESIGN section 12, item 8 as closed.
+
+### Stage S7.4: Planned unit tests (chunks, RRF, source filter, config, API check)
+
+1. **Goal:** pin the unit behaviour that the design relies on and that no earlier test covered directly: the token budget of packed chunks, RRF edge cases, the source filter before the top N, the pinned limits, and the source list rule.
+2. **Files the learner creates or edits:** `tests/test_planned_units.py` (new).
+3. **Reference:** `code/tests/test_planned_units.py:26-29` (`count_tokens`: length over four, plus one), `:32-36` (packed chunks stay within the target), `:39-44` (a long prose section is cut at lines, no word lost; the heading words stay in the first piece), `:47-50` (RRF: a chunk in both lists beats a chunk in one list), `:53-55` (RRF uses positions only, and `k` is a parameter), `:58-64` (`MemoryDocIndex.dense` filters by source before the limit), `:67-70` (three sources with `https` URLs that end in `/`), `:73-75` (pinned limits: chunk 600, dense 15, BM25 15, RRF 60, final 6, budget 4000, shell limit 8, timeout 8, output 12,000), `:78-79` (`check_sources(None)` means all), `:82-83` (duplicates dropped, order kept). Source code: `code/app/pipeline/packing.py:11-13`, `code/app/pipeline/chunking.py:59-75`, `code/app/search/fusion.py:10-16`, `code/app/search/doc_index.py:35-52`, `code/app/docs_config.py:54-66`, `code/app/site_api.py:36-45`.
+4. **Concepts to look up:** `ast`-free testing by behaviour, `1 / (k + rank)` with rank from 1, a dictionary of pinned constants compared as a tuple, and why the owner-filter isolation test lives in `test_acceptance.py` (it needs the lesson graph).
+5. **Concept questions before coding:**
+   - Why is a test that pins `DENSE_TOP_K` useful when the test only reads a constant?
+   - Why does the dense filter have to run before the limit?
+   - Why do RRF tests use positions, not scores?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. A changed limit changes cost, latency and recall. Pinning it makes the change a deliberate edit, with a DESIGN update.
+2. If the limit comes first, a source with few chunks loses its matches to other sources, and the learner gets an empty answer with no error.
+3. RRF is built to avoid score scales. Scores would test the arithmetic of the scale, not the fusion rule.
+
+</details>
+
+6. **Pseudocode:**
+   1. `count_tokens`: the empty string gives 1; four characters give 2; 400 characters give 101.
+   2. `pack_sections` with a target of 60: every piece counts within 60, and there is more than one piece.
+   3. A 15-line section of 20 words each, target 40: more than one piece, and the words add up to 300 plus the two heading words.
+   4. `rrf([["a","b"],["b","c"]])`: `b` scores above `a` and `c`; `rrf([["a"]], k=0)` gives 1.0; empty lists give an empty dict.
+   5. Five `trl` rows closer to the query, two `peft` rows, `dense(..., {"peft"}, limit=2)` returns the two `peft` rows.
+   6. Check the source keys, the URL form, and the pinned constants.
+   7. `check_sources(None)` returns all keys; `["trl","peft","trl"]` returns `["trl","peft"]`.
+7. **Learner writes:** the functions above, and a new test for one more edge case of their choice (for example, `apply_budget` with no passages).
+8. **Review checklist (tutor):**
+   1. Each assertion has a comment that says what the rule is, not what the number is.
+   2. No test depends on a network or on the fake embedder's random values (the dense test uses hand-set vectors).
+   3. The heading-word count in the long-prose test is explained in a comment.
+9. **Common mistakes:**
+   - Writing the RRF expected value with rank zero, so the score is `1/k`. Spot: rank starts at 1 in `fusion.py`.
+   - Setting the dense vectors from the fake embedder, which makes the test depend on hashing. Spot: `[1.0, 0.0]` in the test.
+   - Counting the heading words as lost content. Spot: `heading_words` in the long-prose test.
+10. **Verify:** `python -m pytest tests/test_planned_units.py -q`. Pass: 10 passed.
+11. **Known reference issues:** the owner-filter test that DESIGN item 9 asks for first is the lesson's `test_user_a_cannot_read_user_b_thread_or_notes` in `tests/test_acceptance.py`, not here. The docs tutor has no per-user data, so its isolation rule is the source filter (tested above). The chunker budget test uses a small target; the production target of 600 tokens is pinned, not measured on the real corpus (S9).
+12. **Recall questions (answer after the stage):**
+    1. Why does the source filter need to run before the limit? <details><summary>Points</summary>A limit applied first keeps the top matches of other sources, so the chosen sources can return nothing.</details>
+    2. What does RRF with `k = 60` give a chunk found at rank 1 by one list? <details><summary>Points</summary>1 / 61, about 0.0164.</details>
+    3. Why is the token count a rough `len // 4 + 1`? <details><summary>Points</summary>It is fast and needs no tokenizer. It is only a budget, so an error of a few tokens is harmless, as the docs_config comment says.</details>
+13. **Done when:** `tests/test_planned_units.py` passes (10 tests), and DESIGN section 12, item 9 is marked closed for these items.
 
 **Phase S7 end.** Evidence Ledger prompt: *Ran & Passed* (six acceptance tests, API tests, formatter), *Read statically* (router and lifespan wiring), *Untested* (a real server, real SSE over the network, the real model).
 
@@ -941,7 +1028,7 @@ Delivers: live numbers, the acceptance transcript, the README setup, and the ret
 
 1. **Goal:** the README gives a five-command setup; the shell attack list is re-run against the installed OS; the retro is written from measured numbers.
 2. **Files the learner creates or edits:** the learner's `README.md` (setup in five commands, live-run section in the learner's words), `docs/retro.md`.
-3. **Reference:** `code/README.md` (offline block, live block, verify-on-first-install list, known gaps, fix-pass section). `code/tests/test_kb_shell.py:58-80` (attack list to re-run).
+3. **Reference:** `code/README.md` (offline block, live block, verify-on-first-install list, known gaps, fix-pass section). `code/tests/test_kb_shell.py:46-65` (attack list to re-run).
 4. **Concepts to look up:** `curl -N` for SSE, `uvicorn --port`, the difference between `/health` and a real answer, a retro table.
 5. **Concept questions before coding:**
    - What does `/health` prove and not prove?

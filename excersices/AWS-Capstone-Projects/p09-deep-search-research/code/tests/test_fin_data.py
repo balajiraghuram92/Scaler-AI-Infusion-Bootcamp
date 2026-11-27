@@ -14,9 +14,16 @@ def test_table_cells_become_millions_with_negatives_and_units():
     assert parse_amount("1,234,500 thousand") == Decimal("1234.5")
 
 
-def test_a_footnote_marker_is_refused_and_so_is_text():
-    with pytest.raises(ValueError, match="footnote"):
-        parse_amount("(1)")  # the site's trap: '(1)' looks like minus one
+def test_a_bare_parenthesised_number_is_positive_unless_the_row_is_accounting():
+    # 28 Nov decision: '(12)' with no $, comma or decimal stays positive, so a footnote is never a negative.
+    assert parse_amount("(1)") == Decimal("1.0")
+    assert parse_amount("(12)") == Decimal("12.0")
+    assert parse_amount("(12)", accounting_row=True) == Decimal("-12.0")
+    assert parse_amount("(1,234)") == Decimal("-1234.0")  # a comma makes it a clear accounting negative
+    assert parse_amount("($12)") == Decimal("-12.0")  # a dollar sign makes it a clear accounting negative
+
+
+def test_text_and_unbalanced_parentheses_are_still_refused():
     with pytest.raises(ValueError):
         parse_amount("twelve")
     with pytest.raises(ValueError):

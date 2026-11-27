@@ -22,6 +22,9 @@ class DiligenceState(TypedDict, total=False):
     started_at: float
     plan_error: str | None  # plan
     checks: list[CheckSpec]  # plan
+    plan_attempts: int  # review: planner calls reviewed so far (at most MAX_PLAN_ATTEMPTS)
+    plan_accepted: bool  # review: False sends the plan back once more with review_notes
+    review_notes: str  # review: the reviewer's one-sentence reason, given to the planner
     round: int  # plan sets 1; evaluate raises it to 2 when it reopens unknown checks
     open_checks: list[str]  # evaluate: check ids sent to a second round
     tokens: Annotated[list[int], operator.add]  # tokens per model call (plan, workers, narrate)

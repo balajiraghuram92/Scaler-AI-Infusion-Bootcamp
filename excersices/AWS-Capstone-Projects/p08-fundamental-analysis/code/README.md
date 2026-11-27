@@ -143,3 +143,14 @@ Scope from the site page was added to `docs/DESIGN.md` (92 rows). Code, tests an
 | `cli.py` now takes an injected LLM factory | Fixed in the fix pass (`tests/test_cli.py`) |
 
 Test run 27 Nov: 151 passed (fixed: tests/test_numbercheck.py fraction-as-percent case now builds its allowed list with allowed_values, the production path; the test had skipped the x100 step).
+
+## Closed in the 28 Nov build pass
+
+- Number words in the narrative check (`app/numbercheck.py`): zero to ninety-nine, checked only before a unit word. Test: `tests/test_numbercheck.py`.
+- PM thesis check (`app/synthesis.py` `_thesis_numbers_missed`): a thesis number the metrics do not hold drops the thesis and sets `pm_error`. Test: `tests/test_thesis_check.py`.
+- Exponential backoff (`app/retry.py`, base 1 s, doubling; sleep injectable; the suite sets base to 0). Test: `tests/test_analyst_retry.py`.
+- Per-run USD cap (`app/budget.py`, default 0.05 USD at the small tier, checked before each call). Test: `tests/test_budget.py`.
+- Sensitivity table for the stated DCF choices (`app/sensitivity.py`, table in `docs/DESIGN.md` section 12). Test: `tests/test_sensitivity.py`.
+- Decisions for open items 1, 4 and 9 recorded in `docs/DESIGN.md` section 12.
+
+Test run on 28 Nov: `pytest -q -p no:cacheprovider .` from `code/`, 173 passed.

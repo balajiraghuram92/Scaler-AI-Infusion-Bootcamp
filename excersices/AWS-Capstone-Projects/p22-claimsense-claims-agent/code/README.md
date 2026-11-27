@@ -1,6 +1,6 @@
 # ClaimSense (P22): motor claims agent code
 
-Status: **written, not run.** Nothing in this folder has been installed, executed or tested. The learner runs the offline tests first, then the live steps. All names, clauses, claims and amounts are **fictional** except the worked numbers the site gives (noted in the test files).
+Status: the **offline suite ran on 28 Nov 2026** (151 passed after the 28 Nov build pass; see the list below). Nothing has been run live: no server, no Azure, no real LLM. The learner runs the live steps. All names, clauses, claims and amounts are **fictional** except the worked numbers the site gives (noted in the test files).
 
 ## What it does
 
@@ -19,7 +19,7 @@ intake → motor_extract (reader reads the claim form, survey and FIR) → motor
 - A reviewer whose action differs from the AI recommendation must give a note, or the route returns 400 before any state change.
 - Claims and graph checkpoints live in SQLite, so a waiting claim survives a restart (ADR-007).
 - Every step appends to an audit trail (step, user id, time, summary, tokens).
-- Every claim read filters by `user_id` from the `X-User-Id` header. The body cannot set `user_id`. `GET /api/claims` lists only the caller's claims.
+- Every claim read filters by `user_id` from the signed bearer token (`Authorization: Bearer`, ADR-009). The body cannot set `user_id`. `GET /api/claims` lists only the caller's claims.
 - Motor claims get a customer letter from a template (`domain/letter.py`) at finish. It is in the claim detail as `letter`.
 
 Design: `../docs/DESIGN.md` (section 0 maps every item on the site page). Phases: `../docs/PHASES.md`. Decisions: `../docs/adr/`.
@@ -30,7 +30,7 @@ Design: `../docs/DESIGN.md` (section 0 maps every item on the site page). Phases
 code/
   app/
     main.py              create_app(llm, policy_path, db_path, reader): FastAPI app, SQLite checkpointer, fail-fast config
-    auth.py              X-User-Id, X-User-Roles, require_reviewer (dev stand-ins)
+    auth.py              signed bearer tokens (HMAC-SHA256): get_identity, issue_token, require_reviewer
     schemas.py           Pydantic contracts (request models forbid extra fields)
     schemas_motor.py     MotorFacts and SurveyLine: what a document reader returns
     api/claims.py        POST /claims, GET /claims, GET /claims/{id}, POST /claims/{id}/resume (reviewer role, override note)
@@ -42,10 +42,12 @@ code/
                            readers.py                  DocumentReader protocol, read_motor_facts (merge, disagreement raises)
                            normalise.py, motor.py (age_in_months, assess_lines, assess_claim), policy_check.py,
                            motor_fraud.py, motor_route.py, letter.py                       (fix pass)
-    graph/               state.py, deps.py (reader), build.py (wiring), nodes_intake.py, nodes_decision.py,
+    graph/               state.py, deps.py (reader), build.py (wiring), nodes_intake.py, nodes_coverage.py, nodes_decision.py,
                          nodes_review.py (reviewer gate, finish with letter), nodes_motor.py, nodes_motor_route.py
     store.py             claim repository on SQLite (per-user filter on every call, except the reviewer lookup)
-  evals/scorecard.py     scorecard metrics over labelled rows (no runner yet)
+  app/scorecard.py       runner: the 20 labelled claims through the graph with fakes (python -m app.scorecard, from code/)
+  data/claims_pack.json  the 20 labelled motor claims (7 approve, 5 reject, 4 escalate, 4 fraud), fictional
+  evals/scorecard.py     scorecard metrics over labelled rows
   tests/               offline pytest; fixtures/ holds the FICTIONAL policy, 4 general claims, 3 motor claims
                        fakes.py: FakeDocumentReader
   deploy/main.bicep    Azure Container Apps (registry, environment, app, Key Vault reference by name), one replica
@@ -95,16 +97,20 @@ Test files and what they cover:
 | `test_motor_api.py` | `GET /api/claims` scoped by user (cross-user test); 400 for an override without a note, claim still waiting; the owner's own id with the reviewer header is 403 on a motor claim; letter in the detail; no reader gives 422 | open-items pass |
 | `test_readers.py` | partial reads merge; documents that disagree raise; the FIR date is its own field; a missing field and a bad time raise | open-items pass |
 | `test_age_and_prices.py` | vehicle age in whole months (38 for CLM-1001); `cost_inr` on a worked example (Rs. 0.35) | open-items pass |
+| `test_auth_tokens.py` | signed tokens: forged role and user id headers ignored; expired, tampered, wrong-secret, missing and malformed tokens are 401; the secret fails fast | 28 Nov |
+| `test_api_intake.py` | body cannot set the user id (422); negative amount (422); clear approve; unknown claim (404); health; provider timeout (503) | 28 Nov (moved out of `test_api.py`) |
+| `test_policy_failed_approval.py` | a reviewer cannot approve a policy-failed motor claim: 400 at the API with no state change, `PolicyFailedApprovalError` in the graph; reject still allowed | 28 Nov |
+| `test_scorecard_runner.py` | the 20 labelled claims: 7/5/4/4 split, no errors, every label matched, scorecard numbers, exact payables, Rs. 0.35 per model call and Rs. 0.30 average, per-outcome report | 28 Nov |
 
 The tests use `GenericFakeChatModel` with scripted JSON replies and `FakeDocumentReader` with scripted fields. They do not read `.env`.
 
 ## Live run (later, not run)
 
-1. Copy `.env.example` to `.env` and fill in the values. The names are `AZURE_HAIKU_ENDPOINT`, `AZURE_HAIKU_MODEL_NAME`, `AZURE_API_KEY`, `POLICY_PATH`, and optionally `CLAIMSENSE_DB_PATH`.
+1. Copy `.env.example` to `.env` and fill in the values. The names are `AZURE_HAIKU_ENDPOINT`, `AZURE_HAIKU_MODEL_NAME`, `AZURE_API_KEY`, `POLICY_PATH`, `CLAIMSENSE_TOKEN_SECRET` (at least 32 characters; the API will not start without it), and optionally `CLAIMSENSE_DB_PATH`.
 2. Start the API: `uvicorn app.main:create_app --factory --port 8000`. Motor claims need a document reader, which is not written, so this step covers general claims only.
-3. Create a claim: `POST /api/claims` with `X-User-Id: <uuid>` and the claim fields from `tests/fixtures/claims.json`.
+3. Create a claim: `POST /api/claims` with `Authorization: Bearer <claimant token>` and the claim fields from `tests/fixtures/claims.json`. Mint a token locally (dev only; production uses the identity provider): `python -c "import os, uuid; from app.auth import issue_token; print(issue_token(os.environ['CLAIMSENSE_TOKEN_SECRET'], uuid.UUID('<your uuid>'), 'claimant'))"`.
 4. Stop the server and start it again. The waiting claim must still be there (`GET /api/claims/{id}` as its owner).
-5. Read `review.payload_hash` as the owner. Resume as a reviewer: `POST /api/claims/{id}/resume` with `X-User-Id: <reviewer uuid>`, `X-User-Roles: reviewer`, and body `{"action": "approve" | "reject", "note": "...", "payload_hash": "..."}`. The owner's call returns 403. An override with no note returns 400.
+5. Read `review.payload_hash` as the owner. Resume as a reviewer: `POST /api/claims/{id}/resume` with a reviewer token (`issue_token(..., uuid.UUID('<reviewer uuid>'), 'reviewer')`), and body `{"action": "approve" | "reject", "note": "...", "payload_hash": "..."}`. The owner's call returns 403. An override with no note returns 400.
 6. Teardown (Azure): `RESOURCE_GROUP=<name> bash deploy/teardown.sh`. It deletes the whole group, which cannot be undone. The script is written and has not been run.
 
 ## Closed in the 27 Nov open-items pass
@@ -144,12 +150,29 @@ The tests use `GenericFakeChatModel` with scripted JSON replies and `FakeDocumen
 - **Auth:** `X-User-Id` and `X-User-Roles` are dev headers. Any caller can send any role (DESIGN.md section 12, item 9).
 - **Container and deploy:** the Dockerfile is checked statically, not built. The Bicep is not compiled or deployed. The Key Vault role for the app's identity is not in the template. The teardown script is not run.
 
+## Closed in the 28 Nov build pass
+
+- **Signed tokens (DESIGN section 12, item 15; ADR-009):** `app/auth.py` verifies an HMAC-SHA256 bearer token (`sub`, `role`, `exp`) signed with `CLAIMSENSE_TOKEN_SECRET`. The user id and role come only from the token. `X-User-Id` and `X-User-Roles` are not read. `create_app` fails fast when the secret is unset or under 32 characters. Tests: `test_auth_tokens.py`. The API tests now mint tokens with `tests/helpers.py:bearer`.
+- **Item 9 (headers as identity):** closed by the token change above. A forged role or id header is ignored (`test_forged_role_header_is_ignored`, `test_forged_user_id_header_is_ignored`).
+- **Item 16 (reviewer approves a policy-failed motor claim):** refused with 400 before `begin_resume` (`domain/motor_route.py:approval_blocked_by_policy`, `api/claims.py`), and by `PolicyFailedApprovalError` in `graph/nodes_review.py`. Reject is still allowed. Tests: `test_policy_failed_approval.py`.
+- **Split of `nodes_decision.py` (was 167 lines):** coverage and citation nodes moved to `graph/nodes_coverage.py`; `nodes_decision.py` is 104 lines.
+- **Labelled pack and runner (item 13 in part):** `data/claims_pack.json` (20 motor claims, fictional; expected payables computed by hand, not read from the app) and `app/scorecard.py` (`python -m app.scorecard`). Offline result: 20 of 20 right, Rs. 0.30 per claim on the fixed 2,500 in and 300 out estimate. The pack has motor claims only, because the site's scope is motor. Test: `test_scorecard_runner.py`.
+- **Repeat claimant through the repository (DESIGN row 43, M1):** `make_motor_fraud` counts the user's earlier claims on the policy from the repository in 12 months. Tests: `test_repeat_claimant_repo.py` (3 items). The CLM-1018 example is not in any data pack and is not tested.
+- **Policy fixture:** two fictional policies added (`MP-1003` zero depreciation, 1600 cc; `MP-1004` 1200 cc, active from 1 Mar 2026) in `tests/fixtures/policy.json`.
+- **Test split:** the intake and health tests moved from `test_api.py` to `test_api_intake.py` to keep both under 150 lines.
+- **Docs:** DESIGN section 9 rows and section 12 items 9, 13, 15, 16; ADR-009; STAGES Phase F8 (four stages) and the stale line references in Stages 3.1 to 7.3; PHASES F8 row.
+
+Offline suite on 28 Nov 2026: 151 passed (`python -m pytest -o addopts="" -p no:cacheprovider .`, run from `code/`; 148 before the repeat-claimant test).
+
 ## Open items
 
-1. Roles and user ids come from headers. A caller can send a different id with the reviewer header (DESIGN.md section 12, items 9 and 15: signed tokens, an open decision).
+1. Tokens are a local signer. No login endpoint exists, a token is valid until it expires (no revocation), and the secret is the trust root. Production needs Entra ID tokens and the secret in Key Vault; the Bicep does not wire the app identity to Key Vault yet (DESIGN.md section 12, item 15).
 2. A reviewer cannot read a claim they do not own, so the reviewer screen has no payload hash (DESIGN.md section 12, item 8).
 3. A reviewer can approve a motor claim whose policy check failed, and the letter then says "unable to approve" (DESIGN.md section 12, item 16).
-4. The LLM document reader, the scorecard runner and the 20-claim labelled pack are not written.
-5. Nothing is installed, run or measured: call counts, prices, LLM behaviour and pinned versions are unchecked.
+4. The LLM document reader and the portal are not written. The scorecard runner and the 20-claim pack are written and run on fakes only; a live model run is not done.
+5. `tests/test_graph_flow.py` is 154 lines, over the 150-line guideline. It was not touched on 28 Nov.
+6. Nothing is run live or measured: call counts, prices, LLM behaviour and pinned versions are unchecked. The offline suite and the fake scorecard run are the only runs.
 
 Test run 27 Nov: 131 passed (1 failure fixed: tests/test_restart.py now calls SqliteSaver(conn).setup() before checking the checkpoint table, because the library creates tables lazily; langgraph-checkpoint-sqlite pinned to 3.1.3).
+
+Test run 28 Nov: 151 passed (offline, fakes only).

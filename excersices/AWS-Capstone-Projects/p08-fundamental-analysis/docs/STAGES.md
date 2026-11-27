@@ -288,7 +288,7 @@ The P2 references below point at the final files. In P2, use only the lines that
 
 **Files the learner creates or edits:** `app/schemas.py`, `tests/test_metrics_stance.py` (the first four tests only: the fixture is valid; years must be ascending; money as a JSON number is refused; and the `load` helper).
 
-**Reference:** `code/app/schemas.py:13-20` (`_refuse_json_number` and `DecimalStr` at 17), `:23-24` (`MissingInputError`), `:27-44` (`YearStatement`; the balance-sheet fields 37-44 come in P7), `:47-51` (`MarketData`; `eps_forward` at 51 comes in P7), `:79-106` (`CompanyFinancials` with the validator at 89-94 and the properties at 96-106). Tests: `code/tests/test_metrics_stance.py:12-13` (load), `:16-19`, `:82-86`.
+**Reference:** `code/app/schemas.py:13-20` (`_refuse_json_number` and `DecimalStr` at 20), `:23-24` (`MissingInputError`), `:27-44` (`YearStatement`; the balance-sheet fields 37-44 come in P7), `:47-51` (`MarketData`; `eps_forward` at 51 comes in P7), `:79-106` (`CompanyFinancials` with the validator at 89-94 and the properties at 96-106). Tests: `code/tests/test_metrics_stance.py:12-13` (load), `:16-19`, `:82-86`.
 
 **Concepts to look up:** `typing.Annotated`; `pydantic.BeforeValidator`; `pydantic.Field` with `ge`, `gt`, `min_length`, `max_length`; `pydantic.model_validator(mode="after")`; `datetime.date`; `pydantic.ValidationError` (a subclass of ValueError); `@property`.
 
@@ -413,7 +413,7 @@ Delivers the reply parser in `narrative.py`, the prompt builders in `prompts.py`
 
 **Files the learner creates or edits:** `app/narrative.py`, `tests/test_narrative.py`.
 
-**Reference:** `code/app/narrative.py:13` (`T`), `:16-18` (`LLMAnalystJSON`), `:21-23` (`LLMSynthesisJSON`), `:26-31` (`parse_json_text`; the fence strip is at 28-30), `:34-36` (`ask_json`). Tests: `code/tests/test_narrative.py:1-25`.
+**Reference:** `code/app/narrative.py:15` (`T`), `:16-18` (`LLMAnalystJSON`), `:21-23` (`LLMSynthesisJSON`), `:26-31` (`parse_json_text`; the fence strip is at 28-30), `:34-36` (`ask_json`). Tests: `code/tests/test_narrative.py:1-25`.
 
 **Concepts to look up:** `langchain_core.language_models.BaseChatModel`; `langchain_core.messages.SystemMessage` and `HumanMessage`; `BaseModel.model_validate_json`; `str.strip`; `str.removeprefix`; `Field(min_length, max_length)`; `typing.TypeVar(bound=BaseModel)`; `await llm.ainvoke(...)`.
 
@@ -590,7 +590,7 @@ Delivers the analyst specs and runner, the graph wiring (parallel edges out of `
 
 **Files the learner creates or edits:** `app/graph.py`, `app/synthesis.py` (happy path only), `tests/test_graph.py` (the fan-out test and the PM prompt test, with four lenses).
 
-**Reference:** `code/app/graph.py:19-28` (`prepare`), `:31-42` (`build_graph`; the fan-out edge is at 39, the fan-in edge at 40). `code/app/synthesis.py:18-24` (`PM_ROLE`, `PM_INSTRUCTIONS`, `ORDER`, `POINTS`), `:26-33` (`verdict_for`), `:36-75` (the PM node; the happy path is inside it, and the early return and failure branches belong to Stage 5.1), `:78-82` (`_labels`). `code/tests/test_graph.py:25-33` (the fan-out test; in the final file it is named `test_fan_out_runs_each_analyst_once_then_the_pm_once`), `:35-46` (the PM receives test; in the final file it is `test_pm_receives_all_five_reports_and_the_rating`, which adds the news marker and the rating line in P9 and P10).
+**Reference:** `code/app/graph.py:19-28` (`prepare`), `:32-46` (`build_graph`; the fan-out edge is at 44, the fan-in edge at 45). `code/app/synthesis.py:18-24` (`PM_ROLE`, `PM_INSTRUCTIONS`, `ORDER`, `POINTS`), `:26-33` (`verdict_for`), `:36-75` (the PM node; the happy path is inside it, and the early return and failure branches belong to Stage 5.1), `:78-82` (`_labels`). `code/tests/test_graph.py:25-33` (the fan-out test; in the final file it is named `test_fan_out_runs_each_analyst_once_then_the_pm_once`), `:35-46` (the PM receives test; in the final file it is `test_pm_receives_all_five_reports_and_the_rating`, which adds the news marker and the rating line in P9 and P10).
 
 **Concepts to look up:** `langgraph.graph.StateGraph`; `START`; `END`; `StateGraph.add_node`; `StateGraph.add_edge`; `StateGraph.compile`; `graph.ainvoke`; `asyncio.run`; `collections.Counter`; `pydantic.ValidationError`.
 
@@ -713,7 +713,7 @@ Delivers the PM's error branches and the analyst error paths. Done when: `test_m
 
 **Files the learner creates or edits:** `app/analysts.py` (the error branches in `analyst_report`), `tests/test_graph.py` (`test_missing_input_gives_five_error_reports_and_no_llm_calls`, `test_missing_market_data_fails_only_the_valuation_analyst`, `test_bad_json_from_one_analyst_is_an_error_report`, `test_provider_exception_in_one_analyst_is_isolated`).
 
-**Reference:** `code/app/analysts.py:68-105`: the input_error guard and the no-financials guard at the top (69-73), the compute try with `except (ValueError, ArithmeticError)` (74-78), the narrative try with `except Exception` (83-91, now inside the retry loop from Stage 5.3). `code/tests/test_graph.py:58-66`, `:68-81`, `:102-112`, `:114-121`.
+**Reference:** `code/app/analysts.py:68-105`: the input_error guard and the no-financials guard at the top (77-83), the compute try with `except (ValueError, ArithmeticError)` (85-88), the narrative try with `except Exception` (97-105, now inside the retry loop from Stage 5.3). `code/tests/test_graph.py:58-66`, `:68-81`, `:102-112`, `:114-121`.
 
 **Concepts to look up:** `try` and `except` with a tuple of exception types; `AnalystReport.failed`; `MissingInputError`; `ArithmeticError`; `copy.deepcopy`; `del` on a dict key.
 
@@ -750,7 +750,7 @@ Delivers the PM's error branches and the analyst error paths. Done when: `test_m
 **Verify:** `python -m pytest tests/test_graph.py -q`. Pass: the graph tests pass. Then `python -m pytest -q` for the whole offline suite. Check the count against the file list before reporting it.
 
 **Known reference issues:**
-- `code/app/analysts.py:74-78` catches only ValueError and ArithmeticError in the compute try. Any other exception in compute fails the whole run. The reference README calls this deliberate and asks for a review.
+- `code/app/analysts.py:85-88` catches only ValueError and ArithmeticError in the compute try. Any other exception in compute fails the whole run. The reference README calls this deliberate and asks for a review.
 - `code/app/analysts.py:90` catches `Exception` around the LLM call. The reference README calls this deliberate. Since 27 Nov the call is retried once (Stage 5.3).
 - No request timeout (`code/app/core/llminfo.py:27`). DESIGN section 9 lists the timeout as not covered offline, and section 12, item 4 leaves retries and timeouts open.
 
@@ -769,7 +769,7 @@ Delivers the PM's error branches and the analyst error paths. Done when: `test_m
 
 **Files the learner creates or edits:** `app/numbercheck.py` (new), `app/analysts.py` (the retry loop in `analyst_report`), `tests/test_numbercheck.py` (new), `tests/test_analyst_retry.py` (new). `tests/test_graph.py::test_provider_exception_in_one_analyst_is_isolated` now expects two calls for the failing lens.
 
-**Reference:** `code/app/numbercheck.py:14` (`NUMBER`), `:17-23` (`allowed_values`), `:26-35` (`unmatched`). `code/app/analysts.py:25` (`MAX_ATTEMPTS`), `:80-105` (the allowed set, the retry loop, the number check and the ok return). `code/tests/test_numbercheck.py:8-34`, `code/tests/test_analyst_retry.py:18-50`.
+**Reference:** `code/app/numbercheck.py:17` (`NUMBER`), `:32` (`allowed_values`), `:62-69` (`unmatched`). `code/app/analysts.py:30` (`MAX_ATTEMPTS`), `:80-105` (the allowed set, the retry loop, the number check and the ok return). `code/tests/test_numbercheck.py:8-34`, `code/tests/test_analyst_retry.py:18-50`.
 
 **Concepts to look up:** a regex lookbehind `(?<![\w.])`; `Decimal.scaleb`; `Decimal` quantize with `ROUND_HALF_EVEN` (`app/ratios.py:round_to`); a `for` loop with `continue` and early `return`; `str.join`.
 
@@ -1741,3 +1741,89 @@ Covers the scope rows marked Later (DESIGN scope rows 18, 41, 67 to 70 and 77 to
   2. Why put a human approval on the DCF inputs and not on the rating? <details><summary>Answer hint</summary>The inputs are the judgement the model cannot make. The rating is a table on those inputs, so approving the inputs governs the rating too.</details>
   3. What is the simplest memory that answers "what changed since last quarter"? <details><summary>Answer hint</summary>A table of briefs keyed by ticker and date, with the same fields, and a diff on the labels and the rating.</details>
   4. Which later item would you build first, and why? <details><summary>Answer hint</summary>The live data mapping, because every other item reads the contract it fills. Name the measurement that would show it works (a golden test on a recorded sample).</details>
+
+## Phase 14: 28 Nov build pass (new work)
+
+One line: the cost, retry and sensitivity items the 27 Nov pass left open, plus number words and the PM thesis check. Done when: `pytest -q` passes `test_budget.py`, `test_analyst_retry.py`, `test_sensitivity.py`, `test_numbercheck.py` and `test_thesis_check.py`.
+
+### Stage 14.1: Backoff, the USD cap and the sensitivity table
+
+1. **Goal:** each retry waits 1 s, then 2 s; a run stops calling the model once it has spent its USD cap; the DCF choices have a table that shows which ones move the value.
+2. **Files the learner creates or edits:** `app/retry.py` (new), `app/budget.py` (new), `app/narrative.py` (the `budget` argument on `ask_json`), `app/analysts.py` (the pause loop), `app/sensitivity.py` (new), `tests/test_budget.py` (new), `tests/test_sensitivity.py` (new), `tests/test_analyst_retry.py` (the backoff tests).
+3. **Reference:** `code/app/retry.py:6` (`BACKOFF_BASE_SECONDS`), `:9-16` (`backoff_delays`); `code/app/budget.py:12` (`DEFAULT_CAP_USD`), `:15-16` (`BudgetExceeded`), `:19-34` (`RunBudget.check` and `charge`); `code/app/narrative.py:36-39` (`usage_tokens`), `:42-50` (`ask_json` with the budget); `code/app/analysts.py:93-96` (the pause before each retry); `code/app/sensitivity.py:15-23` (`GRID`), `:37-58` (`sensitivity_rows`, with `patch.object` restored after each row).
+4. **Concepts to look up:** exponential backoff, `unittest.mock.patch.object` as a context manager, `Decimal` for money, `usage_metadata` on `AIMessage`, why a cap is checked before a call and not after.
+5. **Concept questions before coding:**
+   - Q: Why does the budget check run before the call and the charge after it?
+     <details><summary>Answer key (tutor only)</summary>Before the call the run can refuse new spend. After it the real token count is known. So one call can overshoot the cap by its own cost. The learner decides whether that is acceptable.</details>
+   - Q: Why does the sensitivity table show "moved: no" for most rows?
+     <details><summary>Answer key (tutor only)</summary>The fixture only trips the growth cap. A constant only changes the value when the company hits its rule, so the table is a test of which rules are live for this company.</details>
+6. **Pseudocode:**
+   1. `backoff_delays(attempts, base)`: one pause per retry, `base x 2^(n-1)`; refuse `attempts < 1` and a negative base.
+   2. In `analyst_report`, before each attempt after the first, await the matching pause.
+   3. `RunBudget.check()`: raise `BudgetExceeded` when `spent >= cap`. `charge(input, output)`: add `cost_per_question(...)` to `spent`.
+   4. `ask_json`: check, call the model, charge from `usage_metadata`, then parse.
+   5. `sensitivity_rows(f)`: for each constant and value, patch it, rerun `choose_inputs` and the base scenario, record the change against the stated default.
+7. **Learner writes:** the files in the list above, plus the tests.
+8. **Review checklist (tutor):**
+   - `backoff_delays(MAX_ATTEMPTS)` gives one entry, so there is no pause after the last attempt.
+   - The charge happens before the parse, so a bad reply still counts.
+   - The `patch.object` is inside the loop, so each row is restored after it runs.
+   - `change_pct` is `None` when the base is zero or negative.
+9. **Common mistakes:**
+   - Sleeping in tests. The conftest sets the base to zero; `test_the_retry_waits_the_backoff_pause_before_the_second_call` sets it back to one second on purpose.
+   - Comparing percent against a negative base. Spot it in `test_a_leverage_row_moves_only_when_the_company_is_levered_and_falling`.
+   - Sharing one graph across runs, which shares the budget. Noted in `app/budget.py`.
+10. **Verify:** from `code/`, `python -m pytest -q tests/test_budget.py tests/test_analyst_retry.py tests/test_sensitivity.py`. Pass: all green.
+11. **Known reference issues:** the 0.05 USD cap and the 1 s base are reference defaults (DESIGN section 12, items 4 and 9). The price tiers in `app/costs.py` are illustrative; check the current price sheet before quoting a figure.
+12. **Recall questions after the stage:**
+    <details><summary>Answer key (tutor only)</summary>
+    1. How long is the pause before the second attempt, and before a third? Points: 1 s, then 2 s, for the default of two attempts and one retry per analyst.
+    2. Why does a DCF constant that the fixture does not trigger leave the value unchanged? Points: the constant only matters when its rule fires.
+    3. What does a missing `usage_metadata` do to the cap? Points: it counts as zero, so the cap can be under-counted. Name the risk.
+    </details>
+13. **Done when:** the three test files are green, and the sensitivity table in DESIGN section 12 matches the test values.
+
+### Stage 14.2: Number words and the PM thesis check
+
+1. **Goal:** a number word such as "forty-five percent" is checked like a digit, but only when a unit word follows. The PM thesis and its change-of-mind lines get the same check, and a failure drops the thesis but keeps the rule-based view.
+2. **Files the learner creates or edits:** `app/numbercheck.py` (the word pattern and `_tokens`), `app/synthesis.py` (`_thesis_numbers_missed`), `tests/test_numbercheck.py` (the word tests), `tests/test_thesis_check.py` (new).
+3. **Reference:** `code/app/numbercheck.py:21-23` (`WORD_VALUES`), `:24-30` (`UNITS`, `WORD_NUMBER`), `:41-47` (`_word_value`), `:50-59` (`_tokens`, sorted by position), `:62-69` (`unmatched`); `code/app/synthesis.py:73-75` (the thesis check and `pm_error`), `:87-95` (`_thesis_numbers_missed`).
+4. **Concepts to look up:** regex lookahead `(?=...)`, `re.IGNORECASE`, `re.Match.start()`, sorting tuples by position, a list of allowed values versus a dict (a dict loses duplicate keys).
+5. **Concept questions before coding:**
+   - Q: Why check a number word only when a unit follows?
+     <details><summary>Answer key (tutor only)</summary>"One of the reasons" is prose. Checking every "one" would fail reports that are correct. A unit word is the signal that a figure is being quoted.</details>
+   - Q: Why is the allowed list a list and not a dict?
+     <details><summary>Answer key (tutor only)</summary>Two lenses can hold the same metric name with different values. A dict keeps only the last one, so a valid number would be flagged.</details>
+6. **Pseudocode:**
+   1. Build the number words from `ONES`, `TEENS` and `TENS`, and one pattern that needs a unit word after it.
+   2. `_tokens(text)`: collect digit runs and word numbers with their positions, sorted by position.
+   3. `unmatched(text, allowed)`: keep each token that no allowed value rounds to at its own precision.
+   4. `_thesis_numbers_missed`: build a list of allowed values from every ok lens, the years and the stress rule; check the thesis and the change-of-mind lines.
+7. **Learner writes:** the word pattern and `_tokens`; `_thesis_numbers_missed`; the tests.
+8. **Review checklist (tutor):**
+   - `WORD_VALUES` for "twenty-five" is 25, not 20 plus 5 counted twice.
+   - `_tokens` sorts by position, so the error list follows the text.
+   - The PM check runs before the thesis is returned, so a bad thesis never reaches the memo.
+9. **Common mistakes:**
+   - Matching "one" with no unit. Spot it in `test_a_number_word_without_a_unit_is_prose_and_is_not_checked`.
+   - Using a dict for the allowed values. Spot it in the lens-merge reasoning in `_thesis_numbers_missed`.
+   - Dropping the rule-based view when the thesis fails. Spot it in `test_a_thesis_with_a_number_the_metrics_do_not_hold_is_dropped`, which checks `rating` is kept.
+10. **Verify:** from `code/`, `python -m pytest -q tests/test_numbercheck.py tests/test_thesis_check.py tests/test_graph.py`. Pass: all green.
+11. **Known reference issues:** hundreds and larger number words are not checked. The PM has no retry on a thesis failure (DESIGN section 12, item 1).
+12. **Recall questions after the stage:**
+    <details><summary>Answer key (tutor only)</summary>
+    1. Does "four of the five lenses" fail the check? Points: no; "four" has no unit after it.
+    2. Why does a failed thesis keep the rule-based view? Points: the stance and rating come from Python; only the words are dropped.
+    3. What would a retry for the PM add, and what does it cost? Points: a second call and its budget; the learner decides.
+    </details>
+13. **Done when:** the number-word and thesis tests are green, and `test_graph.py` still passes the fixture thesis.
+
+**Phase 14 end**
+- **Evidence Ledger prompt:** *Ran & Passed*: the offline tests of Phase 14. *Read statically*: the price tiers and the PM prompt. *Untested*: a live run with real token usage and a live price sheet.
+<details><summary>Senior interview questions (tutor only; ask four)</summary>
+
+1. Why is a USD cap checked before the call and not after it? Hint: the overshoot is one call's cost; a cap that the call itself can break is not a cap.
+2. When is a retry the wrong answer? Hint: a number the metrics do not hold will fail again the same way; only a provider error is worth a retry.
+3. What does a sensitivity table prove, and what does it not? Hint: it shows which choices move this company's value; it does not show which choice is right.
+4. Why is a thesis check better as a drop than as a block? Hint: the stance and rating are still correct; only the words are removed.
+</details>

@@ -58,6 +58,7 @@ class OutboxEvent(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)  # failed publish attempts (docs/adr/ADR-007)
     last_error: Mapped[str | None] = mapped_column(String(500), default=None)
     dead_lettered_at: Mapped[datetime | None] = mapped_column(DateTime, default=None)  # set when given up
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime, default=None)  # backoff: not before this (ADR-007)
 
 
 class DeadLetter(Base):

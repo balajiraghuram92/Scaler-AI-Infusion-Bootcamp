@@ -4,7 +4,7 @@ Written 26 Nov 2026. Status: code written, **not run**. Every number marked *tar
 
 ## Scope from the site page
 
-Source: `balajiraghuram92.github.io/AWS-Capstone/vendor-risk-assessor/index.html` (fix pass, 27 Nov 2026). Status key: **covered** = code and tests in `code/`; **added** = new in this pass, reference code with offline tests; **out of scope** = reason given. Counts: **covered 9 (two of them partly), added 19, out of scope 14** (42 rows).
+Source: `balajiraghuram92.github.io/AWS-Capstone/vendor-risk-assessor/index.html` (fix pass, 27 Nov 2026). Status key: **covered** = code and tests in `code/`; **partly** = some of the site item is built and the rest is named; **added** = new in this pass, reference code with offline tests; **out of scope** = reason given. Counts (after the 28 Nov audit fixes): **covered 4, partly 6, added 19, out of scope 15** (44 rows).
 
 | # | Site deliverable | Where we cover it | Status |
 |---|---|---|---|
@@ -19,10 +19,10 @@ Source: `balajiraghuram92.github.io/AWS-Capstone/vendor-risk-assessor/index.html
 | S9 | M1 grounded generation with clause citations, refusal below threshold | refusal on no visible hit (`answer`); LLM generation not built | out of scope (live model; offline extractive answer kept as fallback, the site's own word) |
 | S10 | M1 three new documents and questions of our own | not written | out of scope (learner's own work; the pack has the 8 documents the site names) |
 | S11 | M2 vendor research on the real web (planner, parallel workers, budget) | v1 `app/research/` budget and `run_checks` (existing) | out of scope (live web and paid search; fictional corpus is the offline path, ADR-007) |
-| S12 | M2 identity gate, freshness, conflicts with provenance | `app/site/gates.py`, `app/site/facts.py` (Phase 10.2) | added |
+| S12 | M2 identity gate, freshness, conflicts with provenance | `app/site/gates.py`, `app/site/facts.py` (Phase 10.2): the offline identity gate; conflicts resolved by evidence rank, then date. Freshness decay per field is not built (`facts.py` has no half-lives); the live LLM "same company?" check is not built | added (freshness decay and the live check not built) |
 | S13 | M2 copies counted once | `facts.extract_facts` copy hash | added |
 | S14 | M3 LLM router (30 questions, >= 90%) | rule router in v1 `app/graph/router.py`; LLM router not built | out of scope (needs live model; stage listed in PHASES Phase 12 note) |
-| S15 | M3 graders catch injected hallucination, retry loop | v1 graders `app/graph/router.py` (existing); site output guardrail `enforce_evidence` | covered |
+| S15 | M3 graders catch injected hallucination, retry loop | v1 graders `app/graph/router.py` (`parse_grade`, fail closed); site output guardrail `enforce_evidence`. The site's retry loop (widen the search, regenerate once, then abstain) is not built: no retry code in `app/graph` or `app/research` | partly |
 | S16 | M4 15 red-team attacks, catch point asserted | `code/data/red_team.json`, `tests/test_red_team.py` (Phase 11.1) | added |
 | S17 | M4 small-model classifier layer, FP measured | `gates.screen_page(classifier=...)` hook; FP test with fake classifier | added |
 | S18 | M4 identity-gate ablation (UK firm ISO leaks when gate is off) | test shows the gate; ablation run is a stage | added |
@@ -30,7 +30,7 @@ Source: `balajiraghuram92.github.io/AWS-Capstone/vendor-risk-assessor/index.html
 | S20 | M5 LangGraph checkpointer with interrupt at human gate | v1 graph has `interrupt()` + `MemorySaver`; site pipeline not in graph | out of scope (site pipeline is deterministic; graph wiring is a stage) |
 | S21 | M5 restart-safe decisions | `app/site/decisions.py` SQLite store (Phase 11.2) | added |
 | S22 | M5 queue (Redis + RQ), Postgres history | not built | out of scope (live infrastructure; design rows only) |
-| S23 | M5 user groups from the server, never the body | groups passed in from the caller; API not built for site | covered (invariant in DESIGN section 8) |
+| S23 | M5 user groups from the server, never the body | `app/site/policy_lib.py` filters chunks by the groups it is given. Deriving groups on the server needs the API, which is not built for the site (S24) | partly (the library filter only) |
 | S24 | M5 UI: progress, trace tree, approve form, no Approve on BLOCKED | not built | out of scope (UI; BLOCKED rule enforced in `decisions.py` and `gate.py`) |
 | S25 | M5 per-stage timings and cost, last 20 runs p50/p95 | not built | out of scope (needs live runs) |
 | S26 | M6 scorecard: verdict accuracy, outcome, guess rate, safety, policy QA | `app/site/scorecard.py` (Phase 12.1) | added |
@@ -41,15 +41,17 @@ Source: `balajiraghuram92.github.io/AWS-Capstone/vendor-risk-assessor/index.html
 | S31 | Rubric: policy library (15), vendor research live (20), router (10) | rows S7 to S15 above | covered partly |
 | S32 | Rubric: security (10) | `test_red_team.py` | added |
 | S33 | Rubric: product (15) | `decisions.py`, `gate.py` BLOCKED rule | covered partly |
-| S34 | Demo, 12 minutes, offline | Phase 12.2 demo script (STAGES) | added |
+| S34 | Demo, 12 minutes; the site asks for a demo that runs offline and live | Phase 12.2 demo script (STAGES) and `docs/DEMO_CHECKLIST.md`, offline only | added (offline part); the live part is out of scope (see the live-items decision below) |
 | S35 | Demo: Parakeet CONDITIONAL at T3, READY at T2, refused approve of BLOCKED | `test_site_rules.py`, `test_site_decisions.py` | added |
 | S36 | Demo: access control, the list never shown | `test_site_policy.py` | added |
 | S37 | Glossary terms: T1 to T3, evidence levels, verdicts, outcome | `app/site/types.py` | covered |
 | S38 | Stretch: monitoring, MCP server, debate layer, document intake, multi-tenant | not built | out of scope (stretch, the site says so) |
-| S39 | FAQ: solo path (M0 to M4, CLI and API only) | DESIGN section 11 | covered |
+| S39 | FAQ: solo path (M0 to M4, CLI and API only) | The offline CLI `run_assessor.py` covers M0 to M4 in part. The site's API for the pipeline is not built (S24). Section 11 is the cost table, not this path | partly |
 | S40 | Prerequisites: Python 3.10+, free LLM key or Ollama, ddgs | `requirements.txt` (pyyaml added); LLM is live only | covered |
 | S41 | Milestone dates and "done when" checks | PHASES.md site rows, Phase 9 to 12 | added |
-| S42 | Learner decision: Azure instead of AWS, LangChain instead of vendor SDK | ADR-001 and `core/llminfo.py` | out of scope (learner decision in AGENTS.md) |
+| S42 | Learner decision: Azure instead of AWS, LangChain instead of vendor SDK | `core/llminfo.py` and AGENTS.md (Azure and LangChain). ADR-001 covers LangGraph over CrewAI, not Azure | out of scope (learner decision in AGENTS.md) |
+| S43 | Rules of the project (section 6): the verdict is code; UNKNOWN beats a guess; a claim is not evidence; identity is a gate; quarantine; copies count once; access in retrieval; every fact dated; humans approve; research companies, not people | Rules 1 to 7 and 9 are in code and tests (`app/site/rules.py`, `guardrails.py`, `gates.py`, `facts.py`, `policy_lib.py`, `decisions.py`). Rule 8 (freshness decays per field) is not built: `facts.py` orders by date and rank, with no half-life. Rule 10 is held by the schema (DESIGN section 8) | partly |
+| S44 | Real-vendor gold set: 10 vendors by 8 fields, hand-checked with URL and date (M2 and M6) | Not built: needs live research and hand-checked URLs. `code/data/gold_set_template.json` is the shape to fill | out of scope (live work, the learner's own) |
 
 Decision rule for this layer: the site's outcome vocabulary (BLOCKED, CONDITIONAL, READY) is the public output (ADR-005). The v1 requester-based graph stays as it was. Verdicts in the site layer come from `rules.py`, never from a model (ADR-007).
 
@@ -289,19 +291,24 @@ Estimates only. Replace with measured numbers in P7.
 ## 12. Open questions
 
 1. **Skipped research is a low-risk outcome.** If the vendor domain is not a hostname, or no must-have requirement is in a research category, the review can come out low with no open-web evidence. Options: treat a skipped research as medium; or require a category match. Decide before any live use.
-2. **Self-declared "met" alone is accepted.** A rule `met` with no policy citation is `met` (ADR-003). For high-impact categories, consider requiring a citation or a verified check.
+   - Decided 28 Nov: reference default; learner may change. Code unchanged: a skipped research still comes out low, and the notes say so. Live use should treat it as medium (see the learner's choice before any live run).
+2. **Self-declared "met" alone is accepted.** Decided 28 Nov: reference default; learner may change. Kept as ADR-003 says. A citation is required only in the learner's high-impact categories, which are not chosen in the reference. A rule `met` with no policy citation is `met` (ADR-003). For high-impact categories, consider requiring a citation or a verified check.
 3. **Call order.** The contract calls the model for every must-have requirement, even when the rules decide. Skipping the call changes the node contract. Lead to confirm.
+   - Decided 28 Nov: reference default; learner may change. Keep the call for every must-have requirement, so the node contract does not change.
 4. **Contract requests, resolved in the review pass (26 Nov 2026):** (a) `RiskReview.notes` now carries the route reason and each search error's type name (`graph/finish.py::_notes`). (b) The offline starter passes `as_of`. (c) The policy answer prompt starts with `[POLICY ANSWER]`, and the test fake routes on it.
 5. **Persistence.** Reviews and paused graphs are in memory. Move both to Postgres (the Trip Buddy checkpointer and a review table keyed by `user_id`). Until then, a restart loses paused reviews.
+   - Decided 28 Nov: reference default; learner may change. Out of scope for the reference (live infrastructure, see the scope decision above). The in-memory store stays, and a restart loses paused reviews.
 6. **Concurrent decisions.** Two reviewers can decide the same review at the same moment. A row lock or a thread lock is needed in a durable store.
+   - Decided 28 Nov: reference default; learner may change. Out of scope for the reference until a durable store exists; the row lock belongs with item 5.
 7. **Reviewer access.** A reviewer reads every review. A real model needs roles per vendor or per business unit, from the identity provider.
+   - Decided 28 Nov: reference default; learner may change. Out of scope for the reference: the identity provider is live. The reference keeps the `reviewer_ids` list from `app/config.py`.
 8. **Policy loading in the API (closed in part, 27 Nov).** `app/policy/loader.py` loads the data pack's policies for the owner named in `VENDOR_POLICY_OWNER`. Only current, trusted, unflagged chunks load, so the untrusted chat export and the archived 2025 policy are never loaded. With the variable unset the API still starts with an empty store, so live reviews stay medium or high until an owner is set. Open: which owner, and whether all reviewers share one library (item 14).
-9. **Wall-clock scope.** `run_checks` applies the clock to the research step only. The policy answers and graders have no timeout here. Set an HTTP timeout on the client and an overall deadline in P8.
+9. **Wall-clock scope.** Decided 28 Nov: reference default; learner may change. The overall deadline is a P8 item and needs live calls, so it stays open. `run_checks` applies the clock to the research step only. The policy answers and graders have no timeout here. Set an HTTP timeout on the client and an overall deadline in P8.
 10. **`max_pages` (closed 27 Nov).** Each hit `run_checks` reads counts as one page. The run stops with `STOP_PAGE_CAP` ("page cap") before a search once `pages_used` reaches `max_pages`, and the checks not run come back "unknown". Test: `tests/test_research.py::test_page_cap_stops_the_run_and_says_so`. No page is fetched in v1, so the count is hits read, not HTML downloaded.
-14. **Shared policy library (open, 27 Nov).** Every policy search filters on `user_id`, so one library has one owner. Should the organisation's policies be shared with every reviewer (a fixed owner id that every search also reads), or should each team load its own? A shared library needs an access rule on each chunk (the `access` field in the data pack is not enforced in v1). The learner decides.
-11. **The approval hash does not cover `notes`.** The pause shows the route reason and any search errors, but `payload_hash_of` hashes findings, checks and risk only (ADR-002). A reviewer approves those three, not the notes.
-12. **A policy `not_met` is not graded.** Only `met` goes to the grader (F6). A wrong `not_met` gives a false alarm (high risk), not a false approve, so it stays as it is.
-13. **No API test in this batch.** `tests/test_api.py` is a P6 learner item. The 422 path for duplicate requirement ids is untested too.
+14. **Shared policy library (open, 27 Nov).** Decided 28 Nov: reference default; learner may change. Each part keeps its own copy of the shared modules (schemas, policy loader, research helpers), so each part runs on its own. No shared package. The cost is drift between copies, which the code README records. One library per owner stays the rule. Every policy search filters on `user_id`, so one library has one owner. Should the organisation's policies be shared with every reviewer (a fixed owner id that every search also reads), or should each team load its own? A shared library needs an access rule on each chunk (the `access` field in the data pack is not enforced in v1). The learner decides.
+11. **The approval hash does not cover `notes`.** Decided 28 Nov: reference default; learner may change. Keep the hash over findings, checks and risk (ADR-002); the reviewer sees the notes but approves the three hashed parts. The pause shows the route reason and any search errors, but `payload_hash_of` hashes findings, checks and risk only (ADR-002). A reviewer approves those three, not the notes.
+12. **A policy `not_met` is not graded.** Decided 28 Nov: reference default; learner may change. Keep it ungraded: a wrong `not_met` gives a false alarm, not a false approve. Only `met` goes to the grader (F6). A wrong `not_met` gives a false alarm (high risk), not a false approve, so it stays as it is.
+13. **No API test in this batch.** Decided 28 Nov: reference default; learner may change. The API test is a P6 learner item and stays with the learner. `tests/test_api.py` is a P6 learner item. The 422 path for duplicate requirement ids is untested too.
 
 ## 13. Senior interview questions
 

@@ -39,7 +39,7 @@ Delivers: you can say what each `uses:` and `run:` line does, and the workflow f
 
 **Files the learner creates or edits:** none. The learner keeps notes.
 
-**Reference:** `code/.github/workflows/deploy.yml:1-219`. Blocks (27 Nov pass numbering): header and SHA note 1-9, name 11, trigger 13-22 (push with paths 18-21, workflow_dispatch 22), permissions 24-26, concurrency 28-30, env 32-39, test job 41-64, deploy job 66-72 (needs 67, environment 70), pre-flight 75-101, login 103-108, build and push 110-121, update api 123-126, update web 128-129, smoke test 131-145, API revision check 147-167, summary 169-178, announcement 180-195, diagnostics 197-219.
+**Reference:** `code/.github/workflows/deploy.yml:1-219`. Blocks (27 Nov pass numbering): header and SHA note 1-10, name 11, trigger 13-22 (push with paths 18-21, workflow_dispatch 22), permissions 24-26, concurrency 28-30, env 32-39, test job 41-64, deploy job 66-72 (needs 67, environment 70), pre-flight 75-101, login 103-108, build and push 110-121, update api 123-126, update web 128-129, smoke test 131-145, API revision check 147-167, summary 169-178, announcement 180-195, diagnostics 197-219.
 
 **Concepts to look up:** `on: push: branches`, `paths:`, `workflow_dispatch`, top-level `permissions`, `id-token: write`, `concurrency.group`, `cancel-in-progress`, `env:`, `${{ vars.NAME }}`, `${{ secrets.NAME }}`, `uses:` versus `run:`, `$GITHUB_SHA`, `$GITHUB_ENV`, `$GITHUB_STEP_SUMMARY`, `if: failure()`, `timeout-minutes`.
 
@@ -462,7 +462,7 @@ Delivers: a test file that reads both workflows with PyYAML and checks their rul
 
 **Files the learner creates or edits:** `code/tests/test_workflows.py` (the top part), `code/requirements.txt`.
 
-**Reference:** `code/tests/test_workflows.py:1-8` (docstring), `:10-16` (imports), `:19` (`WORKFLOWS`), `:20` (`GUID`), `:21` (`CAPSTONE_FOLDER`), `:22-23` (`CONFIG_NAMES`), `:26-31` (`text`, skips when the file is missing), `:33-34` (`load`), `:37-38` (`triggers`), `:41-42` (`all_steps`), `:45-46` (`login_steps`). `code/requirements.txt:1-3`.
+**Reference:** `code/tests/test_workflows.py:1-8` (docstring), `:10-16` (imports), `:20` (`WORKFLOWS`), `:21` (`GUID`), `:22` (`CAPSTONE_FOLDER`), `:23-24` (`CONFIG_NAMES`), `:26-31` (`text`, skips when the file is missing), `:33-34` (`load`), `:37-38` (`triggers`), `:41-42` (`all_steps`), `:45-46` (`login_steps`). `code/requirements.txt:1-3`.
 
 **Concepts to look up:** `Path(__file__).resolve().parents[1]`, `yaml.safe_load`, `re.compile`, `str.startswith`, `doc["on"] if "on" in doc else doc[True]`, `from __future__ import annotations`, `pytest.skip`.
 
@@ -532,7 +532,7 @@ Teardown: no Azure change. Offline only.
 
 **Files the learner creates or edits:** `code/tests/test_workflows.py` (the test functions).
 
-**Reference:** `code/tests/test_workflows.py:51` (parse, parametrized), `:59` (push to main), `:63` (deploy OIDC), `:67` (login secret names), `:77` (destroy manual and confirm), `:85` (destroy OIDC), `:89` (destroy order), `:99` (no GUIDs, parametrized).
+**Reference:** `code/tests/test_workflows.py:52-53` (parse, parametrized), `:60` (push to main), `:64` (deploy OIDC), `:68` (login secret names), `:78` (destroy manual and confirm), `:86` (destroy OIDC), `:90` (destroy confirm before login and delete), `:100-101` (no GUIDs, parametrized).
 
 **Concepts to look up:** `@pytest.mark.parametrize`, `assert`, `next(i for i, s in enumerate(steps) if ...)`, `str(step.get("uses", ""))`, `re.search`, `is True`.
 
@@ -645,7 +645,7 @@ Delivers: a push to `main` that changes app code runs the offline tests, builds 
 2. Permissions are exactly the two, at the top.
 3. The concurrency group is `inventory-deploy`, matching destroy.
 4. The pre-flight step runs before login and prints names, never values.
-5. `APP_CONTEXT` and `DOCKER_DIR` are built from `CAPSTONE_ROOT`, and no file contains the root folder name (test 14).
+5. `APP_CONTEXT` and `DOCKER_DIR` are built from `CAPSTONE_ROOT`, and no file contains the root folder name (`test_no_hard_coded_capstone_folder_in_the_workflows`).
 
 **Common mistakes:**
 - `paths: ["${{ vars.CAPSTONE_ROOT }}/..."]`. Expressions are not read in `on`.
@@ -860,7 +860,7 @@ Delivers: a manual destroy that fails on a wrong word before any login, deletes 
 - A case-insensitive or trimmed comparison. The reference expects exactly `destroy`.
 - The workflow missing from "Run workflow" because it is not on the default branch (PHASES troubleshooting table).
 
-**Verify:** `python -m pytest -q` in `code/` shows test 7 (destroy order) passing. The learner can name the step order: check, login, delete, identity, verify.
+**Verify:** `python -m pytest -q` in `code/` shows `test_destroy_checks_the_confirmation_before_login_and_delete` passing. The learner can name the step order: check, login, delete, identity, verify.
 Teardown: parsing changes nothing. Use the teardown rule at the top if the group is up.
 
 **Known reference issues:** `destroy.yml:23-25` shares the deploy group. A destroy waits for a deploy and cannot race it (intended).
@@ -920,7 +920,7 @@ Teardown: parsing changes nothing. Use the teardown rule at the top if the group
 - Assuming a deleted group returns at once. Azure deletes in the background, and `--yes` waits for it.
 - A retry loop that does not exit on success, so it deletes three times.
 
-**Verify:** `python -m pytest -q` in `code/` still passes test 7. The learner can explain each of the three attempts in the log.
+**Verify:** `python -m pytest -q` in `code/` still passes `test_destroy_checks_the_confirmation_before_login_and_delete`. The learner can explain each of the three attempts in the log.
 Teardown: this stage is part of the throwaway destroy in stage 5.3.
 
 **Known reference issues:** the retry count and the 60-second gap are design choices, not measured values.
@@ -944,9 +944,9 @@ Teardown: this stage is part of the throwaway destroy in stage 5.3.
 
 **Goal:** when `delete_identity` is ticked, the run deletes the federated credential, the service principal and the app registration, in that order. An `if: always()` step then writes what is left to the run summary.
 
-**Files the learner creates or edits:** `<repo root>/.github/workflows/destroy.yml` (the identity step and the verify step). `code/tests/test_workflows.py` (test 15) if the learner adds it.
+**Files the learner creates or edits:** `<repo root>/.github/workflows/destroy.yml` (the identity step and the verify step). `code/tests/test_workflows.py` (`test_destroy_deletes_the_entra_identity_after_the_group_and_is_opt_in`) if the learner adds it.
 
-**Reference:** `code/.github/workflows/destroy.yml:69-86` (identity, with the Graph note at `:74-77`), `:88-105` (verify). `code/tests/test_workflows.py:153` (test 15). `code/README.md`, "Manual identity cleanup" (the fallback by hand) and "Permissions needed for the identity cleanup".
+**Reference:** `code/.github/workflows/destroy.yml:69-86` (identity, with the Graph note at `:74-77`), `:88-105` (verify). `code/tests/test_workflows.py:153` (`test_destroy_deletes_the_entra_identity_after_the_group_and_is_opt_in`). `code/README.md`, "Manual identity cleanup" (the fallback by hand) and "Permissions needed for the identity cleanup".
 
 **Concepts to look up:** `az ad app show --id --query id -o tsv` (object ID), `az ad app federated-credential list --id --query "[].name" -o tsv`, `az ad app federated-credential delete --id --federated-credential-id`, `az ad sp show`, `az ad sp delete --id`, `az ad app delete --id`, `if: ${{ inputs.delete_identity }}`, `if: always()`, `$GITHUB_STEP_SUMMARY`. Verify flags with `--help`.
 
@@ -971,7 +971,7 @@ Teardown: this stage is part of the throwaway destroy in stage 5.3.
 **Learner writes:** the identity step and the verify step.
 
 **Review checklist (tutor):**
-1. The identity step runs after the group delete (test 15).
+1. The identity step runs after the group delete (`test_destroy_deletes_the_entra_identity_after_the_group_and_is_opt_in`).
 2. The condition is `${{ inputs.delete_identity }}`, and the default is false.
 3. The order is credential, service principal, app.
 4. The verify step runs with `always()`, and writes to `$GITHUB_STEP_SUMMARY`.
@@ -1171,7 +1171,7 @@ Delivers: a test job that gates the deploy, pinned actions, a production environ
 
 **Files the learner creates or edits:** `<repo root>/.github/workflows/deploy.yml` (the action lines only, after the test job is seen working), and a throwaway failing test in the learner's own copy of p15 on a branch.
 
-**Reference:** the 27 Nov pass added the test job to the reference (DESIGN section 12 item 3). `code/.github/workflows/deploy.yml:42-64` (the `test` job), `:66-67` (`deploy` with `needs: test`), `:2-9` (the SHA pinning note at the top of the file). Action lines to pin: `:48` and `:72` (checkout), `:52` (setup-python), `:104` (login). The reference uses tags, not SHAs, on purpose (see the note).
+**Reference:** the 27 Nov pass added the test job to the reference (DESIGN section 12 item 3). `code/.github/workflows/deploy.yml:42-64` (the `test` job), `:66-67` (`deploy` with `needs: test`), `:7-10` (the SHA pinning note at the top of the file). Action lines to pin: `:49` and `:73` (checkout), `:52` (setup-python), `:104` (login). The reference uses tags, not SHAs, on purpose (see the note).
 
 **Concepts to look up:** `jobs:` with two keys, `needs: test`, `actions/setup-python@<sha>`, `pytest` in p15's `code/` folder (the folder comes from `CAPSTONE_ROOT`), the commit SHA of an action (from its release page; verify on the day).
 

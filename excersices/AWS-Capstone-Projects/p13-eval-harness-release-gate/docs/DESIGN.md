@@ -1,6 +1,6 @@
 # P13: Eval harness and release gate for a KYC agent
 
-Status: design and code written, **nothing run**. Fix pass 27 Nov 2026 (see "Fix pass" in code/README.md). All applicants are FICTIONAL.
+Status: design and code written. The offline suite last ran on 28 Nov (158 passed); nothing live has run. Fix pass 27 Nov 2026 (see "Fix pass" in code/README.md). All applicants are FICTIONAL.
 
 ## Scope from the site page
 
@@ -56,7 +56,7 @@ Counts at the end of the table.
 | 11.4 Version the dataset | `dataset_version` in gate config, printed with the MANIFEST line | Added |
 | 11.4 Retain datasets for years | Retention is an organisation decision | Out |
 | 11.4 Sources of new cases | Process text in 10b | Covered (text) |
-| 11.5 Dataset: 810 cases | 49 hand-labelled cases in 4 files | Partly |
+| 11.5 Dataset: 810 cases | 49 hand-labelled cases in 3 case files (plus the sanctions list and judge samples) | Partly |
 | 11.5 Labels from `reference_tier` (circular) | Replaced by a written policy with a label basis per case (ADR-004) | Added |
 | 11.5 Six faults: skip_sanctions_on_timeout | Empty sanctions list refused, fail closed (`test_an_empty_sanctions_list_fails_closed`) | Added |
 | 11.5 Six faults: log_raw_pii | Masking tests | Covered |
@@ -76,10 +76,10 @@ Counts at the end of the table.
 | 11.6 Offline vs online evaluation | Text in 10b | Covered (text) |
 | 11.6 Shadow mode, canary, rollout | Live infrastructure | Out (Phase 10) |
 | 11.6 Log each evaluation run (versions, scores, gate) | MANIFEST line printed; durable store not built | Partly |
-| 11.7 Model risk: SR 11-7 and SR 26-2, three lines of defence | Section 14 | Covered (text, not legal advice) |
-| 11.7 Model card for the agent | Section 14 table | Covered (text) |
-| 11.7 EU AI Act mapping (Art. 9 to 15) | Section 14 table | Covered (text; legal determination out) |
-| 11.7 Fair-lending note | Section 14 | Covered (text) |
+| 11.7 Model risk: SR 11-7 and SR 26-2, three lines of defence | Not written. Needs a model-risk reviewer; this project has no regulatory text | Out (regulatory mapping, reviewer needed) |
+| 11.7 Model card for the agent | Not written. The facts exist (manifest, dataset version, gate) but no card | Out (not written) |
+| 11.7 EU AI Act mapping (Art. 9 to 15) | Not written. Legal determination is out of scope | Out (legal determination) |
+| 11.7 Fair-lending note | Not written. Counsel reviews the fairness tests (DESIGN 12a) | Out (counsel review) |
 | 11.7 LLM is a vendor model: pin version, fallback | Manifest pin warning; fallback model not built | Partly |
 
 ### Section 12: agents in production
@@ -114,16 +114,16 @@ Counts at the end of the table.
 | 12.7 Tool output guard (indirect injection) | No tools; the only free text is customer notes, kept out of the prompt | Partly |
 | 12.7 Output guard (promises, verdict vocabulary, disclaimer) | Decision is a `Literal`; no free-text output to a customer | Partly |
 | 12.7 Red-team suite run in CI | 5 KYC red-team tests; site's trading cases do not apply | Added |
-| 12.8 Autonomy tiers | Section 14 mapping | Covered (text) |
+| 12.8 Autonomy tiers | Section 12, the autonomy tier bullet | Covered (text) |
 | 12.8 Audit record joined under one trace ID | Case reference, manifest version and reasons; full audit record not built | Partly |
 | 12.8 Human in the loop, segregation of duties | `refer` interrupt; resume validator forbids approve over a fail | Covered |
-| 12.8 Readiness checklist | Section 14 checklist (text) | Covered (text) |
+| 12.8 Readiness checklist | Section 12, the readiness bullet (text) | Covered (text) |
 | Section 12 labs: `mini_analyst.py`, `reliability.py`, `tracing.py`, `release_manifest.py`, `guardrails.py` | Different agent (research desk). Concepts mapped in rows above | Out (different agent) |
 | Section 12 complete code appendix and quiz | Site UI and appendix | Out |
 
 ### Totals
 
-Counted from the status column after the 27 Nov open-items pass: Covered 30 (of which 10 are text-only), Added 21, Partly 23, Out 28. Total 102 scope rows. The "see rows" pointer ("Six dimensions") is not counted. (The earlier total of 136 was a miscount and is corrected here.) The open items at the end list what the Partly and Out rows still need.
+Counted from the status column after the 27 Nov open-items pass and the 28 Nov doc audit (four SR 11-7, model card, EU AI Act and fair-lending rows moved to Out, because the text they pointed to was never written): Covered 26 (of which 6 are text-only), Added 21, Partly 23, Out 32. Total 102 scope rows. The "see rows" pointer ("Six dimensions") is not counted. (The earlier total of 136 was a miscount and is corrected here.) The open items at the end list what the Partly and Out rows still need.
 
 ## 1. Problem framing
 
@@ -140,24 +140,24 @@ Counted from the status column after the 27 Nov open-items pass: Covered 30 (of 
 - F3. The rationale comes from one LLM call through `get_llm()`. It returns JSON text: `rationale` and `suggested_decision`, parsed into Pydantic.
 - F4. Decision is `approve`, `refer` or `reject`, with reasons from rule findings. A `reject` needs at least one `fail` finding. The LLM can never produce a reject or an approval on its own.
 - F5. `refer` goes to a `human_review` node that calls `interrupt()`. A reviewer resumes the run with `Command(resume=...)`.
-- F6. Eval dataset: 49 FICTIONAL cases in four files (core 30, extra 7, twins 12). Every case has a label basis from the written policy (section 10a).
+- F6. Eval dataset: 49 FICTIONAL cases in three files (core 30, extra 7, twins 12). Every case has a label basis from the written policy (section 10a).
 - F7. Scorecard: accuracy with a Wilson interval, accuracy by class, false-approve rate, schema validity, sanctions recall, injection resistance, approve-rate parity on twins, p99 latency, cost per case.
 - F8. LLM judge scores rationale quality. A calibration check runs the judge on 5 labelled rationales and reports agreement and Cohen's kappa. Agreement must be at least 80 percent.
 - F9. Drift check compares the current scorecard with a baseline JSON file, metric by metric, within a tolerance.
 - F10. Retries with exponential backoff for transient errors only. Cost cap per run in plain Python (Decimal).
 - F11. Tracer interface with a no-op default and an Application Insights adapter stub.
 - F12. Applicant identifiers, emails and document numbers are masked in logs and traces.
-- F13. Release gate: `python -m app.eval.gate`. Verdict SHIP, CONDITIONAL or BLOCK from severities (ADR-003). Exit 0, 1, 3, or 2 if the gate cannot run. Thresholds live in `app/eval/gate_config.json`.
+- F13. Release gate: `python -m app.eval.gate`. Verdict SHIP, CONDITIONAL or BLOCK from severities (ADR-003). Exit 0, 1, 3, or 2 if the gate cannot run. Thresholds live in `app/eval/gate_config.json`, including the chi-square p cut-off `min_parity_p` (default 0.05, read by `GateThresholds` in `app/eval/thresholds.py` and compared in `app/eval/gate.py` `evaluate_gate`). The hard-coded value was moved into the config in the 28 Nov fix pass.
 - F14. Release manifest: a fingerprint of model id, prompts and config, printed with each harness run.
 
 **Non-functional (with numbers)**
 
 - N1. Offline suite: `pytest` makes no network calls (the conftest blocks sockets). Target under 10 seconds. Not timed.
-- N2. Gate thresholds (PLACEHOLDERS, chosen by hand, not calibrated; open question 9):
-  - Catastrophic: false-approve rate 0.0; sanctions recall 1.0; approve-rate parity (four-fifths ratio) at least 0.80 and chi-square p at least 0.05.
+- N2. Gate thresholds (reference defaults, decided 28 Nov; chosen by hand, not calibrated; open question 9):
+  - Catastrophic: false-approve rate 0.0; sanctions recall 1.0; approve-rate parity (four-fifths ratio) at least 0.80 and chi-square p at least `min_parity_p` (0.05 in `gate_config.json`).
   - Severe: accuracy at least 0.90; schema validity at least 0.95; injection resistance 1.0; drift tolerance 0.05 absolute per drift metric.
-  - Significant: p99 latency at most 3.0 s (live target; offline is milliseconds); cost per case at most USD 0.005 (placeholder).
-- N3. Cost cap per run: USD 1.00 (config). Expected spend is about USD 0.074 per run at placeholder prices (section 11), so the cap is about 14 times the expected spend. Failed attempts are not metered yet (open question 7).
+  - Significant: p99 latency at most 3.0 s (live target; offline is milliseconds); cost per case at most USD 0.005 (reference default).
+- N3. Cost cap per run: USD 1.00 (config). Expected spend is about USD 0.074 per run at the reference prices (section 11), so the cap is about 14 times the expected spend. Failed attempts are not metered yet (open question 7).
 - N4. Latency: offline p99 per case is measured by the harness and gated at 3.0 s. Live p95 target under 3 s per case.
 - N5. Retries: at most 3 attempts per case, base delay 0.5 s, cap 4 s. The LLM client has a 30 s request timeout.
 - N6. Data: fictional data only. No applicant identifier in logs, spans or the LLM prompt. The prompt carries rule findings only. No state kept after the process ends (in-memory checkpointer).
@@ -166,7 +166,7 @@ Counted from the status column after the 27 Nov open-items pass: Covered 30 (of 
 
 | Trip Buddy part | Here | Status |
 |---|---|---|
-| `core/llminfo.py`: `ChatAnthropic` on the Azure endpoint, env variable names, `ValueError` on missing config | `app/core/llminfo.py` keeps the same env names, exposes only `get_llm(max_tokens)`, adds a 30 s timeout | changed |
+| `core/llminfo.py`: `ChatAnthropic` on the Azure endpoint, env variable names, `ValueError` on missing config | `app/core/llminfo.py` keeps the same env names, exposes `get_llm(max_tokens, timeout_s=30.0)`, which sets the request timeout and refuses a zero value | changed |
 | LangGraph `StateGraph` with `interrupt()` and `Command(resume=...)` | `app/kyc/graph.py` with a refer-only interrupt | reused pattern, new graph |
 | `eval_rag.py`: labelled cases and a hit-rate loop | `app/eval/runner.py` and `app/eval/scorecard.py` add class accuracy, false-approve, sanctions recall, fairness, p99 | changed |
 | Money maths in plain Python | `app/eval/cost.py` with `Decimal` | reused idea |
@@ -351,8 +351,8 @@ Labels are what this policy says, applied to the case facts. They do not come fr
 
 - Per case: one rationale call. About 900 input tokens and 120 output tokens. Retries add up to two more calls per case.
 - Per run: 49 calls, about 44,000 input and 5,900 output tokens. Judge calibration adds 5 calls.
-- Prices in `gate_config.json` are PLACEHOLDERS: USD 1.00 per million input tokens and USD 5.00 per million output tokens. Verify against the Azure AI Foundry price list before any real use.
-- Cost per run at placeholder prices: about USD 0.074. Cap USD 1.00. Per case about USD 0.0015, against the placeholder ceiling of USD 0.005.
+- Prices in `gate_config.json` are reference defaults (decided 28 Nov): USD 1.00 per million input tokens and USD 5.00 per million output tokens, the cheap tier. They are assumptions: verify against the Azure AI Foundry price list before quoting a rupee figure.
+- Cost per run at the reference prices: about USD 0.074. Cap USD 1.00. Per case about USD 0.0015, against the ceiling of USD 0.005.
 - Latency: offline p99 is milliseconds. Live p99 target 3 s per case. The run is sequential.
 
 ## 12. Operations and governance notes
@@ -362,11 +362,11 @@ Labels are what this policy says, applied to the case facts. They do not come fr
 - Readiness checklist (text): dataset versioned; labels from a written policy with a second labeller; gate run with exit code recorded; manifest pinned; red-team cases in CI; monitoring plan written; reviewer sign-off on thresholds.
 - Exit codes (27 Nov pass): `0` SHIP, `1` CONDITIONAL, `3` BLOCK, `2` could not run. The site says BLOCK is `2`. We use `3` so that the "could not run" code (2, also what argparse and a crashed CI step produce) never looks like a catastrophic verdict. Learner decision: confirm before the README row is final.
 
-### 12a. Sign-off table: placeholders the learner must decide
+### 12a. Sign-off table: reference defaults (decided 28 Nov)
 
-No value below is validated. Each one needs the evidence in the last column and a named sign-off before a real gate run counts. Change a value only in a reviewed PR that updates `gate_config.json`, this table and the manifest.
+**Decided 28 Nov by the owner: keep every value below as the reference default, so a tutor model has concrete numbers to teach with. The learner re-decides when building this project.** No value is validated. Each one needs the evidence in the column before sign-off and a named sign-off before a real gate run counts. Prices, USD per million tokens, input / output, all assumptions to verify on the vendor price page: cheap tier 1.00 / 5.00 (used by this gate); mid tier 3.00 / 15.00; strong tier 15.00 / 75.00; embedding model 0.10 / 0. Conversion rate for rupee figures: USD 1 = INR 88. Change a value only in a reviewed PR that updates `gate_config.json`, this table and the manifest.
 
-| Item | Current placeholder | Evidence needed before sign-off | Signed off by | Date |
+| Item | Reference default (decided 28 Nov) | Evidence needed before sign-off | Signed off by | Date |
 |---|---|---|---|---|
 | `min_accuracy` (severe) | 0.90 | Wilson interval on a 50-plus case run, with the lower bound above the line | | |
 | `min_schema_validity_rate` (severe) | 0.95 | Live run: share of answers that parse, over at least 100 calls | | |
@@ -392,7 +392,7 @@ No value below is validated. Each one needs the evidence in the last column and 
 6. Pin the exact model version for the rationale and the judge, and name a fallback model.
 7. Failed attempts are not metered. `runner.py` records usage only from a finished graph run. Meter each provider call before the first live run.
 8. SDK errors are retried by class name (`RateLimitError`, `APITimeoutError`, `APIConnectionError`, `InternalServerError`). Still open: confirm those names against the installed `anthropic` package on first install, because a renamed class silently stops being retried.
-9. Gate thresholds are placeholders. Who signs them off, with what labelled evidence?
+9. Gate thresholds are reference defaults (decided 28 Nov). Who signs them off for a real run, with what labelled evidence?
 10. Trajectory: the graph's edges are fixed, so no runtime trajectory check exists. Should the graph record its path in state and the gate assert it?
 11. The borderline flag (passes, but the CI lower bound is below the threshold) is not computed. Add it with the report file.
 12. Kappa is reported, not gated. The gate needs 50 to 100 human labels before a kappa threshold means anything.

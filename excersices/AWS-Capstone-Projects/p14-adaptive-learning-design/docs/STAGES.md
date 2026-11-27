@@ -622,8 +622,8 @@ Delivers: the sync route for 5 or fewer, and async jobs that return 202, with ba
 
 ### Stage 7.1: Job rows, batch claims and the queue
 1. **Goal:** a job is written as one job row and its batch rows; a batch is claimed by a conditional update, so a duplicate message does nothing.
-2. **Files the learner creates or edits:** `app/models_jobs.py`, `app/job_queue.py`, `app/repository_admin.py` (`lessons_needing_variant`, `already_covered`, `create_job_rows`, `claim_batch`, `finish_batch`).
-3. **Reference:** `code/app/models_jobs.py:16-35` (`GenerationJob`, `GenerationBatch`); `code/app/job_queue.py:11-26` (`JobQueue`); `code/app/repository_admin.py:38-52` (`lessons_needing_variant`), `55-67` (`already_covered`), `70-91` (`create_job_rows`), `109-127` (`claim_batch`), `130-136` (`finish_batch`).
+2. **Files the learner creates or edits:** `app/models_jobs.py`, `app/job_queue.py`, `app/repository_admin.py` (`lessons_needing_variant`, `already_covered`, `create_job_rows`), `app/leases.py` (`claim_batch`, `finish_batch`).
+3. **Reference:** `code/app/models_jobs.py:16-37` (`GenerationJob`, `GenerationBatch`); `code/app/job_queue.py:11-26` (`JobQueue`); `code/app/repository_admin.py:28-43` (`lessons_needing_variant`), `45-58` (`already_covered`), `60-81` (`create_job_rows`); `code/app/leases.py:30-53` (`claim_batch`, now with the lease argument), `55-62` (`finish_batch`).
 4. **Concepts to look up:** `update(...).where(...).values(status=..., attempts=Model.attempts + 1)`, `result.rowcount`, `threading.Lock`, `collections.deque`, `str.split(",")`.
 5. **Concept questions before coding:**
    a. Why is a claim a conditional UPDATE and not a read followed by a write?
@@ -647,7 +647,7 @@ Delivers: the sync route for 5 or fewer, and async jobs that return 202, with ba
    - Reading the status then updating it. Spot: two workers both process one batch.
    - Storing the job status in a column. Spot: the status and the batches disagree after a crash.
 10. **Verify:** by hand, create a job for 3 lessons with batch size 10 in a temp DB and check there is one batch row with 3 lesson ids; call `claim_batch` twice and expect a claim then None.
-11. **Known reference issues:** `repository_admin.py` is 171 lines, over the 150-line guide. Splitting the review views into their own module is a valid learner exercise.
+11. **Known reference issues:** claims moved from `repository_admin.py` to `leases.py` on 28 Nov, so that file is 132 lines. The lease argument added to `claim_batch` is covered in Stage 7.3.
 12. **Recall questions after the stage:**
 <details><summary>Answer points (tutor only)</summary>
 1. Why a conditional update? Points: exactly one claimer.
@@ -659,7 +659,7 @@ Delivers: the sync route for 5 or fewer, and async jobs that return 202, with ba
 ### Stage 7.2: The worker, derived status and the routes
 1. **Goal:** the worker generates each lesson in a claimed batch, requeues on error up to 3 attempts, marks the batch dead after that, and the job status is a query.
 2. **Files the learner creates or edits:** `app/jobs.py` (`job_status`, `JobService`, `worker_loop`), `app/routes_jobs.py`, `app/main.py` (the jobs router include).
-3. **Reference:** `code/app/jobs.py:42-52` (`job_status`), `55-144` (`JobService`: `create` 70-81, `run_claimed` 83-118 with the cancellation clause at 109-117, `drain` 119-128, `status` 130-144), `146-150` (`worker_loop`); `code/app/routes_jobs.py:23-33` (`_job_out`), `36-57` (`generate_now`, the sync route), `60-71` (`start_job`), `74-95` (job status and variants).
+3. **Reference:** `code/app/job_status.py:8-14` (`JobView`), `17-27` (`job_status`; moved out of `jobs.py` on 28 Nov); `code/app/jobs.py:37-54` (`JobService.__init__`, now with `clock` and `lease_seconds`), `56-67` (`create`), `69-103` (`run_claimed`, with the cancellation clause at 95-100), `105-115` (`drain`), `117-131` (`status`), `133-137` (`worker_loop`); `code/app/routes_jobs.py:23-33` (`_job_out`), `36-57` (`generate_now`, the sync route), `60-71` (`start_job`), `74-95` (job status and variants).
 4. **Concepts to look up:** `asyncio.create_task`, `asyncio.sleep(0)`, `HTTPException`, `status_code=202`, `DailyCapExceeded`.
 5. **Concept questions before coding:**
    a. What does a batch become when the daily cap stops it?
@@ -685,7 +685,7 @@ Delivers: the sync route for 5 or fewer, and async jobs that return 202, with ba
    - Retrying a cap error. Spot: the batch loops until the attempts run out, wasting queue time.
    - Forgetting to requeue. Spot: a transient error leaves the batch queued forever with no message.
 10. **Verify:** `pytest tests/test_jobs.py -q`. The poison-batch test expects `batches_requeued == 2` and `batches_dead == 1`.
-11. **Known reference issues:** a worker that crashes during `running` leaves the batch running and the job PROCESSING (DESIGN open item 11). The in-process queue is lost on restart. Batch rows survive, so a sweeper could requeue them (ADR-004).
+11. **Known reference issues:** a worker that crashes during `running` used to leave the job PROCESSING; Stage 7.3 closes that with leases. The in-process queue is still lost on restart, but batch rows survive, so the sweeper requeues them after a restart (ADR-004).
 12. **Recall questions after the stage:**
 <details><summary>Answer points (tutor only)</summary>
 1. Why is the cap dead, not requeued? Points: a retry hits the same cap.
@@ -694,8 +694,45 @@ Delivers: the sync route for 5 or fewer, and async jobs that return 202, with ba
 </details>
 13. **Done when:** `test_async_job_returns_202_then_completes_after_the_worker_drains` and `test_poison_batch_is_retried_then_marked_dead_and_the_job_is_partial` pass.
 
+### Stage 7.3: Worker leases and the sweeper (added 28 Nov)
+1. **Goal:** a batch claimed by a worker that then dies goes back to the queue when its lease ends, and after 3 attempts it is dead, so the job reaches a final state.
+2. **Files the learner creates or edits:** `app/leases.py` (`claim_batch` with the lease, `reclaim_expired`, `reap_expired`), `app/models_jobs.py` (`lease_expires_at`), `app/domain.py` (`BATCH_LEASE_SECONDS`), `app/jobs.py` (`clock`, `lease_seconds`, and the sweep at the top of `drain`), `tests/test_leases.py`.
+3. **Reference:** `code/app/leases.py:30-53` (`claim_batch`), `64-87` (`reclaim_expired`, the conditional update re-checks `running` and the lease), `89-97` (`reap_expired`); `code/app/models_jobs.py:36-37` (`lease_expires_at`); `code/app/domain.py:19-21` (`BATCH_LEASE_SECONDS`, with the sizing rule in the comment); `code/app/jobs.py:43-50` (the clock and lease parameters), `105-108` (`drain` calls `reap_expired` first); `code/tests/test_leases.py` (`FakeClock`, four tests).
+4. **Concepts to look up:** epoch floats versus timezone-aware datetimes on SQLite, `update(...).where(...)` with a `<=` comparison, dependency injection of a clock (a `Callable[[], float]` parameter), `asyncio.to_thread`, `MAX_BATCH_ATTEMPTS`.
+5. **Concept questions before coding:**
+   a. Why does `reclaim_expired` repeat the `status == running` check inside its update?
+   <details><summary>Answer key (tutor only)</summary>Between the read and the write, a live worker can finish the batch. The re-check makes the sweeper lose that race, so a finished batch is never requeued.</details>
+   b. Why is the lease a float of epoch seconds and not a datetime?
+   <details><summary>Answer key (tutor only)</summary>SQLite drops the timezone from a timezone-aware datetime on the way in. A float compares the same on every backend and needs no conversion.</details>
+   c. Why does the sweeper run inside `drain` and not on its own timer?
+   <details><summary>Answer key (tutor only)</summary>The worker loop already runs on every pass. One sweep per pass is enough, and it needs no second task to start, stop or fail.</details>
+6. **Pseudocode:**
+   1. `claim_batch(sf, batch_id, now, lease_seconds)`: in one transaction, run the queued-to-running update and set `lease_expires_at = now + lease_seconds`; return None when rowcount is not 1.
+   2. `reclaim_expired(sf, now)`: select running batches whose lease is at or before `now`; for each, pick `queued` if attempts are below the cap, else `dead`; update only if it is still running with an expired lease; collect the (batch id, new status) pairs that changed.
+   3. `reap_expired(sf, queue, counters, now)`: for each pair, count `leases_expired`; put queued batch ids back on the queue; return the number requeued.
+   4. `drain`: call `reap_expired` with `self.clock()` first, then process the queue as before.
+7. **Learner writes:** the lease parameter on `claim_batch`, `reclaim_expired`, `reap_expired`, the column, the constant, the two `JobService` parameters and the sweep call; then the four tests in `tests/test_leases.py`.
+8. **Review checklist (tutor):**
+   - The lease is set in the same update that moves the batch to running.
+   - `reclaim_expired` re-checks status and lease in its update, not only in its select.
+   - `reap_expired` puts a batch on the queue only when the new status is queued.
+   - The clock is read through `self.clock()`, never `time.time()` directly, so tests can move it.
+9. **Common mistakes:**
+   - Comparing a timezone-aware datetime with a naive one. Spot: `TypeError` in the sweep on SQLite.
+   - A lease shorter than one batch's worst case. Spot: a slow but live batch is handed out twice (the `already_covered` check stops a second variant, not a second paid call).
+   - Sleeping in a test to wait for a lease. Spot: slow and flaky tests; use the fake clock.
+10. **Verify:** from `code/`, run `python -m pytest -q -p no:cacheprovider tests/test_leases.py`. Expect 4 passed.
+11. **Known reference issues:** a live batch that runs past 600 s is handed out a second time (DESIGN section 12, item 11). Renewing the lease per lesson would close it. The sweep reads all expired rows in one query; at site scale add an index on `(status, lease_expires_at)`.
+12. **Recall questions after the stage:**
+<details><summary>Answer points (tutor only)</summary>
+1. Why re-check the status in the update? Points: a finish can land between the select and the update.
+2. Why a float for the lease? Points: no timezone loss on SQLite; one comparison on every backend.
+3. What does the sweep not protect against? Points: a live batch past its lease is handed out a second time.
+</details>
+13. **Done when:** `tests/test_leases.py` passes with all four tests, and the full suite passes (114 tests).
+
 **Phase 7 end**
-- **Evidence Ledger prompt:** *Ran & Passed* (`test_jobs.py`, and `test_jobs_cancel.py` after the 27 Nov pass), *Read statically* (the claim and the status), *Untested* (a crashed worker, which leaves a batch `running`, and two real processes).
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_jobs.py`, `test_jobs_cancel.py`, and `test_leases.py` after the 28 Nov pass), *Read statically* (the claim and the status), *Untested* (two real worker processes, and a live batch that runs past its lease).
 - **Senior interview questions:**
   1. Why is a queue message at-least-once safe here? <details><summary>Hint (tutor only)</summary>The claim is conditional, and a retry skips covered lessons.</details>
   2. What does a PARTIAL job tell the admin? <details><summary>Hint (tutor only)</summary>Some lessons generated; the dead batches need a human look (the last error is stored).</details>

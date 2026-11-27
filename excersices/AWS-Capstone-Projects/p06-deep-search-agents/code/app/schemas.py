@@ -45,6 +45,7 @@ class EntityAnchor(BaseModel):
     industry: list[str] = Field(min_length=1)
     official_domain: str = Field(min_length=3, max_length=120)
     lookalikes: list[str] = Field(default_factory=list)
+    other_cities: list[str] = Field(default_factory=list)  # a page naming one of these (and not the sample city) is another company
 
 
 class SearchHit(BaseModel):

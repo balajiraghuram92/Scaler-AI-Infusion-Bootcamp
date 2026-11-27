@@ -1,6 +1,6 @@
-"""P3. Identity gate: the official domain is a full match, a look-alike scores zero, and a page below the gate is rejected."""
+"""P3. Identity gate: the official domain is a full match, a look-alike scores zero, a page about another city scores zero
+(28 Nov decision, ADR-006), and a page below the gate is rejected."""
 from app.checks.identity import IDENTITY_GATE, identity_score, is_identity_match
-import pytest
 
 from app.config import load_entity
 from app.config import DEFAULT_ENTITY
@@ -31,10 +31,18 @@ def test_name_and_city_alone_pass_the_gate():
     assert is_identity_match(score) and IDENTITY_GATE == 0.5
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known gap (ADR-006): name + industry = 0.5 passes the gate; a page naming another city is not yet penalised",
-)
 def test_a_page_about_another_city_is_rejected():
+    """28 Nov decision (ADR-006): same name and industry in another city is another company, so the score is zero."""
     text = "NimbusPay of Mumbai, a payment gateway."
+    assert identity_score("https://bizdaily.example/x", text, ENTITY, "bizdaily.example") == 0.0
     assert not is_identity_match(identity_score("https://bizdaily.example/x", text, ENTITY, "bizdaily.example"))
+
+
+def test_a_page_naming_both_cities_is_rejected_too():
+    text = "NimbusPay runs a Bengaluru office and a Mumbai branch."
+    assert identity_score("https://bizdaily.example/x", text, ENTITY, "bizdaily.example") == 0.0
+
+
+def test_a_city_name_inside_another_word_does_not_count():
+    text = "NimbusPay runs a Bengaluru office. The word Punement is unrelated."
+    assert identity_score("https://bizdaily.example/x", text, ENTITY, "bizdaily.example") == 0.5

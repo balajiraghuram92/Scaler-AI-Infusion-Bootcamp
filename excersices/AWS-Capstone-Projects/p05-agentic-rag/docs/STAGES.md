@@ -31,7 +31,7 @@ Delivers the package, `Settings`, the provider switch and the fast model helper.
 
 1. **Goal:** the `app/` package imports, `Settings.from_env()` returns defaults, and bad limits raise `ValueError`.
 2. **Files the learner creates or edits:** `app/__init__.py`, `app/core/__init__.py`, `app/core/config.py`, `pytest.ini`, `tests/__init__.py`, `tests/fixtures/ardenvale_handbook.md` (copy the fixture; it is data, not the solution), `tests/test_config.py`.
-3. **Reference:** `code/app/core/config.py:9-12` (`DEFAULT_TOPIC`), `:15-17` (`_int_env`), `:20-22` (`_float_env`), `:25-26` (`_str_env`), `:29-40` (`Settings` fields), `:42-54` (`__post_init__`), `:55-66` (`from_env`); `code/pytest.ini:1-3`; `code/tests/fixtures/ardenvale_handbook.md:1-31`; package docstrings `code/app/__init__.py:1`, `code/app/core/__init__.py:1`. Tests: `code/tests/test_config.py:7-13` (env names and autouse cleanup), `:16-22` (defaults), `:25-34` (env reading, empty means unset), `:37-51` (empty `ANSWERS_LOG` turns logging off), `:52-54` (bad limits).
+3. **Reference:** `code/app/core/config.py:9-12` (`DEFAULT_TOPIC`), `:15-17` (`_int_env`), `:20-22` (`_float_env`), `:25-26` (`_str_env`), `:30-41` (`Settings` fields; `run_deadline_s` added 27 Nov at `:37`), `:43-56` (`__post_init__`), `:58-70` (`from_env`); `code/pytest.ini:1-3`; `code/tests/fixtures/ardenvale_handbook.md:1-31`; package docstrings `code/app/__init__.py:1`, `code/app/core/__init__.py:1`. Tests: `code/tests/test_config.py:7-13` (env names and autouse cleanup), `:16-22` (defaults), `:25-34` (env reading, empty means unset), `:37-51` (empty `ANSWERS_LOG` turns logging off), `:52-54` (bad limits).
 4. **Concepts to look up:** `dataclasses.dataclass(frozen=True)`, `__post_init__`, `@classmethod`, `os.getenv`, `os.environ.get`, `str.strip`, `int()` and `float()`, `pytest.mark.parametrize`, `monkeypatch`, pytest `pythonpath`.
 5. **Concept questions before coding:**
    - Why make `Settings` frozen?
@@ -60,7 +60,7 @@ Delivers the package, `Settings`, the provider switch and the fast model helper.
    - `app/__init__.py` and `app/core/__init__.py`, each with a one-line docstring.
    - `app/core/config.py`: `DEFAULT_TOPIC`, `_int_env`, `_float_env`, `_str_env`, the `Settings` dataclass, `__post_init__`, `from_env`.
    - `pytest.ini`.
-   - `tests/__init__.py`, the fixture copy, and `tests/test_config.py` (seven tests: defaults, env reading, empty answers log, and four bad-limit cases).
+   - `tests/__init__.py`, the fixture copy, and `tests/test_config.py` (eight tests: defaults, env reading, empty answers log, and five bad-limit cases; the `RUN_DEADLINE_S` case was added 27 Nov).
 
 8. **Review checklist (tutor):**
    - `_int_env`, `_float_env` and `_str_env` return the default for an empty or missing variable, and never call `int("")`.
@@ -75,7 +75,7 @@ Delivers the package, `Settings`, the provider switch and the fast model helper.
    - An off-by-one range, such as `1 <= max_rounds < 5`. Spot it: `max_rounds=5` raises. The spec says 1 to 5 inclusive.
    - Reading `ANSWERS_LOG` with `_str_env`. Spot it: `test_empty_answers_log_turns_logging_off` fails. Fix: `os.environ.get`.
 
-10. **Verify:** from the learner folder, run `pytest tests/test_config.py -q`. Expect 7 passed. Then `python -c "from app.core.config import Settings; print(Settings.from_env())"` and check the defaults print as 3, 3, 0.6, 3, 60.
+10. **Verify:** from the learner folder, run `pytest tests/test_config.py -q`. Expect 8 passed. Then `python -c "from app.core.config import Settings; print(Settings.from_env())"` and check the defaults print as 3, 3, 0.6, 3, 60.
 
 11. **Known reference issues:** `min_relevant` is not read from the environment (`code/app/core/config.py:33`). This is intentional as far as the code shows, but it is not documented. The site's `TOP_K` default is 4; ours is 3, so set `AGENT_TOP_K=4` to match the site.
 
@@ -87,7 +87,7 @@ Delivers the package, `Settings`, the provider switch and the fast model helper.
 
 </details>
 
-12. **Done when:** `pytest tests/test_config.py -q` passes all seven tests, and `Settings.from_env()` prints the expected defaults.
+12. **Done when:** `pytest tests/test_config.py -q` passes all eight tests, and `Settings.from_env()` prints the expected defaults.
 
 ### Stage 1.2: Model helpers
 
@@ -234,7 +234,7 @@ Delivers the reader interface, the chunker, the `Passage` type, the store interf
 
 1. **Goal:** `content_terms` and `coverage` rank passages deterministically, and the overtime, refund and chess questions return the expected result.
 2. **Files the learner creates or edits:** `app/core/text.py`, `app/retrieval/memory_store.py`, `tests/test_text.py`.
-3. **Reference:** `code/app/core/text.py:8-18` (imports, `STOPWORDS`, `_WORD`, `MIN_STEM`), `:21-28` (`_stem`), `:31-33` (`content_terms`), `:36-40` (`coverage`). `code/app/retrieval/memory_store.py:9-15` (class and `add`), `:17-27` (`search`). Tests: `code/tests/test_text.py:10-17`, `:20-26`, `:29-34`, `:37-39`, `:42-43`; `code/tests/test_ingest.py:34-53`.
+3. **Reference:** `code/app/core/text.py:11-19` (`STOPWORDS`, `_WORD`, `MIN_STEM`), `:22` (`SIBILANT_ES`, added 27 Nov), `:25-37` (`_stem`), `:40-42` (`content_terms`), `:45-50` (`coverage`). `code/app/retrieval/memory_store.py:9-15` (class and `add`), `:17-27` (`search`). Tests: `code/tests/test_text.py:10-17`, `:20-26`, `:29-34`, `:37-39`, `:42-43`; `code/tests/test_ingest.py:34-53`.
 4. **Concepts to look up:** `frozenset`, `re.findall`, `set` comprehension, `set.intersection` (`&`), `sorted` with a tuple key, `list` slicing `[:k]`.
 5. **Concept questions before coding:**
    - Why is the store deterministic, and why does that matter for tests?
@@ -259,7 +259,7 @@ Delivers the reader interface, the chunker, the `Passage` type, the store interf
 7. **Learner writes:**
    - `app/core/text.py`: `STOPWORDS`, `_stem`, `content_terms`, `coverage`.
    - `app/retrieval/memory_store.py`: `MemoryChunkStore` with `add` and `search`.
-   - `tests/test_text.py`: the six tests (refunded, refund window coverage, store with refunded, plural and verb forms, short words, stop words).
+   - `tests/test_text.py`: the six original tests (refunded, refund window coverage, store with refunded, plural and verb forms, short words, stop words) and, from 27 Nov, the "-es" plural cases and the "pass" coverage case (19 tests in all, parametrized).
 
 8. **Review checklist (tutor):**
    - `_stem` does not strip `s` from `ss` endings ("class").
@@ -277,7 +277,7 @@ Delivers the reader interface, the chunker, the `Passage` type, the store interf
 
 11. **Known reference issues:**
     - Word forms are a suffix stripper, not a stemmer. Irregular forms and synonyms miss: "charged" vs "charge", "cancel" vs "cancellation" (`code/app/core/text.py:3-5`, `code/README.md` "Known gaps").
-    - Not in the reference README, found by reading `_stem` (`code/app/core/text.py:23-24`): a plural "es" is only half stripped. "passes" becomes "passe" and "pass" stays "pass", so the two never match. "addresses" becomes "addresse". Untested. The tutor should have the learner write one failing test for "passes" vs "pass", then decide whether to add an "es" rule or accept the miss and record it in the eval.
+    - Closed 27 Nov: a plural "es" was only half stripped ("passes" became "passe"). `_stem` now strips "es" after s, x, ch or sh (`code/app/core/text.py:22`, `:25-37`), so "passes" matches "pass" and "bases" still becomes "base". "addresses" becomes "address". Tests: `code/tests/test_text.py` (the "-es" cases). The learner should still decide whether to accept the remaining misses and record them in the eval.
 
 <details><summary>Recall questions (answer before reading the points)</summary>
 
@@ -287,7 +287,7 @@ Delivers the reader interface, the chunker, the `Passage` type, the store interf
 
 </details>
 
-12. **Done when:** `pytest tests/test_text.py tests/test_ingest.py -q` passes, and the learner has written a test for "passes" vs "pass" and knows the result.
+12. **Done when:** `pytest tests/test_text.py tests/test_ingest.py -q` passes, and the learner has written a test for "passes" vs "pass" and knows the result (the reference test is in `code/tests/test_text.py`).
 
 ### Stage 2.3: Long paragraphs and the document download
 
@@ -423,7 +423,7 @@ Delivers the schemas, the fail-closed parsers, `ask()`, the shared state and dep
 
 1. **Goal:** the graph state, the injected dependencies (main model, fast model, store, web, settings), the prompt helper and the document grader node exist. `grade_documents` runs on the fast model and keeps only `yes` passages.
 2. **Files the learner creates or edits:** `app/graph/state.py` (`AgentState` and `initial_state` only; `REFUSAL_TEXT` comes in Stage 7.2), `app/graph/deps.py`, `app/graph/prompts.py` (six role constants, `UNTRUSTED`, `DOC_GRADER_RULES`, `ask` with four arguments, `doc_payload` as a plain line), `app/graph/nodes_route.py` (`grade_documents`), `tests/test_graders.py`.
-3. **Reference:** `code/app/graph/state.py:12-27` (`AgentState`), `:30-43` (`initial_state`). `code/app/graph/deps.py:16-23` (`Deps`, with `fast_llm`; the `web` type is imported only under `TYPE_CHECKING` at `:13-14`). `code/app/graph/prompts.py:18-23` (role constants), `:27-30` (`UNTRUSTED`), `:43-46` (`DOC_GRADER_RULES`), `:81-107` (`ask`; the final version adds the gate and retry, which Stage 3.3 adds), `:116-117` (`doc_payload`; Stage 6.3 wraps the passage in tags). `code/app/graph/nodes_route.py:3-16` (imports), `:36-44` (`grade_documents`). Tests: `code/tests/test_graders.py:13-22` (`_deps`, with a fast model), `:25-26`, `:29-38` (keeps the relevant passage), `:41-60` (grader runs on the fast model), `:61-66` (fails closed).
+3. **Reference:** `code/app/graph/state.py:14-31` (`AgentState`, with `deadline` added 27 Nov), `:33-47` (`initial_state(question, deadline=None)`). `code/app/graph/deps.py:16-23` (`Deps`, with `fast_llm`; the `web` type is imported only under `TYPE_CHECKING` at `:13-14`). `code/app/graph/prompts.py:18-23` (role constants), `:27-30` (`UNTRUSTED`), `:43-46` (`DOC_GRADER_RULES`), `:89-123` (`ask`; the final version adds the gate, retry and deadline check, which Stage 3.3 and Stage 9.1 add), `:116-117` (`doc_payload`; Stage 6.3 wraps the passage in tags). `code/app/graph/nodes_route.py:3-16` (imports), `:36-44` (`grade_documents`). Tests: `code/tests/test_graders.py:13-22` (`_deps`, with a fast model), `:25-26`, `:29-38` (keeps the relevant passage), `:41-60` (grader runs on the fast model), `:61-66` (fails closed).
 4. **Concepts to look up:** `typing.TypedDict(total=False)`, `Annotated[list[str], operator.add]`, `@dataclass(frozen=True)`, `typing.TYPE_CHECKING`, `langchain_core.messages.SystemMessage` and `HumanMessage`, `llm.invoke(...).content`, `FakeListChatModel`.
 5. **Concept questions before coding:**
    - Why is the role in a `[role=...]` tag at the top of the system prompt, and who reads it?
@@ -484,7 +484,7 @@ Delivers the schemas, the fail-closed parsers, `ask()`, the shared state and dep
 
 1. **Goal:** `RateGate` spaces every model call at `MAX_RPM`. `ask()` waits at the gate before every attempt and retries a provider HTTP 429 twice (2 s, then 4 s). Any other error is raised at once.
 2. **Files the learner creates or edits:** `app/core/ratelimit.py`, `app/graph/prompts.py` (`RETRY_ATTEMPTS`, `is_rate_limit`, and the gate and retry inside `ask`), `app/graph/deps.py` (the `gate` field), `tests/test_ratelimit.py`, `tests/test_ask.py`.
-3. **Reference:** `code/app/core/ratelimit.py:11-23` (`RateGate.__init__`), `:25-30` (`wait`). `code/app/graph/prompts.py:26` (`RETRY_ATTEMPTS`), `:76-78` (`is_rate_limit`), `:81-107` (`ask`). `code/app/graph/deps.py:23` (`gate`). Tests: `code/tests/test_ratelimit.py:8-18` (`FakeClock`), `:21-28`, `:31-39`, `:42-44`; `code/tests/test_ask.py:10-30` (fakes), `:33-41`, `:44-49`, `:52-57`, `:60-65`, `:68-77`.
+3. **Reference:** `code/app/core/ratelimit.py:11-23` (`RateGate.__init__`), `:25-30` (`wait`). `code/app/graph/prompts.py:27` (`RETRY_ATTEMPTS`), `:77` (`RATE_LIMIT_NAMES`, 27 Nov), `:80-86` (`is_rate_limit`, now getattr-based: `status_code`, then `response.status_code`, then class name), `:89-123` (`ask`, with the deadline check at `:105`-`:106` and the pause guard at `:118`-`:121`). `code/app/graph/deps.py:23` (`gate`). Tests: `code/tests/test_ratelimit.py:8-18` (`FakeClock`), `:21-28`, `:31-39`, `:42-44`; `code/tests/test_ask.py:10-30` (fakes), `:33-41`, `:44-49`, `:52-57`, `:60-65`, `:68-77`.
 4. **Concepts to look up:** `time.monotonic`, injected `clock` and `sleep` callables, `max(...)`, `getattr(exc, "status_code", None)`, `type(exc).__name__`, exponential backoff with `2.0 ** attempt`, a bare `raise` inside `except`.
 5. **Concept questions before coding:**
    - Why does the gate wait before the call, not after?
@@ -511,7 +511,7 @@ Delivers the schemas, the fail-closed parsers, `ask()`, the shared state and dep
    - `app/core/ratelimit.py`: `RateGate`.
    - `app/graph/prompts.py`: `RETRY_ATTEMPTS`, `is_rate_limit`, the new `ask`.
    - `app/graph/deps.py`: the `gate` field.
-   - `tests/test_ratelimit.py` (three tests) and `tests/test_ask.py` (five tests).
+   - `tests/test_ratelimit.py` (three tests) and `tests/test_ask.py` (five tests). From 27 Nov, `tests/test_rate_limit_and_deadline.py` (14 tests: each 429 shape, non-429 errors, deadline before a call, deadline blocks a retry pause).
 
 8. **Review checklist (tutor):**
    - `wait()` runs before every attempt, including retries.
@@ -525,7 +525,7 @@ Delivers the schemas, the fail-closed parsers, `ask()`, the shared state and dep
    - Retrying every exception. Spot it: `test_other_errors_are_not_retried` fails. Fix: the `is_rate_limit` check.
    - Using `time.time` instead of `time.monotonic`. Spot it: a clock change can break spacing. Fix: monotonic.
 
-10. **Verify:** `pytest tests/test_ratelimit.py tests/test_ask.py tests/test_graders.py -q`. Expect 3 + 5 + 6 = 14 passed.
+10. **Verify:** `pytest tests/test_ratelimit.py tests/test_ask.py tests/test_graders.py -q`. Expect 3 + 5 + 6 = 14 passed. Then `pytest tests/test_rate_limit_and_deadline.py -q`. Expect 14 passed.
 
 11. **Known reference issues:** the 429 retry assumes `anthropic.RateLimitError` carries `status_code == 429` (`code/README.md` "Verify on first install"). Check it on the installed SDK. The site's CrewAI retry count is not documented, so the count of three tries is a choice (ADR-004 does not cover it; DESIGN section 4 does).
 
@@ -615,7 +615,7 @@ Delivers the router node, the direct-answer node, and the first graph edges. Don
 
 1. **Goal:** a graph with `route_question`, `direct_answer` and the route edge compiles. `answer_question` rejects bad questions before the graph runs, and records the time, relevance and grounding flags.
 2. **Files the learner creates or edits:** `app/graph/build.py` (the start of the graph, with the nodes that exist so far), `app/graph/runner.py` (`MAX_QUESTION_CHARS`, `AnswerResult`, `answer_question`), `tests/test_routing.py` (the direct and validation tests).
-3. **Reference:** `code/app/graph/build.py:20-21` (`after_route`), `:24-26` (signature and settings), `:51-62` (node registrations; the learner adds the rest in Stages 5.2 to 7.3), `:64-69` (START and the route edge), `:70` (direct to END). `code/app/graph/runner.py:10` (`MAX_QUESTION_CHARS`), `:13-21` (`AnswerResult`; `relevant`, `grounded` and `seconds` have defaults), `:24-41` (`answer_question`: validation at `:25-29`, timing at `:30`, the result at `:32-41`). The `journey_line` function (`:44-54`) belongs to Stage 10.2. Tests: `code/tests/test_routing.py:77-89` (direct), `:151-156` (empty), `:159-164` (over-long).
+3. **Reference:** `code/app/graph/build.py:20-21` (`after_route`), `:24-26` (signature and settings), `:51-62` (node registrations; the learner adds the rest in Stages 5.2 to 7.3), `:64-69` (START and the route edge), `:70` (direct to END). `code/app/graph/runner.py:12` (`MAX_QUESTION_CHARS`), `:15-26` (`AnswerResult`; `relevant`, `grounded`, `seconds` and, from 27 Nov, `timed_out` have defaults), `:27-58` (`answer_question`: validation first, then the 27 Nov deadline `try` block that returns `route="timeout"`). The `journey_line` function (`:59-66`) belongs to Stage 10.2. Tests: `code/tests/test_routing.py:77-89` (direct), `:151-156` (empty), `:159-164` (over-long).
 4. **Concepts to look up:** `langgraph.graph.StateGraph`, `START`, `END`, `add_node`, `add_edge`, `add_conditional_edges`, `langgraph.graph.state.CompiledStateGraph` (verify the import path on first install), `time.perf_counter`, `pydantic.BaseModel`.
 5. **Concept questions before coding:**
    - What does a conditional edge return, and where does it get its target names?
@@ -634,7 +634,7 @@ Delivers the router node, the direct-answer node, and the first graph edges. Don
    1. In `build.py`, write `after_route(state)` that maps the route value to the node name through a dict.
    2. In `build_agent_graph(deps)`, create a `StateGraph(AgentState)`. Add a node for each function with a `lambda s: fn(s, deps)`.
    3. Add an edge from `START` to `route_question`. Add a conditional edge from `route_question` using `after_route`. Add an edge from `direct_answer` to `END`. Compile and return.
-   4. In `runner.py`, define `MAX_QUESTION_CHARS = 500` and `AnswerResult` with the fields `reply`, `route`, `rounds`, `citations`, `trace`, and defaults for `relevant`, `grounded` and `seconds`.
+   4. In `runner.py`, define `MAX_QUESTION_CHARS = 500` and `AnswerResult` with the fields `reply`, `route`, `rounds`, `citations`, `trace`, and defaults for `relevant`, `grounded`, `seconds` and `timed_out` (the last one is used by Stage 9.1).
    5. `answer_question(graph, question)`: strip the question, raise `ValueError` if empty or too long, record `time.perf_counter()`, call `graph.invoke(initial_state(text))`, and build the result with `.get` defaults and the rounded elapsed seconds.
 
 7. **Learner writes:**
@@ -657,7 +657,7 @@ Delivers the router node, the direct-answer node, and the first graph edges. Don
 10. **Verify:** `pytest tests/test_routing.py -q -k "direct_route or empty_question or over_long"`. Expect 3 passed. The `unreadable_router` test runs the whole handbook path, so it waits until Stage 7.3.
 
 11. **Known reference issues:**
-    - `from langgraph.graph.state import CompiledStateGraph` (`code/app/graph/build.py:4`, `code/app/graph/runner.py:5`) is written from memory. Check the import on first install (`code/README.md` "Verify on first install").
+    - `from langgraph.graph.state import CompiledStateGraph` (`code/app/graph/build.py:4`, `code/app/graph/runner.py:6`) is written from memory. Check the import on first install (`code/README.md` "Verify on first install").
     - `code/tests/test_routing.py:92-105` needs the full handbook path. Only the direct and validation tests run at this stage.
 
 <details><summary>Recall questions (answer before reading the points)</summary>
@@ -1203,7 +1203,7 @@ Stage 8.2 (the plain RAG baseline) has reference code. Stages 8.1 and 8.3 have n
 ### Stage 8.1: The eval set and the offline harness
 
 1. **Goal:** `tests/fixtures/eval_questions.json` holds the labelled sets, and a harness reports Recall@3 and MRR@3 for the keyword store with no network.
-2. **Files the learner creates or edits:** `tests/fixtures/eval_questions.json`, `eval/harness.py` (the learner's choice of folder), `tests/test_eval_fixture.py`.
+2. **Files the learner creates or edits:** `eval/harness.py` (the learner's choice of folder). The reference fixture `tests/fixtures/eval_questions.json` (14 questions) and its check `tests/test_eval_questions.py` already exist; the learner may extend them.
 3. **Reference:** none (not built). Spec: `docs/DESIGN.md:193-209` (section 10), `docs/PHASES.md` row 8.
 4. **Concepts to look up:** `json.load`, Recall@k and MRR (define them in your own words first), `sorted` with a key, `set` membership.
 5. **Concept questions before coding:**
@@ -1380,8 +1380,8 @@ No code exists for this phase yet. The learner builds the run deadline, the pers
 ### Stage 9.1: Run deadline for the whole question
 
 1. **Goal:** a question that runs past a deadline returns an error, never a partial answer.
-2. **Files the learner creates or edits:** `app/core/config.py` (a `run_deadline_s` setting), `app/graph/runner.py` (the deadline check), `tests/test_deadline.py`.
-3. **Reference:** none (not built). Known gap: `code/README.md` "Known gaps" (no run deadline), `docs/DESIGN.md` section 9 (failure table, "Run takes too long").
+2. **Files the learner creates or edits:** `app/core/deadline.py` (`RunDeadline`, `RunDeadlineExceeded`), `app/core/config.py` (a `run_deadline_s` setting), `app/graph/prompts.py` (the deadline check in `ask`), `app/graph/runner.py` (the timeout result), `tests/test_run_deadline.py`.
+3. **Reference (built 27 Nov):** `code/app/core/deadline.py:11-28` (`RunDeadlineExceeded`, `RunDeadline` with an injected clock); `code/app/core/config.py:37` (`run_deadline_s`), `:52-53` (range check), `:65` (`RUN_DEADLINE_S`); `code/app/graph/prompts.py:105-106` (check before each attempt), `:118-121` (no retry pause that outlasts the deadline); `code/app/graph/state.py:11` (`TIMEOUT_TEXT`), `:33` (`initial_state(question, deadline)`); `code/app/graph/runner.py:27-58` (`answer_question` builds the deadline and catches `RunDeadlineExceeded`). Tests: `code/tests/test_run_deadline.py` (ticking clock; the generator is never called), `code/tests/test_rate_limit_and_deadline.py`. Design note: `docs/DESIGN.md` section 12, decided 27 Nov.
 4. **Concepts to look up:** `time.monotonic`, `concurrent.futures` timeout or `asyncio.wait_for` (pick one and say why), a timeout error type of your own.
 5. **Concept questions before coding:**
    - Why must a deadline return an error, not the partial reply?
@@ -1398,17 +1398,19 @@ No code exists for this phase yet. The learner builds the run deadline, the pers
 
 6. **Pseudocode:**
    1. Add `run_deadline_s` to `Settings`, with a default and a range check in `__post_init__`.
-   2. In `answer_question`, record a monotonic start. Run the graph with a timeout. On timeout, raise a `RunTimeoutError` (your own class).
-   3. Test with a scripted model that sleeps past the deadline; assert the error and no `reply`.
-   4. Decide and write down what happens to the background call (ignored, cancelled, or waited on).
+   2. In `RunDeadline`, store an end time from an injected monotonic clock; `check()` raises `RunDeadlineExceeded` once it has passed.
+   3. In `ask`, check before each attempt and before any 429 retry pause that would outlast the deadline.
+   4. In `answer_question`, catch `RunDeadlineExceeded` and return an `AnswerResult` with `timed_out=True`, `route="timeout"` and `TIMEOUT_TEXT` as the reply (no partial answer).
+   5. Test with a fake clock that advances per read; assert `timed_out` and that the generator was never called.
+   6. Decide and write down what happens to a call already in flight (the reference lets it finish, and the budget can be exceeded by one call).
 
 7. **Learner writes:** the setting, the error class, the timeout wrapper, the test, and a short ADR on the choice.
 
 8. **Review checklist (tutor):**
-   - The timeout raises; it never returns a partial `AnswerResult`.
+   - A timeout returns no answer text. The reference returns `timed_out=True` with `TIMEOUT_TEXT`; it never returns a partial draft.
    - The deadline setting is validated in `__post_init__`.
    - The clock is monotonic.
-   - The test uses a scripted slow model, not real time.
+   - The test uses a fake clock, not real time.
    - The ADR says what happens to the running call.
 
 9. **Common mistakes:**
@@ -1416,9 +1418,9 @@ No code exists for this phase yet. The learner builds the run deadline, the pers
    - Using `time.time()`. Spot it: a clock change breaks the timing. Fix: `time.monotonic`.
    - Forgetting the still-running call. Spot it: cost keeps going after the error. Fix: decide and record.
 
-10. **Verify:** `pytest tests/test_deadline.py -q`. Pass: the slow test raises and returns no reply.
+10. **Verify:** `pytest tests/test_run_deadline.py tests/test_rate_limit_and_deadline.py -q`. Expect 2 + 14 = 16 passed.
 
-11. **Known reference issues:** none in code (not built). The known gap is open until this stage is done.
+11. **Known reference issues:** an in-flight model call is not cancelled at the deadline, so one call can run past the budget until its own timeout. The README lists this as open.
 
 <details><summary>Recall questions (answer before reading the points)</summary>
 
@@ -1428,7 +1430,7 @@ No code exists for this phase yet. The learner builds the run deadline, the pers
 
 </details>
 
-12. **Done when:** the deadline test passes and the ADR is written.
+12. **Done when:** `tests/test_run_deadline.py` passes and the ADR on the in-flight call is written.
 
 ### Stage 9.2: The pgvector store behind the same interface
 

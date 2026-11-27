@@ -6,7 +6,7 @@ Status: written 26 Nov 2026. Fix pass 27 Nov 2026 added the scope table, the ext
 
 Source: `AWS-Capstone/production-rag/index.html` (Project 4, modules 00 to 14, labs, simulations and the capstone exercises). Covered = built in code, with a test. Added = design and phase row, reference code partly or not written (see the Stage column in PHASES.md). Out = not built, with the reason.
 
-Counts (77 rows, after the 27 Nov open-items pass; rows 61 to 77 were added then): **built in code, including partial: 38**; **mixed (code for part, design for the rest): 5** (rows 18, 22, 32, 42, 43); **design and phase only: 29**; **out of scope: 5** (rows 54, 55, 60, 76, 77). Row 77 is a learner decision: AGENTS.md says the learner writes the labs.
+Counts (79 rows; rows 61 to 77 were added after the 27 Nov open-items pass, rows 78 and 79 in the second audit on 27 Nov): **built in code, including partial: 38**; **mixed (code for part, design for the rest): 5** (rows 18, 22, 32, 42, 43); **design and phase only: 30**; **out of scope: 6** (rows 54, 55, 60, 76, 77, 78). Row 77 is a learner decision: AGENTS.md says the learner writes the labs.
 
 Rows added on 27 Nov from a second read of the site page: 61 to 75 were missing from the first table. Rows 76 and 77 are the reading module and the lab scripts.
 
@@ -89,6 +89,8 @@ Rows added on 27 Nov from a second read of the site page: 61 to 75 were missing 
 | 75 | Model routing: a cheap model for easy questions, a strong one only when needed (M12) | Not built. One answer model is configured (`get_llm`) | added |
 | 76 | Modules 1 and 3: RAG against fine-tuning and tools, and the component diagram (M1, M3) | Reading and diagrams. The architecture is in section 5 of this file | out of scope (reading module, no code) |
 | 77 | Course lab scripts, `labs/lab00` to `lab13` (M2 to M12) | Out of scope: the learner writes the code (AGENTS.md). The same steps are in `app/` and `tests/` | out of scope (learner decision) |
+| 78 | Nimbu Mart knowledge base: 14 documents and a 33-question golden set, the course's running example (M0, M13) | Replaced by the Pinecrest fixture: 8 files in `tests/fixtures/pinecrest/` and our own 33 questions (ADR-007). The Nimbu Mart files are not in this repo | out of scope (learner decision, ADR-007) |
+| 79 | India's DPDP Act duties: purpose limitation, consent records, deletion on request, breach notice (M11) | Deletion is built (rows 8 and 73). Consent records, purpose limits and breach notice are design only. The site says the main duties apply from May 2027 | added (partial) |
 
 Learner decision, recorded: Azure instead of AWS and LangChain for LLM calls (AGENTS.md). The three swaps are ADR-005 (queue, blobs) and ADR-006 (OCR). The fixture corpus is ADR-007.
 
@@ -120,7 +122,7 @@ A good result: a correct answer in one or two sentences, each claim cited to a p
 
 - NF1. Latency: p95 of `/ask` under 3.0 s, with the LLM calls included. Per-stage timings are logged.
 - NF2. Cost: at most US$0.01 per query on the example price in section 11. Cost uses Decimal, rounded to 6 places.
-- NF3. Quality: Recall@3 at least 0.85 on the 20-question set. Every answer is either cited or refused. A citation is checked for existence, not for faithfulness, which is measured live (section 10). *Review pass, 26 Nov: wording only; the target is unchanged.*
+- NF3. Quality: Recall@3 at least 0.85 on the 26 answerable questions of the 33-question set (section 10). Every answer is either cited or refused. A citation is checked for existence, not for faithfulness, which is measured live (section 10). *Review pass, 26 Nov: wording only; the target is unchanged.*
 - NF4. Security: no query can read another tenant's chunks. Injection lines never reach a model prompt.
 - NF5. Data retention: logs hold the question length, not the question text. The only page text in logs is an instruction-like line that was stripped, kept for audit. Chunk text is stored only in the vector database, and no secret is logged. *Review pass, 26 Nov: the stripped-line logging was already in the code; this line now says so.*
 - NF6. Test: the offline suite runs with no network and no database. Live tests are listed separately.
@@ -152,7 +154,7 @@ A good result: a correct answer in one or two sentences, each claim cited to a p
 | Originals | S3 or MinIO; Azure Blob | Local folder, `LocalBlobStore` | Keeps originals for re-processing. ADR-005. |
 | Keyword search | Postgres `ts_rank_cd` | BM25 in Python (see the row above) | ADR-004. |
 | OCR | Textract; Tesseract | Interface and fail-fast default; Azure Document Intelligence as target | ADR-006. |
-| Personal data | Presidio NER for everything | Regex with check digits (Luhn, Verhoeff) for numbers, NER for names later | Few false positives on order numbers. Names are open (section 12). |
+| Personal data | Presidio NER for everything | Regex with check digits (Luhn, Verhoeff) for numbers. A light name rule (honorific or label, 28 Nov). NER for full names later | Few false positives on order numbers. Names without a label or honorific are open (section 12, item 18). |
 | Citations | Structured tool output; inline markers | Inline `[S#]` markers, checked against the source list | Simple, and easy to check in code. Unknown markers are removed. |
 | Injection defence | Classifier model; strip and label | Regex strip of instruction-like lines, plus untrusted tags in the prompt | Cheap and deterministic. A classifier can be added later as a second layer. ADR-003. |
 | Chunking | Fixed token windows; sentence splitter | Heading-aware sections, then character windows broken on spaces, with overlap | Keeps a policy heading with its text. No tokenizer dependency. |
@@ -233,7 +235,7 @@ Log event `ask_completed` (JSON, one line): tenant id, question length, grounded
 | Keyword index | Built in memory from `list_chunks(tenant, groups)` for each request; quarantined chunks are not in it | `Bm25Index(...).search` |
 | Source pages | `code/tests/fixtures/pinecrest/` for tests; a real corpus is loaded from a folder | `load_document` |
 | Eval questions | `code/tests/fixtures/eval_questions.json` (33 rows: 26 answerable, 7 unanswerable) | `load_cases` |
-| Jobs and originals | `JobStore` (in memory) and `LocalBlobStore` folder | `DocumentIntake`, `IngestWorker` |
+| Jobs and originals | `PgJobStore` (table `ingest_jobs`, 28 Nov; the in-memory `JobStore` is the test fake) and `LocalBlobStore` folder | `DocumentIntake`, `IngestWorker`, `requeue_unfinished` |
 | Semantic cache | `SemanticCache[AnswerResult]` keyed by tenant, groups and `index_version`. `index_version` is `include_archived` plus a hash of the chunk ids the caller can see (27 Nov) | `answer/cache.py`, `RagService.ask`, `answer/result.py` |
 
 - The `quarantined` column is added to an existing table by `create_schema` (`ALTER TABLE ... ADD COLUMN IF NOT EXISTS`). The pgvector SQL for it is not run yet (open item 11).
@@ -268,13 +270,12 @@ Log event `ask_completed` (JSON, one line): tenant id, question length, grounded
 | Scanned file with no OCR configured | Raise `OcrNotConfiguredError`, for images and PDF pages | `test_ocr.py::test_loading_an_image_without_ocr_fails`; `test_ocr.py::test_pdf_page_without_text_and_without_ocr_raises` |
 | Empty text after parse or OCR | Raise `ValueError`, never index an empty document | `test_ocr.py::test_empty_ocr_output_is_never_indexed` |
 
-*Review pass, 26 Nov: the test counts in the cross-tenant and injection rows were wrong (4 and 3). They now name the cases instead of counting.*
 | Vector size differs from the table | Store refuses the write | **Untested.** Code path exists in `pgvector_store.py` and `memory_store.py`. |
 | Provider down or slow | Exception propagates, request fails with 500. No retry or timeout yet | **Untested.** Phase P8 adds timeout and retry. |
 | Token usage missing from provider | Estimate by word count, labelled `token_source=estimate` | `test_cost.py::test_invoke_with_usage_estimates_when_the_model_reports_none` |
 | Money drift (floats) | Decimal arithmetic, rounded half-up to 6 places | `test_cost.py::test_cost_is_an_exact_decimal` |
 | Double click or retry on `/ask` | Read-only, no writes, so repeats are safe | **Untested** (by design: no side effects) |
-| Restart | Chunks are durable in pgvector. The keyword index is rebuilt per request. Queued and processing jobs live in memory and are lost | **Untested live.** Job loss is a known limit (ADR-005). |
+| Restart | Chunks are durable in pgvector. The keyword index is rebuilt per request. Job rows are durable (`ingest_jobs`, 28 Nov). The in-memory queue is rebuilt at start-up from queued and processing rows (`requeue_unfinished`). The `processing` row of a crashed attempt is retried with its attempt count kept | Offline: `tests/test_job_store.py::test_restart_requeues_unfinished_jobs_and_indexes_them` (SQLite stands in). **Untested live:** the SQL file on PostgreSQL. |
 | Ingest failure (OCR timeout, bad file) | Retry at 10, 30 and 60 s, then `failed` with the error | `test_worker.py::test_failures_back_off_then_dead_letter_after_four_attempts` |
 | Corrupt or empty file (`PermanentIngestError`) | Default: retried like any failure (site exercise 4). With `fail_fast_permanent=True`: `failed` at once, no retry. The switch is off until the learner decides (open item 17) | `test_worker.py::test_a_corrupt_file_is_retried_by_default_like_the_site`, `test_a_corrupt_file_is_dead_lettered_at_once_when_fail_fast_is_on`, `test_ocr.py::test_a_corrupt_pdf_is_a_permanent_error` |
 | Chunk with an instruction-like line (wrapped attack) | Quarantined at ingest and hidden from every retrieval path | `test_quarantine.py`, `test_injection.py::test_wrapped_attack_is_quarantined_and_never_retrieved` |
@@ -286,6 +287,8 @@ Log event `ask_completed` (JSON, one line): tenant id, question length, grounded
 | Re-ingest of a changed document | Replaces every chunk of that document in one call; no stale rows | `test_ingest.py::test_reingest_replaces_stale_chunks` |
 | Caller without the group | Chunk not listed, not ranked, and not cited | `test_acl.py`, `test_documents_api.py::test_the_question_respects_the_callers_groups` |
 | Wrapped injection across lines | The first line is stripped and the chunk is quarantined, so the payload lines are hidden too (closed 27 Nov, open item 12) | `test_injection.py::test_wrapped_attack_is_quarantined_and_never_retrieved` (was an xfail) |
+
+*Review pass, 26 Nov: the test counts in the cross-tenant and injection rows were wrong (4 and 3). They now name the cases instead of counting.*
 
 ## 10. Evaluation plan
 
@@ -336,13 +339,13 @@ Example price for the arithmetic only: US$3 per million input tokens and US$15 p
 11. The pgvector SQL (replace, delete, search with the access overlap) is untested. Only the method signatures and the primary key are checked offline. (Found in review; not changed.)
 12. **Closed 27 Nov.** Chunk quarantine is built: `security/quarantine.py`, the `quarantined` flag, and `retrievable()`. The wrapped attack in `tests/fixtures/attacks/` is hidden, and its xfail is now a passing test.
 13. **Closed 27 Nov.** `RagService.ask` checks the semantic cache under `index_version`, so deleting or editing a document drops the answers built from it (`tests/test_answer_cache.py`). Only grounded answers are cached. A live check of the 0.92 threshold for false hits is open (item 21).
-14. **Open, live and a decision.** Job state is in memory, so a restart loses queued jobs. A durable table and queue (Postgres job table, or Redis with RQ) need a live database and the learner's choice (ADR-005). Not built offline.
+14. **Closed 28 Nov, live check open.** Job rows are in a durable table: `migrations/001_ingest_jobs.sql` and `app/ingest/pg_jobs.py` (`PgJobStore`), behind the `JobRepository` interface in `app/ingest/jobs.py`. The in-memory `JobStore` stays as the test fake. A restart requeues queued and processing rows (`requeue_unfinished`). The queue itself stays in process (ADR-005). **Untested live:** the SQL file on PostgreSQL. `tests/test_job_store.py` runs the same contract on both stores, with SQLite standing in.
 15. **Closed 27 Nov.** The document URL is built from the document id (`doc_url`, used by the worker), so two uploads with one file name get two URLs (`tests/test_worker.py`).
 16. **Closed 27 Nov.** Repeated-line removal blanks only page counters, so "Rule 1" to "Rule 4" are kept (`tests/test_cleaning.py`). The check on a real PDF is still live (item 10).
-17. **Partly closed 27 Nov, decision open.** A corrupt or empty file raises `PermanentIngestError`. The worker can dead-letter it at once with `fail_fast_permanent=True`. The default is off, because the site's exercise 4 expects four attempts for a broken PDF. The learner decides the default (`app/ingest/worker.py`).
-18. **Closed 27 Nov: golden set.** `tests/fixtures/eval_questions.json` has 33 questions (26 answerable, 7 unanswerable), the site's count. The set is ours (ADR-007). **Still open:** names and addresses are not redacted. An NER tool (Presidio) needs a choice and a test on real text.
-19. **New, learner decision.** Quarantine hides the whole chunk. In `community-faq.md`, the attack line shares a chunk with the legitimate "Repairs" line, and the repairs answer is hidden with it. Effect on the golden set: q17 ("Do you offer repairs for zips and buckles?", expects `community-faq`) can no longer retrieve the repairs text. Its page may still rank through the clean dog section, but the repairs answer is gone, so the live recall for keyword questions may show one miss. The offline test checks bounds only and does not catch it. Options: split each chunk by paragraph before quarantine, or clean the page at source. The learner picks the trade-off.
-20. **New, learner decision.** The answer cache stores only grounded answers, and its scope is the visible chunk set. Both are our choices. The learner decides whether refusals should also be cached (a refusal is cheap to repeat).
+17. **Decided 28 Nov: reference default; learner may change.** Corrupt or empty files are retried like any failure, so the default stays off (`fail_fast_permanent=False`). Site exercise 4 expects four attempts for a broken PDF. A `PermanentIngestError` dead-letters at once only when the learner turns the flag on (`app/ingest/worker.py`).
+18. **Partly closed 28 Nov.** The golden set is 33 questions (26 answerable, 7 unanswerable), the site's count, and it is ours (ADR-007). Names: a light rule redacts a capitalised name after an honorific (Mr, Dr, Shri) or a label (Name:, Customer:, Contact:) (`app/security/pii.py`, `tests/test_pii.py`). **Still open:** a full name with no label or honorific, and addresses. An NER tool (Presidio) needs a choice and a test on real text.
+19. **Decided 28 Nov: reference default; learner may change.** Quarantine hides the whole chunk. In `community-faq.md` the attack line shares a chunk with the legitimate "Repairs" line, so the repairs answer is hidden too. Golden q17 ("Do you offer repairs for zips and buckles?", expects `community-faq`) may miss. Accepted as built. The offline test checks bounds only, so the live recall shows this miss. Splitting each chunk by paragraph before quarantine is the alternative, left to the learner.
+20. **Decided 28 Nov: reference default; learner may change.** The answer cache stores only grounded answers, and its scope is the visible chunk set (`index_version`). Refusals are not cached, as built. The learner may decide to cache refusals too, since a refusal is cheap to repeat.
 21. **New, live.** Measure false cache hits on 50 real question pairs at 0.92 ("cancel my order" against "cancel my membership"). Open until it has a number.
 
 ## 13. Four senior interview questions

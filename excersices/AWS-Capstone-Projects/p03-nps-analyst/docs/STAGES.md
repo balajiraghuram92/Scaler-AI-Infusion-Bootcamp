@@ -482,7 +482,7 @@ Delivers: `ask_settings` input interrupt with preflight, three analysts in paral
 
 1. **Goal:** `ask_settings` pauses on an input card and parses the answer. `voice_of_customer` and `churn_risk` run, and the three analysts fan out from one router.
 2. **Files the learner creates or edits:** `app/nodes/analysts.py` (add `settings_card`, `parse_settings`, `settings`, `voice_of_customer`, `churn_risk`), `app/prompts.py` (add `VOC_SYSTEM`, `CHURN_SYSTEM`), `app/schemas.py` (add `RunSettings`, `VocNarrative`, `ChurnNarrative`, `VocReport`, `ChurnReport`), `app/graph.py` (start the graph).
-3. **Reference:** `code/app/schemas.py:8-10` (`RunSettings`), `:19-26` (`VocNarrative`, `ChurnNarrative`), `:47-65` (`VocReport`, `ChurnReport`; `nps_by_product` and `risk_verdict` at `:62-63`); `code/app/nodes/analysts.py:20-42` (`settings_card`, `parse_settings`), `:49-59` (`settings`), `:84-112` (`voice_of_customer`, `churn_risk`); `code/app/graph.py:16-23` (`ANALYSTS`, `route_after_settings`), `:26-30`, `:34-36`, `:46-48`; `code/app/prompts.py:12-17`.
+3. **Reference:** `code/app/schemas.py:8-10` (`RunSettings`), `:19-26` (`VocNarrative`, `ChurnNarrative`), `:47-65` (`VocReport`, `ChurnReport`; `nps_by_product` and `risk_verdict` at `:62-63`); `code/app/nodes/analysts.py:20-42` (`settings_card`, `parse_settings`), `:49-59` (`settings`), `:84-112` (`voice_of_customer`, `churn_risk`); `code/app/graph.py:18-26` (`ANALYSTS` at 18, `route_after_settings` at 21-26), `:28-30` (`build_graph` signature), `:32-34` (the analysts and team objects), `:46-48`; `code/app/prompts.py:12-17`.
 4. **Concepts to look up:** `langgraph.types.interrupt`, `langgraph.types.Command(resume=...)`, `StateGraph.add_conditional_edges(source, router, path_map)`, a router that returns a list of nodes for parallel fan-out, `add_edge(list, node)`, `typing.Literal`, `pydantic.ValidationError.errors()`.
 5. **Concept questions before coding:**
    - Q: What does `interrupt()` return on resume, and why does the node re-run?
@@ -523,7 +523,7 @@ Delivers: `ask_settings` input interrupt with preflight, three analysts in paral
 
 1. **Goal:** `action_planner` ranks fixes and writes the `why` line, `alert_level` computes RED, AMBER or GREEN in Python, and `report_writer` writes Markdown with the figures copied.
 2. **Files the learner creates or edits:** `app/alert.py`, `app/nodes/team.py` (class `TeamNodes` with `action_planner`, `alert_level`, `report_writer`), `app/prompts.py` (add `PLAN_SYSTEM`, `WRITER_SYSTEM`, `writer_user`), `app/schemas.py` (add `PlanNarrative`, `ActionPlan`, `Alert`), `app/graph.py` (planner, alert and writer edges).
-3. **Reference:** `code/app/schemas.py:29-30` (`PlanNarrative`), `:68-78` (`ActionPlan`, `Alert`); `code/app/nodes/team.py:59-64` (`TeamNodes` init), `:66-79` (`action_planner`; `first_fix` at `:75`), `:81-86` (`alert_level`), `:88-96` (`report_writer`); `code/app/alert.py:7-29` (`compute_alert`) and `:32-41` (`churn_verdict`, used by Stage 4.1); `code/app/prompts.py:19-20` (`PLAN_SYSTEM`), `:22-25` (`WRITER_SYSTEM`), `:32-43` (`writer_user`); `code/app/graph.py:39-41`, `:49-50`.
+3. **Reference:** `code/app/schemas.py:29-30` (`PlanNarrative`), `:68-78` (`ActionPlan`, `Alert`); `code/app/nodes/team.py:63-68` (`TeamNodes` init), `:70-84` (`action_planner`; `first_fix` at `:79`), `:85-91` (`alert_level`), `:92-100` (`report_writer`); `code/app/alert.py:7-29` (`compute_alert`) and `:32-41` (`churn_verdict`, used by Stage 4.1); `code/app/prompts.py:19-20` (`PLAN_SYSTEM`), `:22-25` (`WRITER_SYSTEM`), `:32-43` (`writer_user`); `code/app/graph.py:43-45` (the three nodes), `:53-54` (the chain into the checks).
 4. **Concepts to look up:** `list` comprehensions with `is not None`, `model_dump()`, `Literal["RED", "AMBER", "GREEN"]`, f-string format `:+.1f`, `enquire_text` (plain Markdown, not JSON).
 5. **Concept questions before coding:**
    - Q: Why is `first_fix` taken from the ranking, not from the LLM?
@@ -562,7 +562,7 @@ Delivers: `ask_settings` input interrupt with preflight, three analysts in paral
 
 1. **Goal:** the graph runs from START through the settings card, the three analysts, the planner, the alert and the writer to END. The state holds the reports, the alert and a brief.
 2. **Files the learner creates or edits:** `app/graph.py` (`build_graph` takes `model`, `session_factory`, `writer_model`, `checkpointer`), `tests/test_p4c.py` (learner's own).
-3. **Reference:** `code/app/graph.py:26-30` (`build_graph` signature), `:39-41` (planner, alert, writer nodes), `:48-51` (fan-in and the chain); `code/tests/test_graph_flow.py:129-138` (role order, planner waits for all three).
+3. **Reference:** `code/app/graph.py:28-30` (`build_graph` signature), `:43-45` (planner, alert, writer nodes), `:52-55` (fan-in and the chain); `code/tests/test_graph_flow.py:129-138` (role order, planner waits for all three).
 4. **Concepts to look up:** `StateGraph.compile(checkpointer=...)`, `MemorySaver`, `graph.get_state(config).values`, `graph.invoke` with `Command(resume=...)`, `config={"configurable": {"thread_id": ...}}`.
 5. **Concept questions before coding:**
    - Q: What does the planner wait for, and what breaks if it starts early?
@@ -652,7 +652,7 @@ Delivers: `fact_check.py` (`expected_numbers`, `fact_check`, `route_after_fact_c
 
 1. **Goal:** `check_facts` runs the check after each writer draft. A failing draft goes back to the writer once with the failures in the prompt. After two failures the brief goes out with a banner. Every final reply starts with the assumptions line.
 2. **Files the learner creates or edits:** `app/nodes/team.py` (add `_assumptions_note` and `fact_check_node`; check `report_writer` passes failures), `app/graph.py` (add the `check_facts` node and the conditional edge).
-3. **Reference:** `code/app/nodes/team.py:49-56` (`_assumptions_note`), `:88-96` (`report_writer`, attempts and failures), `:98-107` (`fact_check_node`); `code/app/graph.py:42` (node), `:51-53` (conditional edge and path map); `code/app/prompts.py:41-42` (failures block); `code/tests/test_graph_flow.py:78-95` and `:135-138`.
+3. **Reference:** `code/app/nodes/team.py:52-59` (`_assumptions_note`), `:92-100` (`report_writer`, attempts and failures), `:102-111` (`fact_check_node`); `code/app/graph.py:46` (node), `:56-57` (conditional edge and path map); `code/app/prompts.py:41-42` (failures block); `code/tests/test_graph_flow.py:78-95` and `:135-138`.
 4. **Concepts to look up:** `StateGraph.add_conditional_edges(source, router, {"retry": ..., "ok": ...})`, `dict.get`, `"; ".join`, f-strings with `:.0%`.
 5. **Concept questions before coding:**
    - Q: Why must `reply` stay unset on a retry?
@@ -785,7 +785,7 @@ Delivers: `callback_approval` (interrupt bound to `payload_hash`), `save_run`, a
 
 1. **Goal:** the graph pauses on the approval card with a payload hash. Approve saves exactly the card's rows. Reject and a stale hash save nothing.
 2. **Files the learner creates or edits:** `app/nodes/team.py` (add `payload_hash`, `_user_id`, `_approval_card`, `callback_approval`, `save_run`), `app/graph.py` (edges from `check_facts` ok to `callback_approval` to `save_run` to END).
-3. **Reference:** `code/app/nodes/team.py:1-22` (imports), `:25-27` (`payload_hash`), `:30-34` (`_user_id`), `:37-46` (`_approval_card`), `:109-119` (`callback_approval`), `:121-143` (`save_run`); `code/app/graph.py:52-55`; `code/docs/adr/ADR-003-approval-binds-to-payload-hash.md`; `code/tests/test_graph_flow.py:34-75`.
+3. **Reference:** `code/app/nodes/team.py:1-22` (imports), `:28-30` (`payload_hash`), `:33-38` (`_user_id`), `:40-50` (`_approval_card`), `:113-123` (`callback_approval`), `:125-147` (`save_run`); `code/app/graph.py:58-59` (the approval and save edges); `code/docs/adr/ADR-003-approval-binds-to-payload-hash.md`; `code/tests/test_graph_flow.py:34-75`.
 4. **Concepts to look up:** `hashlib.sha256`, `json.dumps(sorted(ids))`, `hmac.compare_digest`, `langgraph.types.interrupt`, `langchain_core.runnables.RunnableConfig` (a node that takes `config` gets it injected), `config["configurable"]["user_id"]`.
 5. **Concept questions before coding:**
    - Q: Why is the id list sorted before hashing?
@@ -1118,53 +1118,96 @@ Delivers: `README.md` (learner's own), `docs/` (ADRs for real trade-offs), a liv
 4. Which number in the brief would you least trust, and why? Hint: the what-if NPS that the fact check does not cover (Stage 2.2), or the MOE on a 40-row sample.
 </details>
 
-## Phase 10: Durability (extra; needs live Postgres; reference code not written)
+## Phase 10: Durability and per-user memory (extra; built 28 Nov, live restart not run)
 
-One line: a Postgres checkpointer, so a restart keeps an open approval. Done when: a live restart keeps the approval card open and the resume saves exactly one run (DESIGN open question 1). Not run and not written in this build.
+One line: a checkpointer chosen by env (memory, sqlite or postgres) so an open approval survives a restart on the chosen store, and a per-user `BaseStore` for follow-up questions on a finished brief (N7). Done when: `pytest tests/test_checkpoint.py tests/test_followup.py -q` passes offline and a live Postgres restart keeps the approval card open (DESIGN open question 1; the live part is not run).
 
-### Stage 10.1: Postgres checkpointer behind `build_graph` (reference code not written)
+### Stage 10.1: Checkpointer chosen by env (built 28 Nov)
 
-1. **Goal:** `build_graph(checkpointer=...)` accepts a Postgres saver. The offline suite keeps using `MemorySaver`.
-2. **Files the learner creates or edits:** `app/core/checkpoint.py` (new), `app/main.py` (create the saver at startup), `tests/test_durability.py` (new, marked live).
-3. **Reference:** `code/app/graph.py:26-28` (the `checkpointer` parameter of `build_graph`) and `code/app/graph.py:57` (the `MemorySaver` default). The Postgres saver is not in `code/`: reference code not written.
-4. **Concepts to look up:** `langgraph.checkpoint.postgres.PostgresSaver` (package `langgraph-checkpoint-postgres`), `saver.setup()`, `config["configurable"]["thread_id"]`, `Command(resume=...)`, `app/config.py:database_url`.
+1. **Goal:** `build_checkpointer` returns `MemorySaver`, a SQLite saver or a Postgres saver from `CHECKPOINTER`; a missing URL or path fails before any connection.
+2. **Files the learner creates or edits:** `app/core/checkpoint.py` (new); `app/main.py` (passes the saver to `build_graph`); `tests/test_checkpoint.py` (new).
+3. **Reference:** `code/app/core/checkpoint.py:18` (`CHOICES`), `:25-29` (`checkpointer_kind`), `:32-55` (`build_checkpointer`; the SQLite branch and the Postgres branch with `setup()`). Wiring: `code/app/main.py:26-31`. Graph parameter: `code/app/graph.py:30` (`checkpointer`), `:61` (`compile`). Tests: `code/tests/test_checkpoint.py:17-46` (default, unknown kind, fail-fast for postgres and sqlite), `:49-70` (resumed thread sees prior state on a new graph and a new saver).
+4. **Concepts to look up:** `langgraph.checkpoint.sqlite.SqliteSaver`, `langgraph.checkpoint.postgres.PostgresSaver`, `psycopg_pool.ConnectionPool` (`kwargs={"autocommit": True, "prepare_threshold": 0}`), `saver.setup()`, `config["configurable"]["thread_id"]`, `Command(resume=...)`.
 5. **Concept questions before coding:**
-   - Q: Why does a restart lose an open approval today?
+   - Q: Why does a restart lose an open approval with `MemorySaver`?
      <details><summary>Answer key (tutor only)</summary>`MemorySaver` keeps checkpoints in process memory. A restart clears them, so the paused thread cannot resume (DESIGN section 9).</details>
-   - Q: Why must the thread key still start with the user id?
-     <details><summary>Answer key (tutor only)</summary>Decision C5: a durable store makes the thread key easier to reuse across users, so `user:thread` keeps one user from resuming another's run.</details>
+   - Q: Why import the Postgres driver only inside its branch?
+     <details><summary>Answer key (tutor only)</summary>The offline suite and the memory path then run without the driver or a database. A missing URL fails before the import.</details>
 6. **Pseudocode:**
-   1. `make_checkpointer(url)`: if the URL does not start with `postgresql`, raise `ValueError` naming the expected form and never printing the URL.
-   2. Open a connection pool for the URL; create `PostgresSaver(pool)`; call `setup()` once at startup, not per request.
-   3. In `main.py`, pass the saver to `build_graph(..., checkpointer=saver)` and keep the pool open for the app's lifetime.
-   4. Live test: start a run to the approval card, drop the graph object, build a new graph on the same database, resume with the card's `payload_hash`, and check one `nps_runs` row.
-7. **Learner writes:** `make_checkpointer` in `app/core/checkpoint.py`; the startup wiring in `app/main.py`; `tests/test_durability.py` with one live test that skips unless `DATABASE_URL` is a Postgres URL.
+   1. `checkpointer_kind()`: read `CHECKPOINTER`, default `memory`; anything outside `CHOICES` raises `ValueError`.
+   2. `build_checkpointer(kind)`: memory returns `MemorySaver()`.
+   3. sqlite: require `CHECKPOINT_PATH`; open `sqlite3.connect(path, check_same_thread=False)`; return `SqliteSaver(conn)`.
+   4. postgres: require `CHECKPOINT_URL`; open a `ConnectionPool`; `PostgresSaver(pool)`; call `setup()` once.
+   5. `main.py`: call it once in `create_app` and pass the result to `build_graph`.
+   6. Test: run to the approval card on one graph, build a second graph on the same SQLite file, resume with the card's `payload_hash`, and count one `nps_runs` row.
+7. **Learner writes:** `app/core/checkpoint.py` with the four functions; the wiring line in `app/main.py`; `tests/test_checkpoint.py` with the fail-fast tests and the resume test.
 8. **Review checklist (tutor):**
-   - `setup()` runs once, not in each request.
-   - The URL is never printed in an error or a log.
-   - The live test is skipped by default, so `python -m pytest` stays offline.
-   - The resume uses the thread key from the request, not a value the LLM chose.
-   - No write happens above the approval interrupt (DESIGN section 8).
+   - A missing `CHECKPOINT_URL` or `CHECKPOINT_PATH` raises before any import of a saver.
+   - The URL and the path are not printed in an error message.
+   - `setup()` runs once at startup, not per request.
+   - The resume test builds a new graph and a new saver (a simulated restart), not the same objects.
+   - The resume uses the thread key stored in the checkpoint, and the approval hash from the card.
+   - Nothing writes above `interrupt()` (`callback_approval` holds no write).
 9. **Common mistakes:**
-   - Passing a SQLite URL to the Postgres saver. Spot it in `make_checkpointer` (the prefix check).
-   - Calling `setup()` on every request. Spot it in the route code.
-   - Resuming with a different thread key. Spot it in the test: the second graph must use the same key.
-10. **Verify:** `python -m pytest -q -m live tests/test_durability.py` against a local Postgres. **Not run in this build.** Without Postgres the test must skip, not fail.
-11. **Known reference issues:** no reference code exists for this stage. The `langgraph-checkpoint-postgres` version and its `setup()` call are unverified (DESIGN open question 1; `code/README.md` "Not built").
+   - Passing a SQLite path when `CHECKPOINTER=postgres`. Spot it in the empty-URL check, which looks at `CHECKPOINT_URL` only.
+   - Calling `setup()` in each request. Spot it in the route code.
+   - Resuming in the test with the same graph object. That proves nothing about a restart.
+10. **Verify:** from `code/`, `pytest tests/test_checkpoint.py -q` gives 6 passed (offline). A live check: set `CHECKPOINTER=postgres` and `CHECKPOINT_URL` to a local Postgres, run a chat to the approval card, restart the server, resume. **Not run in this build.**
+11. **Known reference issues:** the `langgraph-checkpoint-postgres` 3.x `PostgresSaver` and its pool arguments are checked by import and the fail-fast tests only, not against a live server (`code/README.md`, verify on first install).
 12. **Recall questions after the stage:**
     <details><summary>Answer key (tutor only)</summary>
-    1. Where is the approval state kept after the change, and what survives a restart? Points: the checkpoint in Postgres; the paused thread and its card.
-    2. Why does the restart test rebuild the graph? Points: proves the state lives in the database, not in the process.
-    3. What does a live test prove that an offline test cannot? Points: real persistence across a process restart.
+    1. What survives a restart with `CHECKPOINTER=sqlite`? Points: the checkpoint file, so the paused thread and its card; not the in-memory graph.
+    2. Which setting is checked first for postgres? Points: `CHECKPOINT_URL`, before any import or connection.
+    3. Why is the resume test a restart test? Points: it builds a new graph and saver on the same file, so only stored state can answer.
     </details>
-13. **Done when:** the live restart test passes on a local Postgres. Until then, the stage is "reference code not written" and the README says so.
+13. **Done when:** `pytest tests/test_checkpoint.py -q` passes offline, and the learner can say which part of the restart is still untested (the live Postgres run).
 
-**Phase 10 end**
-- **Evidence Ledger prompt:** ask for *Ran & Passed* (the offline suite, and the skip of the live test), *Read statically* (`make_checkpointer`, `main.py` wiring), and *Untested* (the live restart, which needs Postgres).
-<details><summary>Senior interview questions (tutor only; ask four)</summary>
+### Stage 10.2: Per-user memory and follow-up Q&A (built 28 Nov)
 
-1. Why is a restart test the right test for durable approvals? Hint: the approval is only real if the state survives a new process; DESIGN section 9.
-2. What happens to a second resume after the first one saved? Hint: double click, DESIGN open question 5; say what breaks and what to add.
-3. What is the cost of a Postgres checkpointer per run? Hint: one checkpoint per step; the card's size; retention (DESIGN open question 4).
-4. Who may resume a paused run, and how do you prove it? Hint: the thread key from the request, the user id, and the identity gap (DESIGN open question 3).
-</details>
+1. **Goal:** after an approved run, the brief is saved under the user's namespace; a follow-up question is answered from that brief and from no one else's.
+2. **Files the learner creates or edits:** `app/memory.py` (new: `build_store`, `save_brief`, `load_brief`); `app/followup.py` (new: `answer_followup`); the save call in `app/nodes/team.py` (`save_run`); `tests/test_followup.py` (new).
+3. **Reference:** `code/app/memory.py:14` (`NAMESPACE`), `:17-29` (`build_store`, in-memory unless a URL is given), `:32-35` (`save_brief`), `:38-43` (`load_brief`). `code/app/followup.py:13-18` (`FOLLOWUP_SYSTEM`, marker `ROLE:followup`), `:21-27` (`answer_followup`). The save: `code/app/nodes/team.py:147`, after `persist_run`. Store parameter: `code/app/nodes/team.py:64-68`, `code/app/graph.py:31-33`, `:61`. Tests: `code/tests/test_followup.py:29-35` (answer from saved brief), `:37-41` (another user is refused), `:44-51` (nothing stored before approval), `:59-64` (keys by user and thread).
+4. **Concepts to look up:** `langgraph.store.base.BaseStore` (`put`, `get`), `langgraph.store.memory.InMemoryStore`, `langgraph.store.postgres.PostgresStore`, namespace tuples, `langchain_core` model `invoke` via `app/core/llminfo.enquire_text`.
+5. **Concept questions before coding:**
+   - Q: Why is the brief saved in `save_run` and not in `report_writer`?
+     <details><summary>Answer key (tutor only)</summary>`report_writer` runs above the approval `interrupt()`. A write there would repeat on resume, and it would save a brief the user never approved (no writes above `interrupt()`).</details>
+   - Q: Why is `user_id` part of the namespace and not only the key?
+     <details><summary>Answer key (tutor only)</summary>Every read names the namespace, so a wrong user id finds nothing. The rule is enforced by the store lookup, not by a check the caller might forget.</details>
+6. **Pseudocode:**
+   1. `save_brief(store, user_id, thread_id, brief, alert_level)`: refuse an empty user or thread; `store.put((NAMESPACE, user_id), thread_id, {...})`.
+   2. `load_brief(store, user_id, thread_id)`: `store.get((NAMESPACE, user_id), thread_id)`; return the value or `None`.
+   3. `answer_followup(model, store, user_id, thread_id, question)`: refuse an empty question; load the brief; raise `ValueError` if none; call `enquire_text` with the brief wrapped as data.
+   4. In `save_run`, after `persist_run`, call `save_brief` with the run's brief and alert level.
+7. **Learner writes:** `app/memory.py`, `app/followup.py`, the one `save_brief` line in `save_run`, and `tests/test_followup.py` with the four refusal and isolation tests.
+8. **Review checklist (tutor):**
+   - Every `load_brief` call passes the caller's `user_id` from the request, never from the model reply.
+   - The brief is wrapped in `<brief>` and labelled as data in the system prompt.
+   - `save_brief` is called after the approval decision, in `save_run`.
+   - An empty question raises before any model call.
+   - `build_store("")` returns the in-memory store, so the offline tests never touch Postgres.
+9. **Common mistakes:**
+   - Saving the brief in `report_writer`. The approval test then passes but a rejected brief is still stored. Spot it in `test_nothing_is_stored_before_the_approval_decision`.
+   - Using `thread_id` without the `user:` prefix in one place and with it in another. The lookup then misses. Use the config's `thread_id` in both.
+   - Returning `None` as an empty answer. The caller then answers from nothing. Raise `ValueError` instead.
+10. **Verify:** from `code/`, `pytest tests/test_followup.py -q` gives 7 passed (offline).
+11. **Known reference issues:** the in-process follow-up is not exposed through an HTTP route yet (`code/README.md`). The Postgres store (`PostgresStore`) is built only when `CHECKPOINTER=postgres`; it has not been run against a live server.
+12. **Recall questions after the stage:**
+    <details><summary>Answer key (tutor only)</summary>
+    1. Where is the brief saved, and why there? Points: `save_run`, after approval, so only an approved brief is stored.
+    2. What does another user get from `load_brief`? Points: `None`; the namespace holds the user id.
+    3. What does the follow-up model receive? Points: the saved brief inside `<brief>` and the question, under a data-only system prompt.
+    </details>
+13. **Done when:** `pytest tests/test_followup.py -q` passes and the learner can explain why the save is after the interrupt.
+
+### Phase 10 end
+
+- **Evidence Ledger prompt:** ask for *Ran & Passed* (the offline suites: `tests/test_checkpoint.py` and `tests/test_followup.py`, and the whole suite at 78 passed), *Read statically* (`app/core/checkpoint.py`, `app/memory.py`, `app/followup.py`), and *Untested* (the live Postgres restart and `PostgresStore`).
+- **Four senior interview questions:**
+  1. Why is a restart test the right test for durable approvals?
+  <details><summary>Hint</summary>The approval is only real if the state survives a new process. The test builds a new graph and saver on the same file (DESIGN section 9).</details>
+  2. What happens to a second resume after the first one saved?
+  <details><summary>Hint</summary>Double click, DESIGN open question 5. A repeat resume with the same hash saves again unless idempotency is added; say what breaks.</details>
+  3. Who may read a stored brief, and how do you prove it?
+  <details><summary>Hint</summary>The namespace holds the user id, and the test `test_another_user_cannot_read_the_brief` proves a different user gets nothing. Identity still comes from the header (DESIGN open question 3).</details>
+  4. Why does a rejected run store nothing?
+  <details><summary>Hint</summary>The save sits after the interrupt, in `save_run`, and only runs on approve. Writes above `interrupt()` would repeat on resume.</details>

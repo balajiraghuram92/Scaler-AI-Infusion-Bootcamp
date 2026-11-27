@@ -478,7 +478,7 @@ Delivers the relay that publishes unpublished rows to the broker and pub/sub, th
 
 1. **Goal:** `OutboxRelay.run_once(now)` publishes unpublished rows in id order, then marks each one.
 2. **Files:** `app/services/relay.py`.
-3. **Reference:** `code/app/services/relay.py:28-44` (class and constructor), `46-65` (`run_once`, final version: the Phase 4 learner loop publishes and marks each row inside the loop, so skip the `headers` line 68 (Stage 12.2), and the batch confirm at lines 61-62 and the separate mark loop at lines 63-65 (Stage 10.1)), `78-86` (`_load_batch`), `107-115` (`_mark_published`), `127-137` (`_envelope`; the `traceparent` key at line 134 is Stage 12.2). The 27 Nov pass adds the failure path (`_record_failure`, 88-105) and the doorbell (`_doorbell`, 117-125): Stages 15.1 and 16.1. Phase 10 changes the order to publish all rows, confirm the batch, then mark.
+3. **Reference:** `code/app/services/relay.py:32-50` (class and constructor), `55-82` (`run_once`, final version: the Phase 4 learner loop publishes and marks each row inside the loop, so skip the `headers` line (Stage 12.2 in `envelope.py`), and the batch confirm at lines 76-77 and the separate mark loop at lines 78-79 (Stage 10.1)), `102-114` (`_load_batch`), `137-144` (`_mark_published`), `code/app/services/envelope.py:24-32` (`envelope_from_row`; the `traceparent` key is Stage 12.2). The 27 Nov pass adds the failure path (`_record_failure`, 116-135) and the doorbell (`envelope.py:14-22`): Stages 15.1 and 16.1. The 29 Nov outage circuit is Stage 17.3. Phase 10 changes the order to publish all rows, confirm the batch, then mark.
 4. **Concepts to look up:** `select(...).where(...).order_by(...).limit(...)`, `session.scalars(...).all()`, `update(...).where(published_at.is_(None))`, `json.loads`, at-least-once delivery.
 5. **Concept questions before coding:**
    1. Why read the batch in one session and publish after that session closes?
@@ -844,7 +844,7 @@ Delivers spans on the four main paths and a traceable map from every DESIGN sect
 
 1. **Goal:** the four span names are recorded, and a test asserts all four in one run.
 2. **Files:** the span calls already exist in `app/services/bidding.py`, `closing.py`, `checkout.py`, `relay.py` (check them); learner writes `tests/test_tracing.py`.
-3. **Reference:** `code/app/observability/tracing.py:17-20` (Tracer; `current_traceparent` at line 20 is Stage 12.1), `23-29` (NoopTracer), `31-37` (ListTracer start; the thread-local stack and `_record` at 39-56 are Stage 12.1); spans at `code/app/services/bidding.py:60` (`bid.place`), `code/app/services/closing.py:36` (`auction.close`), `code/app/services/checkout.py:42` (`checkout.winner`), `code/app/services/relay.py:44` (`outbox.relay`).
+3. **Reference:** `code/app/observability/tracing.py:17-20` (Tracer; `current_traceparent` at line 20 is Stage 12.1), `23-29` (NoopTracer), `31-37` (ListTracer start; the thread-local stack and `_record` at 39-56 are Stage 12.1); spans at `code/app/services/bidding.py:60` (`bid.place`), `code/app/services/closing.py:36` (`auction.close`), `code/app/services/checkout.py:42` (`checkout.winner`), `code/app/services/relay.py:64` (`outbox.relay`).
 4. **Concepts to look up:** context managers around a block, `ListTracer.names`, `**attributes`, `contextlib.contextmanager`.
 5. **Concept questions before coding:**
    1. Why does the core depend on a `Tracer` Protocol and not on OpenTelemetry?
@@ -975,7 +975,7 @@ The reference has no live script and no load script. The learner writes both.
 
 1. **Goal:** p95 bid latency at 50 concurrent bidders and p95 outbox lag (commit to publish, relay every second) are measured on local PostgreSQL, with dates and the machine recorded.
 2. **Files:** `scripts/load_bids.py` (new, in the learner folder); numbers recorded in the learner's `README.md` (Stage 8.3).
-3. **Reference:** none. Targets: `docs/DESIGN.md` section 2 N3 (p95 bid under 150 ms) and N4 (p95 outbox lag under 5 s), and section 11. `code/app/worker.py:26` (DEFAULT_INTERVAL_SECONDS = 1.0). `code/app/services/relay.py:38-53` (what the relay does per tick).
+3. **Reference:** none. Targets: `docs/DESIGN.md` section 2 N3 (p95 bid under 150 ms) and N4 (p95 outbox lag under 5 s), and section 11. `code/app/worker.py:26` (DEFAULT_INTERVAL_SECONDS = 1.0). `code/app/services/relay.py:55-82` (what the relay does per tick).
 4. **Concepts to look up:** `time.perf_counter`, percentile from sorted samples (index ceil(0.95 * n) - 1), `statistics.quantiles` as a cross-check, `published_at - created_at`.
 5. **Concept questions before coding:**
    1. Why is p95 more useful than the average for bids under contention?
@@ -1078,7 +1078,7 @@ Delivers `apply_paid_webhook`: an order becomes `paid` only from a signed `check
 
 1. **Goal:** `sign_webhook` and `verify_webhook_signature` compute and compare an HMAC-SHA256 of the raw body in constant time.
 2. **Files:** `app/services/webhooks.py` (`EVENT_TYPE`, `WebhookRejected`, `sign_webhook`, `verify_webhook_signature`).
-3. **Reference:** `code/app/services/webhooks.py:24` (EVENT_TYPE), `36-42` (WebhookRejected), `44-47` (sign_webhook), `50-56` (verify_webhook_signature).
+3. **Reference:** `code/app/services/webhooks.py:24` (EVENT_TYPE), `38-43` (WebhookRejected), `46-49` (sign_webhook), `52-57` (verify_webhook_signature).
 4. **Concepts to look up:** `hmac.new(key, msg, hashlib.sha256).hexdigest()`, `hmac.compare_digest`, `str.isascii`, bytes versus str, `raise ValueError` for a missing secret.
 5. **Concept questions before coding:**
    1. Why sign the raw bytes and not `json.dumps(json.loads(body))`?
@@ -1114,7 +1114,7 @@ Delivers `apply_paid_webhook`: an order becomes `paid` only from a signed `check
 
 1. **Goal:** `apply_paid_webhook` moves a pending order to `paid` once, writes one `order.paid` outbox event, and returns `paid`, `noop` or `duplicate`.
 2. **Files:** `app/services/webhooks.py` (`apply_paid_webhook`, `_parse`), `app/db/models.py` (`WebhookEvent`).
-3. **Reference:** `code/app/services/webhooks.py:58-107` (`apply_paid_webhook`; the lock at 67-70, the match at 71-76, the recorded event at 77-79, the transition at 80-87, the outbox row at 88-98), `109-122` (`_parse`); `code/app/db/models.py:69-75` (WebhookEvent).
+3. **Reference:** `code/app/services/webhooks.py:60-109` (`apply_paid_webhook`; the lock at 75-77, the match at 78-82, the recorded event at 84-85, the transition at 86-92, the outbox row at 94-106), `125-138` (`_parse`); `code/app/db/models.py:85-92` (WebhookEvent).
 4. **Concepts to look up:** `select(...).with_for_update()`, `session.begin_nested()` (not used here), `IntegrityError` on a primary key, `update(...).where(status == 'pending')`, `rowcount`.
 5. **Concept questions before coding:**
    1. Why match the order's key, amount and currency before recording the event id?
@@ -1203,7 +1203,7 @@ Delivers the rule that an outbox row is marked published only after the broker c
 
 1. **Goal:** `OutboxRelay.run_once` publishes the whole batch, waits for the confirm, and only then marks each row.
 2. **Files:** `app/services/relay.py` (`run_once`).
-3. **Reference:** `code/app/services/relay.py:46-65` (`run_once`: publish loop 55-60 with the failure path, `wait_for_confirms` at 61-62, mark loop at 63-65). The headers argument (line 68, in `_publish`) is Stage 12.2.
+3. **Reference:** `code/app/services/relay.py:55-82` (`run_once`: publish loop 66-75 with the failure path, the confirm at 76-77, mark loop at 78-79; the 29 Nov outage and poison branches are in the same function, Stage 17.3). The headers argument (in `_publish`, `relay.py:91-100`) is Stage 12.2.
 4. **Concepts to look up:** `if batch:` guard (an empty batch must not wait for confirms), the docstring of `run_once` as the statement of the ordering rule.
 5. **Concept questions before coding:**
    1. Why keep the `if batch:` guard before `wait_for_confirms`?
@@ -1370,7 +1370,7 @@ Delivers the W3C traceparent helpers, the per-thread span stack in `ListTracer`,
 
 1. **Goal:** an accepted bid stores the active traceparent on its outbox row. The relay sends it as the `traceparent` header.
 2. **Files:** `app/db/models.py` (`OutboxEvent.traceparent`), `app/services/outbox.py` (the `traceparent` parameter), `app/services/bid_events.py` (the `traceparent=` argument in the hook), `app/adapters/broker.py` (the `headers` field and the `headers` parameter), `app/services/relay.py` (the header and the envelope key).
-3. **Reference:** `code/app/db/models.py:57` (the column); `code/app/services/outbox.py:22` (parameter), `26` (docstring), `36` (assignment); `code/app/services/bid_events.py:34` (the argument); `code/app/adapters/broker.py:19` (headers field), `29` and `47` (the parameters); `code/app/services/relay.py:68` (the header dict), `134` (the envelope key).
+3. **Reference:** `code/app/db/models.py:57` (the column); `code/app/services/outbox.py:22` (parameter), `26` (docstring), `36` (assignment); `code/app/services/bid_events.py:34` (the argument); `code/app/adapters/broker.py:19` (headers field), `29` and `47` (the parameters); `code/app/services/relay.py:70` (the header dict), `142` (the envelope key).
 4. **Concepts to look up:** nullable column with `default=None`, keyword-only arguments with defaults, `dict(headers or {})` (copy, never a shared default), `BrokerMessage` frozen dataclass with `field(default_factory=dict)`.
 5. **Concept questions before coding:**
    1. Why is `traceparent` nullable?
@@ -1436,7 +1436,7 @@ Delivers the scope table against the site page, and one ADR per stack swap. **Do
 
 1. **Goal:** you can take any row of the site page and find where it is covered, or why it is out of scope.
 2. **Files:** `docs/DESIGN.md` (the section "Scope from the site page"). The learner's copy of this file, in the learner folder.
-3. **Reference:** `code/` has no scope file. Use `docs/DESIGN.md` section "Scope from the site page" (78 rows: 33 covered, 15 added, 30 out of scope, counted 27 Nov) as the answer key. Read the three site pages in `balajiraghuram92.github.io/AWS-Capstone/live-auction-setup/`, `live-auction-build/` and `live-auction-ship/` first.
+3. **Reference:** `code/` has no scope file. Use `docs/DESIGN.md` section "Scope from the site page" (81 rows: 34 covered, 15 added, 32 out of scope, recounted in the second audit) as the answer key. Read the three site pages in `balajiraghuram92.github.io/AWS-Capstone/live-auction-setup/`, `live-auction-build/` and `live-auction-ship/` first.
 4. **Concepts to look up:** traceability matrix, "out of scope" with a reason, the difference between "covered" and "tested".
 5. **Concept questions before coding:**
    1. Which three reasons justify an out-of-scope row in this repo?
@@ -1515,7 +1515,7 @@ Delivers a bounded retry for the outbox relay and a parked table for rows that n
 
 1. **Goal:** a message that always fails stops being retried, and the operator can see it, with its attempt count and last error.
 2. **Files:** `app/db/models.py` (`OutboxEvent.attempts`, `last_error`, `dead_lettered_at`; the new `DeadLetter`), `app/services/relay.py` (`max_attempts`, `_record_failure`, the skip in `_load_batch`).
-3. **Reference:** `code/app/db/models.py:58-60` (the three new columns), `63-72` (`DeadLetter`); `code/app/services/relay.py:37` (`max_attempts` default), `55-59` (the failure path in `run_once`), `78-86` (`_load_batch`, which skips parked rows), `88-105` (`_record_failure`). Tests: `code/tests/test_relay.py:100-121` (poison row) and `124-138` (below the limit).
+3. **Reference:** `code/app/db/models.py:58-61` (the new columns), `64-73` (`DeadLetter`); `code/app/services/relay.py:29` (`DEFAULT_MAX_ATTEMPTS`) and `41` (the `max_attempts` parameter), `72-73` (the failure path in `run_once`), `102-114` (`_load_batch`, which skips parked rows), `116-135` (`_record_failure`). Tests: `code/tests/test_relay.py:104-127` (poison row) and `128-144` (below the limit).
 4. **Concepts to look up:** bounded retry, poison message, dead-letter queue, head-of-line blocking, `session.begin()` around a counter update.
 5. **Concept questions before coding:**
    1. Why does one failing row block the rows behind it in this relay?
@@ -1563,7 +1563,7 @@ Delivers three backend pieces from the site scope: pub/sub sends a doorbell, not
 
 1. **Goal:** a subscriber learns that an auction changed, but does not receive the price. It re-reads the state over HTTP.
 2. **Files:** `app/services/relay.py` (`_doorbell`, called from `_publish`).
-3. **Reference:** `code/app/services/relay.py:117-125` (`_doorbell`: ids and type only), `67-76` (`_publish`: the broker gets the full envelope, pub/sub gets the doorbell). Test: `code/tests/test_relay.py` (`test_pubsub_receives_live_update_through_subscription`, which asserts there is no `data` key).
+3. **Reference:** `code/app/services/envelope.py:14-22` (`doorbell`: ids and type only), `91-100` (`_publish`: the broker gets the full envelope, pub/sub gets the doorbell). Test: `code/tests/test_relay.py` (`test_pubsub_receives_live_update_through_subscription`, which asserts there is no `data` key).
 4. **Concepts to look up:** doorbell (invalidation signal) versus payload, a single source of truth, re-fetch on event.
 5. **Concept questions before coding:**
    1. Why should a live event carry no price?
@@ -1664,3 +1664,268 @@ Delivers three backend pieces from the site scope: pub/sub sends a doorbell, not
   2. How do you make a webhook endpoint safe to replay? <details><summary>Hint</summary>Check the signature on the raw bytes, record the event id once, and make the state change conditional on the current status.</details>
   3. What does a role-based view protect against? <details><summary>Hint</summary>Over-sharing: a seller learning the buyer's amount or card details.</details>
   4. What would you add before using the webhook in production? <details><summary>Hint</summary>A signed timestamp with a window, a real secret store, and a metric for rejected signatures.</details>
+
+## Phase 17: Replay protection and retry backoff (extra, 28 Nov build pass)
+
+Delivers: a webhook timestamp check with a 5-minute tolerance (Stage 17.1), and exponential, capped retry backoff for the relay with a fake clock (Stage 17.2). Owner decisions, 28 Nov 2026: reference defaults, learner may change (DESIGN section 12, items 14 and 16). Done when: `pytest -q` passes with the new tests and the numbers in each stage hold.
+
+### Stage 17.1: The webhook timestamp check
+
+**Goal:** an event more than 5 minutes old, or more than 5 minutes ahead of the receiver's clock, is refused with `stale_timestamp` or `future_timestamp` before any database work.
+
+**Files the learner creates or edits:** `app/services/webhooks.py` (`REPLAY_TOLERANCE` at `:35`, the call at `:71`, `_check_timestamp` at `:112-122`). Tests: `tests/test_webhook_replay.py`.
+
+**Reference:** `code/app/services/webhooks.py:35` (`REPLAY_TOLERANCE`), `70-71` (the `_parse` and `_check_timestamp` calls), `112-122` (`_check_timestamp`); `code/tests/test_webhook_replay.py` (the five-minute boundary tests).
+
+**Concepts to look up:** `datetime.fromtimestamp(..., tz=timezone.utc)`, naive UTC in the database, `timedelta` comparison, why the check goes after the signature.
+
+**Concept questions before coding:**
+1. Why is `sent_at` inside the body and not in a header?
+   <details><summary>Answer key (tutor only)</summary>
+
+   The HMAC covers the body, so a signed `sent_at` cannot be changed by a replayer. A header outside the body would need its own signature.
+   </details>
+2. Why check the timestamp after the signature?
+   <details><summary>Answer key (tutor only)</summary>
+
+   An unsigned body could carry any time. The check only means something once the signature passes (`webhooks.py:70-71`).
+   </details>
+3. Why does a replay inside 5 minutes still do nothing?
+   <details><summary>Answer key (tutor only)</summary>
+
+   The event id is the primary key of `payment_webhook_events`, so the second insert fails and returns `duplicate` (Stage 9.2).
+   </details>
+
+**Pseudocode:**
+1. Add `sent_at` (int) to the required fields in `_parse`.
+2. In `apply_paid_webhook`, after `_parse`, call `_check_timestamp(event["sent_at"], now)`.
+3. In `_check_timestamp`, convert the integer to a naive UTC datetime. Refuse a value that does not convert.
+4. Compute the skew. Refuse when it is more than the tolerance behind, or more than it ahead.
+
+<details><summary>View code: webhooks.py lines 66-74</summary>
+
+```python
+66  if not verify_webhook_signature(body, signature, secret):
+67      raise WebhookRejected("bad_signature")
+68  event = _parse(body)
+69  with session_factory() as session:   # <-- line 69 in the old order; the check now sits before it
+70 ...
+```
+</details>
+
+<details><summary>Reference fix (try it yourself first)</summary>
+
+```python
+71  _check_timestamp(event["sent_at"], now)  # <-- changed: before any database work
+```
+</details>
+
+<details><summary>Full reference code: webhooks.py (try it yourself first, then compare)</summary>
+
+Read `code/app/services/webhooks.py` in full. The changed parts are `REPLAY_TOLERANCE` (line 35), the `sent_at` entry in `_REQUIRED_FIELDS`, the call at line 71, and `_check_timestamp` at lines 112-122.
+</details>
+
+**Learner writes:**
+- [ ] `_check_timestamp` and its call
+- [ ] the `sent_at` field in the body builder of your test
+
+**Review checklist (tutor):**
+1. The check is after `verify_webhook_signature` and before `session_factory()` (`webhooks.py:66-71`).
+2. The boundary is inclusive: exactly 5 minutes is accepted (`test_webhook_replay.py::test_event_exactly_five_minutes_old_is_accepted`).
+3. An unreadable timestamp is `malformed`, not a crash (`:118-120`).
+
+**Common mistakes:**
+- Using `datetime.timestamp()` on the naive datetime. Spot: the result is off by the machine's timezone offset.
+- Comparing with `>=`. Spot: the exact-5-minute test fails.
+- Putting the check before the signature. Spot: `test_timestamp_is_checked_after_the_signature` fails.
+
+**Verify:** `pytest -q tests/test_webhook_replay.py tests/test_webhooks.py tests/test_webhook_route.py`. Expect the replay file's 6 tests, and every older webhook test, to pass.
+
+**Known reference issues:** the provider's own timestamp header is not modelled. A real provider signs differently (DESIGN section 12 item 16).
+
+**Teaching-tip exercise:** write down what a 4-minute-old replay could still do, given the primary key check. Keep it in your notes.
+
+**Recall questions after the stage:**
+1. Why is the tolerance 5 minutes and not 1 hour?
+   <details><summary>Answer key (tutor only)</summary>
+
+   Points: a short window limits the replay time, while allowing for clock skew between provider and receiver. The number is a reference default (DESIGN section 12 item 16).
+   </details>
+2. What happens to a stale event's row in `payment_webhook_events`?
+   <details><summary>Answer key (tutor only)</summary>
+
+   Points: nothing is written, because the check runs before the insert.
+   </details>
+3. Which check runs first, the signature or the timestamp?
+   <details><summary>Answer key (tutor only)</summary>
+
+   Points: the signature. An unsigned timestamp proves nothing.
+   </details>
+
+**Done when:** the six replay tests pass, and the stale replay writes no row.
+
+### Stage 17.2: Exponential, capped backoff for the relay
+
+**Goal:** a failed row waits 1, 2, 4, 8, 16, 32 then 60 seconds (never more) before its next try, and the rows behind it still publish. Tests use a fake clock.
+
+**Files the learner creates or edits:** `app/services/backoff.py` (the whole file, 19 lines: `BASE_SECONDS`, `CAP_SECONDS`, `retry_delay_seconds`), `app/db/models.py` (the `next_attempt_at` column, the line after `dead_lettered_at`), `app/services/relay.py` (`_load_batch(now)` at `:80-92`, and the `else` branch at `:112-113`). Tests: `tests/test_backoff.py`.
+
+**Reference:** `code/app/services/backoff.py:1-19` (the whole file); `code/app/services/relay.py:102-114` (`_load_batch`, with the `next_attempt_at` filter) and `135` (the `next_attempt_at` assignment); `code/app/db/models.py:61` (the column); `code/tests/test_backoff.py` (the fake-clock tests).
+
+**Concepts to look up:** `2 ** n`, `min` for a cap, `or_` in SQLAlchemy, `timedelta(seconds=...)`, fake clocks (pass `now` in; never read the wall clock).
+
+**Concept questions before coding:**
+1. Why is the cap needed, if the default limit is 5 attempts?
+   <details><summary>Answer key (tutor only)</summary>
+
+   Points: with a higher limit the delay would double past any useful wait. The cap bounds it at 60 s. With the default 5 attempts the cap is never reached (1+2+4+8+16).
+   </details>
+2. Why does the relay take `now` as an argument?
+   <details><summary>Answer key (tutor only)</summary>
+
+   Points: the tests can move time forward without sleeping. The worker passes the container clock (`worker.py:38`).
+   </details>
+3. Why does a row in backoff not block the rows behind it?
+   <details><summary>Answer key (tutor only)</summary>
+
+   Points: `_load_batch` filters by `next_attempt_at`, so the waiting row is not loaded.
+   </details>
+
+**Pseudocode:**
+1. In `retry_delay_seconds`, refuse `attempts` below 1 with `ValueError`.
+2. Return the cap when the exponent is too large. Otherwise return `min(BASE * 2**(attempts-1), CAP)`.
+3. In `_record_failure`, below the limit, set `next_attempt_at = now + delay`.
+4. In `_load_batch`, load only rows where `next_attempt_at` is empty or not after `now`.
+
+<details><summary>View code: relay.py lines 102-109 and 133-135</summary>
+
+```python
+102  def _load_batch(self, now: datetime) -> list[dict[str, Any]]:
+109          or_(OutboxEvent.next_attempt_at.is_(None), OutboxEvent.next_attempt_at <= now),
+...
+135  row.next_attempt_at = now + timedelta(seconds=retry_delay_seconds(row.attempts))
+```
+</details>
+
+<details><summary>Reference fix (try it yourself first)</summary>
+
+```python
+135  row.next_attempt_at = now + timedelta(seconds=retry_delay_seconds(row.attempts))  # <-- changed: the backoff sets the next try
+```
+</details>
+
+<details><summary>Full reference code: backoff.py and relay.py (try it yourself first, then compare)</summary>
+
+Read `code/app/services/backoff.py` (19 lines) and `code/app/services/relay.py` (144 lines). The changed parts are the whole of `backoff.py`, `_load_batch` at `:102-109` and the `else` branch at `:134-135`.
+</details>
+
+**Learner writes:**
+- [ ] `backoff.py` (the whole file)
+- [ ] the column in `models.py`, the filter in `_load_batch`, the `else` branch in `_record_failure`
+- [ ] the fake-clock tests in `tests/test_backoff.py`
+
+**Review checklist (tutor):**
+1. The delay sequence in `test_fake_clock_walks_the_schedule_and_stops_at_the_cap` is `[1, 2, 4, 8, 16, 32, 60]`.
+2. `attempts` 0 raises `ValueError` (`test_zero_or_negative_attempts_have_no_delay`).
+3. `test_a_row_in_backoff_does_not_block_the_rows_behind_it` shows the second row out at +0.5 s.
+4. `retry_delay_seconds` never computes `2**50` as a number (the guard at `backoff.py:17`).
+
+**Common mistakes:**
+- Forgetting the cap. Spot: the 7th delay is 64, not 60.
+- Filtering by `next_attempt_at < now`. Spot: a row due at exactly `now` is skipped.
+- Tests that reuse one `now`. Spot: the poison-row test fails, because the row is still waiting.
+
+**Verify:** `pytest -q tests/test_backoff.py tests/test_relay.py tests/test_worker.py`. Expect the delay tests and the relay tests to pass. Then `pytest -q` for the whole suite.
+
+**Known reference issues:** a database created before this pass needs `ALTER TABLE outbox_events ADD COLUMN next_attempt_at TIMESTAMP;` (ADR-007 amendment). No migration tool exists in this project.
+
+**Teaching-tip exercise:** explain in your notes why a broker outage counts against every row in a batch (ADR-007, consequences), and whether backoff changes that.
+
+**Recall questions after the stage:**
+1. What is the delay after the third failure?
+   <details><summary>Answer key (tutor only)</summary>
+
+   Points: 4 seconds (`min(2**(3-1), 60)`).
+   </details>
+2. Why does the relay not sleep between tries?
+   <details><summary>Answer key (tutor only)</summary>
+
+   Points: the worker ticks about once a second, and the stored time decides when a row is due. A sleep would block the other rows.
+   </details>
+3. Which test would fail if the cap were removed?
+   <details><summary>Answer key (tutor only)</summary>
+
+   Points: `test_fake_clock_walks_the_schedule_and_stops_at_the_cap` (the 7th delay would be 64).
+   </details>
+
+**Done when:** the fake-clock schedule test passes and the 0.5-second test shows the second row going out.
+
+### Phase 17 end
+
+### Stage 17.3: Outage circuit and re-drive (29 Nov, DESIGN section 12 item 18)
+
+**Goal:** a broker outage does not charge any row an attempt. It opens a broker-wide circuit instead. Only a refused message (`MessageRejected`) is a poison row. A parked row can be moved back into the outbox with `redrive_dead_letters`.
+
+**Files the learner creates or edits:** `app/adapters/broker.py` (`BrokerOutage`, `MessageRejected`, `reject_ids`), `app/services/relay_circuit.py` (new, 36 lines), `app/services/relay.py` (`run_once`, `_confirm`, `circuit_open_until`), `app/services/envelope.py` (new, the two envelope helpers moved out to keep `relay.py` under 150 lines), `app/services/redrive.py` (new). Tests: `tests/test_relay_circuit.py`, `tests/test_redrive.py`, and the rewritten poison-row tests in `tests/test_relay.py` and `tests/test_backoff.py`.
+
+**Reference:** `code/app/adapters/broker.py:14-18` (the two error types) and `:48`, `:60-62` (the test hooks); `code/app/services/relay_circuit.py:1-36` (the whole file); `code/app/services/relay.py:55-82` (`run_once`: `except BrokerOutage` at 69-71, `except Exception` poison branch at 72-73, `_confirm` at 76-77, `record_success` at 80-81) and `:84-89` (`_confirm`); `code/app/services/redrive.py:1-35` (the whole file).
+
+**Concept questions (answer before reading the reference):**
+1. Why must an outage and a poison row be classified by different exceptions? <details><summary>Answer key (tutor only)</summary>An outage hits every row, so charging each row turns one outage into a parked backlog. A poison row fails only itself, so counting it is the only way to park it.</details>
+2. Why does the circuit live on the relay object and not in the database? <details><summary>Answer key (tutor only)</summary>It is a short wait for the current process. Persisting it would stop a restarted worker from probing the broker straight away. The cost: each process runs its own circuit.</details>
+3. Why does `redrive_dead_letters` delete the `outbox_dead_letters` row? <details><summary>Answer key (tutor only)</summary>The table has `outbox_event_id` as its primary key. Keeping the row would make a second parking fail on a duplicate key. The attempt history stays in `last_error` until the next failure.</details>
+
+**Pseudocode (look up the names):**
+1. `run_once(now)`: if the circuit is open at `now`, return 0 without touching the broker.
+2. For each due row: `try` publish. On `BrokerOutage`: open the circuit, then re-raise (no attempt is counted). On any other exception: record the failure on that row and continue. On success: add it to `sent`.
+3. If `sent`, confirm the batch. Mark only the rows in `sent`, then close the circuit.
+4. `redrive_dead_letters(session_factory, event_ids=None)`: in one transaction, select the parked rows, reset `attempts` and `next_attempt_at` on each outbox row, delete its `DeadLetter`, and return the count.
+
+<details><summary>View code: relay.py lines 66-82</summary>
+
+```python
+66  for envelope in self._load_batch(now):
+69  except BrokerOutage:           # <-- line 69: an outage opens the circuit and stops the batch
+72  except Exception as exc:       # <-- line 72: a poison row is charged, the batch goes on
+76  if sent:
+77      self._confirm(now)         # <-- line 77: confirm before any mark
+81  self._circuit.record_success() # <-- line 81: the first good publish closes the circuit
+```
+</details>
+
+<details><summary>Reference fix (try it yourself first)</summary>
+
+```python
+69  except BrokerOutage:
+70      self._circuit.record_outage(now)  # <-- changed: a connection failure opens the circuit, charges no row
+71      raise
+```
+</details>
+
+<details><summary>Full reference code: relay_circuit.py and redrive.py (try it yourself first, then compare)</summary>
+
+Read `code/app/services/relay_circuit.py` (36 lines) and `code/app/services/redrive.py` (35 lines). They are the complete reference for this stage.
+</details>
+
+**Review checklist:**
+- [ ] `BrokerOutage` subclasses `ConnectionError`, so older `pytest.raises(ConnectionError)` checks still match.
+- [ ] `run_once` returns 0 before it loads any rows while the circuit is open.
+- [ ] A poison row does not stop the rows behind it in the same batch.
+- [ ] `redrive_dead_letters` only touches rows that are still unpublished.
+
+**Common mistakes:**
+- Charging `attempts` in the `BrokerOutage` branch. The circuit test `test_long_outage_parks_nothing_and_the_backlog_goes_out_after_recovery` fails.
+- Forgetting `record_success()`, so the wait keeps doubling after recovery. `test_repeated_outages_double_the_wait_and_a_success_resets_it` shows it.
+
+**Verify:** `pytest -q tests/test_relay_circuit.py tests/test_redrive.py tests/test_relay.py tests/test_backoff.py`. Pass: the circuit schedule reads 1, 3, 7 s, the 20-row backlog publishes after six outages, and the redrive tests pass.
+
+**Done when:** the two new test files pass, the poison-row tests pass with `MessageRejected`, and `pytest -q` passes for the whole project.
+
+**Evidence Ledger prompt:** list *Ran & Passed* (the new tests and the full suite), *Read statically* (the circuit and the re-drive transaction), and *Untested* (a real RabbitMQ outage, a multi-process worker, and a re-drive CLI or route, which are not built).
+
+- **Evidence Ledger prompt:** list *Ran & Passed* (the replay file, `test_backoff.py`, and the updated relay and worker tests, with the summary line), *Read statically* (`webhooks.py`, `relay.py`, `backoff.py`), and *Untested* (a real provider's timestamp header, and the ALTER on a live database).
+- **Four senior interview questions:**
+  1. Why sign the timestamp inside the body? <details><summary>Hint</summary>The signature then covers it, so a replayer cannot move it. Reference: `app/services/webhooks.py:35`.</details>
+  2. Why is 5 minutes a trade-off and not a fact? <details><summary>Hint</summary>Short windows limit replays. Too short rejects honest events from a slow network or a skewed clock.</details>
+  3. Why is a cap on backoff a safety feature, not a tuning detail? <details><summary>Hint</summary>Without it, a row waits hours, and the operator sees no progress. The cap sets the worst case.</details>
+  4. What would you change first before running this on RabbitMQ? <details><summary>Hint</summary>The broker's own dead-letter exchange and its retry policy, so the count is not kept in the outbox alone (ADR-007).</details>

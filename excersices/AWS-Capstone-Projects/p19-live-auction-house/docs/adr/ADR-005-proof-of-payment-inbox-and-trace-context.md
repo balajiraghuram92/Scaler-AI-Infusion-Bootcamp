@@ -17,6 +17,7 @@ The site asks for four things the first design left out:
 
 - verify `HMAC-SHA256(secret, raw body)` with `hmac.compare_digest`, before any database work. The body is the exact bytes received, never re-serialised JSON;
 - lock the order row (`FOR UPDATE`), and require the event's order id, idempotency key, amount and currency to match the order;
+- check `sent_at` is within 5 minutes of now (28 Nov; replay protection, `services/webhooks.py::_check_timestamp`), before any database work.
 - insert the provider event id into `payment_webhook_events` (primary key). A replay raises `IntegrityError` and returns `duplicate`;
 - move `pending` to `paid` with `WHERE status = 'pending'`, and write `order.paid` to the outbox in the same transaction.
 

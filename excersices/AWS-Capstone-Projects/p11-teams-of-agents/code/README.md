@@ -157,3 +157,18 @@ Nothing here has been run. Each item names its test; the test would fail on the 
 - `tests/helpers.py`: `RecordingFakeChat` raises `ScriptOverrun`, a `BaseException`. The node guard catches `Exception`, so an overrun can no longer become a retry or an escalation that passes by accident.
 - Docs: DESIGN NFR-4 wording, §5 components, §9 money row, §11 fraud row split (3 by rule, 4 by LLM), §12 item 8; PHASES P2 test location; ADR-001 status and offline-check note.
 - Test run 27 Nov: 169 passed (was 20 failed, 149 passed). Fixed: node functions annotated `config: Any` (app/claims, app/committee, app/health, app/baseline), so LangGraph never passed the run config; now `RunnableConfig`. Default `Gates.review_partial_coverage` changed True to False in app/claims/gates.py, so default approvals settle and only config (gates.json) pauses partial cover. No test changed.
+
+## Closed in the 28 Nov build pass
+
+- PM caps (DESIGN 12b, decided 28 Nov; learner may change): single-name cap 5% to 3% (`risk.py` `RiskLimits.max_position_pct`), volatility ceiling 45% to 60% (site 8.1), new total-exposure cap 60% (`max_total_exposure_pct`, the owner's decision) with `assess_risk(current_exposure_pct=...)` and sizing headroom in `sizing.py` `cap_for`.
+- Tests updated because they hardcoded the old values: `test_sizing_and_contract_net.py` (sizes 3.0 cap, halving at 70%, 2.37 rounds to 2.3); `test_debate.py` and `test_single_prompt.py` (LDG at 3%, not 4% or 5%); the PRM volatility breach moved to a new `test_volatility_above_the_ceiling_breaches` (PRM at 47% is now inside 60%).
+- Flags wired into the committee graph, default off (`app/committee/flags.py`, `nodes_extra.py`, `graph.py`): sizing, negotiation (needs sizing), contract-net `allocate`, devil and judge `review` (judge can only downgrade), retention dry run, span export. One test per path in `tests/test_committee_wiring.py`.
+- Field-level read scoping: `READS` and `scope` in `graph.py`; `scoped_view` test. `user_id` still comes from the run config only.
+- Decision records stored per requester: `records/<user_id>/<decision_id>.json` (`record.py`), with the `SAFE_OWNER` check on write and read.
+- `gates.review_partial_coverage` default is False; test added (`test_compliance_and_gates.py`).
+- Confidence floor (site 8.1, 50): the chair states a 0-100 `confidence`; below 50 the verdict becomes PASS with `needs_review` (`risk.py` `apply_confidence_floor`, `chair.py`). On by default via `CommitteeFlags.confidence_floor` (0 is off); tests in `tests/test_confidence_gate.py`. The scripted `chair()` helper now sends confidence 80 by default.
+- Owner filtering through the claims graph: `tests/test_owner_filter_graph.py` checks `Ledger.get` after a settle and `HumanQueue.get` after an escalation, from two users.
+- Test run 28 Nov: 196 passed (`python -m pytest -q -p no:cacheprovider .` from `code/`).
+
+**Still open:** no live run; the offline seats are rules, not LLM bids; the total-exposure cap needs a real book feed; the devil and judge add two calls per run when on; the 60% total-exposure figure is the owner's, not the site's, pending confirmation.
+

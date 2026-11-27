@@ -4,7 +4,7 @@
 # Job: day-2 rotation of ONE secret in Key Vault, then a new revision of each app that reads it.
 #   inventory-api-key: a new random value. The web app AND the api read it, so both are restarted.
 #   azure-api-key:     the new Foundry key, taken from your shell. Only the api reads it.
-# database-url is not rotated here. Its password is the pg-admin-password (stage 10.3 explains why).
+# database-url is not rotated here. Its password is inventory-app-db-password, set by script 09 (stage 10.3 explains why).
 # A rotated value is written as a new Key Vault version. The old version is disabled after both apps restart.
 # Nothing is printed except names and states. Never type a key on the command line: export it first.
 # Flags not verified on the day: `az keyvault secret set-attributes --enabled` and `--revision-suffix`

@@ -19,6 +19,7 @@ from app.services.orders import reserve_order
 from app.services.webhooks import sign_webhook
 
 SECRET = "whsec_fictional_test_only"
+SENT_AT = 1_793_527_200  # 2026-11-01 10:00:00 UTC, the same instant as the NOW fixture
 MEERA = "bidder-fictional-meera"
 WEBHOOK = "/api/webhooks/payments"
 
@@ -56,6 +57,7 @@ def _body(order, *, event_id: str = "evt_1", amount_minor: int | None = None) ->
             "amount_minor": order.amount_minor if amount_minor is None else amount_minor,
             "currency": order.currency,
             "charge_id": "ch_fake_1",
+            "sent_at": SENT_AT,
         },
         sort_keys=True,
     ).encode()
