@@ -1,6 +1,8 @@
 """Serving logic: read-through caches, single-flight generation on a miss, next-lesson scan.
 
-Only approved content leaves this module. A pending or rejected variant produces a 'pending_review' state.
+Only approved content leaves this module. A miss with no approved version returns 'pending_review'
+(a variant exists or was just generated, and waits for a reviewer) or 'unavailable' (the daily cap
+is reached, or generation failed). A rejected variant is never served; the next miss makes a new version.
 """
 
 import asyncio

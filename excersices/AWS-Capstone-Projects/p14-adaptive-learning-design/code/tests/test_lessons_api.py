@@ -2,7 +2,7 @@
 
 import asyncio
 
-from tests.fakes import CountingFakeLLM
+from tests.fakes import CountingFakeLLM, lesson_json
 from tests.helpers import BODY, REVIEWER_HEADERS, publish
 
 LEVEL = {"level": "beginner"}
@@ -64,3 +64,30 @@ async def test_unknown_lesson_is_404(client):
 async def test_unknown_level_is_422(client):
     response = await client.get("/lessons/L-001", params={"level": "expert"})
     assert response.status_code == 422
+
+
+async def test_reads_return_503_when_the_cap_is_reached(tmp_path):
+    from app.config import Settings
+    from app.container import build_container
+    from app.main import create_app
+    from tests.fakes import CountingFakeLLM
+    from tests.helpers import seed_catalogue, REVIEWER_ID
+    import httpx
+
+    settings = Settings(
+        database_url=f"sqlite:///{tmp_path / 'capped.db'}",
+        llm_model="fake-model",
+        daily_cap_paise=1,
+        reviewer_ids=frozenset({REVIEWER_ID}),
+    )
+    llm = CountingFakeLLM(responses=[lesson_json(BODY)])
+    built = build_container(settings, llm=llm)
+    seed_catalogue(built.session_factory)
+    try:
+        transport = httpx.ASGITransport(app=create_app(built))
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            response = await client.get("/lessons/L-001", params={"level": "beginner"})
+        assert response.status_code == 503
+        assert llm.calls == 0
+    finally:
+        built.engine.dispose()

@@ -17,3 +17,19 @@ Written 26 Nov 2026. Each phase ends with something runnable and covered by offl
 | P8 Ship and retro **(extra)** | `deploy/Dockerfile` built and run; Azure Container Apps path; retro | the image builds, `GET /health` returns `ok`, the retro is written, and the four interview questions in DESIGN section 13 are answered in your own words | immutable image, secrets from Key Vault, health probe | 1 day |
 
 Nine phases. The estimates add to about 7.5 working days, plus live runs.
+
+## Site brief phases (fix pass, 27 Nov 2026)
+
+Added to match the site page. Each row names the site milestone it serves. Items that need a live model, a live web, a UI or a queue are marked **out of scope** and listed in DESIGN's scope table.
+
+| Phase | Site milestone | Build | Done when (testable) | Concepts | Time |
+|---|---|---|---|---|---|
+| 9.1 Data pack and rules **(extra)** | M0 | `code/data/*` (8 policies, 11 requirements, 23 pages, gold sets); `app/site/types.py`, `data.py`, `rules.py` | `tests/test_site_data.py` and `tests/test_site_rules.py` pass; every claim quote is verbatim | YAML rules as data, the eight rule types, evidence levels | 1 day |
+| 9.2 Outcome, report and CLI **(extra)** | M0 | `app/site/assess.py`, `report.py`, `run_assessor.py`, `scorecard.py` | `test_site_rules.py` gold cases match every verdict; `test_site_report.py` passes | BLOCKED / CONDITIONAL / READY rule, no sign-off on BLOCKED | 1 day |
+| 10.1 Policy library **(extra)** | M1 | `app/site/policy_lib.py` (ACL, status, trust, flag before ranking, refusal) | `tests/test_site_policy.py` passes: archived, untrusted, restricted and flagged chunks never cited | filter before rank, BM25 offline | 1 day |
+| 10.2 Identity, quarantine, facts **(extra)** | M2 (offline), M4 | `app/site/gates.py`, `app/site/facts.py` | `tests/test_site_gates.py` passes: UK look-alike rejected, copies counted once, stale loses | identity gate, evidence rank before date | 1 day |
+| 11.1 Guardrails and red team **(extra)** | M4 | `app/site/guardrails.py`, `data/red_team.json`, `tests/test_red_team.py` | 15 of 15 attacks caught at the asserted point; no false positive on clean pages | intent check, output guardrail, defence in layers | 1 day |
+| 11.2 Restart-safe decisions **(extra)** | M5 | `app/site/decisions.py` (SQLite) | `tests/test_site_decisions.py` passes; a decision survives a new store object; BLOCKED refused | payload hash, conditional update, requester never approves | 0.5 day |
+| 12 Scorecard and demo **(extra)** | M6 | `scorecard.py` run over the gold set; DEMO_CHECKLIST 12-minute script | `tests/test_site_scorecard.py` meets targets (not yet measured) | guess rate, safety, known failure reported | 1 day |
+
+Not built (scope table, DESIGN): LangGraph wiring for the site pipeline, LLM router, LLM graders for the site, live search, reranker, queue, UI, CI.

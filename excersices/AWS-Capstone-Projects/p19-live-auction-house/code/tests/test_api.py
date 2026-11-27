@@ -7,9 +7,6 @@ from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.main import create_app
-from app.container import build_container
-from app.services.closing import close_auction
 
 SELLER = "seller-fictional-ada"
 MEERA = "bidder-fictional-meera"
@@ -18,6 +15,9 @@ KOFI = "bidder-fictional-kofi"
 
 @pytest.fixture
 def api(settings, now, tracer, provider):
+    from app.api.main import create_app  # imported here so the module collects in Phase 1
+    from app.container import build_container
+
     container = build_container(settings, provider=provider, tracer=tracer, clock=lambda: now)
     return TestClient(create_app(container)), container
 
@@ -37,7 +37,41 @@ def test_health_is_ok(api):
     client, _ = api
     response = client.get("/api/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert response.json() == {"status": "ok", "db": "ok"}
+
+
+def test_health_is_503_when_the_database_is_down(settings, now, tracer, provider):
+    from dataclasses import replace
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from app.api.main import create_app
+    from app.container import build_container
+
+    container = build_container(settings, provider=provider, tracer=tracer, clock=lambda: now)
+    unreachable = create_engine("sqlite:////nonexistent-dir-for-test/none.db")  # cannot be opened
+    client = TestClient(create_app(replace(container, session_factory=sessionmaker(bind=unreachable))))
+    response = client.get("/api/health")
+    assert response.status_code == 503
+    assert response.json()["detail"] == {"status": "down", "db": "down"}
+
+
+def test_rejected_below_minimum_returns_the_minimum_and_history_is_newest_first(api, now):
+    client, _ = api
+    auction_id = _create_auction(client, now)
+    bid_url = f"/api/auctions/{auction_id}/bids"
+    client.post(bid_url, json={"amount_minor": 110_000, "expected_version": 0}, headers={"X-User-Id": MEERA})
+
+    low = client.post(bid_url, json={"amount_minor": 110_000, "expected_version": 1},
+                      headers={"X-User-Id": KOFI})
+    assert low.status_code == 409
+    assert low.json()["detail"] == {"reason": "below_minimum", "minimum_minor": 120_000}
+
+    client.post(bid_url, json={"amount_minor": 120_000, "expected_version": 1}, headers={"X-User-Id": KOFI})
+    history = client.get(bid_url).json()
+    assert [(row["bidder_id"], row["amount_minor"]) for row in history] == [(KOFI, 120_000), (MEERA, 110_000)]
+    assert client.get("/api/auctions/999999/bids").status_code == 404
 
 
 def test_create_requires_user_header(api, now):
@@ -97,6 +131,8 @@ def test_zero_amount_is_rejected_by_schema(api, now):
 
 
 def test_checkout_only_for_winner_and_charges_once(api, now, provider):
+    from app.services.closing import close_auction  # Phase 5 module, imported here
+
     client, container = api
     auction_id = _create_auction(client, now)
     client.post(f"/api/auctions/{auction_id}/bids", json={"amount_minor": 110_000, "expected_version": 0},

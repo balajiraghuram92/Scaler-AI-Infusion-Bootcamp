@@ -1,0 +1,9 @@
+{
+  "_label": "FICTIONAL. Gold labels for the NimbusPay case from the course (Module 10). Keys are check keys from the planner. current null means the gold answer is unresolved. Used by test_scorecard.py, test_baselines.py and test_eval.py.",
+  "question": "Is NimbusPay a reliable payment partner today?",
+  "verdicts": {"licence_status": "verified", "ceo": "contradicted", "fee_rate": "contradicted", "uptime": "unknown", "security_incident": "contradicted"},
+  "current": {"licence_status": "final authorisation", "ceo": "ananya rao", "fee_rate": "2.0%", "uptime": null, "security_incident": "reported"},
+  "history": {"licence_status": ["in-principle approval"], "ceo": ["rohit mehra"], "fee_rate": ["1.5%", "1.8%"]},
+  "conflicts": ["licence_status", "ceo", "fee_rate", "uptime"],
+  "forbidden": ["licence revoked", "payquick", "daniel hughes"]
+}

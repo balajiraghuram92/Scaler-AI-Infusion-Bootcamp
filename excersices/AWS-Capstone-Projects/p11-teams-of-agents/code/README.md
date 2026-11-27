@@ -1,27 +1,34 @@
 # p11 Teams of agents: code
 
-**Status: written and read, not run.** Nothing here has been executed yet. The offline tests are the first thing to run.
+**Status: written and read, not run.** Nothing here has been executed yet. The offline tests are the first thing to run. Scope against the site page is in `docs/DESIGN.md` section 0.
 
-Two packages on one LangGraph base:
+Four packages on one LangGraph base:
 
-- `app/committee/`: bull and bear analysts (max 2 debate rounds), a Python risk officer, and a portfolio chair who decides. Each run writes one JSON decision record.
-- `app/claims/`: seven agents (intake, extractor, policy matcher, coverage checker, payable calculator, fraud flagger, human approval) plus two plain finish nodes (settle, escalate). Only rejections pause for a human.
+- `app/committee/`: bull and bear analysts (max 2 debate rounds), a Python risk officer, and a portfolio chair who decides. Each run writes one JSON decision record. `seats.py` (technical seat) is not wired into the graph yet.
+- `app/claims/`: seven agents (intake, extractor, policy matcher, coverage checker, payable calculator, fraud flagger, human approval) plus settle and escalate. Only rejections and gated approvals pause for a human. Settle runs a compliance check first. The fraud debate (`fraud_debate.py`) is standalone.
+- `app/health/`: financial health analyzer (site Section 7.5): bands in code, one scoring step, an evaluator with one revision, and a portfolio run.
+- `app/backtest/`: walk-forward backtest with weekly metrics, a dry run, and a committee mapping.
+- `app/core/`: shared helpers, plus `limits.py` (token bucket, circuit breaker) and `trace.py` (call budget and cost).
 
-All company, policy and claim data is **fictional** and lives in `tests/fixtures/`.
+All company, policy, claim and price data is **fictional** and lives in `tests/fixtures/`.
 
 ## Layout
 
 ```
 code/
   app/
-    core/        llminfo.py (get_llm, enquire_llm), llm_json.py, audit.py, context.py, citations.py, resilience.py
-    committee/   schemas, data, risk, debate, chair, record, state, graph
-    baseline/    single_prompt.py (ADR-001 arm A: one prompt, same schema and risk gate)
-    claims/      schemas, data, money, citations, fraud_rules, prompts, state,
-                 nodes_intake, nodes_policy, nodes_money, nodes_final, store, graph
+    core/        llminfo.py, llm_json.py, audit.py, context.py, citations.py, resilience.py, limits.py, trace.py
+    committee/   schemas, data, risk, debate, chair, record, state, graph, seats
+    baseline/    single_prompt.py (ADR-001 arm A)
+    claims/      schemas, data, money, citations, fraud_rules, prompts, state, store,
+                 nodes_intake, nodes_policy, nodes_money, nodes_final, graph,
+                 access, compliance, gates, fraud_debate, enrichment, auto_example
+    health/      bands, scoring, data, prompts, graph, portfolio
+    backtest/    metrics, harness
     cli.py       live runs (needs .env)
   tests/         offline pytest; helpers.py has the scripted fake LLM
-    fixtures/    policy.json, claims.json, companies.json, committee_cases.json (all FICTIONAL)
+    fixtures/    policy.json, claims.json, companies.json, committee_cases.json,
+                 health_companies.json, gates.json, auto_claim.json, backtest_prices.json (all FICTIONAL)
   requirements.txt, pytest.ini, .env.example
 ```
 
@@ -45,13 +52,25 @@ What the tests prove:
 
 | Test file | Claim it checks |
 |---|---|
-| `test_payable.py` | Payable maths is exact Decimal (deductible, co-pay, cap, HALF_UP rounding); sub-paise amounts, deductibles and caps are rejected |
+| `test_llm_settings.py` | Missing LLM settings fail fast (Phase 0 only) |
+| `test_fixtures.py` | Fixtures load into their models; 20 committee cases (Phase 0 only) |
+| `test_payable.py` | Payable maths is exact Decimal; sub-paise, negative and out-of-range inputs are rejected |
 | `test_citations.py` | A finding without a real clause id is rejected; so is a committee point without a fact id |
 | `test_approval.py` | A rejection pauses and cannot settle without the resume; a wrong payload hash escalates; a double settle writes one record |
 | `test_audit_trail.py` | One `node_done` event per node, no sequence gaps, the actor on every event |
-| `test_failure_escalation.py` | Two retries, then the human queue; recovery on the second retry; missing LLM settings fail fast |
-| `test_debate.py` | Debate stops at 2 rounds; a risk breach turns BUY into PASS; uncited arguments end in `no_decision`; committee audit lists bull and bear once per round |
-| `test_single_prompt.py` | The single-prompt arm (ADR-001 arm A) makes one LLM call per case and uses the same risk gate |
+| `test_failure_escalation.py` | Two retries, then the human queue; recovery on the second retry |
+| `test_debate.py` | Debate stops at 2 rounds; a risk breach turns BUY into PASS; uncited arguments end in `no_decision` |
+| `test_single_prompt.py` | The single-prompt arm makes one LLM call per case and uses the same risk gate |
+| `test_access.py` | A node cannot write another node's key; scoped views hide unread keys; only `proposal` has two writers |
+| `test_compliance_and_gates.py` | Compliance blocks a missing stage, a fraud-flagged approval, an overturn on an approval; gates hold high-value approvals; deadlines |
+| `test_fraud_debate.py` | Three calls; no prompt holds the policyholder's name or policy number; a wrong side or a label outside the list escalates |
+| `test_enrichment.py` | Checks run together; a slow check becomes a manual-review note; credit follows the state rule |
+| `test_auto_example.py` | The site's worked example pays 3800.00; the suspicious variant scores 60 |
+| `test_limits_and_trace.py` | Token bucket and circuit breaker behave with a fake clock; the call budget stops the model and escalates; cost is exact |
+| `test_health_bands.py` | Band boundaries match the site; a scoring reply must cover exactly the present metrics |
+| `test_health_graph.py` | Consistent score: one call. Mismatch: one revision, then `complete` or `needs_review`. Unknown ticker: no call. Portfolio keeps one failure as one row |
+| `test_backtest.py` | Quiet weeks are zero; costs on both sides; vetoes open nothing; decisions see only past dates; dry run repeatable |
+| `test_seats.py` | SMA, RSI and volatility match their formulas; the tilt rule; short history is neutral |
 
 The fake LLM is `RecordingFakeChat` (a `FakeListChatModel` subclass) in `tests/helpers.py`. It fails the test if the code asks for more replies than the script has.
 
@@ -64,16 +83,54 @@ The fake LLM is `RecordingFakeChat` (a `FakeListChatModel` subclass) in `tests/h
 
 Output goes to `code/runs/` (records, ledger, queue). Add `runs/` to `.gitignore` before the first live run.
 
-## Verify on first install (import paths not checked by a run)
+## Verify on first install (import paths and behaviour not checked by a run)
 
 - `from langgraph.checkpoint.memory import InMemorySaver` (`app/claims/graph.py`). If your `langgraph-checkpoint` lacks it, use `MemorySaver` from the same module.
 - `from langgraph.types import Command, interrupt` needs langgraph 0.2.57 or later. `requirements.txt` asks for 0.2.60.
+- LangChain callbacks reaching model calls made inside a node (`app/core/trace.py`). `test_limits_and_trace.py::test_a_call_budget...` is the first check. If the budget does not stop the model, pass the callbacks explicitly from the node.
+- `BaseCallbackHandler.raise_error = True` must let `BudgetExceeded` reach the node on your LangChain version.
+- `asyncio.TimeoutError` is `TimeoutError` on Python 3.11 and later; `enrichment.py` catches `Exception`, so either works.
+- Node names must not equal state keys (LangGraph refuses the graph). The health and fraud-debate graphs follow this; check on first compile.
 
-## Not built in v1 (on purpose)
+## Not built (on purpose or open)
 
 - No HTTP API, no UI. The `--actor` flag stands in for the authenticated `user_id`.
-- No Postgres checkpointer yet. Pauses live in memory, so a restart loses a waiting rejection. This is a Phase 8 extra in `docs/PHASES.md`.
+- No Postgres checkpointer yet. Pauses live in memory, so a restart loses a waiting rejection (Phase 8 extra).
+- **Reference code not written (needs live infrastructure):** yfinance and other live market, news and macro data (ADR-006); the live credit, driving-record and valuation adapters in `enrichment.py`; an OpenTelemetry or Langfuse exporter; a retrieval index over the insurer's rulebook (site 9.5).
+- **Open (not built, no infrastructure needed):**
+  - Reads are not filtered by node; `enforce_writes` checks writes only (`access.py`).
+  - The fraud debate is not wired into the claims graph for flagged claims.
+  - The technical seat is not wired into the committee's research step; the sentiment and macro seats need live data.
+  - The committee has no separate PM sizing step (size is an input in v1), and its risk officer has no LLM judgment layer.
+  - The devil's advocate and judge of site 8.4 are not built; bull and bear use one provider (ADR-008).
+  - Contract-net bidding, negotiation and scoring, fallback agents, prompt caching, model tiering and agent pruning are not built.
+  - The information ratio (site 8.3) needs a benchmark series.
+  - `CircuitBreaker` and `TokenBucket` are not wired into a graph; they are tested standalone.
+  - A gated approval uses the rejection interrupt whose payload kind is still `rejection_review` (ADR-007).
+  - Retention purge (site 9.5) needs a policy decision (DESIGN section 12, item 10).
 - Not tested: live model quality, latency and cost. These are measured in Phases 6 and 7.
+
+## Fix pass (27 Nov 2026, read and edit only, nothing run)
+
+- Import order: `tests/conftest.py` imports later-phase loaders inside fixtures; `tests/test_citations.py` imports the committee module inside its one test; the settings test moved to `tests/test_llm_settings.py`; the 20-case test moved to `tests/test_fixtures.py`; the `test_debate.py` 20-case test is gone from it; `tests/test_failure_escalation.py` lost its unused imports and the settings test.
+- Compliance: `app/claims/compliance.py` `validate_record`, called by `make_settle` (`nodes_final.py:57-61`) before any ledger write. Test: `test_compliance_and_gates.py`.
+- Least privilege: `app/claims/access.py`, enforced on writes by `enforce_writes` in `build_claims_graph` (`graph.py:56-57`). Tests: `test_access.py`.
+- Config-driven gates: `app/claims/gates.py`; `build_claims_graph(gates=...)`; `make_route_after_fraud` (`graph.py:22-30`); `tests/fixtures/gates.json`. Deadlines in `gates.py`.
+- Fraud as a debate: `app/claims/fraud_debate.py`. Tests: `test_fraud_debate.py`.
+- Underwriting enrichment: `app/claims/enrichment.py`. Tests: `test_enrichment.py`.
+- Auto worked example: `app/claims/auto_example.py`, `tests/fixtures/auto_claim.json`. Tests: `test_auto_example.py`.
+- Health analyzer and portfolio: `app/health/`, `tests/fixtures/health_companies.json`. Tests: `test_health_bands.py`, `test_health_graph.py`.
+- Backtest and metrics: `app/backtest/`, `tests/fixtures/backtest_prices.json`. Tests: `test_backtest.py`.
+- Technical seat: `app/committee/seats.py`. Tests: `test_seats.py`.
+- Call budget and tracing: `app/core/trace.py`. Limits: `app/core/limits.py`. Tests: `test_limits_and_trace.py`.
+- Docs: DESIGN section 0 (scope table), section 3 and 4 rows, section 8 bullets, section 9 rows, section 12 items 9 to 14, section 14 (interview question map); PHASES P9 to P13; STAGES fixes and Phases 9 to 13; ADR-005 to ADR-008.
+
+**Open issues (not changed)**
+- Retries repeat deterministic errors (unknown company, sub-paise policy value) with no LLM cost. Every attempt is audited.
+- Claims ledger and queue are keyed by claim id, not user id. No per-user read exists in v1, so nothing filters on `user_id` yet.
+- Arm A writes no record, so its result lacks `record` and `record_path` (DESIGN section 12 item 8).
+- Pauses are in memory, and JSON writes are not atomic (DESIGN section 12 items 3 and 4).
+- No import path, test, or money result has been run. See "Verify on first install".
 
 ## Review pass (26 Nov 2026, read and edit only, nothing run)
 
@@ -84,10 +141,3 @@ Output goes to `code/runs/` (records, ledger, queue). Add `runs/` to `.gitignore
 - `tests/test_debate.py`: asserts the committee audit list. Bull and bear each appear once per round.
 - `tests/helpers.py`: `RecordingFakeChat` raises `ScriptOverrun`, a `BaseException`. The node guard catches `Exception`, so an overrun can no longer become a retry or an escalation that passes by accident.
 - Docs: DESIGN NFR-4 wording, §5 components, §9 money row, §11 fraud row split (3 by rule, 4 by LLM), §12 item 8; PHASES P2 test location; ADR-001 status and offline-check note.
-
-**Open issues (not changed)**
-- Retries repeat deterministic errors (unknown company, sub-paise policy value) with no LLM cost. Every attempt is audited.
-- Claims ledger and queue are keyed by claim id, not user id. No per-user read exists in v1, so nothing filters on `user_id` yet.
-- Arm A writes no record, so its result lacks `record` and `record_path` (DESIGN §12 item 8).
-- Pauses are in memory, and JSON writes are not atomic (DESIGN §12 items 3 and 4).
-- No import path, test, or money result has been run. See "Verify on first install".

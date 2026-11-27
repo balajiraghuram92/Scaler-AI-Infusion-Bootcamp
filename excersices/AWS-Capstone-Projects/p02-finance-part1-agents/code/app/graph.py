@@ -6,12 +6,14 @@ from typing import Any
 from langchain_core.runnables import Runnable, RunnableConfig
 from langgraph.graph import END, START, StateGraph
 
+from app.agents.journal import write_journal
 from app.agents.news_loop import evaluate_news, route_after_eval, write_news
 from app.agents.ratio_lookup import ratio_lookups
 from app.agents.summariser import summarise_call
 from app.agents.trade_call import bear_analyst, bull_analyst, portfolio_manager
 from app.core.identity import user_id_from_config
 from app.finance.fixtures_io import load_news, load_statements, load_transcript
+from app.finance.guards import check_ticker
 from app.finance.ratios import compute_all, to_state_form
 from app.finance.schemas import Statements
 from app.market.base import MarketDataError, MarketDataSource
@@ -27,16 +29,19 @@ def load_company(
     market: MarketDataSource,
     store: EpisodicStore,
 ) -> dict[str, Any]:
+    user_id = user_id_from_config(config)  # first: no data is read for a request without a user
+    ticker = check_ticker(state["ticker"])  # input guardrail
+    if "as_of" not in state:
+        raise ValueError("as_of is required (YYYY-MM-DD); the news window and the memo date depend on it")
     statements = load_statements(data_dir)
-    if state["ticker"] != statements.ticker:
-        raise ValueError(f"no statements for {state['ticker']}; the fixture covers {statements.ticker}")
+    if ticker != statements.ticker:
+        raise ValueError(f"no statements for {ticker}; the fixture covers {statements.ticker}")
     warnings: list[str] = []
     price = None
     try:
-        price = market.latest_price(state["ticker"]).model_dump(mode="json")
+        price = market.latest_price(ticker).model_dump(mode="json")
     except MarketDataError as exc:
         warnings.append(f"price unavailable: {exc}")
-    user_id = user_id_from_config(config)
     return {
         "statements": statements.model_dump(mode="json"),
         "transcript": load_transcript(data_dir),
@@ -49,13 +54,20 @@ def load_company(
 
 def compute_ratios_node(state: CallState) -> dict[str, Any]:
     statements = Statements.model_validate(state["statements"])
-    return {"ratios": to_state_form(compute_all(statements))}
+    ratios = to_state_form(compute_all(statements))
+    if not ratios:  # task guardrail: an empty result stops the run rather than feeding empty facts to the model
+        raise ValueError("no ratios could be computed from the statements")
+    return {"ratios": ratios}
 
 
 def write_memory(state: CallState, config: RunnableConfig, *, store: EpisodicStore) -> dict[str, Any]:
     user_id = user_id_from_config(config)
     call = state.get("trade_call", {})
-    note = f"{state['ticker']}: stance {call.get('stance', 'n/a')}; key risk: {call.get('key_risk', 'n/a')}"
+    points = state.get("journal", {}).get("key_points") or ["no journal"]
+    note = (
+        f"{state['ticker']}: stance {call.get('stance', 'n/a')}; "
+        f"key risk: {call.get('key_risk', 'n/a')}; lesson: {points[0]}"
+    )
     store.put(user_id, note)
     return {}
 
@@ -94,6 +106,9 @@ def build_graph(*, llm: Runnable, market: MarketDataSource, store: EpisodicStore
     def pm(state: CallState) -> dict[str, Any]:
         return portfolio_manager(state, llm=llm)
 
+    def journal(state: CallState) -> dict[str, Any]:
+        return write_journal(state, llm=llm)
+
     builder.add_node("load_company", load)
     builder.add_node("compute_ratios", compute_ratios_node)
     builder.add_node("ratio_lookups", look_up_ratios)
@@ -103,6 +118,7 @@ def build_graph(*, llm: Runnable, market: MarketDataSource, store: EpisodicStore
     builder.add_node("bull_analyst", bull)
     builder.add_node("bear_analyst", bear)
     builder.add_node("portfolio_manager", pm)
+    builder.add_node("write_journal", journal)
     builder.add_node("write_memory", remember)
 
     builder.add_edge(START, "load_company")
@@ -114,6 +130,7 @@ def build_graph(*, llm: Runnable, market: MarketDataSource, store: EpisodicStore
     builder.add_conditional_edges("evaluate_news", route_after_eval, ["write_news", "bull_analyst"])
     builder.add_edge("bull_analyst", "bear_analyst")
     builder.add_edge("bear_analyst", "portfolio_manager")
-    builder.add_edge("portfolio_manager", "write_memory")
+    builder.add_edge("portfolio_manager", "write_journal")
+    builder.add_edge("write_journal", "write_memory")
     builder.add_edge("write_memory", END)
     return builder.compile()

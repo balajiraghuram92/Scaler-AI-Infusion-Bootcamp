@@ -120,3 +120,24 @@ Open issues:
 - A policy `not_met` is not graded; only `met` is.
 - The starter prints no eval summary when a run pauses.
 - Reviews and paused graphs live in memory, so a restart loses them.
+
+## Fix pass (27 Nov 2026)
+
+Nothing was run. The site layer (`app/site/`, `data/`, `tests/test_site_*`, `tests/test_red_team.py`) is new; the v1 graph is unchanged except as listed.
+
+- `app/schemas.py`: `RiskReview.outcome` added (optional, None on the v1 path).
+- `app/gate.py`: a BLOCKED review cannot be approved (`decide`).
+- `tests/conftest.py`: imports moved into the fixture. The file imports only `app.schemas` at the top, so Phase 1 tests collect alone.
+- `tests/fakes.py`: still imports `app.graph.router` and `app.policy.answer` at the top. Only graph tests import it; site tests do not. Moving those imports is open.
+- `requirements.txt`: `pyyaml` added for the site data pack.
+- `data/`: fictional Nimbu Mart pack (8 policies, `requirements.yaml` with 11 requirements, `vendor_web/corpus.json` with 23 pages, `gold_set.json` with 5 assessments and 6 questions, `red_team.json` with 15 attacks, a real-vendor template).
+- `app/site/`: site types, loaders, gates, facts, eight rules, outcome, guardrails, policy library, report, SQLite decisions, scorecard, CLI.
+- `.gitignore`: `runs/`, `*.sqlite3`, `.env`.
+
+**Verify on first install** (not done):
+1. `pip install -r requirements.txt` (pyyaml is new).
+2. `python -m pytest -q tests/test_site_data.py tests/test_site_gates.py` (fastest first check of the data pack).
+3. `python -m pytest -q tests/test_red_team.py` (15 attacks; each catch point is asserted).
+4. `python -m app.site.run_assessor --case ledgerlens-t3-security` (writes `runs/<ts>-assess/`).
+
+**Open items:** `app/site/rules.py` is 182 lines, over the 150-line guideline; split the `approved_for_tier` and `no_unresolved_incident` rules into a second module. STAGES.md does not yet have stages for Phases 9 to 12. The pass did not fix the existing STAGES.md answers that sit outside `<details>`. Hybrid search, reranker, LLM router, LLM graders for the site, live web, LangGraph site wiring, queue, UI and CI are out of scope (DESIGN scope table). The policy question `pq-who-approves` is a known keyword-search failure and is expected to fail.

@@ -1,4 +1,4 @@
-"""All eight patterns return a Result on the fixture with the scripted model, and the routing and hop-limit behaviour."""
+"""All ten patterns return a Result on the fixture with the scripted model, and the routing and hop-limit behaviour."""
 
 import pytest
 
@@ -8,7 +8,7 @@ from app.patterns import PATTERNS, run_pattern
 from tests.fakes import DEFAULT_RESPONSES, ScriptedChatModel
 
 
-def test_registry_holds_the_eight_patterns_in_order():
+def test_registry_holds_the_ten_patterns_in_order():
     assert list(PATTERNS) == [
         "1-naive",
         "2-routing",
@@ -18,6 +18,8 @@ def test_registry_holds_the_eight_patterns_in_order():
         "6-corrective",
         "7-hyde",
         "8-planner-checker",
+        "9-tool-agent",
+        "10-rerank",
     ]
 
 

@@ -8,7 +8,7 @@ Reference line numbers were read from the real files on 26 Nov 2026 and were not
 Tutor rules for this project:
 - Keep answer keys hidden until the learner has answered the concept questions.
 - The fixture numbers are hand-checked: surprise % is 8.00, 5.00, -2.00, -2.00, -8.00 for QBRX, ZHLF, TQNL, MRDK, KSTQ. Use them when the learner's output disagrees.
-- The whole project is offline. Every stage runs with `python -m pytest ... -q` from the learner folder. No stage needs a `.env` file until Phase 8.
+- The whole project is offline. Every stage runs with `python -m pytest ... -q` from the learner folder. No stage needs a `.env` file until Phase 12.
 
 ## Module warm-up (once, before Phase 1)
 
@@ -35,7 +35,7 @@ The paradigm returns `Result` with `answer=None` (see `code/app/core/schemas.py:
 4. ReAct on the fixture makes 11 LLM calls. Where does each number come from?
 <details><summary>Answer key (tutor only)</summary>
 
-Five companies, each needs one `lookup_company` turn and one `surprise_pct` turn (10 calls), then one turn with `final` (1 call). The scripted version is `react_script` in `code/tests/fakes.py:66-80`. The cap is 12 steps (`code/app/paradigms/react.py:15`), so one spare turn is allowed.
+Five companies, each needs one `lookup_company` turn and one `surprise_pct` turn (10 calls), then one turn with `final` (1 call). The scripted version is `react_script` in `code/tests/fakes.py:70-85`. The cap is 12 steps (`code/app/paradigms/react.py:15`), so one spare turn is allowed.
 </details>
 
 ---
@@ -65,7 +65,7 @@ Delivers: the folder, the fixture, the typed contracts, the scorer, and the fail
 3. Why does `load_fixture` turn a missing file into `ValueError` and not let `FileNotFoundError` escape?
 
 **Pseudocode:**
-1. Create the folder layout from `code/README.md` lines 11-32, without the `app/paradigms` and `app/tools` contents yet.
+1. Create the folder layout from `code/README.md` the Layout section of `code/README.md`, without the `app/paradigms` and `app/tools` contents yet.
 2. Write `schemas.py`: one class per model in `docs/DESIGN.md` section 6. Money fields are `Decimal`. `AnswerKey` has tie groups (`list[list[str]]`). `Task` has no key field.
 3. Write the fixture JSON with five companies. Keep one tie in the key (MRDK and TQNL share a group), and one boundary (ZHLF is exactly +5.00 with raised guidance).
 4. Write `load_fixture(path)`: read the file, turn read and parse errors into `ValueError`, validate with `Fixture.model_validate`, then run the consistency check.
@@ -95,7 +95,7 @@ Delivers: the folder, the fixture, the typed contracts, the scorer, and the fail
 
 **Verify:** `python -m pytest tests/test_fixture.py -q` from the learner folder. A pass shows 4 or more tests passed. Check by hand that `load_fixture` returns five companies.
 
-**Known reference issues:** The reference does not refuse a zero consensus at load. It only fails later, inside the tool or the reflexion check (`code/README.md:100`). Keep the fixture consensus values non-zero. Check `.env.example` on first install only for names (`code/README.md`, Layout line 31).
+**Known reference issues:** The reference does not refuse a zero consensus at load. It only fails later, inside the tool or the reflexion check (`code/README.md:154`). Keep the fixture consensus values non-zero. Check `.env.example` on first install only for names (`code/README.md`, Layout line 31).
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only)</summary>
@@ -121,7 +121,8 @@ Delivers: the folder, the fixture, the typed contracts, the scorer, and the fail
 **Concepts to look up:** `itertools.combinations`, `pytest.approx`, `dict.get`, the pairwise accuracy idea (pairs tied in the key are excluded), `round(x, 4)`.
 
 **Concept questions before coding:**
-1. With the fixture key, how many strictly ordered pairs are there? (Hint: 5 companies give 10 pairs. One pair is tied.)
+1. With the fixture key, how many strictly ordered pairs are there?
+<details><summary>Hint (tutor only)</summary>5 companies give 10 pairs. One pair is tied, so 9 are strict.</details>
 2. What should `ranking_score` return for a ranking that lists QBRX twice and drops KSTQ?
 3. Why exclude tied pairs instead of scoring them as wrong?
 
@@ -176,9 +177,9 @@ Delivers: the folder, the fixture, the typed contracts, the scorer, and the fail
 
 **Reference:**
 - `code/app/config.py:11-43` (paths 11-13, `Prices` 19-23, `load_prices` 26-36, `estimate_cost` 39-43)
-- `code/app/core/llminfo.py:8-34` (`DEFAULT_MAX_TOKENS` 8, `_env` 11-12, `get_llm` 15-34, env check 22-27, `ChatAnthropic` 28-34)
+- `code/app/core/llminfo.py:8-39` (`DEFAULT_MAX_TOKENS` 8, `DEFAULT_TEMPERATURE` 9, `_env` 12-13, `get_llm` 16-39, temperature range check 20-21, env check 26-30, `settings` dict 31-38, `ChatAnthropic` 39)
 - `code/config/prices.json:1-6` (labelled PLACEHOLDER)
-- `code/tests/test_config.py:11-37`, `code/tests/test_llminfo.py:8-17`
+- `code/tests/test_config.py:11-37`, `code/tests/test_llminfo.py:8-32` (the fail-fast and max-tokens tests, then the temperature range and pass-through tests)
 
 **Concepts to look up:** `pathlib.Path(__file__).resolve().parent`, `json.loads`, `pydantic.Field(ge=0)`, `Decimal(int) / Decimal(1000)`, `Decimal.quantize`, `dotenv.load_dotenv`, `os.getenv`, `str.removesuffix`, `langchain_anthropic.ChatAnthropic`, `pytest.raises(..., match=...)`, `monkeypatch.setenv`.
 
@@ -199,7 +200,7 @@ Delivers: the folder, the fixture, the typed contracts, the scorer, and the fail
 **Learner writes:**
 - [ ] `config/prices.json` with the label "PLACEHOLDER ...", currency, and two prices as strings.
 - [ ] `config.py` with paths, `Prices`, `load_prices`, `estimate_cost`.
-- [ ] `llminfo.py` with `get_llm(max_tokens)` that fails fast.
+- [ ] `llminfo.py` with `get_llm(max_tokens, temperature)` that fails fast, and refuses a temperature outside 0 to 1 (`None` leaves the setting out).
 - [ ] `tests/test_config.py`: shipped label is a placeholder; missing file refused; negative price refused; cost of 1000 in and 2000 out equals `Decimal("0.011")`.
 - [ ] `tests/test_llminfo.py`: empty env raises with `AZURE_HAIKU_ENDPOINT` in the message; `max_tokens=0` raises.
 
@@ -219,8 +220,8 @@ Delivers: the folder, the fixture, the typed contracts, the scorer, and the fail
 **Verify:** `python -m pytest tests/test_config.py tests/test_llminfo.py -q` from the learner folder. A pass shows the placeholder check and the fail-fast tests green. Check by hand that `estimate_cost(1000, 2000, prices)` returns `Decimal("0.011")` for the test prices.
 
 **Known reference issues:**
-- `code/README.md:105` (Verify on first install): check that `ChatAnthropic` accepts `model`, `api_key`, `base_url`, `max_tokens` in your installed `langchain-anthropic`. These names were written from memory.
-- `code/app/core/llminfo.py:19`: the comment says it reads `code/.env`. `load_dotenv()` with no path searches upward from the calling file's folder, so it can also find a `.env` higher in the repo. Note this for the learner; it is not a test failure.
+- `code/README.md:144` (Verify on first install): check that `ChatAnthropic` accepts `model`, `api_key`, `base_url`, `max_tokens` in your installed `langchain-anthropic`. These names were written from memory.
+- `code/app/core/llminfo.py:22`: the comment says it reads `code/.env`. `load_dotenv()` with no path searches upward from the calling file's folder, so it can also find a `.env` higher in the repo. Note this for the learner; it is not a test failure.
 - Prices are placeholders, so every cost figure is an estimate (open-items table, `excersices/AWS-Capstone-Projects/README.md:66`).
 
 **Recall questions after the stage:**
@@ -235,6 +236,21 @@ Delivers: the folder, the fixture, the typed contracts, the scorer, and the fail
 
 ---
 
+**Phase 1 end**
+
+- **Evidence Ledger prompt:** ask the learner to list what ran and passed (the four Phase 1 test files, with the command), what was only read (the `get_llm` env names and the price placeholder rule), and what is untested (a live Foundry call, which Phase 12 covers).
+- **Senior interview questions (answer hints in the dropdown):**
+  1. Why is `Decimal` used for EPS and surprise %, and what breaks with `float` at the +5.0 boundary?
+  <details><summary>Answer key (tutor only)</summary>`float` cannot hold 1.26 or 0.1 exactly, so a surprise of exactly +5.00 can come out as 4.9999 and the Overweight rule flips. `Decimal("1.26")` keeps the exact value, and `quantize` with `ROUND_HALF_UP` fixes the display.</details>
+  2. The scorer excludes key ties. Why not score a tied pair as wrong?
+  <details><summary>Answer key (tutor only)</summary>A tie in the key means the facts are equal, so either order is correct. Scoring it as wrong would punish a legitimate answer and make the score depend on an accident of order.</details>
+  3. `get_llm` makes no network call and fails fast. Why is that the right split?
+  <details><summary>Answer key (tutor only)</summary>Config errors show up before the first paid call, and tests can check the failure without a network. A constructor that calls the API would make every test and every import slow and costly.</details>
+  4. The model name lives in `.env`. What must never be printed, and where does the code enforce it?
+  <details><summary>Answer key (tutor only)</summary>Values of the key and endpoint. `get_llm` raises a message that names the variables only (`code/app/core/llminfo.py:26-30`), and `tests/test_llminfo.py` checks the name, not a value.</details>
+
+---
+
 ## Phase 2: Direct answer and chain of thought
 
 Delivers: the shared meter, parser and prompt helpers, and two one-call paradigms. Done when (PHASES.md): the direct and chain-of-thought cases in `test_paradigms.py` reach 1.0 with one call each, an unparseable reply scores 0, and a decoy JSON before `FINAL:` is ignored.
@@ -246,10 +262,10 @@ Delivers: the shared meter, parser and prompt helpers, and two one-call paradigm
 **Files the learner creates or edits:** `app/core/meter.py`, `app/core/parsing.py`, `app/core/prompts.py`, `tests/fakes.py`, `tests/test_parsing.py`.
 
 **Reference:**
-- `code/app/core/meter.py:10-45` (`CHARS_PER_TOKEN` 10, `estimate_tokens` 13-15, `Meter` 18-45, `ask` 27-33, `finish` 35-45)
+- `code/app/core/meter.py:10-60` (`CHARS_PER_TOKEN` 10, `estimate_tokens` 13-15, `reply_text` 18-30, `Meter` 33-60, `ask` 42-48, `finish` 50-60)
 - `code/app/core/parsing.py:11-33` (`find_json_object` 11-23, the `RecursionError` catch on line 19, `parse_answer` 26-33)
 - `code/app/core/prompts.py:7-21` (`ANSWER_FORMAT` 7-12, `render_task` 15-21)
-- `code/tests/fakes.py:1-46` (`ACCEPT`, `REVISE`, `scripted`); `code/tests/test_parsing.py:7-39`
+- `code/tests/fakes.py:1-50` (`ACCEPT` 14, `REVISE` 15, `scripted` 49-50; `EXPECTED_CALLS` 17-27 now lists nine paradigms); `code/tests/test_parsing.py:7-39`
 
 **Concepts to look up:** `langchain_core.messages.HumanMessage`, `BaseChatModel.invoke`, `time.perf_counter`, `-(-n // 4)` (ceiling division), `json.JSONDecoder.raw_decode(text, idx)`, `json.JSONDecodeError`, `RecursionError`, `pydantic.ValidationError`, `langchain_core.language_models.fake_chat_models.GenericFakeChatModel`, `AIMessage`.
 
@@ -290,8 +306,9 @@ Delivers: the shared meter, parser and prompt helpers, and two one-call paradigm
 **Verify:** `python -m pytest tests/test_parsing.py -q` from the learner folder. A pass shows all parsing tests green, and the deep-nesting test returns None without a crash.
 
 **Known reference issues:**
-- `code/README.md:97-101` (open issues): "An error row reports `llm_calls = 0`, because the `Meter` lives inside each paradigm." The `Meter` cannot be read after a crash. This is a known gap, not a bug to fix now.
-- `code/README.md:88` (Review pass): `RecursionError` was added to `find_json_object` in the review. Keep it.
+- `code/README.md:151-155` (open issues): "An error row reports `llm_calls = 0`, because the `Meter` lives inside each paradigm." The `Meter` cannot be read after a crash. This is a known gap, not a bug to fix now.
+- `code/README.md:118` (Review pass): `find_json_object` skips a reply nested past the recursion limit (`RecursionError`). Keep it.
+- Fix pass (27 Nov): `Meter.ask` now joins a list-of-blocks reply as text (`reply_text`, `code/app/core/meter.py:18-30`). Before the fix, `str(content)` printed the Python list. `code/tests/test_meter.py` covers it.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only)</summary>
@@ -363,6 +380,21 @@ Delivers: the shared meter, parser and prompt helpers, and two one-call paradigm
 
 ---
 
+**Phase 2 end**
+
+- **Evidence Ledger prompt:** ask the learner to report *Ran & Passed* (`test_paradigms.py` direct and CoT cases, `test_parsing.py`, `test_meter.py`), *Read statically* (the `reply_text` join and the `FINAL:` split), and *Untested* (live parsing of real replies).
+- **Senior interview questions (answer hints in the dropdown):**
+  1. A reply can hold a decoy JSON before `FINAL:`. Why read only the text after the last `FINAL:`?
+  <details><summary>Answer key (tutor only)</summary>The working notes are not the answer. Reading the last marker means a draft or a quoted example cannot win. The test `test_chain_of_thought_reads_only_the_final_line` pins this.</details>
+  2. Why count calls in one place (`Meter.ask`) and not in each paradigm?
+  <details><summary>Answer key (tutor only)</summary>One counter means the call budget (N2, N5) is measured the same way for every method. A count written in each paradigm would drift from the real calls.</details>
+  3. Why does `reply_text` skip non-text blocks and never `str()` the list?
+  <details><summary>Answer key (tutor only)</summary>A `str()` of a list prints the Python structure, so the parser sees quote characters and keys that the model never wrote. Joining only the text blocks gives the reply the model actually gave.</details>
+  4. Token counts are `ceil(chars / 4)`. What does that estimate get wrong, and why keep it?
+  <details><summary>Answer key (tutor only)</summary>It is wrong for JSON with many digits, which tokenises differently from prose. It is kept because the same rule runs for every paradigm and for the fakes, so the ordering is fair even if the absolute numbers are not (ADR-003).</details>
+
+---
+
 ## Phase 3: Self-refine
 
 Delivers: a paradigm that drafts, critiques itself, and revises at most twice. Done when (PHASES.md): the accept-first path is 2 calls, the revise-then-accept path is 4 calls, and the two-round cap is 5 calls.
@@ -375,7 +407,7 @@ Delivers: a paradigm that drafts, critiques itself, and revises at most twice. D
 
 **Reference:**
 - `code/app/paradigms/self_refine.py:10-11` (`NAME`, `MAX_ROUNDS`), `14-23` (draft and the first critique), `32-43` (`_critique`)
-- `code/tests/test_paradigms.py:54-58` (revise then accept, 4 calls), `code/tests/fakes.py:14-15` (`ACCEPT`, `REVISE`), `code/tests/fakes.py:107-108` (`script_for` for self_refine)
+- `code/tests/test_paradigms.py:54-58` (revise then accept, 4 calls), `code/tests/fakes.py:14-15` (`ACCEPT`, `REVISE`), `code/tests/fakes.py:118-119` (`script_for` for self_refine)
 
 **Concepts to look up:** `find_json_object(reply, ("verdict",))`, `str.strip().lower()`, `dict.get(key, default)`, a `for round_no in range(1, MAX_ROUNDS + 1)` loop, the critique reply shape `{"verdict", "problems"}`.
 
@@ -547,7 +579,7 @@ Delivers: two plain-Python tools over the fixture and a text-protocol ReAct loop
 
 **Verify:** `python -m pytest tests/test_tools.py -q` from the learner folder. A pass shows the five expected surprises ("8.00", "5.00", "-2.00", "-2.00", "-8.00") and the zero-consensus refusal.
 
-**Known reference issues:** `code/README.md:100` (open issues): the zero consensus is not refused at fixture load. It raises here, inside the tool or the reflexion check. The ReAct loop turns the `ValueError` into an observation (see Stage 4.2).
+**Known reference issues:** `code/README.md:154` (open issues): the zero consensus is not refused at fixture load. It raises here, inside the tool or the reflexion check. The ReAct loop turns the `ValueError` into an observation (see Stage 4.2).
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only)</summary>
@@ -568,7 +600,7 @@ Delivers: two plain-Python tools over the fixture and a text-protocol ReAct loop
 **Reference:**
 - `code/app/paradigms/react.py:14-22` (`NAME`, `MAX_STEPS`, `HEADER`), `25-55` (`run`), `58-64` (`_prompt`), `67-71` (`_as_answer`), `74-82` (`_call_tool`)
 - `code/tests/test_paradigms.py:76-109` (unknown tool, unreadable, invalid final, step limit)
-- `code/tests/fakes.py:66-80` (`react_script`)
+- `code/tests/fakes.py:70-85` (`react_script`)
 - ADR: `excersices/AWS-Capstone-Projects/p10-reasoning-paradigms/docs/adr/ADR-001-text-protocol-for-react.md`
 
 **Concepts to look up:** `find_json_object(reply, ("thought",))`, `for step_no in range(1, MAX_STEPS + 1)`, `continue` in a loop, `json.dumps(action_input)`, `dict.get`, `isinstance(x, dict)`, `pydantic.ValidationError`.
@@ -610,8 +642,8 @@ Delivers: two plain-Python tools over the fixture and a text-protocol ReAct loop
 **Verify:** `python -m pytest tests/test_paradigms.py -q -k react` from the learner folder. A pass shows the scripted ReAct at 11 calls and 1.0, and the four failure-mode tests green. Count by hand: 5 lookups, 5 surprise calls, 1 final.
 
 **Known reference issues:**
-- `code/README.md:101` (open issues): native tool calling for ReAct is not tested (ADR-001). The text protocol is the only path.
-- `code/README.md:89` (Review pass): an invalid `final` is now a failed step, not a crash. Keep it that way.
+- `code/README.md:155` (open issues): native tool calling for ReAct is not tested (ADR-001). The text protocol is the only path.
+- `code/README.md:119` (Review pass): an invalid `final` is now a failed step, not a crash. Keep it that way.
 - The 12-step cap has a fixed budget (`MAX_STEPS`), so the 11-call scripted run uses one spare turn only if the model needs it.
 
 **Recall questions after the stage:**
@@ -658,7 +690,8 @@ Delivers: an actor that retries with lessons, a deterministic checker, and a mem
 **Concepts to look up:** `zip(answer.ranking, answer.ranking[1:])` (adjacent pairs), `sorted` for a set check, `dict` comprehension, `Decimal` comparison, the return-`None`-on-pass convention.
 
 **Concept questions before coding:**
-1. What must the checker never read, and why? (Hint: the key.)
+1. What must the checker never read, and why?
+<details><summary>Hint (tutor only)</summary>The answer key. Reading it would turn the check into a grader and leak the answers.</details>
 2. The checker compares adjacent pairs of the ranking. What does it catch, and what does it miss?
 3. Why does the checker return a string and not a boolean?
 
@@ -690,8 +723,8 @@ Delivers: an actor that retries with lessons, a deterministic checker, and a mem
 **Verify:** the learner's checker tests, from the learner folder, `python -m pytest tests -q -k check`. A pass shows the three checker cases green. Read by hand that `check_answer` contains no `answer_key` name.
 
 **Known reference issues:**
-- `code/README.md:100` (open issues): a zero consensus is not refused at load. `surprise_decimal` raises `ValueError` inside this checker. Reflexion does not catch it, so the harness shows an error row. Tell the learner this is known, and do not add a catch here without a decision.
-- `code/README.md:92` (Review pass): the docstring was corrected to say the check counts call keys and never reads the key.
+- `code/README.md:154` (open issues): a zero consensus is not refused at load. `surprise_decimal` raises `ValueError` inside this checker. Reflexion does not catch it, so the harness shows an error row. Tell the learner this is known, and do not add a catch here without a decision.
+- `code/README.md:122` (Review pass): the docstring was corrected to say the check counts call keys and never reads the key.
 - The reference gives the ranking rule away to reflexion (DESIGN D5). This makes reflexion's signal easier than the other six. Say so when comparing scores.
 
 **Recall questions after the stage:**
@@ -853,7 +886,7 @@ Delivers: a breadth-first beam search with beam width 2, three first-pass though
 
 **Reference:**
 - `code/app/paradigms/tree_of_thoughts.py:15-29` (`run`), `70-74` (`_expand_prompt`)
-- `code/tests/fakes.py:83-90` (`tot_script`, the scripted five replies)
+- `code/tests/fakes.py:87-95` (`tot_script`, the scripted five replies)
 - `code/tests/test_paradigms.py:128-138` (bad scores fall back to order, 5 calls)
 
 **Concepts to look up:** list comprehension for leaves, `top_k(leaves, scores, 1)[0]`, `parse_answer`, the step strings "depth 1" and "depth 2".
@@ -987,7 +1020,7 @@ Delivers: a plan-and-execute paradigm with a cleaned plan, the seven-paradigm re
 
 **Reference:**
 - `code/app/paradigms/plan_execute.py:23-38` (`run`), `81-87` (`_step_prompt`), `90-95` (`_synth_prompt`)
-- `code/app/paradigms/__init__.py:1-28` (`RunFn` 18, `PARADIGMS` 20-28)
+- `code/app/paradigms/__init__.py:1-32` (`RunFn` 20, `PARADIGMS` 22-32; this file now holds nine entries after Phases 8 and 9, so the seven-name check below is the Phase 7 state)
 - `code/tests/test_harness.py:10-14` (the registry order check)
 
 **Concepts to look up:** `pydantic.BaseModel.model_dump_json()`, `dict` built from a list, `Callable[[Task, BaseChatModel], Result]` type alias, the registry as a dict from `NAME` to `run`.
@@ -1046,7 +1079,7 @@ Delivers: a plan-and-execute paradigm with a cleaned plan, the seven-paradigm re
 **Files the learner creates or edits:** `app/harness.py`, `tests/test_harness.py`.
 
 **Reference:**
-- `code/app/harness.py:19-20` (`ModelFactory`, `LIVE_MAX_TOKENS = 800`), `23-26` (`Row`), `29-40` (`run_all`; model built at line 32, catch at 35-36), `43-63` (`format_table`; footer at 57-58, error lines at 59-62), `66-67` (`_live_model`), `70-75` (`main`)
+- `code/app/harness.py:19-21` (`ModelFactory`, `LIVE_MAX_TOKENS = 800`, `SAMPLING_TEMPERATURE`), `24-27` (`Row`), `30-41` (`run_all`; model built at line 32, catch at 35-36), `44-64` (`format_table`; footer at 58-59, error lines at 60-63), `67-70` (`_live_model`, which picks 0.8 for self-consistency), `73-78` (`main`)
 - `code/tests/test_harness.py:10-48` (perfect fake, broken paradigm, missing config, table labels)
 - `code/config/prices.json:1-6` (the placeholder label the table prints)
 
@@ -1085,9 +1118,9 @@ Delivers: a plan-and-execute paradigm with a cleaned plan, the seven-paradigm re
 **Verify:** `python -m pytest tests/test_harness.py -q` from the learner folder. A pass shows four tests green. Read the output of the perfect-fake test by hand: all seven totals are 1.000.
 
 **Known reference issues:**
-- `code/README.md:97-99` (open issues): an error row reports `llm_calls = 0`, because the meter is inside each paradigm and cannot be read after a crash (DESIGN section 9, known gap). The table will show 0 calls for a failed row.
-- `code/README.md:100`: a zero consensus raises inside reflexion's checker, and the harness shows an error row for it.
-- `code/README.md:92`: the review changed the table's column names to `in_est` and `out_est`, and added the footer.
+- `code/README.md:151-153` (open issues): an error row reports `llm_calls = 0`, because the meter is inside each paradigm and cannot be read after a crash (DESIGN section 9, known gap). The table will show 0 calls for a failed row.
+- `code/README.md:154`: a zero consensus raises inside reflexion's checker, and the harness shows an error row for it.
+- `code/README.md:122`: the review changed the table's column names to `in_est` and `out_est`, and added the footer.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only)</summary>
@@ -1114,153 +1147,635 @@ Delivers: a plan-and-execute paradigm with a cleaned plan, the seven-paradigm re
 
 ---
 
-## Phase 8: Live run, ship and retro
+## Phase 8: Self-consistency (extra, site 6.3)
 
-Delivers: five live runs of the harness, the results recorded, an ADR if a trade-off changed, and a short retro. Done when (PHASES.md): the offline suite stays green; live, the ReAct mean total is at least 0.90 over 5 runs; each paradigm has a mean and a min-max; latency and token numbers are compared with the N4 targets and ADR-003; four interview questions are answered and critiqued.
+Delivers: a majority vote helper and a five-sample paradigm that votes on the ranking and on each company's call, with a review flag below 0.8 agreement. Done when (PHASES.md): five scripted paths make 5 calls and reach 1.0, a 3-2 ranking split is flagged `review:` and the majority wins, an unreadable path is dropped, and five unreadable paths give no answer.
 
-Live runs cost real calls. Confirm with the learner before the first run, and state the approximate call count (up to 36 per harness run, DESIGN N5).
+### Stage 8.1: The vote helper
 
-### Stage 8.1: Live configuration and five runs
+**Goal:** `app/core/voting.py` has `majority(labels)` that returns a `Vote` with the winner, the counts, the agreement and `needs_human_review`.
+
+**Files the learner creates or edits:** `app/core/voting.py`, `tests/test_voting.py`.
+
+**Reference:**
+- `code/app/core/voting.py:6` (`REVIEW_THRESHOLD = 0.8`), `9-14` (`Vote` dataclass, `@dataclass(frozen=True)` at line 9), `17-29` (`majority`)
+- `code/tests/test_voting.py:1-41` (5-0, 4-1, 3-2, tie, empty, threshold)
+
+**Concepts to look up:** `collections.Counter`, `Counter.most_common(1)`, `@dataclass(frozen=True)`, `round(x, 4)`, `pytest.approx`, `pytest.raises(ValueError, match=...)`.
+
+**Concept questions before coding:**
+1. Why is agreement the winner's count divided by the number of valid votes, and not by five?
+<details><summary>Answer key (tutor only)</summary>Unreadable paths are dropped before voting. Dividing by five would count a dropped path as a dissent, which mixes "no answer" with "a different answer".</details>
+2. A 2-2 split with one unreadable path. What does `majority` return?
+<details><summary>Answer key (tutor only)</summary>Agreement is 0.5 on the valid votes, so `needs_human_review` is True. The winner is the first label seen, which is arbitrary, so the flag matters more than the winner.</details>
+3. Why is the threshold 0.8 and not 0.5?
+<details><summary>Answer key (tutor only)</summary>The site calls 4-1 a clear majority and 3-2 ambiguous. 0.8 is the line between them. Any value between 0.61 and 0.8 gives the same flags on five paths.</details>
+
+**Pseudocode:**
+1. If the label list is empty, raise `ValueError` with "no valid votes".
+2. Count the labels with `Counter`.
+3. Take the most common label and its count.
+4. Agreement is the count divided by the list length, rounded to four places.
+5. Return a `Vote`; set `needs_human_review` when agreement is below `REVIEW_THRESHOLD`.
+
+**Learner writes:**
+- [ ] `voting.py` with `REVIEW_THRESHOLD`, `Vote`, `majority`.
+- [ ] `tests/test_voting.py` with the five cases: 5-0, 4-1 (not reviewed), 3-2 (reviewed, agreement 0.6), a tie (reviewed), and the empty list.
+
+**Review checklist (tutor):**
+- `majority` raises `ValueError` on an empty list, and the message says "no valid votes".
+- The agreement is divided by `len(labels)`, not by a constant five.
+- The comparison is strictly less than 0.8, so 4-1 (agreement 0.8) is not reviewed.
+- `Vote` is frozen, so a caller cannot change a result after the vote.
+- The module has no import from `app.paradigms` or `app.lats`.
+
+**Common mistakes:**
+- Using `most_common()` with no argument and then indexing the wrong element. Spot it: the winner is not the first pair.
+- Comparing with `<=` at the threshold. Spot it: 4-1 gets flagged, and the 4-1 test fails.
+
+**Verify:** `python -m pytest tests/test_voting.py -q` from the learner folder. A pass shows six tests green. By hand: 3 of 5 gives agreement 0.6 and a review.
+
+**Known reference issues:** None listed. The tie rule depends on `Counter` insertion order. That is deterministic for one input and is covered by the review flag.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only)</summary>
+
+1. Why is a tie always reviewed? Good answer: a tie has no majority, so the answer is not reliable enough to act on without a human.
+2. What does the 0.8 threshold trade off? Good answer: lower values flag fewer splits and let more fragile answers through; higher values send more answers to a human.
+3. Why keep the vote logic out of the paradigm? Good answer: the same helper can be tested with plain strings, and the paradigm stays a loop.
+</details>
+
+**Done when:** `test_voting.py` passes with six green tests and 3-2 gives a review.
+
+### Stage 8.2: The five-sample paradigm and the registry
+
+**Goal:** `app/paradigms/self_consistency.py` samples five times, votes on the ranking and each call, and is added to the registry. The harness uses temperature 0.8 for this paradigm only.
+
+**Files the learner creates or edits:** `app/paradigms/self_consistency.py`, `app/paradigms/__init__.py` (one new import and one new entry), `app/harness.py` (`_live_model`), `tests/test_self_consistency.py`.
+
+**Reference:**
+- `code/app/paradigms/self_consistency.py:13-14` (`NAME`, `N_PATHS = 5`), `15-18` (`REASON`), `21` (`run`)
+- `code/app/paradigms/__init__.py:8-18` (the import list), `22-32` (`PARADIGMS`, self-consistency entry at line 26)
+- `code/app/harness.py:21` (`SAMPLING_TEMPERATURE = 0.8`), `67-70` (`_live_model`)
+- `code/tests/test_self_consistency.py:1-54`
+
+**Concepts to look up:** `json.dumps` for a hashable vote label, `json.loads`, `Meter.ask`, `parse_answer`, `DeskAnswer(ranking=..., calls=...)`, `ChatAnthropic` `temperature`.
+
+**Concept questions before coding:**
+1. Five calls with the same prompt and temperature 0 give five identical answers. What does the vote then prove?
+<details><summary>Answer key (tutor only)</summary>Nothing. The vote only measures disagreement that the sampling produces. At temperature 0 the five paths are one path, and the agreement is always 1.0. That is why `_live_model` sets 0.8.</details>
+2. Why vote on the ranking as a whole, but on each call one company at a time?
+<details><summary>Answer key (tutor only)</summary>The ranking is one object, so its vote label is the whole list (serialised). A call is one label per company, so five separate votes give the most detail for the least complexity.</details>
+3. Why does `run` skip a company only in the answer, and not in the vote?
+<details><summary>Answer key (tutor only)</summary>It does not skip: a company with no label in any path returns an error step and no answer. A missing call is not a vote, and inventing one would hide a parse failure.</details>
+
+**Pseudocode:**
+1. Build one prompt from `render_task`, `REASON` and `ANSWER_FORMAT`.
+2. Call `meter.ask` five times, parse each reply with `parse_answer`, and keep the readable ones. Record `path n: valid` or `unreadable`.
+3. If none is readable, add an error step and finish with no answer.
+4. Vote the ranking: serialise each ranking with `json.dumps`, call `majority`, and record counts and any review.
+5. For each company in `task.companies`, collect its calls from the readable paths, vote with `majority`, and record counts and any review. If a company has no labels, add an error step and finish with no answer.
+6. Build `DeskAnswer` from the winning ranking (`json.loads`) and the winning calls, then `meter.finish`.
+
+**Learner writes:**
+- [ ] `self_consistency.py` with `NAME`, `N_PATHS`, `REASON`, `run`.
+- [ ] Add the import and the `PARADIGMS` entry in `__init__.py`.
+- [ ] Add the temperature branch in `harness._live_model`.
+- [ ] `tests/test_self_consistency.py` with five tests: five agreeing paths; a 3-2 ranking split; an unreadable path dropped; a 4-1 call split without review; no readable path.
+
+**Review checklist (tutor):**
+- The loop runs exactly `N_PATHS` times, and `llm_calls` is 5 in every test.
+- The ranking vote uses `json.dumps`, and the winner is turned back with `json.loads`, not split on a separator.
+- An unreadable path is recorded in `steps` and not counted in any vote.
+- `_live_model` passes the temperature only for `self_consistency`; other paradigms still get 0.0.
+- `run` never reads `task` beyond `companies`, `question` and `policy` (no key).
+
+**Common mistakes:**
+- Calling `meter.ask` once and copying the reply five times. Spot it: the test "five agreeing paths" still passes, but `llm_calls` is 1. Check the count.
+- Splitting the serialised ranking on a comma. Spot it: company ids with commas break it. Use `json.loads`.
+
+**Verify:** `python -m pytest tests/test_self_consistency.py tests/test_paradigms.py -q -k "self_consistency"` from the learner folder. A pass shows five calls and 1.0 for the scripted run.
+
+**Known reference issues:** None listed. Note: the temperature sets sampling only on a live model. The offline run is deterministic by script, so it cannot show the spread (phase 12 checks that).
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only)</summary>
+
+1. Why does the vote count five calls even when one path is unreadable? Good answer: the budget is paid when the call is made. The unreadable reply still cost a call, and the steps show it.
+2. What does the review flag change in the answer? Good answer: nothing in the score. It is a signal to a human, and the answer is still the majority.
+3. Why is temperature a live-only setting here? Good answer: the offline fakes return fixed text, so sampling has no effect in a test. The spread is measured live in phase 12.
+</details>
+
+**Done when:** the self-consistency tests pass with five calls each, and the registry lists `self_consistency` after `self_refine`.
+
+**Phase 8 end**
+
+- **Evidence Ledger prompt:** ask the learner to report *Ran & Passed* (`test_voting.py`, `test_self_consistency.py`), *Read statically* (the registry order and `_live_model`), and *Untested* (the live spread at temperature 0.8).
+- **Senior interview questions (answer hints in the dropdown):**
+  1. Five samples cost five times one call. When is that worth it, and how would you show it with numbers?
+  <details><summary>Answer key (tutor only)</summary>When the decision is closed and the cost of a wrong call is high. Show the flip rate (how often a re-run changes the call) against calls and latency.</details>
+  2. A majority vote can be confidently wrong if every path shares a bias. How would you detect that?
+  <details><summary>Answer key (tutor only)</summary>Agreement alone cannot show it. Compare the vote with an independent check (a tool or a labelled set). A 5-0 vote that fails the check is the warning sign.</details>
+  3. Why serialise the ranking for the vote rather than vote on a position at a time?
+  <details><summary>Answer key (tutor only)</summary>A position vote can produce a list with duplicates or a missing company, which is not a permutation. A whole-list vote keeps every candidate a valid ranking.</details>
+  4. The vote threshold is 0.8. What would you change it to for a fraud decision, and why?
+  <details><summary>Answer key (tutor only)</summary>Raise it, so more splits go to a human. The cost of a wrong automatic decision there is higher than the cost of a review.</details>
+
+---
+
+## Phase 9: CRITIC (extra, site 6.5)
+
+Delivers: a number check in code and a CRITIC paradigm that drafts claims, checks them against the Python source, and corrects only what failed, at most twice. Done when (PHASES.md): the site's Coca-Cola numbers give three issues at 0.05 percent and no price issue at 0.5 percent; a clean draft makes 1 call; one wrong number is fixed with 2 calls; at most 3 calls; a ranking out of surprise order is caught in code.
+
+### Stage 9.1: The number check
+
+**Goal:** `app/core/numbers_check.py` has `verify_numbers(claims, sources, tolerance)` that returns one issue string per missing or out-of-tolerance field, using `Decimal` and a relative tolerance.
+
+**Files the learner creates or edits:** `app/core/numbers_check.py`, `tests/test_numbers_check.py`, and reads `tests/fixtures/site_worked_examples.json`.
+
+**Reference:**
+- `code/app/core/numbers_check.py:5` (`DEFAULT_TOLERANCE`), `8-21` (`verify_numbers`)
+- `code/tests/test_numbers_check.py:1-51` (site numbers at two tolerances; missing claim; relative tolerance)
+- `code/tests/fixtures/site_worked_examples.json` (`critic_briefing`, labelled illustrative)
+
+**Concepts to look up:** `decimal.Decimal`, `Decimal(str)`, `abs()` on `Decimal`, `dict.get` for a missing claim, relative tolerance, `json.loads` of a fixture.
+
+**Concept questions before coding:**
+1. Why is the tolerance relative to the source value and not a fixed number like 0.10?
+<details><summary>Answer key (tutor only)</summary>A fixed gap is too strict on a large price and too loose on a small one. 0.08 is 0.10 percent of 78.37 (fine) but 4 percent of 2.00 (not fine). A relative tolerance scales with the value.</details>
+2. A draft has no claim for a field the source has. Issue or pass?
+<details><summary>Answer key (tutor only)</summary>Issue. A missing claim is reported as "missing from the draft", because a silent pass would let an omitted number through.</details>
+3. Why `Decimal` here when the site uses `float`?
+<details><summary>Answer key (tutor only)</summary>The message must print the source as written ("1.80"), and the comparison must not drift. `float` gives 1.8 and changes the text. The tolerance check is the same arithmetic in both cases, but the exact output matters for the test.</details>
+
+**Pseudocode:**
+1. For each `field, source_value` in `sources`, get `claimed = claims.get(field)`.
+2. If `claimed` is None, append "field: missing from the draft (source says X)".
+3. Otherwise, if `abs(claimed - source_value) > tolerance * abs(source_value)`, append "field: draft says A, source says B".
+4. Return the list. An empty list means clean.
+
+**Learner writes:**
+- [ ] `numbers_check.py` with `DEFAULT_TOLERANCE` and `verify_numbers`.
+- [ ] `tests/test_numbers_check.py` with five tests: three wrong numbers at 0.05 percent (exact strings), a loose tolerance that lets the price through, correct numbers are clean, a missing claim is an issue, and the relative tolerance on 2.00 and 1000.00.
+
+**Review checklist (tutor):**
+- The comparison uses `Decimal` arithmetic throughout, with no `float`.
+- The missing-claim branch comes before the tolerance branch, so `None` never reaches the subtraction.
+- The issue strings print the claimed and source values as they were given.
+- The default tolerance is `Decimal("0.0005")`, which is 0.05 percent, and the test passes it explicitly for the loose case.
+- The module imports nothing from `app.paradigms`.
+
+**Common mistakes:**
+- Subtracting `None`. Spot it: a `TypeError` in the missing-claim test.
+- Using `>=` instead of `>`, so an exact match fails. Spot it: the correct-numbers test fails at zero difference only if the source is zero; check the zero case.
+
+**Verify:** `python -m pytest tests/test_numbers_check.py -q` from the learner folder. A pass shows five tests green. By hand: 78.29 against 78.37 is an issue at 0.05 percent and not at 0.5 percent.
+
+**Known reference issues:** None listed. The site's own sketch uses floats and prints 1.8; our `Decimal` output prints 1.80. The test asserts the `Decimal` text.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only)</summary>
+
+1. Why is 0.5 percent "loose" for a price check? Good answer: 0.5 percent of 78 is 0.39, so a price off by 0.39 passes. That is why a strict setting is the default.
+2. Why report a missing claim as an issue? Good answer: a silent pass lets an omitted number through, which is the failure CRITIC exists to catch.
+3. Why keep the function pure? Good answer: the tolerance and the sources can be tested with plain dictionaries, with no model and no network.
+</details>
+
+**Done when:** `test_numbers_check.py` passes with five green tests, and the three Coca-Cola issues appear in the exact order of the fixture.
+
+### Stage 9.2: The CRITIC loop
+
+**Goal:** `app/paradigms/critic.py` drafts a desk answer with `surprise_pct` claims, checks the claims and the ranking order in code, sends the issue list back for at most two corrections, and returns the last draft with its steps.
+
+**Files the learner creates or edits:** `app/paradigms/critic.py`, `tests/test_critic.py`, and the registry entry in `app/paradigms/__init__.py`.
+
+**Reference:**
+- `code/app/paradigms/critic.py:15-17` (`NAME`, `MAX_CORRECTIONS`, `CLAIM_FORMAT`), `22` (`run`), `46` (`_issues`), `56` (`_claims`), `70` (`_correct_prompt`)
+- `code/tests/test_critic.py:1-60` (clean first draft, wrong number, order, no JSON, give-up, missing claims)
+- `code/tests/fakes.py` (`SURPRISE` at line 29, `claimed_answer` at line 104)
+
+**Concepts to look up:** `find_json_object(reply, ("ranking", "calls"))`, `dict.get` with a default, `Decimal(str(value))`, `decimal.InvalidOperation`, the `while True` loop with a correction cap, `json.dumps` for the issue list.
+
+**Concept questions before coding:**
+1. The check runs before any correction. Why is the first check free, and why does the correction cost a call?
+<details><summary>Answer key (tutor only)</summary>The check is Python, so it costs nothing. A correction is a model call, so it costs one. The loop only calls the model when the code found a problem.</details>
+2. Why does the CRITIC paradigm compute its own sources with `surprise_decimal` and not read the answer key?
+<details><summary>Answer key (tutor only)</summary>The key is the grader's. A paradigm that reads it would be grading itself. The facts in the task are enough to compute the surprise %, and that is what a real desk would check against.</details>
+3. The loop gives up after two corrections and returns the draft. Why not return `None` instead?
+<details><summary>Answer key (tutor only)</summary>The scorer can still give partial credit to the last draft, and the `gave up` step tells the reader it is unchecked. Returning `None` would throw away a mostly right answer and hide the number of issues left.</details>
+
+**Pseudocode:**
+1. Compute `sources` as `surprise_decimal` for each company (this raises for a zero consensus, and the harness shows that as an error row).
+2. Ask the model for the draft, with `ANSWER_FORMAT` and `CLAIM_FORMAT`.
+3. Loop: compute the issues with `_issues`. Record `check N: clean` or `check N: k issue(s)`. If clean, stop. If the correction count is at the cap, record "gave up" and stop.
+4. Otherwise add one to the correction count, ask the model with the issue list, and record `correct N`.
+5. Parse the last reply with `parse_answer`. If it is None, add the error step. Return `meter.finish`.
+6. In `_issues`: run `verify_numbers` on `_claims`. If the draft parses, also check that the ranking's surprise values are sorted highest first.
+
+**Learner writes:**
+- [ ] `critic.py` with `NAME`, `MAX_CORRECTIONS = 2`, `CLAIM_FORMAT`, `run`, `_issues`, `_claims`, `_correct_prompt`.
+- [ ] The import and the `PARADIGMS` entry in `__init__.py`.
+- [ ] `tests/test_critic.py` with six tests (clean first draft, wrong number corrected once, out-of-order ranking, no JSON, gave up after two corrections, missing claims).
+
+**Review checklist (tutor):**
+- The first check happens before any correction call.
+- `_claims` turns each claim with `Decimal(str(value))` and treats a bad value as `None`, not as an exception.
+- The order check uses `sources`, not the key. Search the file for "answer_key" and expect no match.
+- The correction cap is checked before the correction call, so three calls is the maximum.
+- `verify_numbers` is imported from `app.core.numbers_check` and not re-implemented here.
+
+**Common mistakes:**
+- Letting `InvalidOperation` escape from `_claims`. Spot it: a draft with "eight" as a claim crashes the paradigm, and the harness shows an error row for a fixable answer.
+- Counting the give-up as a correction. Spot it: the give-up test expects 3 calls, not 4.
+
+**Verify:** `python -m pytest tests/test_critic.py tests/test_paradigms.py -q -k critic` from the learner folder. A pass shows one call for a clean draft and 3 calls for the give-up path.
+
+**Known reference issues:** Fix pass: CRITIC cannot check the calls against the policy, because that would be the answer key's job (ADR-006). The scorer checks the calls. Tell the learner this is a deliberate limit.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only)</summary>
+
+1. Why does CRITIC feed the issue list back, not just the word "fix"? Good answer: the correction call is told exactly which field and which source value were wrong, so it changes only those.
+2. Which errors can this check never catch? Good answer: a wrong call, a wrong company name, and a right number that is in the wrong place in the ranking if the order check is not there. Say what it cannot check.
+3. Compare CRITIC with self-refine. What does each one trust? Good answer: self-refine trusts the model's own critique; CRITIC trusts the source data. That is why CRITIC catches a wrong number that the model is sure of.
+</details>
+
+**Done when:** the six CRITIC tests pass, a clean draft is one call, and no reference to the key appears in `critic.py`.
+
+**Phase 9 end**
+
+- **Evidence Ledger prompt:** ask the learner to report *Ran & Passed* (`test_numbers_check.py`, `test_critic.py`), *Read statically* (the source-only rule and the call cap), and *Untested* (the live draft's claim format, which the instruction must get right).
+- **Senior interview questions (answer hints in the dropdown):**
+  1. A model that writes "8%" instead of "8.00" fails the claim check. Is that a bug in the model or in the check?
+  <details><summary>Answer key (tutor only)</summary>Neither: it is a format contract. The fix is to make the format explicit in the prompt, measure how often it happens live, and only then loosen the parser. Loosening first hides the drift.</details>
+  2. CRITIC uses code to check numbers. What is the cost of that choice?
+  <details><summary>Answer key (tutor only)</summary>The check only covers what code can compute. Judgement, wording and calls are not checked. The benefit is an exact check at no call cost.</details>
+  3. How would you test CRITIC's give-up path in production?
+  <details><summary>Answer key (tutor only)</summary>Count how often the give-up step appears in live runs, and compare the scores of gave-up drafts with clean ones. A high give-up rate means the draft prompt is weak.</details>
+  4. Why is the tolerance a parameter and not a constant?
+  <details><summary>Answer key (tutor only)</summary>A desk may need a tighter check for a large position. Making it a parameter lets the test show both settings, which is what the site's simulation does.</details>
+
+---
+
+## Phase 10: LATS on a trim task (extra, site 6.8)
+
+Delivers: a toy trim environment, a UCT tree with selection and backpropagation, and the LATS loop with propose, score and reflect calls. Done when (PHASES.md): the replay makes 12 calls and reproduces the site's tree (root V 0.40, root/c1 V 0.43, root/c2 V 0.37, best leaf root/c1/c1 V 0.50 at 32.2 percent); a child that reaches the target ends the search after 3 calls; unreadable proposals give no best leaf and no crash.
+
+### Stage 10.1: The trim environment and the tree
+
+**Goal:** `app/lats/trim_env.py` applies a trim to a copy of the state with the site's formulas, and `app/lats/tree.py` has `Node`, `uct`, `select` and `backprop` with no model calls.
+
+**Files the learner creates or edits:** `app/lats/__init__.py`, `app/lats/trim_env.py`, `app/lats/tree.py`, `tests/test_trim_env.py`, `tests/test_lats_tree.py`.
+
+**Reference:**
+- `code/app/lats/trim_env.py:8-12` (constants), `15-18` (`TrimState`), `21` (`initial_state`), `26` (`apply_trim`), `42` (`reached_target`)
+- `code/app/lats/tree.py:8` (`EXPLORATION_WEIGHT = 1.41`), `11` (`Node`), `32` (`uct`), `39` (`select`), `47` (`backprop`), `54` (`all_nodes`), `60` (`name_of`), `66` (`tree_lines`)
+- `code/tests/test_trim_env.py:1-25`, `code/tests/test_lats_tree.py:1-69`
+
+**Concepts to look up:** `copy.deepcopy` for a Pydantic model, `Decimal.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)`, `math.sqrt`, `math.log`, `math.inf`, `max(..., key=...)`, `pytest.approx`.
+
+**Concept questions before coding:**
+1. Why copy the state for each branch instead of changing it in place?
+<details><summary>Answer key (tutor only)</summary>Each branch is a "what if". If one branch changes the shared state, its siblings start from the wrong portfolio. `deepcopy` gives each branch its own copy, which the test `test_the_parent_state_is_never_changed` checks.</details>
+2. An unvisited child has UCT infinity. What does that guarantee?
+<details><summary>Answer key (tutor only)</summary>Every child is tried at least once before any child is tried twice. Without it, a lucky first score could starve the other branches.</details>
+3. The running average uses the count after adding one. Why does the order of the two lines in `update` matter?
+<details><summary>Answer key (tutor only)</summary>The visit count must include the new score before dividing, so the average uses N new terms. Dividing by the old count gives a value too large by a factor of N over N minus one.</details>
+
+**Pseudocode:**
+1. In `apply_trim`, copy the state, compute slippage as base plus names times 2 plus percent times 1.5, and quantize to one decimal.
+2. Compute the new exposure as the old exposure minus percent times names times 0.4, quantized the same way.
+3. Return the new state and an observation string that gives the names, the slippage and the new exposure.
+4. In `Node.update`, add one to `visits` first, then set `value` to the running average.
+5. In `uct`, return infinity for an unvisited child. Otherwise return value plus 1.41 times the square root of log(parent visits) over child visits.
+6. In `select`, walk down by the highest UCT while the node is not terminal, not too deep, and already has at least K children. Return the node where you stop.
+
+**Learner writes:**
+- [ ] `trim_env.py` with the constants, `TrimState`, `initial_state`, `apply_trim`, `reached_target`.
+- [ ] `tree.py` with `EXPLORATION_WEIGHT`, `Node` (with `update`), `uct`, `select`, `backprop`, `all_nodes`, `name_of`.
+- [ ] `tests/test_trim_env.py`: the site's example (8 percent on two names gives 33.6 and 21.0 bps), the parent is unchanged, the target test.
+- [ ] `tests/test_lats_tree.py`: the running average gives 0.367, unvisited is infinite, the UCT value, select prefers the higher child, select stops at an unexpanded node, backprop reaches every ancestor, the naming convention.
+
+**Review checklist (tutor):**
+- `apply_trim` never touches `state`; it works on the deep copy.
+- Money-like values are `Decimal`, and the UCT part uses `float` only for the exploration maths.
+- `update` increments `visits` before the average.
+- `select` checks the children count against `k_expand`, not against `max_depth` alone.
+- `name_of` is 1-based (c1 is the first child).
+
+**Common mistakes:**
+- Dividing by `visits - 1` in `update`. Spot it: the 0.367 test fails with a different value.
+- Using `Decimal(0.1)` with a float literal. Spot it: the quantized exposure shows long digits; use `Decimal("0.1")`.
+
+**Verify:** `python -m pytest tests/test_trim_env.py tests/test_lats_tree.py -q` from the learner folder. A pass shows all green. By hand: 40.0 minus 8 times 2 times 0.4 is 33.6.
+
+**Known reference issues:** Fix pass: `tree_lines` is for printing and is not used by the tests (README open items). Fine to delete in your copy.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only)</summary>
+
+1. Why is exploration weight 1.41 and not 1? Good answer: about the square root of two, the usual UCB1 constant for rewards between 0 and 1. A larger weight explores more; a smaller one exploits the first good branch.
+2. What does the toy environment prove about a real desk? Good answer: nothing about real execution. Its formulas are chosen so the numbers can be checked by hand, which is the point of the replay.
+3. Why is backprop from the leaf to the root, and not from the root down? Good answer: each node's average is a summary of the scores below it, so the update must reach every ancestor of the new leaf.
+</details>
+
+**Done when:** the trim and tree tests pass, and the site's 33.6 and 0.367 values are reproduced.
+
+### Stage 10.2: Parsers, prompts and the LATS loop
+
+**Goal:** `app/lats/parse.py`, `app/lats/prompts.py` and `app/lats/search.py` turn model replies into trims, scores and lessons, and run the select, expand, simulate, backpropagate and reflect loop. The replay test passes with 12 calls.
+
+**Files the learner creates or edits:** `app/lats/parse.py`, `app/lats/prompts.py`, `app/lats/search.py`, `tests/test_lats_parse.py`, `tests/test_lats_replay.py`.
+
+**Reference:**
+- `code/app/lats/parse.py:7-8` (`SCORE_LINE`, `LESSON_LINE`), `11` (`parse_proposals`), `26` (`_is_trim`), `36` (`parse_score`), `42` (`parse_lesson`)
+- `code/app/lats/prompts.py:7-23` (three system prompts), `26` (`propose_prompt`), `34` (`trajectory`)
+- `code/app/lats/search.py:14-15` (`NAME`, `MAX_LESSONS`), `19` (`LatsRun`), `27` (`lats_search`), `67` (`_finish`), `71` (`_expand`), `92` (`_reflect_prompt`)
+- `code/tests/fixtures/site_worked_examples.json` (`lats_replay`: 12 scripted replies)
+- `code/tests/test_lats_replay.py:1-56`, `code/tests/test_lats_parse.py:1-36`
+
+**Concepts to look up:** `re.compile`, `re.findall`, `json.JSONDecoder.raw_decode`, `isinstance(x, bool)` (a bool is an int), `dataclasses.dataclass`, `Decimal(str(float))`, the early-return on target, `max(..., key=lambda pair: pair[1])`.
+
+**Concept questions before coding:**
+1. Why does `_is_trim` reject `True` as a percent, even though `True` is an int in Python?
+<details><summary>Answer key (tutor only)</summary>`isinstance(True, int)` is true. A model that writes `"percent_each": true` would otherwise trim 1 percent. The explicit `bool` check refuses it.</details>
+2. In `search`, a child that reaches the target ends the search. Why skip backprop and reflection?
+<details><summary>Answer key (tutor only)</summary>The search has an answer, so there is nothing to learn from a failure. Backprop and reflection would cost calls for a result the caller no longer needs.</details>
+3. Why does a missing score count as 1 and not as 0?
+<details><summary>Answer key (tutor only)</summary>The site's rule is the lowest score for a reply that cannot be read. It keeps the branch in the tree but at the bottom of the ranking, so a bad reply cannot make a branch look good.</details>
+
+**Pseudocode:**
+1. `parse_proposals`: find each `[` in the text, `raw_decode` from there, and keep the first list. Filter items with `_is_trim`.
+2. `_is_trim`: a dict with a non-empty list of strings for `positions`, and a number that is not a bool, above 0 and at most 100, for `percent_each`.
+3. `parse_score`: take the last `SCORE: n` match, clamp to 1 through 10, return 1 if none.
+4. `lats_search`: start with the root (the given start or the 40 percent state). For each round: select a node; if it is at max depth mark it terminal and go on; expand it; if a child is terminal return it through `_finish`; backprop every child's score; reflect on the best child; keep at most five distinct lessons.
+5. After the rounds: the best leaf is the leaf with the highest value, ties broken by lower exposure.
+6. Each model call goes through `meter.ask`, so the count is the real call count.
+
+**Learner writes:**
+- [ ] `parse.py` with the two regexes, `parse_proposals`, `_is_trim`, `parse_score`, `parse_lesson`.
+- [ ] `prompts.py` with the three system prompts, `propose_prompt`, `trajectory`.
+- [ ] `search.py` with `LatsRun`, `lats_search`, `_finish`, `_expand`, `_reflect_prompt`.
+- [ ] `tests/test_lats_parse.py` (bad trims, clamped score, lesson) and `tests/test_lats_replay.py` (the replay, the lessons, early stop, unreadable proposals, the starting state).
+
+**Review checklist (tutor):**
+- Every model call goes through `meter.ask`, so `llm_calls` is exact.
+- `_is_trim` rejects a bool percent and a string `positions`.
+- `_expand` evaluates a child right after creating it, and appends it to the parent's children before the next proposal.
+- The early return happens before backprop.
+- `lats_search` takes the model as its first argument and reads no environment variable.
+
+**Common mistakes:**
+- Calling `backprop` on the parent instead of the child. Spot it: the root visit count is still 6, but the child counts are 0.
+- Reading the best leaf from the root's children instead of all leaves. Spot it: the replay returns c1 instead of c1/c1.
+
+**Verify:** `python -m pytest tests/test_lats_parse.py tests/test_lats_replay.py -q` from the learner folder. A pass shows the replay with 12 calls, the root at 6 visits and value 0.40, and the best leaf root/c1/c1 at 32.2 percent.
+
+**Known reference issues:** Fix pass: the LATS environment is a toy (ADR-007). A good replay is a check of the arithmetic, not evidence of a good trading plan.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only)</summary>
+
+1. Why does the replay script contain the replies in order? Good answer: `scripted` returns them one per call, so the order is the call order. A wrong order shows up as a wrong score on the wrong node.
+2. What does reflection add that the score alone does not? Good answer: a rule the next proposal can use, stored in the lessons. The score says how good a branch was; the lesson says what to do differently.
+3. Why cap the lessons at five? Good answer: every proposal prompt carries them, so an unbounded list grows the prompt and the cost each round.
+</details>
+
+**Done when:** the replay test passes with 12 calls and the best-leaf value and exposure match the site, and the parser tests pass.
+
+**Phase 10 end**
+
+- **Evidence Ledger prompt:** ask the learner to report *Ran & Passed* (the LATS parse and replay tests, with the command), *Read statically* (the bool check and the early-return order), and *Untested* (a live proposal reply, which must be a fenced array to parse).
+- **Senior interview questions (answer hints in the dropdown):**
+  1. What would you need before you trusted LATS on a real portfolio?
+  <details><summary>Answer key (tutor only)</summary>A real environment with real execution, slippage measured from fills, a limit on the number of rounds, and a human approval before any trade. The toy only checks the search arithmetic.</details>
+  2. A branch scores 1 because its reply was unreadable. Is that fair, and what does it do to the search?
+  <details><summary>Answer key (tutor only)</summary>It is a safe default: the branch stays in the tree at the bottom, so it is not chosen. The cost is one wasted expansion. Count how often it happens live.</details>
+  3. The UCT bonus is large for rarely visited nodes. When does that waste calls?
+  <details><summary>Answer key (tutor only)</summary>When the environment is flat and every branch scores the same. Exploration then keeps visiting new children that add nothing. Measure the score per call against a plain beam.</details>
+  4. Why reflect on the best child and not the worst?
+  <details><summary>Answer key (tutor only)</summary>The best failed child is the closest to working, so its lesson is the most specific. A lesson about the worst child would mostly say "do not do that".</details>
+
+---
+
+## Phase 11: Live market tools for ReAct (extra, site 6.4, design only)
+
+Delivers: the design of three live tools for ReAct, written as contracts in `docs/DESIGN.md` section 6, with the offline fake each one would need. No code is written in this phase. Reference code not written. Done when (PHASES.md): DESIGN section 6 lists the three tools with inputs, outputs and failure rows, and the tests named in DESIGN section 9 are written as cases, not code.
+
+### Stage 11.1: Design the live tools (no code)
+
+**Goal:** the learner can state the three live tool contracts, the sector median and net-cash arithmetic, and the offline fake each tool needs.
+
+**Files the learner creates or edits:** none. The learner writes a short design note in the learner folder's `README.md`.
+
+**Reference:**
+- `code/README.md` "Reference code not written" list (the live tools are named there)
+- `docs/DESIGN.md` section 0 rows 20 to 22 (the site rows) and section 6 (the contracts to read)
+- `docs/PHASES.md` Phase 11 row
+
+**Concepts to look up:** P/E (`price / EPS`), EV/EBITDA, P/B, PEG, median versus mean, net cash (`cash - debt`), debt-to-equity units (Yahoo gives 80.0 for 0.8x), why live tools cannot run offline.
+
+**Concept questions before coding:**
+1. Why use the median of a sector and not the mean?
+<details><summary>Answer key (tutor only)</summary>One high-flyer drags a mean up. Peers at 20, 22, 25, 28 and 105 have a mean of 40 and a median of 25. The median is the usual peer benchmark for that reason.</details>
+2. Yahoo's debt-to-equity is 80.0 and the site divides by 100. Why is that a design risk?
+<details><summary>Answer key (tutor only)</summary>A units mismatch gives a ratio 100 times too big, and nothing fails. The contract must state the unit, and a test must pin one known company.</details>
+3. Why can the live tools not be tested offline in the same suite?
+<details><summary>Answer key (tutor only)</summary>They call the network, which the offline rule forbids. The fake must be a fixed dictionary of the same shape, and the live call is checked in a separate manual step.</details>
+
+**Pseudocode:**
+1. Write the contract of `get_valuation_ratios(ticker)`: input, output keys, units, and what a missing field returns.
+2. Write the contract of `get_sector_median_pe(sector)`: the peer list, the sample size returned, and what an unknown sector returns.
+3. Write the contract of `get_balance_sheet(ticker)`: net cash in billions, debt-to-equity in ratio units.
+4. For each tool, write one failure row: a missing field, an unknown name, and a unit error.
+5. For each tool, write the offline fake: a dictionary with the same keys as the live response.
+
+**Learner writes:**
+- [ ] A design note in the learner folder's `README.md` with the three contracts.
+- [ ] One failure row per tool, with the test name you would give it.
+- [ ] One sentence on why the median sample size matters.
+
+**Review checklist (tutor):**
+- Each contract names its units (percent, times, billions of dollars).
+- Each missing field has a stated return value, not a crash.
+- The fake has the same keys as the live response.
+- The design says where the live call sits, outside the offline suite.
+- No code file was created in this stage.
+
+**Common mistakes:**
+- Writing a contract that returns `None` for every missing field without saying so. Spot it: the ReAct step cannot tell "no data" from "zero".
+- Forgetting the units of debt-to-equity. Spot it: the design has no unit next to the number.
+
+**Verify:** the learner reads the three contracts aloud to the tutor and states the units. A pass means every field has a unit and every missing field has a return value. No command is run.
+
+**Known reference issues:** Reference code not written. The site's sector list (ten peers per sector) is a choice, not a fact; say so in the design.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only)</summary>
+
+1. Why is a sample size returned with the median? Good answer: a median of three names is weak. The agent can say so, as the site's trace does.
+2. What makes a live tool different from a fixture tool for tests? Good answer: its output changes between runs, so the test has to use a fake of the same shape.
+3. Which failure is the most dangerous for a valuation? Good answer: a silent unit error, because nothing fails and the ratio is wrong by a factor.
+</details>
+
+**Done when:** the learner states the three contracts, the units and the failure rows without looking at the design, and no code file exists for them.
+
+**Phase 11 end**
+
+- **Evidence Ledger prompt:** ask the learner to report *Ran & Passed* (nothing: no code was written), *Read statically* (DESIGN section 6 and the site rows), and *Untested* (all three live tools).
+- **Senior interview questions (answer hints in the dropdown):**
+  1. A live data source changes between runs. How do you keep an evaluation stable?
+  <details><summary>Answer key (tutor only)</summary>Freeze a snapshot as a fixture for the offline suite, and run the live source in a separate, dated check. Report both, and never mix them in one number.</details>
+  2. Which of the three tools would you build first, and why?
+  <details><summary>Answer key (tutor only)</summary>The balance sheet: it is one call per name, and the premium-versus-debt question depends on it. The sector median needs ten calls and a sample-size rule.</details>
+  3. How would a valuation agent know its benchmark is weak?
+  <details><summary>Answer key (tutor only)</summary>The sample size. A median of three peers is reported as weak, and the answer should say so. The site's trace does this.</details>
+  4. What is the risk of a unit error in a financial tool?
+  <details><summary>Answer key (tutor only)</summary>A ratio off by a factor of 100 looks plausible and passes every type check. A unit in the contract and one pinned test are the only defence.</details>
+
+---
+
+## Phase 12: Live run, ship and retro
+
+Delivers: the live run of the desk harness five times, one LATS run on the trim task, the results recorded, a new ADR if a trade-off changed, and a short retro. Done when (PHASES.md): the offline suite stays green; live, the ReAct mean total is at least 0.90 over 5 runs; each paradigm, self-consistency included, has a mean and a min-max; latency and token numbers are compared with the N4 targets and ADR-003; four interview questions are answered and critiqued.
+
+Live runs cost real calls. Confirm with the learner before the first run, and state the approximate call count (up to 44 for the nine desk paradigms, plus 12 for one LATS run).
+
+### Stage 12.1: Live configuration and five runs
 
 **Goal:** `get_llm` reaches the real Azure AI Foundry Claude deployment, the harness runs five times, and the learner records the numbers.
 
 **Files the learner creates or edits:** `.env` (the learner creates it from `.env.example` and fills in values; the tutor never reads or prints values), and `README.md` in the learner folder (the results table).
 
 **Reference:**
-- `code/README.md:55-64` (Live run steps; the printed columns)
-- `code/app/harness.py:20` (`LIVE_MAX_TOKENS = 800`), `66-75` (`_live_model`, `main`)
-- `code/app/core/llminfo.py:15-34` (live config and `ChatAnthropic`)
-- `code/.env.example` (names only)
+- `code/README.md:60-72` (Live run steps; the printed columns; self-consistency at 0.8)
+- `code/app/harness.py:20` (`LIVE_MAX_TOKENS = 800`), `67-78` (`_live_model`, `main`)
+- `code/app/core/llminfo.py:16-39` (live config and `ChatAnthropic`)
 
 **Concepts to look up:** `python -m app.harness` (module run from the learner folder), `dotenv.load_dotenv`, `ChatAnthropic` keyword arguments, the printed table columns (total, rank, call, llm, in_est, out_est, ms, cost).
 
 **Concept questions before coding:**
-1. Why does the live run need `max_tokens` (800 in the harness) and the offline tests do not?
-2. Before the first live run, what should you check with `get_llm` alone, and why not run the full harness first?
-3. What is the call count for one full harness run, and what does it cost in the placeholder currency?
+1. Why run five times and not once?
+<details><summary>Answer key (tutor only)</summary>One run is one sample. The spread shows how much a score can move without any code change. A single number is not a result.</details>
+2. Which run should you trust if one paradigm fails?
+<details><summary>Answer key (tutor only)</summary>Count the failure as a result. An error row is a real outcome on the live path, and it must appear in the mean.</details>
+3. The self-consistency row uses 0.8 and the others 0.0. What does that do to a comparison?
+<details><summary>Answer key (tutor only)</summary>The comparison mixes sampling and greedy decoding. Say so in the results, and treat the self-consistency row as a different kind of measurement.</details>
 
 **Pseudocode:**
-1. Confirm the learner has created `.env` from `.env.example` and filled the three names, without the tutor reading the values.
-2. Run one cheap check: build the model with `get_llm()` and make one `direct` call (the learner writes this check in a scratch file, or uses `python -m app.harness` and reads the first row only).
-3. If the first call fails, read the error text and fix config. Do not repeat the full run until one call works.
-4. Run `python -m app.harness` five times. After each run, copy the table into the learner README with the run number.
-5. After five runs, compute the mean and min-max of total for each paradigm, by hand or in a short script in a scratch file.
+1. Create `.env` in the learner folder from `.env.example`, and fill in the three variables. Do not show values.
+2. Run `python -m app.harness` from the learner folder. Copy the table.
+3. Repeat four more times. Keep each table.
+4. Run LATS once from a short script that builds `get_llm(max_tokens=800)` and calls `lats_search(model)`.
+5. Record the best leaf, its exposure and the call count.
 
 **Learner writes:**
-- [ ] `.env` in the learner folder (names filled in; never committed).
-- [ ] One successful `get_llm` call (a check, not the harness).
-- [ ] Five harness runs, each pasted into the learner README under a "Live runs" heading.
-- [ ] A results table with mean and min-max of total for all seven paradigms, and the ReAct mean.
+- [ ] `.env` with the three variable values (filled in by the learner).
+- [ ] Five harness tables, pasted into the learner folder's `README.md`.
+- [ ] One LATS run: best leaf, exposure, calls.
 
 **Review checklist (tutor):**
-1. `.env` is listed in `.gitignore` before any commit. Check the names only.
-2. The learner's results table has five rows per paradigm, not one.
-3. Each run's table keeps the PLACEHOLDER and ESTIMATES footer, so no one reads cost as real.
-4. ReAct's mean total is checked against the N3 gate of 0.90 (say pass or fail with the number).
-5. Any paradigm with an error row has its first error recorded, and that error is named as a provider or code problem.
-6. Token estimates are not compared with real usage yet, because usage is not recorded in the reference (ADR-003).
+- Five tables are recorded and each has all nine paradigm rows.
+- No value from `.env` appears in any file or in the chat.
+- Self-consistency and the other paradigms are labelled with their temperatures.
+- Failed rows are kept, with their first error.
+- The LATS call count is 12 for a full run, or fewer after an early stop.
 
 **Common mistakes:**
-- Running the full harness with a bad key and five times, which spends calls on errors. Spot it: every row is an error with llm 0 and the runs are wasted. Fix: do the one-call check first.
-- Committing `.env`. Spot it: `git status` shows it staged. Fix: `.gitignore` first.
-- Reading the first run only and calling the gate met. Spot it: the results table has one row per paradigm.
+- Reporting the best of the five runs. Spot it: the table has only one row per paradigm and no min-max.
+- Pasting `.env` into a file. Spot it: any value in the notes. Remove it and rotate the key.
 
 **Verify:** the learner runs `python -m app.harness` from the learner folder five times and pastes each table. A pass means five tables are recorded, every paradigm has a mean and min-max, and the ReAct mean is stated against 0.90.
 
-**Known reference issues:**
-- `code/README.md:105` (Verify on first install): `ChatAnthropic` keyword arguments were written from memory. A first live error is most likely here. Read the error before changing the code.
-- `code/app/core/llminfo.py:19`: `load_dotenv()` may find a `.env` higher in the repo than the learner folder. Check which values the run used (names only, not values).
-- Prices are placeholders, so the cost column is a formula only (open-items table, `excersices/AWS-Capstone-Projects/README.md:66`).
+**Known reference issues:** `code/app/core/llminfo.py:22`: `load_dotenv()` may find a `.env` higher in the repo than the learner folder. Check which values the run used (names only, not values). `code/README.md:144`: `ChatAnthropic` keyword arguments, and the temperature `None` case, were written from memory. A first live error is most likely here. Read the error before changing the code.
+Prices are placeholders, so the cost column is a formula only (open-items table, `excersices/AWS-Capstone-Projects/README.md:66`).
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only)</summary>
 
-1. Why run one call before the full harness? Good answer: the full run spends up to 36 calls; a config error should cost one call, not 36.
-2. What does a min-max range tell you that a mean does not? Good answer: the spread shows whether one run is typical; five runs of one fixture are still a smoke test, not a benchmark.
-3. Why keep the placeholder footer in the recorded results? Good answer: the cost is a formula until the rate card is confirmed; quoting it as real would be wrong.
+1. What does a min-max tell you that a mean does not? Good answer: how far one run can move. A wide range means one run is not enough.
+2. Why keep the failed rows? Good answer: a paradigm that fails often is not cheap, even if its successful runs are good.
+3. What must be stated next to the self-consistency row? Good answer: its temperature, and that it is a sampling method, not a single greedy answer.
 </details>
 
-**Done when:** five harness tables are recorded in the learner README, and the mean and min-max for all seven paradigms are written down.
+**Done when:** five harness tables are recorded in the learner README, the mean and min-max for all nine paradigms are written down, and the LATS run is recorded.
 
-### Stage 8.2: Measurements, ADR and retro
+### Stage 12.2: Measurements, ADR and retro
 
-**Goal:** the learner compares the live numbers with N4 latency targets and ADR-003 estimates, writes ADR-004 if a trade-off changed, and writes a short retro of what each method bought.
+**Goal:** the learner compares the live numbers with the N4 latency targets and ADR-003 estimates, writes a new ADR if a trade-off changed (after ADR-007), and writes a short retro of what each method bought.
 
-**Files the learner creates or edits:** `docs/adr/ADR-004-<short-title>.md` in the learner folder (only if a trade-off changed), and the learner README's results section.
+**Files the learner creates or edits:** the learner folder's `README.md` (the comparison table and the retro), and a new ADR in the learner folder if a trade-off changed.
 
 **Reference:**
-- `excersices/AWS-Capstone-Projects/p10-reasoning-paradigms/docs/DESIGN.md` section 2 (N3, N4, N5), section 10 (evaluation plan), section 11 (cost and latency budget), section 12 (open questions 1 to 6)
-- `excersices/AWS-Capstone-Projects/p10-reasoning-paradigms/docs/adr/ADR-003-estimated-tokens-and-placeholder-prices.md` (phase 8 check)
-- `excersices/AWS-Capstone-Projects/p10-reasoning-paradigms/code/README.md:70-74` (known limits), `:96-101` (open issues)
+- `code/README.md:151` (token counts are estimates until phase 12; ADR-003), `:153` (error row reports zero calls), `:149-155` (open items)
+- `docs/DESIGN.md` section 10 (live evals) and section 11 (calls per paradigm)
+- `excersices/AWS-Capstone-Projects/README.md:66` (prices are placeholders)
 
 **Concepts to look up:** p95 latency (the 95th percentile of run times), mean and min-max, "score per call" and "score per millisecond", the ADR template (context, decision, alternatives, consequences).
 
 **Concept questions before coding:**
-1. Which N4 target does ReAct need to meet, and what is the p95 of five runs? (Note: five runs are not enough for a true p95. Say so.)
-2. Compare the estimated and the real input tokens for one run. What does a large gap mean for ADR-003?
-3. Which paradigm bought the most score per call, and which bought the most per millisecond?
+1. Score per call or score per millisecond: which one should you quote, and when?
+<details><summary>Answer key (tutor only)</summary>Name the constraint first. A call budget favours score per call; a latency target favours score per second. Quote the one that matches the stated constraint, not the one that flatters a method.</details>
+2. Latency and calls are not the same cost. What does that change?
+<details><summary>Answer key (tutor only)</summary>Sequential calls add latency, parallel ones do not. ReAct is sequential, so its latency grows with each tool turn. Self-consistency's five calls can be parallel in production, which changes its latency but not its bill.</details>
+3. The estimate and the provider usage differ. Which one goes in the table?
+<details><summary>Answer key (tutor only)</summary>Both, with the estimate labelled. A gap of more than a few tens of percent means the estimate is not fit for cost, and an ADR should say so.</details>
 
 **Pseudocode:**
-1. From the five recorded tables, list the latency (ms) and the token estimates for each paradigm.
-2. For each paradigm, compare the worst run with its N4 target (direct 4 s, chain of thought 8 s, self-refine 15 s, ReAct 30 s, reflexion 20 s, tree of thoughts 25 s, plan-and-execute 30 s). Say which hit and which missed, and name the sample size.
-3. Compute score per call: mean total divided by mean LLM calls. Compute score per second: mean total divided by mean latency in seconds.
-4. If the token estimate gap is large (for example more than 20 percent from a provider reading, if the learner has one), write ADR-004 with the context, the new rule, the alternatives and the consequences. Otherwise write nothing.
-5. Write the retro as five short points: what each method bought, its cost in calls and time, and one surprise.
+1. Build a comparison table: for each paradigm, mean total, min-max, calls, mean latency, and whether it is within its N4 target.
+2. Compare the estimated tokens with any real usage you can see. Note the gap.
+3. Compute score per call (mean total divided by calls) and score per second (mean total divided by mean latency in seconds).
+4. Decide whether a trade-off changed. If yes, write a short ADR after ADR-007, with context, decision, alternatives and consequences.
+5. Write the retro: what each method bought, one line each, and one thing you would change.
 
 **Learner writes:**
-- [ ] A comparison table: each paradigm's mean total, mean calls, mean latency, worst latency against the N4 target.
-- [ ] Score per call and score per second for each paradigm.
-- [ ] ADR-004 if a trade-off changed (or a note in the README that none did).
-- [ ] A five-point retro in the learner README.
-- [ ] Four answers to the interview questions below, critiqued by the tutor.
+- [ ] The comparison table, with the N4 check and the score per call and per second.
+- [ ] The token estimate note against any usage you can see.
+- [ ] A new ADR if a trade-off changed, or a sentence saying none did.
+- [ ] The five-point retro.
 
 **Review checklist (tutor):**
-1. The comparison names the sample size (five runs) next to every p95 or worst-case claim.
-2. Score per call and score per second are both computed, and both are labelled.
-3. Any latency claim is compared with the N4 target, not with a remembered number.
-4. The cost column is still labelled as a placeholder in the write-up.
-5. If ADR-004 exists, it names the trade-off and links to the ADR it replaces (ADR-003 or ADR-001).
-6. The retro says what the offline suite proves and what only the live runs show.
+- Each number traces to a recorded run.
+- The ReAct gate (0.90 mean) is stated with its number and whether it passed.
+- Score per call and per second use the same constraint the learner named.
+- Any paradigm over its latency target is marked, not hidden.
+- The retro names one trade-off a senior would change.
 
 **Common mistakes:**
-- Calling five runs a p95. Spot it: the write-up says p95 with no sample size. Fix: say "worst of five".
-- Comparing score alone and calling one method best. Spot it: no per-call or per-second column.
-- Quoting the cost as money. Spot it: a currency figure with no placeholder note.
+- Quoting score per second for a method that is slow but accurate, to make it look good. Spot it: the constraint named first does not match the metric.
+- Treating the placeholder cost as a real figure. Spot it: a currency value with no rate card source.
 
 **Verify:** the learner checks the comparison table by hand against the five recorded tables. A pass means each number traces to a recorded run, and the ReAct gate (0.90 mean) is stated with its number. Also run the offline suite once more, from the learner folder: `python -m pytest -q`, expecting the full suite to stay green.
 
-**Known reference issues:**
-- `code/README.md:97-98`: token counts are estimates until phase 8 (ADR-003). The phase 8 check is the one this stage asks for.
-- `code/README.md:99`: an error row reports `llm_calls = 0`. If any live row errored, the call column for that row is not a real count.
-- `excersices/AWS-Capstone-Projects/README.md:66`: prices are placeholders, so cost figures are estimates.
-- DESIGN section 12, question 4 asks when to switch from estimates to provider usage. The answer is this phase, but the reference does not record provider usage, so the learner has to add it to measure.
+**Known reference issues:** `code/README.md:151`: token counts are estimates until phase 12. The phase 12 check is the one this stage asks for. `code/README.md:153`: an error row reports `llm_calls = 0`. If any live row errored, the call column for that row is not a real count. `excersices/AWS-Capstone-Projects/README.md:66`: prices are placeholders, so cost figures are estimates.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only)</summary>
 
-1. Why is five runs not a p95? Good answer: a p95 needs many samples; five runs give the worst of five at best; say so.
-2. What would make you change the token estimate rule? Good answer: a large gap to provider usage on the same prompts, so the estimate misleads the comparison (ADR-003).
-3. Which method would you ship for this task, and why? Good answer: the one that meets the gate at an acceptable call count and latency; the answer depends on the numbers, so the learner must cite them.
+1. Why must the gate be stated with its number? Good answer: a pass or fail with no number hides the margin. 0.90 with 0.91 is different from 0.90 with 0.95.
+2. What does a wide min-max on self-consistency mean for the vote? Good answer: the paths disagree a lot, so the vote is measuring something real. A narrow range at temperature 0.8 suggests the paths are not really sampled.
+3. Which N4 target is hardest to meet, and why? Good answer: the ReAct target, because each tool turn is a sequential call.
 </details>
 
 **Done when:** the comparison table, the score per call and per second, and the five-point retro are written, and any ADR decision is recorded.
 
-**Phase 8 end**
+**Phase 12 end**
 
-- **Evidence Ledger prompt:** ask the learner to list what ran and passed (the offline suite and the five live runs, with the commands), what was only read (the N4 comparison, which is a check against recorded numbers), and what is untested (provider usage, the real rate card, and any p95 claim).
+- **Evidence Ledger prompt:** ask the learner to report *Ran & Passed* (offline suite and five live runs, with the command), *Read statically* (the design's known limits and this file's "Known reference issues"), *Untested* (provider usage, real prices, p95 over many runs, native tool calling, and the LATS live run beyond one run).
 - **Senior interview questions (answer hints in the dropdown):**
-  1. You have five runs and ReAct's mean is 0.92 with a min of 0.85. What do you tell the team, and what would you run next?
-  <details><summary>Answer key (tutor only)</summary>Say it passes the 0.90 mean gate on five runs, and that the spread is wide. Run more samples on the same fixture, then a second fixture week (DESIGN section 12, question 3) before calling the result stable.</details>
-  2. Score per call and score per second can rank the paradigms differently. Which one do you use to choose a method, and why?
-  <details><summary>Answer key (tutor only)</summary>It depends on the constraint. A call budget favours score per call; a latency target favours score per second. Name the constraint first (N4, N5), then pick the metric. Do not pick the metric that flatters a method.</details>
-  3. The cost column uses placeholder prices. What would you change before the number reaches a stakeholder?
-  <details><summary>Answer key (tutor only)</summary>Replace the rate card with the deployed model's current price, add a dated source, keep the estimate label, and compare estimated against real token usage on several runs (ADR-003).</details>
-  4. The reflexion checker gives away part of the ranking rule. How would you show that this inflates reflexion's score?
-  <details><summary>Answer key (tutor only)</summary>Run reflexion with the checker reduced to call-key checks only (no order check) and compare its total with the current run on the same five live runs. A drop means the checker was doing the work (DESIGN section 12, question 2).</details>
+  1. ReAct makes 11 calls and `direct` makes 1. When is that extra cost justified, and how would you show it with numbers?
+  <details><summary>Answer key (tutor only)</summary>Each tool turn is sequential, so latency adds up. The extra calls buy verified facts. Compare score per call and per millisecond, not score alone (DESIGN section 13, question 1).</details>
+  2. The ranking score counts correct pairs. Why not exact match, and what does excluding key ties buy you?
+  <details><summary>Answer key (tutor only)</summary>Exact match scores a one-swap error as zero. Pairwise accuracy gives partial credit. Excluding key ties avoids punishing a legitimate order (DESIGN section 13, question 2).</details>
+  3. Self-consistency and CRITIC both add calls for accuracy. Which one would you ship first for a desk, and why?
+  <details><summary>Answer key (tutor only)</summary>CRITIC: its check is exact for numbers and costs at most three calls, while the vote needs five and only measures disagreement. Say which failure each one catches.</details>
+  4. How does the design stop the answer key from reaching a paradigm, and why does that matter?
+  <details><summary>Answer key (tutor only)</summary>`Task` has no key field, and only the scorer reads the key. A leak inflates scores silently (contamination). A test checks the type, so the rule is enforced in code (DESIGN section 13, question 4).</details>
 
 ---
 
-## Project end (after Phase 8)
+## Project end (after Phase 12)
 
-- Ask the learner for a final Evidence Ledger: *Ran & Passed* (offline suite, five live runs), *Read statically* (the design's known limits and this file's "Known reference issues"), *Untested* (provider usage, real prices, p95 over many runs, native tool calling).
+- Ask the learner for a final Evidence Ledger: *Ran & Passed* (offline suite, five live runs, one LATS run), *Read statically* (the design's known limits and this file's "Known reference issues"), *Untested* (provider usage, real prices, p95 over many runs, native tool calling).
 - Ask the learner to update the learner folder's `README.md` with the results and the known limits, and to note any reference bug they found under a "Review pass" heading in the reference README only if the tutor agrees (AGENTS.md).
+

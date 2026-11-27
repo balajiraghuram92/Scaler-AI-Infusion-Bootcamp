@@ -1,5 +1,6 @@
 """Answer prompt. Sources get short labels (S1..Sn) and are wrapped as untrusted data."""
 
+import html
 from collections.abc import Sequence
 
 from app.schemas import Chunk
@@ -16,7 +17,7 @@ ANSWER_RULES = (
 
 def build_answer_prompt(question: str, sources: Sequence[tuple[str, Chunk]]) -> str:
     blocks = [
-        f'<source id="{label}" title="{chunk.title}" untrusted="true">\n{chunk.text}\n</source>'
+        f'<source id="{label}" title="{html.escape(chunk.title, quote=True)}" untrusted="true">\n{chunk.text}\n</source>'
         for label, chunk in sources
     ]
     return f"{ANSWER_RULES}\n\nQuestion: {question}\n\n" + "\n".join(blocks)

@@ -1,11 +1,11 @@
-"""Retries with backoff (transient errors only), the cost cap, and how the runner records failures."""
+"""Retries with backoff (transient errors only), the cost cap, and how the runner records failures.
+The runner imports sit inside the runner tests: they need Phase 2 and 3 modules."""
 from decimal import Decimal
 
 import pytest
 
 from app.eval.cost import CostCapExceeded, CostMeter
 from app.eval.resilience import RetryPolicy, call_with_retries
-from app.eval.runner import run_cases
 from tests.helpers import (
     CLEAN_RATIONALE,
     WrappedFake,
@@ -73,6 +73,8 @@ def test_cost_cap_raises_once_exceeded():
 
 
 def test_runner_records_an_error_row_after_retries_are_spent():
+    from app.eval.runner import run_cases
+
     llm = WrappedFake(fake_llm(CLEAN_RATIONALE), fail_first=10)
     results = run_cases(
         load_fixture_cases()[:1], build_test_graph(llm),
@@ -84,6 +86,8 @@ def test_runner_records_an_error_row_after_retries_are_spent():
 
 
 def test_runner_recovers_when_a_later_attempt_succeeds():
+    from app.eval.runner import run_cases
+
     llm = WrappedFake(fake_llm(CLEAN_RATIONALE), fail_first=2)
     results = run_cases(
         load_fixture_cases()[:1], build_test_graph(llm),
@@ -91,9 +95,12 @@ def test_runner_recovers_when_a_later_attempt_succeeds():
     )
     assert results[0].error is None
     assert results[0].predicted == "approve"
+    assert results[0].latency_s is not None
 
 
 def test_cost_cap_stops_the_run_and_is_not_retried():
+    from app.eval.runner import run_cases
+
     usage = {"input_tokens": 1000, "output_tokens": 100, "total_tokens": 1100}
     llm = WrappedFake(fake_llm(CLEAN_RATIONALE), usage=usage)  # each call costs 0.0015 USD
     meter = make_meter(cap="0.001")

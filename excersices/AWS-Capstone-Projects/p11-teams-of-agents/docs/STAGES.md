@@ -21,7 +21,7 @@ The learner folder mirrors `code/`, so `app/` and `tests/` sit at its root. Ever
 
 ## Phase 0: Scaffold and contracts (extra)
 
-Delivers: fail-fast `get_llm`, `LLMOutputError` parsing, Pydantic contracts, fixtures loaded into models, and the scripted fake LLM. Done when (PHASES P0): `test_missing_llm_settings_fail_fast` passes; every fixture loads into its model; `test_committee_fixture_has_20_cases_for_known_companies` passes. Two of these tests cannot be collected until later phases. Stage 0.1 and Stage 0.2 say how to check them now.
+Delivers: fail-fast `get_llm`, `LLMOutputError` parsing, Pydantic contracts, fixtures loaded into models, and the scripted fake LLM. Done when (PHASES P0): `test_missing_llm_settings_fail_fast` passes; every fixture loads into its model; `test_committee_fixture_has_20_cases_for_known_companies` passes. All three collect in Phase 0 after the 27 Nov fix pass: the settings test is in `tests/test_llm_settings.py` and the 20-case count is in `tests/test_fixtures.py`.
 
 ### Stage 0.1: LLM settings and JSON parsing
 
@@ -63,11 +63,11 @@ Delivers: fail-fast `get_llm`, `LLMOutputError` parsing, Pydantic contracts, fix
    - A `strip_fence` that removes every backtick in the text. Spot it on a reply that contains backticks inside a string.
 10. **Verify:** from the learner folder, with no `.env` file present (`load_dotenv` at import would otherwise supply values):
     `python -c "import os; from app.core.llminfo import get_llm; [os.environ.pop(k, None) for k in ('AZURE_HAIKU_ENDPOINT','AZURE_HAIKU_MODEL_NAME','AZURE_API_KEY')]; get_llm()"`
-    Pass: `ValueError: LLM settings missing: ...` naming the three variables and no values. The reference test `test_missing_llm_settings_fail_fast` is in `tests/test_failure_escalation.py`, which cannot be collected until Phase 4 (see known issues below).
+    Pass: `ValueError: LLM settings missing: ...` naming the three variables and no values. The reference test `test_missing_llm_settings_fail_fast` is in `tests/test_llm_settings.py` and collects in Phase 0.
 11. **Known reference issues:**
     - `code/app/core/llminfo.py:9` runs `load_dotenv(override=True)` at import, so a `.env` file overrides variables already exported in the shell. Read statically; not in the README. Ask the learner whether that override is wanted.
     - `code/app/core/llminfo.py:16` sets `max_tokens=400` by default, and the claims CLI uses that default (`code/app/cli.py:37`). A long invoice's extraction JSON can truncate and fail to parse. Read statically; untested.
-    - `code/tests/test_failure_escalation.py:5-8` imports the claims graph at module top, so `test_missing_llm_settings_fail_fast` (lines 61-65) cannot run until the graph exists. Use the one-line check above until then.
+    - Resolved in the 27 Nov fix pass: the settings test moved out of `code/tests/test_failure_escalation.py` into `code/tests/test_llm_settings.py`, which imports only Phase 0 modules.
 12. **Recall questions after the stage:**
     - Why does `get_llm()` fail before it builds the client? <details><summary>Points a good answer must contain</summary>Fail fast; no canned answer; names the missing settings; no values printed.</details>
     - How does a Pydantic schema error and a JSON syntax error reach the guard? <details><summary>Points a good answer must contain</summary>Both are wrapped in `LLMOutputError`; both are `ValueError`s; the guard treats them as a failure and retries.</details>
@@ -112,9 +112,9 @@ Delivers: fail-fast `get_llm`, `LLMOutputError` parsing, Pydantic contracts, fix
    - Forgetting the top key (`"cases"`), so the loader raises `KeyError`.
 10. **Verify:** from the learner folder:
     `python -c "from pathlib import Path; from app.claims.data import load_claims, load_policy; from app.committee.data import load_cases, load_companies; f=Path('tests/fixtures'); load_policy(f/'policy.json'); print(len(load_claims(f/'claims.json'))); c=load_companies(f/'companies.json'); cs=load_cases(f/'committee_cases.json'); print(len(c), len(cs), all(x.company_id in c for x in cs))"`
-    Pass: `4`, then `5 20 True`. The 20-case count is also asserted in `test_debate.py`, which cannot be collected until Phase 5.
+    Pass: `4`, then `5 20 True`. The 20-case count is in `code/tests/test_fixtures.py`, which collects in Phase 0.
 11. **Known reference issues:**
-    - `code/tests/test_debate.py:7-13` imports the committee graph at module top. `test_committee_fixture_has_20_cases_for_known_companies`, named in PHASES P0 as a Phase 0 test, cannot be collected until Phase 5. Check the count by hand here.
+    - Resolved in the 27 Nov fix pass: the 20-case test moved to `code/tests/test_fixtures.py`, and `code/tests/test_debate.py` now imports only Phase 5 modules.
     - `code/app/claims/schemas.py:32` and `code/app/claims/store.py:12` repeat the same id regex. Two copies can drift apart. Read statically.
 12. **Recall questions after the stage:**
     - Where is a text amount parsed, and by which function? <details><summary>Points a good answer must contain</summary>Parsed in Python by `parse_amount` in the extractor node (`nodes_intake.py:26-27`), not in the schema.</details>
@@ -126,7 +126,7 @@ Delivers: fail-fast `get_llm`, `LLMOutputError` parsing, Pydantic contracts, fix
 
 1. **Goal:** a strict fake chat model that counts calls and fails loudly on an overrun, plus pytest fixtures for the loaded data.
 2. **Files the learner creates or edits:** `tests/helpers.py`, `tests/conftest.py`. Copy `code/pytest.ini` unchanged to the learner folder root.
-3. **Reference:** `code/tests/helpers.py:13-14` (ScriptOverrun), `17-26` (RecordingFakeChat), `29-55` (reply builders), `59-92` (`script_c1001` to `script_c1004`). `code/tests/conftest.py:10-22` (fixtures). `code/pytest.ini:1-3`.
+3. **Reference:** `code/tests/helpers.py:13-14` (ScriptOverrun), `17-26` (RecordingFakeChat), `29-55` (reply builders), `59-92` (`script_c1001` to `script_c1004`). `code/tests/conftest.py:10-28` (fixtures; each imports its later-phase loader inside the fixture). `code/pytest.ini:1-3`.
 4. **Concepts to look up:** `langchain_core.language_models.fake_chat_models.FakeListChatModel`, `pydantic.Field(default_factory=list)`, `BaseException` versus `Exception`, `pytest.fixture`, `pytest.ini` `pythonpath`, `json.dumps`, `Path(__file__).resolve().parent`.
 5. **Concept questions before coding:**
    - Q: Why is `ScriptOverrun` a `BaseException`? <details><summary>Answer key (tutor only)</summary>The node guard catches `Exception`. An overrun must not become a retry or an escalation that passes by accident (`helpers.py:13-14`).</details>
@@ -159,12 +159,20 @@ Delivers: fail-fast `get_llm`, `LLMOutputError` parsing, Pydantic contracts, fix
 10. **Verify:** from the learner folder:
     `python -c "import sys; sys.path.insert(0,'tests'); from helpers import RecordingFakeChat, script_c1001; m=RecordingFakeChat(responses=script_c1001()); [m.invoke('x') for _ in range(4)]; print(len(m.seen)); m.invoke('y')"`
     Pass: prints `4`, then `ScriptOverrun` is raised on the fifth call.
-11. **Known reference issues:** none in the README. Read statically: none that change results. The import-order note in Stage 0.2 applies to the test files.
+11. **Known reference issues:** none in the README. Read statically: none that change results. The 27 Nov fix pass made `conftest.py`, `test_citations.py` and `test_failure_escalation.py` import later-phase modules inside functions, so a Phase 0 run collects.
 12. **Recall questions after the stage:**
     - Why must `ScriptOverrun` escape the node guard? <details><summary>Points a good answer must contain</summary>The guard catches `Exception` only. A `BaseException` passes through, so the test fails instead of retrying or escalating.</details>
     - How does a test assert the number of model calls? <details><summary>Points a good answer must contain</summary>`len(llm.seen)`. Failed attempts count too, because each retry is a call (NFR-7).</details>
     - Why must the scripted replies be in order? <details><summary>Points a good answer must contain</summary>The graph calls the model in a fixed order. A reply in the wrong place shows up as a wrong category or an extra-call failure.</details>
 13. **Done when:** the verify command prints `4` and raises `ScriptOverrun` on the fifth call, and all four `script_c100x` functions exist.
+
+**Phase 0 end.**
+- **Evidence Ledger prompt:** ask the learner to report *Ran & Passed* (the one-line settings check and the fixture loads, plus `test_llm_settings.py` and `test_fixtures.py` if run), *Read statically* (schemas, `llm_json.py`, `helpers.py`), and *Untested* (the live model call).
+- **Four senior interview questions:**
+  1. Why fail fast on missing LLM settings? <details><summary>Answer hint</summary>A canned reply hides a missing key and turns a config error into fake results. The error names the variables and prints no values (AGENTS rule; ADR-004 point 5).</details>
+  2. Why do LLM-facing models hold amounts as text? <details><summary>Answer hint</summary>The model's reply is text, and Python parses the amount later with Decimal. A float in the schema would let a rounding error in before the checks run (ADR-003).</details>
+  3. Why is the test overrun a `BaseException`? <details><summary>Answer hint</summary>The guard catches `Exception`. An overrun must fail the test, not become a retry that passes by accident (`helpers.py`).</details>
+  4. How do you know the fixtures match the models? <details><summary>Answer hint</summary>Load every fixture into its model in a test, and assert counts and keys. A bad label fails at load time, not in a live run (DESIGN section 7).</details>
 
 ## Phase 1: Money core (extra)
 
@@ -255,6 +263,14 @@ Delivers: `money.py` with Decimal parsing, paise quantize (ROUND_HALF_UP), and `
     - Why must `copay_pct` be a percent? <details><summary>Points a good answer must contain</summary>The policy stores `"10"`. A fraction passes the range check and gives a near-zero co-pay (the Stage 1.2 known issue).</details>
 13. **Done when:** `pytest tests/test_payable.py -q` passes all tests in the file.
 
+**Phase 1 end.**
+- **Evidence Ledger prompt:** ask the learner to report *Ran & Passed* (`test_payable.py`, all cases), *Read statically* (`money.py` rounding and the cap order), and *Untested* (the co-pay on live invoices).
+- **Four senior interview questions:**
+  1. Why `Decimal(str)` and never `Decimal(float)`? <details><summary>Answer hint</summary>A float is binary, so 0.10 is inexact. The string path keeps what the invoice printed (`test_payable.py:27-29`).</details>
+  2. Why reject a sub-paise amount instead of rounding it? <details><summary>Answer hint</summary>A sub-paise digit is a data error. Rounding it changes money silently. Rejection sends it to the retry and then the queue (ADR-003).</details>
+  3. Why deductible, then co-pay, then cap? <details><summary>Answer hint</summary>That is the policy order and the test expectations. A different order gives a different amount, so the order is part of the contract.</details>
+  4. How would you prove the payable maths is exact? <details><summary>Answer hint</summary>Six exact cases with known answers, a sub-paise rejection, and a negative rejection. A float version of the same cases fails on the rounding edge.</details>
+
 ## Phase 2: Citations and policy matcher (extra)
 
 Delivers: the shared citation gate, the intake and extractor with the sum check, and the policy matcher. Done when (PHASES P2): `test_citations.py` passes; an uncited finding is rejected; an extractor sum mismatch raises (`test_failure_escalation.py`). The first and last checks need committee modules and the graph, so Stage 2.1 and Stage 2.2 say how to check them now.
@@ -262,7 +278,7 @@ Delivers: the shared citation gate, the intake and extractor with the sum check,
 ### Stage 2.1: Citation gate
 
 1. **Goal:** a finding or committee point with a missing or unknown id raises `CitationError`.
-2. **Files the learner creates or edits:** `app/core/citations.py`, `app/claims/citations.py`. Copy `code/tests/test_citations.py` unchanged into `tests/` once Phase 5 exists.
+2. **Files the learner creates or edits:** `app/core/citations.py`, `app/claims/citations.py`. Copy `code/tests/test_citations.py` unchanged into `tests/` now. Its committee check imports inside the function (fix pass, 27 Nov), so the file collects in Phase 2; only that one test needs Phase 5.
 3. **Reference:** `code/app/core/citations.py:4-5` (CitationError), `8-13` (`check_cited`). `code/app/claims/citations.py:8-11` (`validate_citations`). The committee's use is `code/app/committee/debate.py:15-21`.
 4. **Concepts to look up:** `class CitationError(ValueError)`, `set` membership, `str.strip`, `dict.get`, `repr` in f-strings (`!r`).
 5. **Concept questions before coding:**
@@ -289,7 +305,7 @@ Delivers: the shared citation gate, the intake and extractor with the sum check,
    - Checking item ids against the clause set. Spot it with `test_citations.py:31-33`.
    - A plain `ValueError`, so `match="no citation"` fails. Spot the exception class.
 10. **Verify:** `python -c "from app.claims.citations import validate_citations; validate_citations([{'item_id':'L1','clause_id':None,'finding':'x'}], {'CL-3.4'}, {'L1'})"`. Pass: `CitationError` with "no citation". After Phase 5, `pytest tests/test_citations.py -q` passes 7 cases.
-11. **Known reference issues:** `code/tests/test_citations.py:6-7` imports `app.committee.debate` and `app.committee.schemas` at module top. The file cannot be collected until Phase 5, so run the check by hand until then.
+11. **Known reference issues:** Resolved in the 27 Nov fix pass: the committee imports moved into `test_committee_point_without_a_fact_id_is_rejected` (`test_citations.py:38-43`). Until Phase 5, that one test fails on its import; the other six run.
 12. **Recall questions after the stage:**
     - Why does a finding with a `None` clause reach the validator and not fail in Pydantic? <details><summary>Points a good answer must contain</summary>The schema allows `None` on purpose, so the validator gives a named error and a retry. A parse failure would hide the cause (ADR-004 point 2).</details>
     - Why check both the clause and the item? <details><summary>Points a good answer must contain</summary>A finding on an item that is not on the invoice invents a line. The reviewer cannot trace it to the document.</details>
@@ -329,7 +345,7 @@ Delivers: the shared citation gate, the intake and extractor with the sum check,
    - Forgetting to parse the printed total, so it stays a string. Spot the comparison.
 10. **Verify:** the reference test `test_sum_mismatch_is_retried_then_escalated` needs the graph (Phase 4). Until then, write a throwaway script that calls `make_extract(RecordingFakeChat(...))` with one bad-sum reply from `tests/helpers.py`. Pass: `ValueError` containing "sum to 9000.00". Delete the script afterwards.
 11. **Known reference issues:**
-    - `code/tests/test_failure_escalation.py:48-58` (the sum-mismatch test) needs the graph, so it passes only after Phase 4.
+    - `code/tests/test_failure_escalation.py:45-55` (the sum-mismatch test) needs the graph, so it passes only after Phase 4.
     - `code/app/core/llminfo.py:16` default `max_tokens=400` may truncate a long extraction (Stage 0.1). Read statically; untested.
 12. **Recall questions after the stage:**
     - Why are amounts strings in `ExtractedDoc`? <details><summary>Points a good answer must contain</summary>The model copies text; `ExtractedLine` coerces numbers to strings; Python parses to Decimal in the sum check.</details>
@@ -419,7 +435,7 @@ Delivers: coverage rules, the payable node, `fraud_rules.py` (rules first), the 
    - `actor_from` runs before the `try`.
    - `canonical_sha256` uses `sort_keys=True` and `default=str`.
 9. **Common mistakes:**
-   - `range(max_retries)`, which gives two attempts. The test expects three (`test_failure_escalation.py:25`).
+   - `range(max_retries)`, which gives two attempts. The test expects three (`test_failure_escalation.py:22`).
    - `actor_from` inside the `try`, so a missing user id is retried silently.
    - `except BaseException`, which swallows `ScriptOverrun`. Spot the `except` clause.
    - No `continue` after a failure, so a failed attempt returns as success.
@@ -480,7 +496,7 @@ Delivers: coverage rules, the payable node, `fraud_rules.py` (rules first), the 
 
 1. **Goal:** rules run first; the LLM is asked only for a claim that would be paid; the proposal gets its hash; the graph runs nodes 1 to 6.
 2. **Files the learner creates or edits:** `app/claims/fraud_rules.py`, `app/claims/prompts.py` (`fraud_prompt`), `app/claims/nodes_money.py` (`make_flag_fraud`), `app/claims/graph.py` (nodes 1 to 6, with `flag_fraud` going to `END` for now).
-3. **Reference:** `code/app/claims/fraud_rules.py:8-10` (constants), `13-16` (RuleHit), `19-28` (`fraud_rule_hits`; early 22-23; frequent 24-25; high 26-28). `code/app/claims/prompts.py:37-43` (`fraud_prompt`). `code/app/claims/nodes_money.py:35-59` (`make_flag_fraud`; LLM gate 43-44; codes 45-50; hash 51; fraud dict 52-56). Full builder for comparison: `code/app/claims/graph.py:41-79`.
+3. **Reference:** `code/app/claims/fraud_rules.py:8-10` (constants), `13-16` (RuleHit), `19-28` (`fraud_rule_hits`; early 22-23; frequent 24-25; high 26-28). `code/app/claims/prompts.py:37-43` (`fraud_prompt`). `code/app/claims/nodes_money.py:35-59` (`make_flag_fraud`; LLM gate 43-44; codes 45-50; hash 51; fraud dict 52-56). Full builder for comparison: `code/app/claims/graph.py:48-87` (the Phase 12 version; the Phase 3 stage does not have the `enforce_writes` wrapper or the gates argument).
 4. **Concepts to look up:** `@dataclass(frozen=True)`, `date - date` giving a `timedelta` with `.days`, `Decimal` multiplication, `dict(...)` copy, `langgraph.graph.StateGraph`, `add_node`, `add_edge`, `add_conditional_edges`, `compile`, `langgraph.graph.END`.
 5. **Concept questions before coding:**
    - Q: Why run the rules before the LLM, and what can the LLM add? <details><summary>Answer key (tutor only)</summary>Rules are cheap and explainable. The LLM can add a referral (`LLM_SUSPICIOUS`) but cannot clear a rule hit (ADR-003 point 5).</details>
@@ -516,7 +532,7 @@ Delivers: coverage rules, the payable node, `fraud_rules.py` (rules first), the 
 10. **Verify:** a throwaway run of C-1003 (`claims.json:24-33`, early by 11 days) should make 3 model calls and end in `reject` with reason `FRAUD:EARLY_CLAIM`. A run of C-1001 should make 4 calls. Run `pytest tests/test_audit_trail.py -q` after Stage 4.3.
 11. **Known reference issues:**
     - The fraud thresholds (30 days, 3 claims, 3x typical) are not tuned, and they are not evidence of fraud (ADR-003 consequences).
-    - The reference graph (`code/app/claims/graph.py:41-79`) wires every node at once. This stage needs the temporary `flag_fraud -> END` edge, which the reference does not show.
+    - The reference graph (`code/app/claims/graph.py:48-87`) wires every node at once. This stage needs the temporary `flag_fraud -> END` edge, which the reference does not show.
 
 12. **Recall questions after the stage:**
     - Why does C-1003 never reach the LLM? <details><summary>Points a good answer must contain</summary>EARLY_CLAIM hits (11 days after the 1 January start), so the `not hits` gate blocks the call.</details>
@@ -579,8 +595,8 @@ Delivers: the `human_approval` interrupt with the hash check, `settle` (write-on
 ### Stage 4.2: Human approval interrupt and hash check
 
 1. **Goal:** a rejection pauses at `human_approval`; the resume must echo the proposal hash; a mismatch escalates instead of settling.
-2. **Files the learner creates or edits:** `app/claims/nodes_final.py` (`make_human_approval`), `app/claims/graph.py` (`route_after_fraud`, `route_after_review`, `claim_config`, `start_claim`).
-3. **Reference:** `code/app/claims/nodes_final.py:14-47` (`make_human_approval`; interrupt 20-25; bound check 30-32; mismatch 33-40; approval 41-45). `code/app/claims/graph.py:20-27` (routes), `30-38` (`claim_config`, `start_claim`).
+2. **Files the learner creates or edits:** `app/claims/nodes_final.py` (`make_human_approval`), `app/claims/graph.py` (`route_after_fraud`, `route_after_review`, `claim_config`, `start_claim`). The reference names the router `make_route_after_fraud(gates)`; build the Phase 3 version as a plain function and wrap it in Stage 12.2.
+3. **Reference:** `code/app/claims/nodes_final.py:15-48` (`make_human_approval`; interrupt 21-26; bound check 31-33; mismatch 34-41; approval 42-46). `code/app/claims/graph.py:22-34` (routes), `37-45` (`claim_config`, `start_claim`).
 4. **Concepts to look up:** `langgraph.types.interrupt`, `langgraph.types.Command(resume=...)`, `hmac.compare_digest`, `StateGraph.get_state`, `configurable.thread_id`, `snapshot.next`.
 5. **Concept questions before coding:**
    - Q: Why must nothing above `interrupt()` write? <details><summary>Answer key (tutor only)</summary>On resume the node runs again from its top. Any write above the pause happens twice. This node only reads, then pauses.</details>
@@ -627,7 +643,7 @@ Delivers: the `human_approval` interrupt with the hash check, `settle` (write-on
 
 1. **Goal:** an approved claim settles once; a rejection settles only after a valid resume; every route is wired; the graph has a checkpointer.
 2. **Files the learner creates or edits:** `app/claims/nodes_final.py` (`make_settle`, `make_escalate`), `app/claims/graph.py` (`build_claims_graph`, replacing the temporary END edge from Stage 3.3).
-3. **Reference:** `code/app/claims/nodes_final.py:50-75` (`make_settle`; rejected branch 56-61; amount 62; record 63-72; return 73). `code/app/claims/nodes_final.py:78-90` (`make_escalate`). `code/app/claims/graph.py:41-79` (`build_claims_graph`; chain 63-71; fraud edges 72-75; review 76; settle 77; checkpointer 79).
+3. **Reference:** `code/app/claims/nodes_final.py:52-80` (`make_settle`; compliance check 57-61, Phase 12; rejected branch 62-66; amount 67; record 68-77; return 78). `code/app/claims/nodes_final.py:83-95` (`make_escalate`). `code/app/claims/graph.py:48-87` (`build_claims_graph`; `enforce_writes` wrapper 56-57, Phase 12; chain 71-79; fraud edges 80-83; review 84; settle 85; checkpointer 87).
 4. **Concepts to look up:** `langgraph.checkpoint.memory.InMemorySaver`, `langgraph.checkpoint.base.BaseCheckpointSaver`, `langgraph.graph.START`, `langgraph.graph.END`, `add_conditional_edges`, `route_unless_escalated`.
 5. **Concept questions before coding:**
    - Q: Why raise in `settle` when a rejection arrives without an approval? <details><summary>Answer key (tutor only)</summary>A second line of defence. The graph should never route there. If it does, the guard retries, then escalates, and no money moves.</details>
@@ -663,7 +679,7 @@ Delivers: the `human_approval` interrupt with the hash check, `settle` (write-on
     - `code/app/claims/graph.py:7` imports `InMemorySaver` from `langgraph.checkpoint.memory`. The reference README says to verify this path on first install (`code/README.md:69`).
     - Ledger and queue are keyed by claim id, not user id. No per-user read exists in v1 (`code/README.md:90`).
     - JSON writes are not atomic (`code/README.md:92`).
-    - `code/app/claims/nodes_final.py:56-58` raises `RuntimeError` inside the guarded settle. The guard retries a bug twice before escalating (ADR-002 consequences).
+    - `code/app/claims/nodes_final.py:63` raises `RuntimeError` inside the guarded settle. The guard retries a bug twice before escalating (ADR-002 consequences). The reference settle also runs the Phase 12 compliance check (lines 57-61); skip those lines until Stage 12.1.
 12. **Recall questions after the stage:**
     - Trace an overturn of C-1003 to the ledger. <details><summary>Points a good answer must contain</summary>The reviewer resumes with `overturn` and the same hash; the decision is `approved_on_review`; the amount is the proposal amount `18000.00`; settle writes once.</details>
     - Why must the amount come from the proposal? <details><summary>Points a good answer must contain</summary>The proposal is hashed and approved. Recomputing it could give a number the reviewer never saw.</details>
@@ -690,7 +706,7 @@ Delivers: `debate.py` (bull and bear, round counter), `risk.py` (Python limits),
 4. **Concepts to look up:** `@dataclass(frozen=True)`, `decimal.Decimal` comparison, `RiskReport.model_dump()`, `Company.model_validate`.
 5. **Concept questions before coding:**
    - Q: Why are the limits constants and not prompt text? <details><summary>Answer key (tutor only)</summary>No model output can argue a limit away. FR-4 requires the check in Python.</details>
-   - Q: Why does `apply_risk_gate` return the override flag too? <details><summary>Answer key (tutor only)</summary>The record must show `overridden_by_risk`, so an auditor sees that the chair's BUY was overturned (`test_debate.py:56`).</details>
+   - Q: Why does `apply_risk_gate` return the override flag too? <details><summary>Answer key (tutor only)</summary>The record must show `overridden_by_risk`, so an auditor sees that the chair's BUY was overturned (`test_debate.py:55`).</details>
    - Q: Why do the breach strings contain the limit value? <details><summary>Answer key (tutor only)</summary>The reviewer reads the limit in force at the time of the run. The tests match the prefix with `startswith`.</details>
 6. **Pseudocode:**
    1. `RiskLimits` dataclass with three Decimal fields; `DEFAULT_LIMITS = RiskLimits()`.
@@ -709,7 +725,7 @@ Delivers: `debate.py` (bull and bear, round counter), `risk.py` (Python limits),
    - The Decimal is built from `str(...)`.
    - The risk node makes no LLM call.
 9. **Common mistakes:**
-   - `>=` on position, so 5 fails. Spot it with `test_debate.py:81-82`.
+   - `>=` on position, so 5 fails. Spot it with `test_debate.py:80-81`.
    - A float position value. Spot it in the Decimal construction.
    - Putting the override in the chair prompt instead of the gate.
    - Reading `passed` from the model.
@@ -751,13 +767,13 @@ Delivers: `debate.py` (bull and bear, round counter), `risk.py` (Python limits),
    - The chair passes `risk["passed"]` from state to the gate; it does not recompute.
 9. **Common mistakes:**
    - Writing `rounds` in the bull node. Spot it: the round then counts twice.
-   - Returning only `final_decision`. The record and `test_debate.py:54` need `llm_decision`.
+   - Returning only `final_decision`. The record and `test_debate.py:53` need `llm_decision`.
    - Checking membership before the empty check, so an empty list passes `all()`.
    - Forgetting `ensure_ascii=False`, which escapes non-ASCII text in the prompt.
 10. **Verify:** before Stage 5.3, with a throwaway script: `make_chair` with a reply `{"decision":"BUY","rationale":"x","cited_fact_ids":["F-01"]}` and state risk `{"passed": false, "breaches": ["POSITION_ABOVE_5_PCT"]}` gives `final_decision` PASS and `overridden_by_risk` True. After Stage 5.3, run `pytest tests/test_debate.py -q -k "risk_breach or uncited"`.
 11. **Known reference issues:** none in the README. Read statically: the round update (`debate.py:50-51`) and the router (`graph.py:28-31`) must change together; a change to either breaks the two-round test.
 12. **Recall questions after the stage:**
-    - How many LLM calls does a two-round debate plus the chair make? <details><summary>Points a good answer must contain</summary>Five: bull, bear, bull, bear, chair (`test_debate.py:31`).</details>
+    - How many LLM calls does a two-round debate plus the chair make? <details><summary>Points a good answer must contain</summary>Five: bull, bear, bull, bear, chair (`test_debate.py:30`).</details>
     - What does the chair do when its only citation is unknown? <details><summary>Points a good answer must contain</summary>It raises `CitationError`; the guard retries; a persistent failure escalates the run.</details>
     - Why keep `llm_decision` next to `final_decision`? <details><summary>Points a good answer must contain</summary>An auditor sees what the model said and whether the risk gate overturned it.</details>
 13. **Done when:** the throwaway chair check passes, and a bull argument with no fact id raises `CitationError`.
@@ -803,7 +819,7 @@ Delivers: `debate.py` (bull and bear, round counter), `risk.py` (Python limits),
 12. **Recall questions after the stage:**
     - Trace a two-round committee run. Which nodes run, and how many model calls? <details><summary>Points a good answer must contain</summary>research, bull, bear, bull, bear, risk_officer, chair, write_record; five model calls.</details>
     - What is in `inputs_sha256`? <details><summary>Points a good answer must contain</summary>Company id, position, the company record, and the prompt version.</details>
-    - Which status marks an uncited argument? <details><summary>Points a good answer must contain</summary>`no_decision`, with `final_decision` `NO_DECISION` (`test_debate.py:66-67`).</details>
+    - Which status marks an uncited argument? <details><summary>Points a good answer must contain</summary>`no_decision`, with `final_decision` `NO_DECISION` (`test_debate.py:65-66`).</details>
 13. **Done when:** `pytest tests/test_debate.py -q` passes, and a run writes exactly one record file.
 
 **Phase 5 end.**
@@ -1003,7 +1019,7 @@ Delivers: `cli.py` run against Azure AI Foundry, and drills for malformed JSON, 
 
 1. **Goal:** live outcomes are compared with each claim's `expected` block, and the four failure drills are run and recorded.
 2. **Files the learner creates or edits:** `app/cli.py` (add a check mode you write), and your learner `README.md` for the drill table. Do not edit the reference README.
-3. **Reference:** `code/tests/fixtures/claims.json:12`, `22`, `32`, `42` (the `expected` blocks). `code/app/cli.py:44-52` (prints the outcome, no comparison). Drills: `code/tests/test_failure_escalation.py:15-31` (malformed JSON), `61-65` (missing settings), `code/tests/test_approval.py:51-63` (wrong hash), `code/app/cli.py:43-45` (reject then uphold).
+3. **Reference:** `code/tests/fixtures/claims.json:12`, `22`, `32`, `42` (the `expected` blocks). `code/app/cli.py:44-52` (prints the outcome, no comparison). Drills: `code/tests/test_failure_escalation.py:12-28` (malformed JSON), `code/tests/test_llm_settings.py` (missing settings), `code/tests/test_approval.py:51-63` (wrong hash), `code/app/cli.py:43-45` (reject then uphold).
 4. **Concepts to look up:** `load_claims` (raw rows), dict comparison, `argparse` flags, `Decimal` comparison of amounts, the difference between a test and a drill.
 5. **Concept questions before coding:**
    - Q: Why must `expected` stay out of app logic? <details><summary>Answer key (tutor only)</summary>The comparison is a live check only. If the app read `expected`, the check would be circular (`claims.py` loader docstring).</details>
@@ -1034,8 +1050,8 @@ Delivers: `cli.py` run against Azure AI Foundry, and drills for malformed JSON, 
 10. **Verify:** the check prints four lines, all matching. Each drill row has an observed result. A mismatch is written up as a finding, not fixed by editing the `expected` block.
 11. **Known reference issues:**
     - The reference has no fixture check (`code/app/cli.py:44-52`), though PHASES P7 asks for one.
-    - Fixture decisions (`approve`, `reject`) differ from the ledger's (`approved`, `approved_on_review`, `rejected_upheld`; `code/app/claims/nodes_final.py:59-61`). The check must map them.
-    - `claims.json:32` expects decision `reject` with amount `18000.00` for C-1003. That amount is reached only after an overturn; an uphold settles `0.00` (`nodes_final.py:62`). The fixture's `reject` means the proposal outcome, not the settled decision. Read statically.
+    - Fixture decisions (`approve`, `reject`) differ from the ledger's (`approved`, `approved_on_review`, `rejected_upheld`; `code/app/claims/nodes_final.py:64-66`). The check must map them.
+    - `claims.json:32` expects decision `reject` with amount `18000.00` for C-1003. That amount is reached only after an overturn; an uphold settles `0.00` (`nodes_final.py:67`). The fixture's `reject` means the proposal outcome, not the settled decision. Read statically.
 12. **Recall questions after the stage:**
     - Which claim should be a reject with amount `0.00` after an uphold? <details><summary>Points a good answer must contain</summary>C-1002 (`claims.json:22`): a cosmetic exclusion, uphold, settles `rejected_upheld` with `0.00`.</details>
     - What does the wrong-hash drill prove? <details><summary>Points a good answer must contain</summary>A resume that does not echo the proposal hash never settles, and the claim lands in the queue (ADR-002).</details>
@@ -1058,10 +1074,10 @@ Delivers: a Postgres checkpointer so a rejection survives a restart, `runs/` in 
 
 1. **Goal:** a waiting rejection survives a process restart and resumes with the same proposal hash.
 2. **Files the learner creates or edits:** `app/claims/graph.py` (the checkpointer argument is already there), a new `app/claims/checkpoint.py` for the saver, a restart driver script in the learner folder (not in `tests/`), and `requirements.txt` (add the Postgres checkpoint package and the pool package).
-3. **Reference:** none for the saver. The reference uses `InMemorySaver` at `code/app/claims/graph.py:79`, and `build_claims_graph` takes an optional `checkpointer` at `code/app/claims/graph.py:46`. The README says the Postgres checkpointer is not built (`code/README.md:75`). DESIGN section 12, Q3, and ADR-002 consequences name the gap.
+3. **Reference:** none for the saver. The reference uses `InMemorySaver` at `code/app/claims/graph.py:87`, and `build_claims_graph` takes an optional `checkpointer` at `code/app/claims/graph.py:53`. The README says the Postgres checkpointer is not built (`code/README.md:75`). DESIGN section 12, Q3, and ADR-002 consequences name the gap.
 4. **Concepts to look up:** `langgraph.checkpoint.postgres.PostgresSaver` (or the async variant), `psycopg_pool.ConnectionPool`, the saver's `setup()` method, `thread_id`, `autocommit` on the connection. Check each name against the installed version, because the reference's requirements are lower bounds only (`code/requirements.txt:1`).
 5. **Concept questions before coding:**
-   - Q: Why is the claim id the thread id? <details><summary>Answer key (tutor only)</summary>After a restart the same thread id finds the saved pause. `claim_config` sets it (`code/app/claims/graph.py:30-31`).</details>
+   - Q: Why is the claim id the thread id? <details><summary>Answer key (tutor only)</summary>After a restart the same thread id finds the saved pause. `claim_config` sets it (`code/app/claims/graph.py:37-38`).</details>
    - Q: Why must the resume use the same proposal hash after a restart? <details><summary>Answer key (tutor only)</summary>The saved state holds the proposal. If the hash logic changed, the pause no longer matches. That refusal is by design (ADR-002).</details>
    - Q: Where does the database address come from? <details><summary>Answer key (tutor only)</summary>An environment variable, checked fail-fast, the same as `get_llm`. It is never written into code or output.</details>
 6. **Pseudocode:**
@@ -1147,3 +1163,536 @@ Delivers: a Postgres checkpointer so a rejection survives a restart, `runs/` in 
   2. Why is the offline suite fast, and what do you give up for that? <details><summary>Answer hint</summary>Scripted fakes and no network make it fast and repeatable. The cost is that model quality, latency and cost are not tested by it (DESIGN section 13, Q4 and section 10).</details>
   3. Is the single-prompt baseline the right default for claims? <details><summary>Answer hint</summary>The claims pipeline has no team, so the comparison is about the committee only. For claims, the fixed chain with rules and one approval point is the design, and an LLM router would need its own measurement (ADR-001 "What this ADR does not decide").</details>
   4. Who can resume a rejection, and where is that enforced? <details><summary>Answer hint</summary>The caller sets the reviewer id in the run config. The resume must echo the proposal hash, checked with `hmac.compare_digest`. Real authentication is a later phase (DESIGN section 8).</details>
+
+## Phase 9: Health analyzer and portfolio (extra, site Section 7.5)
+
+Delivers: band functions with the site's thresholds, the scoring check, a graph with an evaluator that allows one revision, and a portfolio run. Done when (PHASES P9): `test_health_bands.py` and `test_health_graph.py` pass; a mismatch gets one revision and a second ends `needs_review`; an unknown ticker escalates with no model call; the portfolio keeps one failure as one row.
+
+### Stage 9.1: Bands, scoring check and fixture loader
+
+1. **Goal:** `bands.py`, `scoring.py` and `data.py` turn a company's ratios into bands and check a scoring reply, with no LLM in the code.
+2. **Files the learner creates or edits:** `app/health/__init__.py`, `app/health/bands.py`, `app/health/scoring.py`, `app/health/data.py`. Copy `code/tests/fixtures/health_companies.json` and `code/tests/test_health_bands.py` unchanged into `tests/`.
+3. **Reference:** `code/app/health/bands.py:8-14` (metric tuples, bank warning), `17-21` (`PROFIT_LIMITS`), `25-31` (`profitability_band`), `34-59` (`liquidity_band`). `code/app/health/scoring.py:7` (tolerance), `10-13` (`HealthScores`), `16-19` (`present_metrics`), `22-28` (`check_scores`), `31-34` (`score_gap`). `code/app/health/data.py:8-11` (`load_health`).
+4. **Concepts to look up:** `decimal.Decimal` comparisons, `pydantic.BaseModel`, `Field(ge=1, le=10)`, `set` difference, `dict` comprehension, `typing.Any`.
+5. **Concept questions before coding:**
+   - Q: Why are the bands decided in code and not by the model? <details><summary>Answer key (tutor only)</summary>The same number must always get the same band (site 7.5). The model explains the band; it does not decide it. A test can check the boundaries.</details>
+   - Q: Why does a missing metric get no score? <details><summary>Answer key (tutor only)</summary>The site says do not invent a value. An invented score looks like data. `present_metrics` removes the metric before the model is asked.</details>
+   - Q: Why keep ratio values as text in the fixture? <details><summary>Answer key (tutor only)</summary>State must be JSON-safe, and the parse to Decimal happens in the band code, where a bad value fails loudly.</details>
+6. **Pseudocode:**
+   1. Define the two metric tuples and the bank warning text.
+   2. `profitability_band(name, pct)`: look up the (strong above, weak below) pair; return strong, weak or moderate.
+   3. `liquidity_band(name, value)`: one branch per metric, in the order of the site's thresholds.
+   4. `check_scores(scores, expected)`: raise `ValueError` if the keys differ from `expected`, or a score is outside 1 to 10.
+   5. `score_gap(scores, overall)`: absolute difference between `overall` and the mean of the scores.
+   6. `load_health(path)`: read `companies`, key each row by upper-case ticker.
+7. **Learner writes:**
+   - [ ] `PROFIT_LIMITS` and `profitability_band`.
+   - [ ] `liquidity_band` with the four metric branches.
+   - [ ] `HealthScores`, `present_metrics`, `check_scores`, `score_gap`.
+   - [ ] `load_health`.
+8. **Review checklist (tutor):**
+   - Each boundary uses `>` or `<` exactly as the site: ROA 5.0 is `moderate`, not `strong`.
+   - `liquidity_band` for `current_ratio` checks below 1.0 first.
+   - `check_scores` compares sets, so an extra key fails as well as a missing one.
+   - `score_gap` divides by the number of scores, not by 8.
+   - No `float(` appears in `bands.py`.
+9. **Common mistakes:**
+   - `>=` where the site says `>`, so 5.0 becomes `strong`. Spot it with `test_health_bands.py` ROA 5 case.
+   - Checking only the count of scores, which passes a reply with the wrong metric names.
+   - Scoring a metric whose band is `missing`. Spot it in `present_metrics`.
+10. **Verify:** from the learner folder, `pytest tests/test_health_bands.py -q`. Pass: all cases pass, including ROA 5 (moderate) and interest coverage 3.0 (moderate).
+11. **Known reference issues:** none in the README. Read statically: the `missing` band must match the string used in `present_metrics`; a rename in one place breaks scoring silently.
+12. **Recall questions after the stage:**
+    - What does a `missing` band do to the scoring prompt? <details><summary>Points a good answer must contain</summary>The metric is left out of the expected set, so the model is not asked to score it and `check_scores` rejects a reply that does.</details>
+    - Why is the consistency tolerance 1.5 and not 0? <details><summary>Points a good answer must contain</summary>Averages of integer scores rarely equal the overall score exactly. A tolerance states the allowed gap; zero would reject honest replies.</details>
+    - Where does the bank warning come from? <details><summary>Points a good answer must contain</summary>From the sector in the load node (`code/app/health/graph.py:43-54`), not from the model.</details>
+13. **Done when:** `test_health_bands.py` passes, and `load_health` returns the three fixture tickers in upper case.
+
+### Stage 9.2: The health graph and the evaluator
+
+1. **Goal:** the five-node graph runs load, two band nodes, score and evaluate, and the evaluator allows one revision.
+2. **Files the learner creates or edits:** `app/health/prompts.py`, `app/health/graph.py`. Copy `code/tests/test_health_graph.py` unchanged into `tests/`.
+3. **Reference:** `code/app/health/prompts.py:11-29` (`scoring_prompt`). `code/app/health/graph.py:26` (`MAX_REVISIONS`), `29-40` (`HealthState`), `43-54` (`make_load`), `57-63` (`_band_rows`), `66-77` (band nodes), `80-91` (`make_score`), `94-105` (`make_evaluate`), `108-109` (`route_after_evaluate`), `112-133` (`build_health_graph`).
+4. **Concepts to look up:** `langgraph.graph.StateGraph`, `START`, `END`, `add_conditional_edges`, `TypedDict(total=False)`, `operator.add`, `app.core.resilience.guarded`, `route_unless_escalated`.
+5. **Concept questions before coding:**
+   - Q: Why must a node name differ from a state key? <details><summary>Answer key (tutor only)</summary>LangGraph refuses the graph if a node and a key share a name. The reference names the nodes `band_profitability`, `score_report` and so on, for that reason.</details>
+   - Q: What stops the evaluator sending a reply back forever? <details><summary>Answer key (tutor only)</summary>A counter in state (`revisions`) that the evaluator advances. Once it reaches `MAX_REVISIONS`, a second mismatch sets `needs_review`. The same counter pattern as the committee debate round.</details>
+   - Q: Why does `route_after_evaluate` look at `status`? <details><summary>Answer key (tutor only)</summary>A status is set only when the run is finished (complete, needs_review or escalated). No status means the run wants another revision.</details>
+6. **Pseudocode:**
+   1. `load_company`: look up the ticker; unknown raises `ValueError`; a bank sets `rubric_warning`.
+   2. `band_profitability` and `band_liquidity`: call `_band_rows` with the metric tuple and band function.
+   3. `score_report`: compute the expected metrics, add a revision note if the last check failed, call `ask_json` with `HealthScores`, run `check_scores`.
+   4. `evaluate_scores`: compute the gap; consistent sets `complete`; otherwise, if revisions are below the limit, advance the counter; otherwise `needs_review`.
+   5. Wire the edges: each band and score node goes on only if not escalated; the evaluator goes back to scoring or to the end.
+7. **Learner writes:**
+   - [ ] `scoring_prompt(state, expected, revision_note)`.
+   - [ ] `HealthState` TypedDict.
+   - [ ] The five node factories and `route_after_evaluate`.
+   - [ ] `build_health_graph(llm, companies)` with the conditional edges.
+8. **Review checklist (tutor):**
+   - No node is named after a state key.
+   - `score_report` runs `check_scores` before returning anything.
+   - The revision note appears only after an inconsistent check.
+   - `evaluate_scores` never sets `complete` on an inconsistent reply.
+   - The graph compiles with no checkpointer, and `invoke` gets `revisions` set to 0 on the first run.
+9. **Common mistakes:**
+   - A node named `profitability` (the same as the state key), which fails at compile time. Spot it in the node names.
+   - Forgetting `revisions` in the initial state, so `state.get` gives 0 but the counter is never written. Spot it in `make_evaluate`.
+   - Routing to `end` on an inconsistent reply. Spot it in `route_after_evaluate`.
+10. **Verify:** `pytest tests/test_health_graph.py -q -k "not portfolio"`. Pass: the consistent case makes one call; the revision case makes two; the second mismatch ends `needs_review`; an unknown ticker makes no call.
+11. **Known reference issues:** none in the README. Read statically: `make_score` reads `state["scores"]["overall"]` only after a consistency result exists, so the revision path depends on the evaluator running first.
+12. **Recall questions after the stage:**
+    - How many model calls does a mismatch followed by a match make? <details><summary>Points a good answer must contain</summary>Two: the first scoring reply and the revision. The evaluator makes no call (`test_health_graph.py` revision test).</details>
+    - Why does a bank get the warning in the prompt and in state? <details><summary>Points a good answer must contain</summary>The state keeps it for the record, and the prompt asks the model to put it at the top of the report. The warning is code-set, so the model cannot remove it.</details>
+    - What happens to an unknown ticker? <details><summary>Points a good answer must contain</summary>The load node raises, the guard retries twice, and the run escalates. No band or model step runs.</details>
+13. **Done when:** the four non-portfolio tests in `test_health_graph.py` pass.
+
+### Stage 9.3: The portfolio run
+
+1. **Goal:** `analyze_portfolio` runs one pipeline per company at the same time and returns one result per company.
+2. **Files the learner creates or edits:** `app/health/portfolio.py`.
+3. **Reference:** `code/app/health/portfolio.py:11-17` (`analyze_portfolio`). The guard in `code/app/core/resilience.py:20-58` turns most failures into a status.
+4. **Concepts to look up:** `asyncio.gather`, `return_exceptions=True`, `graph.ainvoke`, `async def`, `asyncio.run`.
+5. **Concept questions before coding:**
+   - Q: Why `return_exceptions=True`? <details><summary>Answer key (tutor only)</summary>Without it, the first exception cancels the rest. With it, the failure is one result among the others (site 7.5).</details>
+   - Q: Why does the portfolio not share one `revisions` counter? <details><summary>Answer key (tutor only)</summary>Each company's run has its own state. A shared counter would let one company use another's revision.</details>
+6. **Pseudocode:**
+   1. Build one config with the actor from the caller.
+   2. Define an inner coroutine per ticker that calls `graph.ainvoke` with ticker, `revisions: 0` and an empty audit list.
+   3. `asyncio.gather` over the coroutines with `return_exceptions=True`.
+   4. Return the list in ticker order.
+7. **Learner writes:**
+   - [ ] `analyze_portfolio(graph, tickers, actor)`.
+8. **Review checklist (tutor):**
+   - The results keep the ticker order.
+   - Each coroutine gets its own `revisions: 0`.
+   - The actor comes from the argument, never from a model reply.
+   - `return_exceptions=True` is set.
+9. **Common mistakes:**
+   - Using `asyncio.gather` without `return_exceptions`, so one unknown ticker raises for the whole run.
+   - Calling `graph.invoke` inside the coroutine, which blocks the loop. Spot it on the call name.
+10. **Verify:** `pytest tests/test_health_graph.py -q -k portfolio`. Pass: statuses are `complete`, `escalated`, `complete` in ticker order, and the model is called twice.
+11. **Known reference issues:** `RecordingFakeChat` is shared by threads in this test. The responses are identical, so the order does not matter; a test with different replies per company would need a per-ticker fake.
+12. **Recall questions after the stage:**
+    - What does `return_exceptions=True` change? <details><summary>Points a good answer must contain</summary>An exception becomes a value in the result list, so the others still finish and the caller can show one failed row.</details>
+    - Why is wall-clock time about the slowest company, not the sum? <details><summary>Points a good answer must contain</summary>The coroutines run together; the total is the longest one plus overhead, which the site's example shows (23 s against 84.6 s).</details>
+13. **Done when:** `test_health_graph.py` passes in full, including the portfolio test.
+
+**Phase 9 end.**
+- **Evidence Ledger prompt:** ask the learner to report *Ran & Passed* (`test_health_bands.py`, and `test_health_graph.py` if run), *Read statically* (the graph wiring and the evaluator), and *Untested* (live scoring quality on real ratios, and the revision behaviour on a live model).
+- **Four senior interview questions:**
+  1. Why does the model not decide the band? <details><summary>Answer hint</summary>The same number must always get the same band. The model explains a band the code has set, so the explanation can be wrong without changing the decision (site 7.5).</details>
+  2. The evaluator sees an overall score 3 points off the average. What happens? <details><summary>Answer hint</summary>One revision with the mismatch quoted back. A second mismatch ends `needs_review`, never `complete`, so a human sees it (`MAX_REVISIONS`).</details>
+  3. Why not one agent for the whole company? <details><summary>Answer hint</summary>Four bands are cheap code and one scoring call. A single agent would mix arithmetic into prose; a team only pays off on separable work (section 4 and ADR-001).</details>
+  4. What does one failed company do to the portfolio? <details><summary>Answer hint</summary>Its row says escalated; the others finish (`return_exceptions`). The portfolio never crashes on one bad ticker.</details>
+
+## Phase 10: Backtest and technical seat (extra, site Sections 8.1 and 8.3)
+
+Delivers: weekly metrics with 0% quiet weeks and costs, a walk-forward harness that passes only the decision date, a dry run, and the technical seat. Done when (PHASES P10): `test_backtest.py` and `test_seats.py` pass.
+
+### Stage 10.1: Trades, weekly returns and the metrics
+
+1. **Goal:** `metrics.py` turns trades into weekly returns, an equity curve, Sharpe, drawdown and hit rate.
+2. **Files the learner creates or edits:** `app/backtest/__init__.py`, `app/backtest/metrics.py`. Copy `code/tests/fixtures/backtest_prices.json` and `code/tests/test_backtest.py` (the metric tests) into `tests/`.
+3. **Reference:** `code/app/backtest/metrics.py:8-21` (`Trade`, `move`), `24-26` (`net_move`), `29-34` (`weekly_returns`), `37-41` (`equity_curve`), `44-50` (`max_drawdown`), `53-62` (`sharpe`), `65-75` (`summarize`).
+4. **Concepts to look up:** `dataclasses.dataclass(frozen=True)`, `@property`, `math.sqrt`, `statistics.stdev` (sample), `pytest.approx`.
+5. **Concept questions before coding:**
+   - Q: Why keep quiet weeks as 0.0? <details><summary>Answer key (tutor only)</summary>A week with no trade still passed. Dropping it leaves fewer, steadier returns, which inflates Sharpe (site 8.3 note on 0% weeks).</details>
+   - Q: Why does a round trip pay the cost twice? <details><summary>Answer key (tutor only)</summary>Once to open and once to close. `net_move` subtracts `2 * cost_per_side`.</details>
+   - Q: Why sample deviation in Sharpe? <details><summary>Answer key (tutor only)</summary>It matches pandas' default `std()` and the site's numbers. Population deviation gives a slightly larger Sharpe on the same data.</details>
+6. **Pseudocode:**
+   1. `Trade.move`: the stock's move, negated for a SELL.
+   2. `net_move`: move minus twice the cost.
+   3. `weekly_returns`: a dict with one entry per exit date set to 0.0; add each trade's weighted net move to its exit date; return the values in period order.
+   4. `equity_curve`: start at the NAV and multiply by (1 + return) each period.
+   5. `max_drawdown`: track the running peak; keep the most negative ratio to it.
+   6. `sharpe`: return 0.0 for fewer than two returns or zero spread; else mean over sample deviation times the square root of 52.
+   7. `summarize`: trades, hit rate, cumulative return, Sharpe, drawdown and trades per period.
+7. **Learner writes:**
+   - [ ] `Trade` dataclass and `move` property.
+   - [ ] `net_move`, `weekly_returns`.
+   - [ ] `equity_curve`, `max_drawdown`, `sharpe`, `summarize`.
+8. **Review checklist (tutor):**
+   - `weekly_returns` has an entry for every period, including quiet ones.
+   - The weight is `size_pct / 100`, not `size_pct`.
+   - `sharpe` returns 0.0 on zero spread, not a division error.
+   - `max_drawdown` starts the peak at the first value, not zero.
+   - `summarize` does not call the harness.
+9. **Common mistakes:**
+   - Dropping the zero entries before `sharpe`. Spot it with `test_quiet_weeks_are_zero_returns_not_missing_weeks`.
+   - Forgetting the sign for a SELL. Spot it with `test_a_sell_gains_when_the_price_falls`.
+   - Using `statistics.pstdev`. Spot it with `test_sharpe_is_mean_over_sample_deviation`.
+10. **Verify:** `pytest tests/test_backtest.py -q -k "weekly or sell or buy or cost or drawdown or sharpe or summary"`. Pass: all these tests pass.
+11. **Known reference issues:** the information ratio (site 8.3) is not built; it needs a benchmark series that the fixtures do not contain. Open.
+12. **Recall questions after the stage:**
+    - Why does a quiet week matter for Sharpe? <details><summary>Points a good answer must contain</summary>It adds a zero return that lowers the mean and the spread. Dropping it changes both, usually making the strategy look better (site 8.3).</details>
+    - What does a max drawdown of -0.25 mean? <details><summary>Points a good answer must contain</summary>The curve fell 25% from its highest point before the test ended. It is measured from a peak, not from the start.</details>
+    - Why use `Decimal` for money but `float` here? <details><summary>Points a good answer must contain</summary>These are research returns, not payouts, and the metrics need square roots. The payable path stays in Decimal (ADR-003).</details>
+13. **Done when:** the metric tests in `test_backtest.py` pass.
+
+### Stage 10.2: The walk-forward harness and the dry run
+
+1. **Goal:** `harness.py` runs decisions date by date, passes only the decision date to `decide`, and maps a committee result to the harness shape.
+2. **Files the learner creates or edits:** `app/backtest/harness.py`.
+3. **Reference:** `code/app/backtest/harness.py:16-23` (`price_on_or_before`), `26-39` (`walk_forward`), `42-46` (`run_backtest`), `49-54` (`random_decide`), `57-64` (`from_committee_result`).
+4. **Concepts to look up:** `zip(periods, periods[1:])`, `random.Random(seed_string)`, callable type hints, the committee state keys `status`, `verdict`, `overridden_by_risk`.
+5. **Concept questions before coding:**
+   - Q: Why does `walk_forward` pass only `as_of` to `decide`? <details><summary>Answer key (tutor only)</summary>The decision must use only the past. Passing the whole price list would let a careless decide read the exit price (look-ahead bias, site 8.3).</details>
+   - Q: Why is a vetoed decision a skip, not a smaller trade? <details><summary>Answer key (tutor only)</summary>The risk officer always wins (site 8.3 and the committee rule). A veto opens nothing.</details>
+6. **Pseudocode:**
+   1. `price_on_or_before`: walk the sorted series; keep the last close whose date is not after `when`.
+   2. `walk_forward`: for each (start, end) pair and each ticker, call `decide(ticker, start)`; skip HOLD, vetoed or zero-size decisions; look up entry at start and exit at end; append a `Trade`.
+   3. `run_backtest`: walk forward, compute weekly returns on the exit dates, summarize.
+   4. `random_decide`: seed a `random.Random` with the ticker and date text; pick BUY or HOLD, a size, and a 10% veto.
+   5. `from_committee_result`: escalated means a vetoed HOLD; otherwise BUY uses the position size; an override means `vetoed`.
+7. **Learner writes:**
+   - [ ] `price_on_or_before`, `walk_forward`, `run_backtest`.
+   - [ ] `random_decide` and `from_committee_result`.
+8. **Review checklist (tutor):**
+   - `decide` is called with `start`, never `end`.
+   - The skip condition checks HOLD, vetoed and size together.
+   - `exit` uses `end`, the next period's date.
+   - `random_decide` is seeded per ticker and date, so reruns match.
+   - An escalated committee result is a vetoed HOLD, never a BUY.
+9. **Common mistakes:**
+   - Looking up the exit at `start`, which gives zero moves. Spot it in `walk_forward`.
+   - Using `random.Random()` with no seed, so reruns differ. Spot it on the constructor.
+   - Treating a PASS with `overridden_by_risk` as a trade. Spot it in `from_committee_result`.
+10. **Verify:** `pytest tests/test_backtest.py -q -k "veto or only_see or entry or holiday or dry or committee"`. Pass: the dry run is repeatable and makes trades; no decision sees a date at or after the exit.
+11. **Known reference issues:** the live committee is not point-in-time. The reference does not pass `as_of` into the committee's fetchers, so a live run with live data is look-ahead biased. Open (ADR-006).
+12. **Recall questions after the stage:**
+    - Why does the dry run exist? <details><summary>Points a good answer must contain</summary>It tests the plumbing for free: dates, costs, vetoes and metrics. Only then should the paid committee run (site 8.3, dry run first).</details>
+    - How is an escalated committee run counted? <details><summary>Points a good answer must contain</summary>As a vetoed HOLD, so no position opens. A failed decision is never treated as a buy.</details>
+13. **Done when:** every test in `test_backtest.py` passes.
+
+### Stage 10.3: The technical seat
+
+1. **Goal:** `committee/seats.py` computes SMA, RSI-14, annualised volatility and a BULLISH, BEARISH or NEUTRAL tilt from a list of closes.
+2. **Files the learner creates or edits:** `app/committee/seats.py`. Copy `code/tests/test_seats.py` unchanged into `tests/`.
+3. **Reference:** `code/app/committee/seats.py:9-12` (`sma`), `15-25` (`rsi`), `28-36` (`annual_volatility`), `39-47` (`technical_tilt`).
+4. **Concepts to look up:** list slicing with negative indices, `zip` over shifted windows, `math.sqrt`, sample variance (`n - 1`), a tuple of booleans added as integers.
+5. **Concept questions before coding:**
+   - Q: Why return `None` for a short history? <details><summary>Answer key (tutor only)</summary>A moving average over fewer points than its window is not the indicator. Returning a number would look like data (site 8.1 on the indicators).</details>
+   - Q: Why is the tilt a rule and not a model call? <details><summary>Answer key (tutor only)</summary>The indicators are numbers and the rule is fixed. The site says to compute them in plain Python, so the same prices always give the same tilt.</details>
+6. **Pseudocode:**
+   1. `sma`: None if too short; else the mean of the last `window` closes.
+   2. `rsi`: take the last `window` daily changes; average the gains and the losses over `window`; flat prices give 50; no losses give 100; else 100 minus 100 over (1 plus gain over loss).
+   3. `annual_volatility`: the last `window` daily returns; sample standard deviation times the square root of 252.
+   4. `technical_tilt`: count how many of (price above SMA50) and (SMA50 above SMA200) hold; 2 is BULLISH, 0 is BEARISH, else NEUTRAL; None averages give NEUTRAL.
+7. **Learner writes:**
+   - [ ] `sma` and `rsi`.
+   - [ ] `annual_volatility`.
+   - [ ] `technical_tilt` with the three outcomes.
+8. **Review checklist (tutor):**
+   - `rsi` returns None when there are fewer than `window + 1` closes.
+   - The loss average uses the absolute value of the down-moves.
+   - `annual_volatility` divides by `window - 1`.
+   - `technical_tilt` returns NEUTRAL when either average is None.
+9. **Common mistakes:**
+   - Dividing the RSI loss by zero when the prices are flat. Spot it: the flat branch must come first.
+   - Using the population variance. Spot it with `test_volatility_matches_the_sample_formula_annualised`.
+   - Forgetting the `* sqrt(252)` annualisation. Spot it on the return line.
+10. **Verify:** `pytest tests/test_seats.py -q`. Pass: all seven tests pass, including RSI 100 on a straight rise and 50 on a flat line.
+11. **Known reference issues:** the seat is not wired into the committee graph. The research node does not call it yet. Open.
+12. **Recall questions after the stage:**
+    - What does RSI 100 mean here? <details><summary>Points a good answer must contain</summary>There were no down-moves in the window, so the loss average is zero. It is an extreme reading, not a forecast.</details>
+    - Why is 252 the annualising factor? <details><summary>Points a good answer must contain</summary>There are about 252 trading days in a year, so a daily standard deviation scales by the square root of 252.</details>
+13. **Done when:** `test_seats.py` passes and a hand check of `sma([1..5], 3)` gives 4.0.
+
+**Phase 10 end.**
+- **Evidence Ledger prompt:** ask the learner to report *Ran & Passed* (`test_backtest.py` and `test_seats.py`), *Read statically* (the harness and the committee mapping), and *Untested* (the live committee on point-in-time data, which is not built).
+- **Four senior interview questions:**
+  1. How would you evaluate a multi-agent trading system honestly? <details><summary>Answer hint</summary>Walk-forward on point-in-time data starting after every model's cutoff; costs included; several runs for the spread; compare with buy-and-hold on Sharpe, drawdown and hit rate (site 8.4 interview answer).</details>
+  2. Why count a quiet week as a zero return? <details><summary>Answer hint</summary>Dropping it makes returns look steadier and inflates Sharpe. The zero is the honest result of a week with no trade.</details>
+  3. What does the dry run prove, and what does it not prove? <details><summary>Answer hint</summary>It proves the plumbing: dates, costs, vetoes and metrics. It says nothing about the committee's quality; 24 trades over three months is not evidence.</details>
+  4. Why does the harness pass only the decision date? <details><summary>Answer hint</summary>So a decision cannot read a future price. Look-ahead bias is the most common backtest error, and the harness removes it by signature.</details>
+
+## Phase 11: Fraud as a debate (extra, site Section 9.4)
+
+Delivers: a redacted case file, two advocates that argue one after the other, a decision node that returns one of four referral labels, and code that routes the label. Done when (PHASES P11): `test_fraud_debate.py` passes: three calls on the happy path; no prompt holds the name or policy number; a wrong side or a label outside the list escalates.
+
+### Stage 11.1: Redaction and the argument models
+
+1. **Goal:** `redact` and `build_case_text` produce a case file with no name or policy number; `FraudArgument` and `Referral` are the schemas.
+2. **Files the learner creates or edits:** `app/claims/fraud_debate.py` (the top half: constants, models, `redact`, `build_case_text`, prompts). Copy `code/tests/test_fraud_debate.py` into `tests/`.
+3. **Reference:** `code/app/claims/fraud_debate.py:16-23` (`REDACTED`, `DATA_NOTE`, `ROUTING`), `26-31` (`FraudArgument`), `34-37` (`Referral`), `51-56` (`redact`), `59-67` (`build_case_text`), `70-83` (`advocate_prompt`), `86-95` (`decision_prompt`).
+4. **Concepts to look up:** `re.sub` with `re.escape` and `re.IGNORECASE`, `pydantic.Field(min_length=1)`, `Literal`, `json.dumps(..., ensure_ascii=False)`.
+5. **Concept questions before coding:**
+   - Q: Why redact before building the prompt rather than after? <details><summary>Answer key (tutor only)</summary>A prompt is sent to a provider; once sent, it cannot be taken back. The only safe point is before the text exists in a prompt (site 9.3 privacy trap).</details>
+   - Q: Why does each argument name the holes in its own case? <details><summary>Answer key (tutor only)</summary>It makes arguments more honest and gives the decision the places where each side is thin (site 9.4).</details>
+   - Q: Why a `Literal` for the referral? <details><summary>Answer key (tutor only)</summary>Pydantic rejects any other label when the reply is parsed. The routing still checks the label too (see Stage 11.2), because a type hint describes and does not enforce at a call.</details>
+6. **Pseudocode:**
+   1. `redact(text, secrets)`: for each non-empty secret, replace every case-insensitive match with the token.
+   2. `build_case_text(claim)`: format the claim facts (no name, no policy number), then redact the name and policy number from the whole text.
+   3. `advocate_prompt(stance, case_text)`: say the goal, the JSON shape with the right position, that evidence comes from the file only, and the data note.
+   4. `decision_prompt`: the four labels, that the verdict is a referral only, the case file and both arguments.
+7. **Learner writes:**
+   - [ ] `ROUTING` dictionary with the four labels.
+   - [ ] `FraudArgument` and `Referral` models.
+   - [ ] `redact` and `build_case_text`.
+   - [ ] `advocate_prompt` and `decision_prompt`.
+8. **Review checklist (tutor):**
+   - `redact` skips empty secrets.
+   - `build_case_text` passes the name and policy number to `redact`, not to the format string.
+   - The advocate prompt names the position the advocate must take.
+   - `Referral.referral` is a `Literal` of exactly four labels.
+   - No prompt string says "fraud" as a verdict.
+9. **Common mistakes:**
+   - Redacting after the prompt is built. Spot it in the order of calls.
+   - Case-sensitive redaction, which misses `SARAH CHEN`. Spot it with `test_redaction_ignores_case`.
+   - A referral label that is not in `ROUTING`. Spot it against the four labels in the `Literal`.
+10. **Verify:** `pytest tests/test_fraud_debate.py -q -k "redact"`. Pass: both redaction tests pass.
+11. **Known reference issues:** none in the README. Read statically: the name is redacted from the case text only; the model's own argument can still echo a name it was not given, so check outputs in review.
+12. **Recall questions after the stage:**
+    - Where is the name removed, and why there? <details><summary>Points a good answer must contain</summary>In `build_case_text`, before any prompt is formatted, so no provider call carries it.</details>
+    - What do the four labels mean? <details><summary>Points a good answer must contain</summary>Strong indicators (refer to SIU), likely fraud (senior review), inconclusive (proceed with care), likely legitimate (clear). None is a finding of fraud.</details>
+13. **Done when:** the two redaction tests pass.
+
+### Stage 11.2: The debate graph and the routing
+
+1. **Goal:** three guarded nodes run in order: fraud advocate, legitimacy advocate, decision; code maps the label to the next step.
+2. **Files the learner creates or edits:** `app/claims/fraud_debate.py` (the bottom half: `make_advocate`, `make_decision`, `build_fraud_debate`, `investigate`).
+3. **Reference:** `code/app/claims/fraud_debate.py:98-107` (`make_advocate`), `110-121` (`make_decision`), `124-138` (`build_fraud_debate`), `141-` (`investigate`).
+4. **Concepts to look up:** `StateGraph`, `TypedDict` with `Annotated[..., operator.add]`, `guarded`, `route_unless_escalated`, `graph.invoke` with `configurable.user_id`.
+5. **Concept questions before coding:**
+   - Q: Why does the decision node refuse to run without both arguments? <details><summary>Answer key (tutor only)</summary>The site's rule: hear both sides before a referral. The check is in code, so a graph edit cannot skip it.</details>
+   - Q: Who decides the next step after a referral? <details><summary>Answer key (tutor only)</summary>Code. `ROUTING[label]` gives the next step. The LLM only picks the label.</details>
+6. **Pseudocode:**
+   1. `make_advocate(llm, stance)`: ask for a `FraudArgument`; raise `ValueError` if the position is the other side; return the argument under its own key.
+   2. `make_decision(llm)`: raise if either argument is missing; ask for a `Referral`; return it with `next_step` from `ROUTING`.
+   3. `build_fraud_debate`: add the three nodes, each guarded with key `claim_id`; start at fraud; each advocate goes on only if not escalated; decide ends the graph.
+   4. `investigate(llm, claim, actor)`: build the initial state with the redacted case text and an empty audit list; invoke with the actor in `configurable`.
+7. **Learner writes:**
+   - [ ] `make_advocate` and `make_decision`.
+   - [ ] `build_fraud_debate` with conditional edges.
+   - [ ] `investigate`.
+8. **Review checklist (tutor):**
+   - Node names (`fraud`, `legitimacy`, `decide`) differ from the state keys (`fraud_argument`, and so on).
+   - The advocate checks its position before returning.
+   - `investigate` sets the actor in config, not in state.
+   - The routing uses `route_unless_escalated`, so an escalated advocate ends the run.
+9. **Common mistakes:**
+   - Naming a node `fraud_argument`, which clashes with the state key. Spot it in `add_node`.
+   - Passing the actor through the case text. Spot it in `investigate`.
+   - Returning the referral without `next_step`. Spot it in `make_decision`.
+10. **Verify:** `pytest tests/test_fraud_debate.py -q`. Pass: all five tests pass, including three calls on the happy path, and five calls when the referral label is refused.
+11. **Known reference issues:** the debate is standalone; it is not in the claims graph. A flagged claim does not pause for it today (DESIGN section 12, item 13). Open.
+12. **Recall questions after the stage:**
+    - How many model calls does a clean debate make, and why? <details><summary>Points a good answer must contain</summary>Three: fraud, legitimacy, decision. Each node is one call, with its own guard.</details>
+    - What stops the decision from declaring fraud? <details><summary>Points a good answer must contain</summary>The labels in `ROUTING` and the prompt rule "you never declare fraud". No label means a finding of fraud.</details>
+13. **Done when:** `test_fraud_debate.py` passes in full.
+
+**Phase 11 end.**
+- **Evidence Ledger prompt:** ask the learner to report *Ran & Passed* (`test_fraud_debate.py`), *Read statically* (the redaction and the routing table), and *Untested* (live advocate quality, and whether the referral is sensible on real files).
+- **Four senior interview questions:**
+  1. Why is the output a referral and not a verdict? <details><summary>Answer hint</summary>Fraud is a legal conclusion with a high bar of proof. A wrongful accusation carries bad-faith risk, so the strongest automated output is a referral that a person acts on (site 9.4).</details>
+  2. How do you keep a name out of the model? <details><summary>Answer hint</summary>Redact before any prompt is built, and test that no captured prompt holds the name. Redaction after the prompt is too late (site 9.3 privacy trap).</details>
+  3. Why is the debate sequential? <details><summary>Answer hint</summary>The defence must answer the prosecution's argument, which only exists after the prosecution has spoken (site 9.4). Parallel debaters would talk past each other.</details>
+  4. What happens when the model returns a label that is not in the list? <details><summary>Answer hint</summary>Pydantic rejects it, the guard retries, and after the limit the run escalates. The type hint describes the label; the parse enforces it.</details>
+
+## Phase 12: Claims controls (extra, site Sections 9.2, 9.3 and 9.5)
+
+Delivers: least privilege enforced on writes, a compliance check before settle, config-driven gates, a deadline check, parallel underwriting checks with timeouts, and the auto worked example. Done when (PHASES P12): `test_access.py`, `test_compliance_and_gates.py`, `test_enrichment.py` and `test_auto_example.py` pass.
+
+### Stage 12.1: Write ownership and the compliance check
+
+1. **Goal:** every node may write only its own keys (enforced by the graph wrapper), and settle refuses to record money when the compliance check fails.
+2. **Files the learner creates or edits:** `app/claims/access.py`, `app/claims/compliance.py`, `app/claims/nodes_final.py` (`make_settle`), `app/claims/graph.py` (the `agent` wrapper). Copy `code/tests/test_access.py` unchanged into `tests/`. Copy the compliance tests from `code/tests/test_compliance_and_gates.py` (the first eight tests).
+3. **Reference:** `code/app/claims/access.py:11` (`SHARED_KEYS`), `14-25` (`DATA_ACCESS`), `26-36` (`OWNED_FIELDS`), `38-41` (`scoped_view`), `44-49` (`write_update`), `52-58` (`enforce_writes`). `code/app/claims/compliance.py:6` (`REQUIRED_NODES`), `9-33` (`validate_record`). `code/app/claims/nodes_final.py:57-61` (the compliance check in settle). `code/app/claims/graph.py:56-57` (the wrapper).
+4. **Concepts to look up:** `frozenset`, set difference `-`, `PermissionError`, `dict.setdefault`, `Decimal(str(...))`, `decimal.InvalidOperation`, the `else` branch of `try`.
+5. **Concept questions before coding:**
+   - Q: Why check writes at the graph and not in each node? <details><summary>Answer key (tutor only)</summary>One wrapper covers every node, so a new node cannot forget the check. The rule lives in one table (site 9.2 least-privilege table).</details>
+   - Q: Why does compliance read the audit trail? <details><summary>Answer key (tutor only)</summary>The audit trail is the record of what ran. A stage that did not run is a stage the approval did not check, whatever the model said (site 9.3).</details>
+   - Q: Why is an approval with `overturn` refused? <details><summary>Answer key (tutor only)</summary>`overturn` means the reviewer reverses a rejection. On an approved claim it has no defined outcome, so the safe answer is an escalation.</details>
+6. **Pseudocode:**
+   1. `SHARED_KEYS`: audit, status, escalation.
+   2. `DATA_ACCESS` and `OWNED_FIELDS`: one entry per node name.
+   3. `write_update(node, update)`: illegal = keys minus the node's owned keys minus shared keys; raise `PermissionError` if any.
+   4. `enforce_writes(name, fn)`: return a wrapper that runs `fn` and passes its update through `write_update`.
+   5. `validate_record(state)`: collect issues: missing audit stages; no reasons; for an approval, a fraud flag, an overturn, or an amount outside 0 to the payer share.
+   6. In `make_settle`, return the escalation before any ledger write when issues exist.
+7. **Learner writes:**
+   - [ ] `SHARED_KEYS`, `DATA_ACCESS`, `OWNED_FIELDS`.
+   - [ ] `scoped_view`, `write_update`, `enforce_writes`.
+   - [ ] `REQUIRED_NODES` and `validate_record`.
+   - [ ] The compliance block in `make_settle` and the wrapper in `build_claims_graph`.
+8. **Review checklist (tutor):**
+   - `proposal` is the only key with two writers, and the test asserts it.
+   - Settle returns status and escalation, never an outcome, when issues exist.
+   - `validate_record` does not call the model.
+   - The amount check uses `Decimal`, and a bad string becomes an issue, not an exception.
+   - The wrapper does not change the update, only checks it.
+9. **Common mistakes:**
+   - Adding `outcome` to shared keys, which lets any node write a settlement. Spot it in `SHARED_KEYS`.
+   - Checking the amount with floats. Spot it with `Decimal(str(...))`.
+   - Raising `ValueError` on a compliance failure inside the guard, which would retry instead of escalating. Spot it in `make_settle`.
+10. **Verify:** `pytest tests/test_access.py tests/test_compliance_and_gates.py -q -k "not gated and not deadline and not default and not fixture and not partial and not rejections"`. Pass: write-ownership and compliance tests pass; `test_only_proposal_has_two_writers` passes.
+11. **Known reference issues:** reads are not filtered; the graph still gives each node the full state. Open (`code/README.md`). The compliance check does not check a policy cap; the reference's `per_claim_cap` appears in the payable step only.
+12. **Recall questions after the stage:**
+    - What happens when settle finds an issue? <details><summary>Points a good answer must contain</summary>It returns status escalated and an escalation record; the route sends the claim to the human queue; no ledger record is written.</details>
+    - Why is `proposal` allowed two writers? <details><summary>Points a good answer must contain</summary>The payable step sets the amount and reasons, and the fraud step adds flags and the hash. Both edit the same proposal, which is why it is the one shared key.</details>
+13. **Done when:** the write-ownership tests and the compliance tests in `test_compliance_and_gates.py` pass.
+
+### Stage 12.2: Config-driven gates, routing and deadlines
+
+1. **Goal:** approvals can be held for a person by config (high value, partial coverage, regulated category), and deadlines are checked by code.
+2. **Files the learner creates or edits:** `app/claims/gates.py`, `app/claims/graph.py` (`make_route_after_fraud`, `build_claims_graph` argument). Copy `code/tests/fixtures/gates.json` unchanged into `tests/fixtures/`.
+3. **Reference:** `code/app/claims/gates.py:12-13` (ACK and RESOLVE days), `16-20` (`Gates`), `23-29` (`load_gates`), `32-44` (`gate_reasons`), `47-56` (`deadline_status`). `code/app/claims/graph.py:22-30` (`make_route_after_fraud`), `53-54` (the `gates` argument).
+4. **Concepts to look up:** `@dataclass(frozen=True)`, `tuple` default values, `json.loads`, closures (a function returned by a function), `LangGraph add_conditional_edges`.
+5. **Concept questions before coding:**
+   - Q: Why put the gate thresholds in JSON? <details><summary>Answer key (tutor only)</summary>The business owns the numbers (ADR-007). A change should be a config edit, reviewed on its own, not a code change.</details>
+   - Q: Why do gates apply to approvals only? <details><summary>Answer key (tutor only)</summary>Rejections already pause for a person, so a gate on a rejection would add nothing (`gate_reasons` returns no reasons for a reject).</details>
+6. **Pseudocode:**
+   1. `Gates`: three fields with the defaults (200000.00, true, empty tuple).
+   2. `load_gates(path)`: parse the JSON into `Gates`, using `parse_amount` for the amount.
+   3. `gate_reasons(state, gates)`: return nothing unless the proposal is an approval; add HIGH_VALUE, PARTIAL_COVERAGE and REGULATED_CATEGORY as they apply.
+   4. `make_route_after_fraud(gates)`: escalate on status; go to human approval on a rejection or any gate reason; else settle.
+   5. `deadline_status(received, today, acknowledged, resolved)`: closed; ack overdue after 15 days unacknowledged; resolve overdue after 45 days; else ok.
+7. **Learner writes:**
+   - [ ] `Gates`, `load_gates`.
+   - [ ] `gate_reasons`.
+   - [ ] `make_route_after_fraud` and the `gates` argument on `build_claims_graph`.
+   - [ ] `deadline_status`.
+8. **Review checklist (tutor):**
+   - `gate_reasons` returns early for a rejection.
+   - The high-value check uses `>` (strictly above).
+   - The router reads gates through the closure, not a global.
+   - `load_gates` rejects a bad amount through `parse_amount`.
+   - `deadline_status` checks resolved before anything else.
+9. **Common mistakes:**
+   - Hard-coding 100000 in the router instead of reading `gates.high_value`. Spot it in `gate_reasons`.
+   - Using `>=`, which pauses an approval at exactly the limit. Spot it on the comparison.
+   - Gating a rejection a second time. Spot it on the first `if`.
+10. **Verify:** `pytest tests/test_compliance_and_gates.py -q -k "gated or default or fixture or partial or rejections or deadlines"`. Pass: the 150000 approval pauses under the fixture gates, settles after uphold, and the four-call count holds.
+11. **Known reference issues:** a gated approval uses the rejection interrupt; its payload still says `rejection_review` (ADR-007). An `overturn` on a gated approval is refused by the compliance check (Stage 12.1). Renaming the payload kind is open.
+12. **Recall questions after the stage:**
+    - Why is a 150000 approval not paused by default but paused by the fixture? <details><summary>Points a good answer must contain</summary>The default high-value gate is 200000; the fixture sets 100000. The threshold is config, so the same claim routes differently by config (ADR-007).</details>
+    - Why does a gate add a pause and not a model call? <details><summary>Points a good answer must contain</summary>The gate is a Python comparison in the router. A pause is the human interrupt, which resumes on the same thread with the hash check.</details>
+13. **Done when:** the gate and deadline tests pass, and the default-gates test still settles the fixture claim without a pause.
+
+### Stage 12.3: Underwriting checks in parallel and the auto worked example
+
+1. **Goal:** `enrich_application` runs checks together with timeouts and a per-state credit rule; `auto_example.py` reproduces the site's payout and fraud score.
+2. **Files the learner creates or edits:** `app/claims/enrichment.py`, `app/claims/auto_example.py`. Copy `code/tests/test_enrichment.py`, `code/tests/test_auto_example.py` and `code/tests/fixtures/auto_claim.json` unchanged.
+3. **Reference:** `code/app/claims/enrichment.py:11` (`TIMEOUT_S`), `14` (`CREDIT_CHECK_ALLOWED`), `19-24` (`_guarded`), `27-41` (`enrich_application`). `code/app/claims/auto_example.py:9-10` (thresholds), `13-14` (`days_between`), `17-33` (`auto_fraud_score`), `36-39` (`auto_payout`).
+4. **Concepts to look up:** `asyncio.gather`, `asyncio.wait_for`, `asyncio.run`, `zip` to pair names with results, `compute_payable` (Phase 1), `date.fromisoformat`.
+5. **Concept questions before coding:**
+   - Q: Why does a timeout become a note and not an error? <details><summary>Answer key (tutor only)</summary>One slow bureau should not stall the application. The note tells a person to review manually, which is the site's graceful degradation (9.5).</details>
+   - Q: Why is the credit rule a config and not a prompt? <details><summary>Answer key (tutor only)</summary>A credit-based score is restricted by law in some states, and the rule must be exact and auditable. A prompt cannot guarantee it.</details>
+   - Q: Why reuse `compute_payable` for the auto payout? <details><summary>Answer key (tutor only)</summary>The deductible, zero co-pay and cap are the same money rules as the health path. One Decimal function keeps the two products consistent.</details>
+6. **Pseudocode:**
+   1. `_guarded(check, timeout)`: await with `wait_for`; any exception becomes a dict with a manual-review status and the exception name.
+   2. `enrich_application`: drop `credit` if the state rule forbids it; run the rest with `gather`; pair names with results; add the skipped note for credit.
+   3. `auto_fraud_score`: add 25, 20 and 15 for the three flags; recommend investigate above 40.
+   4. `auto_payout`: sum the costs as Decimal; call `compute_payable` with a zero co-pay; return the amount.
+7. **Learner writes:**
+   - [ ] `_guarded` and `enrich_application`.
+   - [ ] `days_between`, `auto_fraud_score`.
+   - [ ] `auto_payout`.
+8. **Review checklist (tutor):**
+   - The timeout exception is caught and named, not re-raised.
+   - Credit is not called in a forbidden state.
+   - The results keep the order of the providers.
+   - `auto_payout` uses Decimal from the strings in the fixture.
+   - The fraud score is the sum of the three flags, with no extra weights.
+9. **Common mistakes:**
+   - Catching only `TimeoutError`, so a provider crash stops the gather. Spot it in `_guarded`.
+   - Using `float` for the sum of repair costs. Spot it in `auto_payout`.
+   - Computing days with the wrong sign. Spot it in `days_between` (later minus earlier).
+10. **Verify:** `pytest tests/test_enrichment.py tests/test_auto_example.py -q`. Pass: payout 3800.00, the suspicious variant scores 60, and the slow-provider test returns a manual-review note.
+11. **Known reference issues:** the enrichment checks are stand-ins. The live credit, driving-record and valuation adapters are not written (code README, reference code not written). Open.
+12. **Recall questions after the stage:**
+    - What does the worked example prove, and what does it not prove? <details><summary>Points a good answer must contain</summary>It proves the money and fraud arithmetic on the site's numbers. It does not prove coverage rules, document checks or a full auto decision, which are open.</details>
+    - Why run the checks together? <details><summary>Points a good answer must contain</summary>They do not depend on each other, so the wall-clock time is the slowest check, not the sum (site 9.5).</details>
+13. **Done when:** the enrichment and auto tests pass.
+
+**Phase 12 end.**
+- **Evidence Ledger prompt:** ask the learner to report *Ran & Passed* (`test_access.py`, `test_compliance_and_gates.py`, `test_enrichment.py`, `test_auto_example.py`), *Read statically* (the write table and the gate routes), and *Untested* (live bureau calls, a real auto file, and the retention purge, which is not built).
+- **Four senior interview questions:**
+  1. How do you make an agent pipeline regulator-ready? <details><summary>Answer hint</summary>Rules for money and blocking decisions, least-privilege writes, an append-only redacted log, a compliance gate with veto, configurable human gates, deadline tracking, invariant tests, and referrals not verdicts (site 9.5 interview answer).</details>
+  2. Why does a timeout on one credit check become a note? <details><summary>Answer hint</summary>One slow provider must not stall the application. The note sends the case to a person, which is safer than a guessed score (site 9.5).</details>
+  3. Where do the gate thresholds live, and who changes them? <details><summary>Answer hint</summary>In `gates.json`, owned by the business (ADR-007). A change is a config edit that can be reviewed alone.</details>
+  4. Why does compliance read the audit trail rather than the model's text? <details><summary>Answer hint</summary>The audit trail records what ran. The model's text can say anything. A missing stage is a fact the check can test (site 9.3).</details>
+
+## Phase 13: Tracing, budgets and limits (extra, site Section 7.4)
+
+Delivers: a token bucket for mechanical rate limits, a circuit breaker, a correlation id with a call budget that stops the model, and exact cost arithmetic. Done when (PHASES P13): `test_limits_and_trace.py` passes, including the budget test in the claims graph.
+
+### Stage 13.1: Token bucket and circuit breaker
+
+1. **Goal:** `limits.py` allows a rate of calls with bursts, and stops calling a provider after repeated failures until a cooldown passes.
+2. **Files the learner creates or edits:** `app/core/limits.py`. Copy the first three tests of `code/tests/test_limits_and_trace.py` (the bucket and breaker tests) into `tests/`.
+3. **Reference:** `code/app/core/limits.py:13-30` (`TokenBucket`), `33-34` (`CircuitOpen`), `37-45` (`CircuitBreaker.__init__`), `48-60` (`call`).
+4. **Concepts to look up:** `time.monotonic`, injected clock parameter, `typing.TypeVar`, `Callable[[], T]`, `try`/`except` with re-raise.
+5. **Concept questions before coding:**
+   - Q: Why inject the clock? <details><summary>Answer key (tutor only)</summary>Tests move time forward with a fake clock. No test sleeps, so the suite stays fast and repeatable.</details>
+   - Q: Why does a failed trial call reopen the circuit at once? <details><summary>Answer key (tutor only)</summary>The trial is the proof that the provider is back. If it fails, the breaker must not allow more calls until the cooldown ends again.</details>
+6. **Pseudocode:**
+   1. `TokenBucket.allow(cost)`: refill by elapsed time times rate, capped at capacity; if tokens cover the cost, spend it and return True; else False.
+   2. `CircuitBreaker.call(fn)`: if open and within the cooldown, raise `CircuitOpen`; run `fn`; on failure count it, and open when the count reaches the threshold or when this was a trial; on success reset.
+7. **Learner writes:**
+   - [ ] `TokenBucket` with `allow`.
+   - [ ] `CircuitOpen` and `CircuitBreaker` with `call`.
+8. **Review checklist (tutor):**
+   - Refill uses elapsed time, not a call count.
+   - `allow` returns a bool, never raises.
+   - `call` re-raises the original exception after counting it.
+   - A success resets both the count and the open time.
+9. **Common mistakes:**
+   - Calling `time.monotonic()` inside the methods instead of the injected clock. Spot it by grepping `time.`.
+   - Forgetting to reset `failures` on success. Spot it at the end of `call`.
+   - Swallowing the provider exception. Spot it in the `except` block.
+10. **Verify:** `pytest tests/test_limits_and_trace.py -q -k "bucket or circuit"`. Pass: the bucket allows a burst of two and refills after one second; the breaker opens after three failures; a failed trial reopens.
+11. **Known reference issues:** neither class is wired into a graph. The site's mechanical rate-limit example is covered by the class only. Open.
+12. **Recall questions after the stage:**
+    - When does the breaker let a call through after opening? <details><summary>Points a good answer must contain</summary>After the cooldown has passed, one trial call. Success closes it; failure reopens it at once.</details>
+    - What does a token bucket allow that a fixed window does not? <details><summary>Points a good answer must contain</summary>A short burst up to the capacity, then a steady rate. A fixed window allows a double burst across a window edge.</details>
+13. **Done when:** the bucket and breaker tests pass with the fake clock.
+
+### Stage 13.2: The call budget and the trace
+
+1. **Goal:** `CallTrace` counts model calls per run under one correlation id, raises `BudgetExceeded` before the call that goes over, and sums token usage.
+2. **Files the learner creates or edits:** `app/core/trace.py`. Copy `code/tests/test_limits_and_trace.py` (the cost and budget tests) into `tests/`.
+3. **Reference:** `code/app/core/trace.py:15-16` (`BudgetExceeded`), `19-28` (`CallTrace.__init__`), `30-34` (`_start`), `36-40` (chat and plain start hooks), `42-51` (`on_llm_end`), `53-55` (`summary`), `58-61` (`estimate_cost`), `64-66` (`dump_events`).
+4. **Concepts to look up:** `langchain_core.callbacks.BaseCallbackHandler`, `raise_error`, `uuid.uuid4`, `Decimal.quantize`, `json.dumps(sort_keys=True)`, `usage_metadata`.
+5. **Concept questions before coding:**
+   - Q: Why is the budget checked before the call is counted and sent? <details><summary>Answer key (tutor only)</summary>A call over the budget must never reach the provider. The check is the gate, and the count follows only if the gate is open.</details>
+   - Q: Why `raise_error = True`? <details><summary>Answer key (tutor only)</summary>By default LangChain logs and ignores a callback error. The budget must stop the run, so the error has to reach the node.</details>
+   - Q: Why keep prices as arguments to `estimate_cost`? <details><summary>Answer key (tutor only)</summary>Prices change by model and date. The code does not guess a price; the learner takes it from the provider's page on the day (DESIGN section 11).</details>
+6. **Pseudocode:**
+   1. `CallTrace.__init__`: correlation id (given or generated), budget, zero counts, an empty event list.
+   2. `_start(run_id)`: if calls are at the budget, raise `BudgetExceeded`; else count, and append a start event with the id.
+   3. `on_chat_model_start` and `on_llm_start`: call `_start`.
+   4. `on_llm_end(response)`: read usage from the first message if present; add tokens; append an end event. A plain completion has no usage, so zeros.
+   5. `estimate_cost`: tokens times price per million, summed in Decimal, divided by a million, quantized to four places.
+   6. `dump_events`: one sorted JSON object per line.
+7. **Learner writes:**
+   - [ ] `BudgetExceeded` and `CallTrace` with `raise_error`.
+   - [ ] `_start`, the two start hooks and `on_llm_end`.
+   - [ ] `estimate_cost` and `dump_events`.
+8. **Review checklist (tutor):**
+   - The budget check is before `calls += 1`.
+   - `raise_error = True` is a class attribute.
+   - `on_llm_end` never raises on a plain completion.
+   - `estimate_cost` takes prices as arguments.
+   - Every event carries the correlation id.
+9. **Common mistakes:**
+   - Counting before the check, so a refused call is counted. Spot it in `_start`.
+   - Missing `raise_error`, so the budget is logged and ignored. Spot it on the class.
+   - A float in `estimate_cost`. Spot it with `Decimal(input_tokens)`.
+10. **Verify:** `pytest tests/test_limits_and_trace.py -q -k "budget or cost"`. Pass: the budget test shows two model calls and the escalation names the budget; the cost test gives 0.3000. Live check (not run): the callback reaches calls made inside a node (ADR-005).
+11. **Known reference issues:** whether LangChain passes run callbacks into a model call made inside a node is assumed, not checked. The budget test is the first check; if it fails, pass the callbacks explicitly in the node. Open (`code/README.md`). The OpenTelemetry and Langfuse export is not written (live collector). Open.
+12. **Recall questions after the stage:**
+    - Why does a budget stop the model and not only the log? <details><summary>Points a good answer must contain</summary>The error is raised before the provider is called, and `raise_error` lets it reach the guard, which escalates. Nothing is sent over the budget.</details>
+    - What does the correlation id buy you? <details><summary>Points a good answer must contain</summary>Every event of one run carries the same id, so a regulator or an engineer can rebuild the chain from scattered logs (site 7.4).</details>
+13. **Done when:** the budget and cost tests pass, and the first event of each run carries the correlation id.
+
+**Phase 13 end.**
+- **Evidence Ledger prompt:** ask the learner to report *Ran & Passed* (`test_limits_and_trace.py`), *Read statically* (the budget check order and the callback hooks), and *Untested* (whether callbacks reach nested model calls on the live provider, and the OpenTelemetry export, which is not built).
+- **Four senior interview questions:**
+  1. How do you stop a runaway agent from running up the bill? <details><summary>Answer hint</summary>A per-run call budget checked before each call, a token budget per agent, and an escalation when it is used up. The budget is a gate, so a retry cannot exceed it (site 7.4).</details>
+  2. Why a circuit breaker as well as retries? <details><summary>Answer hint</summary>Retries help a blip; a breaker stops the calls when the provider is down, so the run fails fast and alerts ops instead of queuing failures (site 7.4).</details>
+  3. What does a correlation id give an auditor that per-agent logs do not? <details><summary>Answer hint</summary>One chain for the whole request across agents, tools and retries. Scattered logs cannot be joined without it.</details>
+  4. Why keep prices out of the code? <details><summary>Answer hint</summary>Prices change by model and date. The cost is a function of tokens and a price the learner takes on the day, so the code never gives a stale number (DESIGN section 11).</details>
+
+

@@ -4,6 +4,19 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+MAX_QUESTION_CHARS = 500  # DESIGN F1
+
+
+def check_question(text: str) -> str:
+    """Return the stripped question, or raise ValueError before any model or search call is made.
+    The error names the length and the limit, and never echoes the question."""
+    cleaned = (text or "").strip()
+    if not cleaned:
+        raise ValueError("the research question is empty")
+    if len(cleaned) > MAX_QUESTION_CHARS:
+        raise ValueError(f"the research question is {len(cleaned)} characters; the limit is {MAX_QUESTION_CHARS}")
+    return cleaned
+
 
 class ResearchPlan(BaseModel):
     """The planner's JSON reply. At most five sub-questions; anything else fails validation."""

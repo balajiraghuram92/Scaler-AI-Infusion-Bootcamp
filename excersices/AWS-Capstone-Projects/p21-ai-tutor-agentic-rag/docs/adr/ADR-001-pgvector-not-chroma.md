@@ -2,6 +2,8 @@
 
 Status: accepted (26 Nov 2026). Course step replaced.
 
+Site scope (27 Nov 2026): the site's ChromaDB step is replaced the same way. The docs tutor stores its vectors in a `doc_chunks` table (search/pg_docs.py); its keyword side is BM25 in memory (ADR-006), not Postgres full-text.
+
 ## Context
 
 The course uses ChromaDB as a local vector store. This tutor needs three kinds of data in one place: lesson chunks (shared), per-user notes (private, filtered by `owner_id`), and chat threads (checkpointed by LangGraph). The learner already runs PostgreSQL with pgvector for Trip Buddy, and the learner's Azure path is Azure Database for PostgreSQL Flexible Server.

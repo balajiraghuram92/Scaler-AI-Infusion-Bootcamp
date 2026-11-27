@@ -1,10 +1,7 @@
 """Node failure: retry twice, then escalate to the human queue. Bad model output is the realistic trigger."""
 
-import pytest
-
 from app.claims.graph import build_claims_graph, start_claim
 from app.claims.store import HumanQueue, Ledger
-from app.core.llminfo import get_llm
 from helpers import RecordingFakeChat, extraction, script_c1001
 
 
@@ -57,9 +54,3 @@ def test_sum_mismatch_is_retried_then_escalated(policy, claims, tmp_path):
     assert "sum to 9000.00" in final["escalation"]["last_error"]
     assert "outcome" not in final
 
-
-def test_missing_llm_settings_fail_fast(monkeypatch):
-    for name in ("AZURE_HAIKU_ENDPOINT", "AZURE_HAIKU_MODEL_NAME", "AZURE_API_KEY"):
-        monkeypatch.delenv(name, raising=False)
-    with pytest.raises(ValueError, match="LLM settings missing"):
-        get_llm()

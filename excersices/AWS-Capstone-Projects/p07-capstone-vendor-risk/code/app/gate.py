@@ -33,6 +33,8 @@ def decide(review: RiskReview, *, reviewer_id: str, decision: str, payload_hash:
         raise ValueError("a reviewer id is required")
     if reviewer_id == review.user_id:
         raise ValueError("the requester cannot approve or reject their own review")
+    if review.outcome == "BLOCKED" and decision == "approved":
+        raise ValueError("a BLOCKED review cannot be approved")  # site brief rule, enforced here too (ADR-005)
     expected = payload_hash_of(review)
     if not hmac.compare_digest(payload_hash.encode("utf-8"), expected.encode("utf-8")):
         raise ValueError("payload hash does not match this review; decide on the content that was shown")

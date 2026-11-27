@@ -18,11 +18,15 @@ EXPECTED_CALLS = {
     "direct": 1,
     "chain_of_thought": 1,
     "self_refine": 2,
+    "self_consistency": 5,
     "react": 11,
+    "critic": 1,
     "reflexion": 1,
     "tree_of_thoughts": 5,
     "plan_execute": 7,
 }
+# Hand-checked surprise % for the fixture (see tests/test_tools.py EXPECTED_SURPRISE). Kept here so fakes never import app code.
+SURPRISE = {"QBRX": "8.00", "ZHLF": "5.00", "TQNL": "-2.00", "MRDK": "-2.00", "KSTQ": "-8.00"}
 
 
 class ProviderDown(BaseChatModel):
@@ -97,6 +101,13 @@ def plan_script(key: AnswerKey, plan_reply: str | None = None) -> list[str]:
     return [plan, *notes, perfect_answer(key)]
 
 
+def claimed_answer(key: AnswerKey, surprise: dict[str, str] | None = None) -> str:
+    """A draft that also claims each company's surprise %, as the CRITIC paradigm asks for."""
+    return json.dumps(
+        {"ranking": key_ids(key), "calls": dict(key.calls), "surprise_pct": surprise or SURPRISE}
+    )
+
+
 def script_for(name: str, key: AnswerKey) -> list[str]:
     """The shortest script that reaches the key for each paradigm."""
     perfect = perfect_answer(key)
@@ -106,6 +117,10 @@ def script_for(name: str, key: AnswerKey) -> list[str]:
         return [f"Surprise % per company is worked out above. FINAL: {perfect}"]
     if name == "self_refine":
         return [perfect, ACCEPT]
+    if name == "self_consistency":
+        return [perfect] * 5  # five samples, all agree
+    if name == "critic":
+        return [claimed_answer(key)]  # claims match the source, so the check is clean on the first draft
     if name == "react":
         return react_script(key_ids(key), perfect)
     if name == "tree_of_thoughts":

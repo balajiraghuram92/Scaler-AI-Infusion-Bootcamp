@@ -16,4 +16,4 @@ Option 2. `finance/decision.py` holds a threshold table. SELL if return on equit
 ## Consequences
 - Deterministic and unit-tested with boundary cases (exact-equal values fall on a stated side).
 - The thresholds are a business choice, not a model choice. They are illustrative for a fictional company and are not investment advice.
-- The model can still write a wrong number in the rationale. A number check against the ratio set is a live eval in DESIGN.md section 10, not an offline test.
+- The model can still write a wrong number or a wrong reason in the rationale. `finance/guards.py` (`unsupported_numbers`) reports every number in the PM text that no fact supports, offline and in code. It checks numbers only, not meaning, so the reasoning check stays a live eval (DESIGN.md section 10).

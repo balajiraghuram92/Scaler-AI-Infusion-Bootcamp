@@ -38,3 +38,12 @@ def risk_stance(m: dict[str, Decimal]) -> str:
     if m["debt_to_equity"] <= Decimal("0.5") and m["quality_score"] >= Decimal("60"):
         return POSITIVE
     return NEUTRAL
+
+
+def sentiment_stance(m: dict[str, Decimal]) -> str:
+    """Added in P9. Reads the average headline score from news.summarise (between -1 and +1)."""
+    if m["avg_score"] > Decimal("0.15"):
+        return POSITIVE
+    if m["avg_score"] < Decimal("-0.15"):
+        return NEGATIVE
+    return NEUTRAL

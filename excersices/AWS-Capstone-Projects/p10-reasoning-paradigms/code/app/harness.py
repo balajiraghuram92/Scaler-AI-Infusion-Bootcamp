@@ -1,4 +1,4 @@
-"""Run all seven paradigms on one task, score each against the answer key, print a table.
+"""Run all nine desk paradigms on one task, score each against the answer key, print a table.
 
 Run with: python -m app.harness   (live run: needs code/.env, see code/README.md)
 """
@@ -18,6 +18,7 @@ from app.paradigms import PARADIGMS
 
 ModelFactory = Callable[[str], BaseChatModel]
 LIVE_MAX_TOKENS = 800
+SAMPLING_TEMPERATURE = 0.8  # self-consistency needs the five paths to differ (site 6.3)
 
 
 class Row(BaseModel):
@@ -63,7 +64,9 @@ def format_table(rows: list[Row], prices: Prices) -> str:
     return "\n".join(lines)
 
 
-def _live_model(_name: str) -> BaseChatModel:
+def _live_model(name: str) -> BaseChatModel:
+    if name == "self_consistency":
+        return get_llm(max_tokens=LIVE_MAX_TOKENS, temperature=SAMPLING_TEMPERATURE)
     return get_llm(max_tokens=LIVE_MAX_TOKENS)
 
 

@@ -7,6 +7,7 @@ from langgraph.types import interrupt
 from pydantic import ValidationError
 
 from app import config, prompts
+from app.alert import churn_verdict
 from app.core.llminfo import enquire_llm
 from app.schemas import ChurnNarrative, ChurnReport, RunSettings, ScoreNarrative, ScoreReport, VocNarrative, VocReport
 from app.state import NPSState
@@ -92,8 +93,12 @@ class AnalystNodes:
         rates = state["settings"]["rates"]  # assumptions come from settings, never from the LLM
         risk = require_ok(get_revenue_at_risk(rates))
         flags = require_ok(find_score_comment_mismatches())
-        facts = {"total_at_risk_lakh": risk["total_at_risk_lakh"], "by_product": risk["by_segment"],
+        nps_by_product = require_ok(get_nps_by_segment("product"))["segments"]
+        verdict = churn_verdict(risk["total_at_risk_lakh"], risk["total_revenue_lakh"])
+        facts = {"total_at_risk_lakh": risk["total_at_risk_lakh"], "risk_verdict": verdict,
+                 "by_product": risk["by_segment"],
                  "by_group": risk["by_group"], "assumptions": risk["assumptions"],
+                 "nps_by_product": nps_by_product,
                  "data_quality_flags": flags["rows"], "flag_count": flags["count"],
                  "nps_if_low_scores_meant_10": flags["nps_if_low_scores_meant_10"]}
         narrative = enquire_llm(self.model, prompts.CHURN_SYSTEM,
@@ -102,7 +107,7 @@ class AnalystNodes:
             total_at_risk_lakh=risk["total_at_risk_lakh"], by_product=risk["by_segment"],
             by_group=risk["by_group"], data_quality_flags=flags["rows"],
             nps_if_low_scores_meant_10=flags["nps_if_low_scores_meant_10"],
-            assumptions=risk["assumptions"], loud_vs_costly=narrative.loud_vs_costly,
-            summary=narrative.summary,
+            assumptions=risk["assumptions"], nps_by_product=nps_by_product, risk_verdict=verdict,
+            loud_vs_costly=narrative.loud_vs_costly, summary=narrative.summary,
         )
         return {"churn_report": report.model_dump()}

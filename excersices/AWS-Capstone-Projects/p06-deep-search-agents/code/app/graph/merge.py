@@ -1,16 +1,19 @@
-"""Merge node: assign source ids, resolve supersession, compute one verdict per check. No I/O and no model call."""
+"""Merge node: one source per URL, copies grouped under their origin, supersession and conflicts resolved, then one verdict per
+check. No I/O and no model call. Runs after every round, over everything read so far."""
 from collections.abc import Callable
 
 from app.checks.conflicts import resolve_conflicts
 from app.checks.verdicts import compute_verdict
-from app.graph.deps import Deps
 from app.graph.state import DiligenceState
 from app.results import SourceRecord
 from app.schemas import PageRecord
+from app.sources.copies import origin_domains
 
 
 def assign_sources(
-    pages: list[PageRecord], tier_of: Callable[[str], int]
+    pages: list[PageRecord],
+    tier_of: Callable[[str], int],
+    origin_of: dict[str, str],
 ) -> tuple[list[SourceRecord], dict[str, str]]:
     """One source per URL. Ids follow sorted URLs, so the same run always numbers its sources the same way."""
     by_url: dict[str, list[PageRecord]] = {}
@@ -20,32 +23,43 @@ def assign_sources(
     ids: dict[str, str] = {}
     for index, url in enumerate(sorted(by_url), start=1):
         records = by_url[url]
-        ids[url] = f"S{index}"
         first = records[0]
+        ids[url] = f"S{index}"
         sources.append(
             SourceRecord(
                 source_id=f"S{index}",
                 url=url,
                 domain=first.domain,
+                origin=origin_of.get(url, first.domain),
                 tier=tier_of(first.domain),
                 published=first.published,
                 fetched=first.fetched,
                 check_ids=sorted({r.check_id for r in records}),
+                status=first.status,
+                identity=first.identity,
                 stripped=max(r.stripped for r in records),
             )
         )
     return sources, ids
 
 
-def make_merge_node(deps: Deps):
+def make_merge_node(deps):
     def merge(state: DiligenceState) -> dict:
-        sources, ids = assign_sources(state.get("pages", []), deps.trust.tier_of)
-        claims = [c.model_copy(update={"source_id": ids[c.url]}) for c in state.get("claims", [])]
+        pages = state.get("pages", [])
+        origin_of = origin_domains([p for p in pages if p.status == "used"], deps.tier_of) if deps.validate else {}
+        sources, ids = assign_sources(pages, deps.tier_of, origin_of)
+        claims = [
+            c.model_copy(update={"source_id": ids[c.url], "origin": origin_of.get(c.url, c.domain)})
+            for c in state.get("claims", [])
+        ]
         resolved = resolve_conflicts(claims)
         verdicts = [
-            compute_verdict(check, [c for c in resolved if c.check_id == check.id])
-            for check in state["checks"]
+            compute_verdict(check, [c for c in resolved if c.check_id == check.id]) for check in state["checks"]
         ]
-        return {"sources": sources, "resolved": resolved, "verdicts": verdicts}
+        trace = [
+            {"step": "verdict", "check": v.check_id, "verdict": v.verdict, "confidence": v.confidence}
+            for v in verdicts
+        ]
+        return {"sources": sources, "resolved": resolved, "verdicts": verdicts, "trace": trace}
 
     return merge

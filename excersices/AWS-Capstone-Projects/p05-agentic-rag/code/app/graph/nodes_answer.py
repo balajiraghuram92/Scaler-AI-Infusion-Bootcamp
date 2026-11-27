@@ -39,6 +39,7 @@ def generate(state: AgentState, deps: Deps) -> dict:
         ROLE_GENERATOR,
         GENERATOR_RULES,
         generator_payload(state["question"], state.get("evidence", []), state.get("feedback", "")),
+        deps.gate,
     )
     try:
         draft: DraftAnswer | None = parse_model(raw, DraftAnswer)
@@ -63,7 +64,8 @@ def grade_grounding(state: AgentState, deps: Deps) -> dict:
     draft = state["draft"]
     ids = set(cited_ids(draft))
     cited = [p for p in state.get("evidence", []) if p.passage_id in ids]
-    raw = ask(deps.llm, ROLE_GROUNDING, GROUNDING_RULES, grounding_payload(draft, cited))
+    payload = grounding_payload(draft, cited)
+    raw = ask(deps.llm, ROLE_GROUNDING, GROUNDING_RULES, payload, deps.gate)
     grounded = parse_grade(raw).verdict == "yes"
     return {
         "grounded": grounded,
@@ -78,6 +80,7 @@ def grade_answer(state: AgentState, deps: Deps) -> dict:
         ROLE_ANSWER_GRADER,
         ANSWER_RULES,
         answer_payload(state["question"], answer_text(state["draft"])),
+        deps.gate,
     )
     answers = parse_grade(raw).verdict == "yes"
     return {

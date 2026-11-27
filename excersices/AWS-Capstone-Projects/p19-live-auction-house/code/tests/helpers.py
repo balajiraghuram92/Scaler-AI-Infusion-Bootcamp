@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from datetime import datetime
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -42,3 +45,8 @@ def unpublished_count(session_factory: sessionmaker[Session]) -> int:
 def orders_for(session_factory: sessionmaker[Session], auction_id: int) -> list[Order]:
     with session_factory() as session:
         return list(session.scalars(select(Order).where(Order.auction_id == auction_id)))
+
+
+def fixed_clock(when: datetime) -> Callable[[], datetime]:
+    """A clock that always reads `when`. Services take a clock, not a timestamp, for the bid path."""
+    return lambda: when

@@ -1,7 +1,8 @@
 {
-  "_label": "FICTIONAL. Hand-labelled verdicts for the Cobalt Remit fixture. Used by test_eval.py and test_verdicts.py.",
+  "_label": "FICTIONAL. Hand-labelled verdicts per check id for the NimbusPay fixture. Used by test_run.py and test_eval.py.",
   "c1": "verified",
-  "c2": "verified",
+  "c2": "contradicted",
   "c3": "contradicted",
-  "c4": "unknown"
+  "c4": "unknown",
+  "c5": "contradicted"
 }

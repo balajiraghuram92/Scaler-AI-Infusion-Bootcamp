@@ -28,4 +28,5 @@ def get_llm(max_tokens: int = 400) -> BaseChatModel:
         base_url=endpoint,
         max_tokens=max_tokens,
         temperature=0,
+        default_request_timeout=30.0,  # no model call may hang forever; verify the kwarg name on first install
     )

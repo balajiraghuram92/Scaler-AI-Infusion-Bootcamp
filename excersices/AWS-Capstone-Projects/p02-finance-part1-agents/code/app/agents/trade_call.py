@@ -1,9 +1,13 @@
-"""Three-agent trade call: bull analyst, bear analyst, portfolio manager. The stance is set in Python; the model writes words."""
+"""Three-agent trade call: bull analyst, bear analyst, portfolio manager. The stance and watchlist are set in Python.
+
+The model writes words. An output guardrail reports any number in the PM's words that no fact supports.
+"""
 
 from langchain_core.runnables import Runnable
 
 from app.core.llm_calls import InvalidReply, ask_json, ask_text
-from app.finance.decision import stance_from_ratios
+from app.finance.decision import stance_from_ratios, watchlist
+from app.finance.guards import unsupported_numbers
 from app.finance.prompts import analyst_prompt, format_ratios, pm_prompt
 from app.finance.retriever import latest_year, ratios_for_year
 from app.finance.schemas import PMNotes, TradeCall
@@ -28,8 +32,9 @@ def bear_analyst(state: CallState, *, llm: Runnable) -> dict:
 
 
 def portfolio_manager(state: CallState, *, llm: Runnable) -> dict:
-    year = latest_year(state["ratios"])
-    stance = stance_from_ratios(ratios_for_year(state["ratios"], year))  # Python decides
+    latest = ratios_for_year(state["ratios"], latest_year(state["ratios"]))
+    stance = stance_from_ratios(latest)  # Python decides
+    watch = watchlist(latest)  # Python decides
     prompt = pm_prompt(
         stance,
         format_ratios(state["ratios"]),
@@ -40,7 +45,17 @@ def portfolio_manager(state: CallState, *, llm: Runnable) -> dict:
     try:
         notes = ask_json(llm, prompt, PMNotes)
     except InvalidReply as exc:
-        call = TradeCall(stance=stance, rationale="No rationale: the model reply was invalid.", key_risk="Unknown")
+        call = TradeCall(
+            stance=stance,
+            rationale="No rationale: the model reply was invalid.",
+            key_risk="Unknown",
+            watchlist=watch,
+        )
         return {"trade_call": call.model_dump(), "warnings": [f"PM rationale skipped: {exc}"]}
-    call = TradeCall(stance=stance, rationale=notes.rationale, key_risk=notes.key_risk)
-    return {"trade_call": call.model_dump()}
+    facts = format_ratios(state["ratios"]) + state.get("bull_case", "") + state.get("bear_case", "")
+    unsupported = unsupported_numbers(f"{notes.rationale} {notes.key_risk}", facts)
+    call = TradeCall(stance=stance, rationale=notes.rationale, key_risk=notes.key_risk, watchlist=watch)
+    update: dict = {"trade_call": call.model_dump()}
+    if unsupported:
+        update["warnings"] = [f"PM text has numbers not found in the facts: {', '.join(unsupported)}"]
+    return update

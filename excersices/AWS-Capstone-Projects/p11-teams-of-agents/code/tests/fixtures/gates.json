@@ -1,0 +1,6 @@
+{
+  "_note": "FICTIONAL example gate config for the health pipeline. Changing a value here changes routing, not code.",
+  "high_value": "100000.00",
+  "review_partial_coverage": true,
+  "regulated_categories": ["day_care"]
+}

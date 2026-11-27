@@ -3,12 +3,12 @@
 How to use: one stage per tutoring turn group. Do the stages in order. Never skip "Learner writes" or "Review checklist". Keep the answer keys hidden until the learner has answered.
 
 - Learner folder: `excersices/Capstone-Practice/p18-inventory-github-actions/`. Mirror the reference layout inside it: `code/.github/workflows/`, `code/tests/`, `code/requirements.txt`. All "Files" paths are relative to the learner folder.
-- Reference: `excersices/AWS-Capstone-Projects/p18-inventory-github-actions/code/`. All "Reference" paths and line numbers are relative to that folder. The reference was never run, so it can be wrong. Read the "Known reference issues" line of each stage before the learner runs anything.
+- Reference: `excersices/AWS-Capstone-Projects/p18-inventory-github-actions/code/`. All "Reference" paths and line numbers are relative to that folder. The line numbers were read on 27 Nov 2026 after the fix pass. The reference was never run, so it can be wrong. Read the "Known reference issues" line of each stage before the learner runs anything.
 - The workflows build images from p15 (app) and p17 (Dockerfiles), and update the apps that p17 created. Read p17's `docs/STAGES.md` first, and finish p17 phases 0 to 6 before phase 4 here.
-- The reference workflows use paths from the repo root (`deploy.yml:22-23`). The learner's copy must point at the learner's own folders, or the reference paths must be kept in a repo that has the same layout.
+- The reference workflows read the project root from the `CAPSTONE_ROOT` repository variable (`deploy.yml:27`). Set it to the folder, from the repo root, that holds the learner's p15 and p17 folders. Without it, the pre-flight check stops the run (stage 4.1).
 
 **Cost rule (read before every stage).**
-- Azure: the resources built by p17 bill while they exist (PostgreSQL B1ms is the largest cost, DESIGN section 11 of p17). A push to `main` updates live apps. Each session that touches Azure ends with teardown.
+- Azure: the resources built by p17 bill while they exist (PostgreSQL B1ms is the largest cost, p17 DESIGN section 11). A push to `main` that changes app code updates live apps. Each session that touches Azure ends with teardown.
 - Teardown: the right-word run of `destroy-inventory` (phase 5, on a throwaway environment only), or `bash code/deploy/99-teardown.sh` from the p17 folder. Stopping means teardown. The next session starts again from p17 scripts 01 to 06, which costs about 40 minutes each time. That is the price of not leaving resources running.
 - GitHub: hosted runner minutes. Check the plan's included minutes for the repository's visibility (DESIGN section 11).
 - Read-only and offline stages change nothing in Azure. End those with a check that the group state is what you expect (`az group exists --name "$AZ_RESOURCE_GROUP"`).
@@ -23,15 +23,15 @@ How to use: one stage per tutoring turn group. Do the stages in order. Never ski
 <details><summary>Answer key (tutor only)</summary>
 
 1. A client secret is long-lived, must be rotated by hand, and works from anywhere it is read (`docs/adr/ADR-001-oidc-over-client-secret.md:17`). OIDC issues a short-lived token per run.
-2. Issuer, audience and subject. A different branch, repository or environment gives a different subject, so the login fails. The error names no subject (ADR-001 line 24).
-3. Pasting `${{ inputs.confirm }}` into a shell script lets the typed text run as shell code. Through `env:`, the text is only data (`destroy.yml:27-28`, DESIGN section 8).
-4. YAML 1.1 reads the bare key `on` as the boolean `True`. GitHub reads it as text. `triggers()` at `tests/test_workflows.py:24-25` handles both.
+2. Issuer, audience and subject. A different branch, repository or environment gives a different subject, so the login fails. The error names no subject (`docs/adr/ADR-001-oidc-over-client-secret.md:24`).
+3. Pasting `${{ inputs.confirm }}` into a shell script lets the typed text run as shell code. Through `env:`, the text is only data (`destroy.yml:36-37`, DESIGN section 8).
+4. YAML 1.1 reads the bare key `on` as the boolean `True`. GitHub reads it as text. `triggers()` at `tests/test_workflows.py:37-38` handles both.
 
 </details>
 
 ## Phase 0: Read and copy
 
-Delivers: you can say what each `uses:` and `run:` line does, and the workflow files sit at the repo root. Done when: you can explain each line, and `ls .github/workflows` at the repo root lists two files.
+Delivers: you can say what each `uses:` and `run:` line does, and the workflow files sit at the repo root. Done when: you can explain each block, and `ls .github/workflows` at the repo root lists two files.
 
 ### Stage 0.1: Read deploy.yml line by line
 
@@ -39,9 +39,9 @@ Delivers: you can say what each `uses:` and `run:` line does, and the workflow f
 
 **Files the learner creates or edits:** none. The learner keeps notes.
 
-**Reference:** `code/.github/workflows/deploy.yml:1-64`. Blocks: trigger 5-7, permissions 9-11, concurrency 13-15, env 17-23, job 25-28, checkout 30-31, login 33-38, build and push 40-51, update api 53-56, update web 58-59, smoke test 61-64.
+**Reference:** `code/.github/workflows/deploy.yml:1-155`. Blocks: header 1-3, name 5, trigger 7-16 (push with paths, workflow_dispatch), permissions 18-20, concurrency 22-24, env 26-33, job 35-39, checkout 40-41, pre-flight 43-69, login 71-76, build and push 78-89, update api 91-94, update web 96-97, smoke test 99-120, summary 122-131, diagnostics 133-155.
 
-**Concepts to look up:** `on: push: branches`, top-level `permissions`, `id-token: write`, `concurrency.group`, `cancel-in-progress`, `env:`, `${{ vars.NAME }}`, `${{ secrets.NAME }}`, `uses:` versus `run:`, `$GITHUB_SHA`, `$GITHUB_ENV`, `timeout-minutes`.
+**Concepts to look up:** `on: push: branches`, `paths:`, `workflow_dispatch`, top-level `permissions`, `id-token: write`, `concurrency.group`, `cancel-in-progress`, `env:`, `${{ vars.NAME }}`, `${{ secrets.NAME }}`, `uses:` versus `run:`, `$GITHUB_SHA`, `$GITHUB_ENV`, `$GITHUB_STEP_SUMMARY`, `if: failure()`, `timeout-minutes`.
 
 **Concept questions before coding:**
 1. What does `permissions: contents: read` stop the job from doing?
@@ -49,7 +49,7 @@ Delivers: you can say what each `uses:` and `run:` line does, and the workflow f
 
 <details><summary>Answer key (tutor only)</summary>
 
-1. Writing to the repository. The job can read code and must request `id-token: write` to log in with OIDC (`deploy.yml:9-11`).
+1. Writing to the repository. The job can read code and must request `id-token: write` to log in with OIDC (`deploy.yml:18-20`).
 2. `uses:` runs a published action (`actions/checkout@v4`, `azure/login@v2`). `run:` runs shell commands on the runner.
 
 </details>
@@ -58,24 +58,24 @@ Delivers: you can say what each `uses:` and `run:` line does, and the workflow f
 1. Walk the file top to bottom in the blocks listed above.
 2. For each block, write one sentence on what it does and why it is there.
 3. Name the two `uses:` lines and what each one does.
-4. Explain why the build step writes `API_IMAGE` into `GITHUB_ENV` (`deploy.yml:50-51`).
+4. Explain why the build step writes `API_IMAGE` and `WEB_IMAGE` into `GITHUB_ENV` (`deploy.yml:88-89`), and which later steps read them (`deploy.yml:129-130`).
 
 **Learner writes:** notes only. One sentence per block.
 
 **Review checklist (tutor):**
-1. The learner names all 12 blocks in order.
-2. The learner says `concurrency` never cancels a running deploy (`cancel-in-progress: false`, line 15).
-3. The learner explains the tag is `$GITHUB_SHA` (line 44).
+1. The learner names all 14 blocks in order.
+2. The learner says `concurrency` never cancels a running deploy (`cancel-in-progress: false`, line 24).
+3. The learner explains the tag is `$GITHUB_SHA` (line 82).
 4. The learner says where the Azure values come from (secrets and variables), and that none is a password.
 
 **Common mistakes:**
 - Taking `${{ }}` for shell. It is replaced by GitHub before the shell runs.
 - Thinking `cancel-in-progress: false` means no concurrency. The queue still exists; the running job is not cancelled.
-- Missing `id-token: write` in a copied file. Point at `deploy.yml:11`.
+- Missing `id-token: write` in a copied file. Point at `deploy.yml:20`.
 
 **Verify:** the learner answers the two concept questions without help. No command is run. Teardown: nothing changed in Azure. Confirm with `az group exists --name "$AZ_RESOURCE_GROUP"` only if you need to know its state.
 
-**Known reference issues:** `deploy.yml:50-51` writes two values to `GITHUB_ENV` that no later step reads. It is harmless, but a reviewer will ask.
+**Known reference issues:** none. The two `GITHUB_ENV` values are read by the update, smoke and summary steps.
 
 **Recall questions after the stage:**
 1. Why is `id-token: write` needed? Must say: the job asks GitHub for an OIDC token.
@@ -90,7 +90,7 @@ Delivers: you can say what each `uses:` and `run:` line does, and the workflow f
 
 </details>
 
-**Done when:** the learner explains all 12 blocks.
+**Done when:** the learner explains all 14 blocks.
 
 ### Stage 0.2: Read destroy.yml and copy the folder
 
@@ -98,9 +98,9 @@ Delivers: you can say what each `uses:` and `run:` line does, and the workflow f
 
 **Files the learner creates or edits:** `<repo root>/.github/workflows/deploy.yml` and `destroy.yml` (copies, not edits).
 
-**Reference:** `code/.github/workflows/destroy.yml:1-45` (triggers 5-11, permissions 13-15, concurrency 17-19, check step 26-33, login 35-40, delete 42-45). `code/README.md:7-21` (the copy command and the path note).
+**Reference:** `code/.github/workflows/destroy.yml:1-101` (trigger and inputs 6-17, permissions 19-21, concurrency 23-25, env 27-28, check 35-42, login 44-49, group delete 51-66, identity 68-82, verify 84-101). `code/README.md`, section "Important: copy the .github folder to the repo root".
 
-**Concepts to look up:** `workflow_dispatch`, `inputs:` with `required` and `type`, `::error::` annotations, `az group delete --yes`, `mkdir -p`, `cp`.
+**Concepts to look up:** `workflow_dispatch`, `inputs:` with `required`, `type` and `default`, `::error::` and `::warning::` annotations, `az group delete --yes`, `mkdir -p`, `cp`.
 
 **Concept questions before coding:**
 1. Why must the workflow files be at the repo root?
@@ -108,24 +108,25 @@ Delivers: you can say what each `uses:` and `run:` line does, and the workflow f
 
 <details><summary>Answer key (tutor only)</summary>
 
-1. GitHub reads workflows only from `<repo root>/.github/workflows/` (`code/README.md:9`).
+1. GitHub reads workflows only from `<repo root>/.github/workflows/` (`code/README.md`, "Important" section).
 2. Deletion cannot be undone, so no push or schedule may trigger it (DESIGN D7).
 
 </details>
 
 **Pseudocode:**
 1. From the repo root, create `.github/workflows` with `mkdir -p`.
-2. Copy the two `.yml` files from the reference (or the learner's copy) into it with `cp`.
+2. Copy the two `.yml` files from the reference into the repo root with `cp`, and into the learner folder's `code/.github/workflows/` so the offline tests have files to read. The learner folder copy is the one the tests and the phase stages edit.
 3. List the folder. Confirm the two names.
-4. Walk `destroy.yml` and say what happens before the login step.
+4. Walk `destroy.yml` and say what happens before the login step (lines 35-42), and what the `delete_identity` input does (lines 13-17).
 
-**Learner writes:** the copy commands in its own shell. No new file.
+**Learner writes:** the copy commands in its own shell. No new file. The copies at the repo root are the course step. Phases 4 and 5 then rewrite the learner folder copy block by block, and the root copy is refreshed at the end of stages 4.1 and 5.1.
 
 **Review checklist (tutor):**
 1. The files are at `<repo root>/.github/workflows/`, not under `code/`.
-2. The learner can say the confirm check runs before the login (line 26 before line 35).
-3. The learner knows `workflow_dispatch` only works from the default branch (`docs/PHASES.md:32`).
-4. No file was edited to hard-code a value.
+2. The learner can say the confirm check runs before the login (line 35 before line 44).
+3. The learner knows `workflow_dispatch` only works from the default branch (PHASES troubleshooting table).
+4. The learner knows `delete_identity` defaults to off (line 17).
+5. No file was edited to hard-code a value.
 
 **Common mistakes:**
 - Copying into `code/.github/`. The workflows never run. Point at the README note.
@@ -134,7 +135,7 @@ Delivers: you can say what each `uses:` and `run:` line does, and the workflow f
 
 **Verify:** `ls .github/workflows` from the repo root lists `deploy.yml` and `destroy.yml`. Teardown: no Azure change in this stage. Check `az group exists --name "$AZ_RESOURCE_GROUP"` matches what you expect.
 
-**Known reference issues:** the reference paths in `deploy.yml:22-23` point to `excersices/AWS-Capstone-Projects/...`. A learner copy in `Capstone-Practice` needs those two values changed (README lines 17-21 say so).
+**Known reference issues:** `deploy.yml:27` (`CAPSTONE_ROOT`) must be set as a repository variable. Otherwise the pre-flight step fails with "Missing CAPSTONE_ROOT", which is the intended stop.
 
 **Recall questions after the stage:**
 1. Where does GitHub look for workflows? Must say: `<repo root>/.github/workflows/`.
@@ -151,6 +152,24 @@ Delivers: you can say what each `uses:` and `run:` line does, and the workflow f
 
 **Done when:** `ls .github/workflows` lists both files and the learner has explained the check order.
 
+<details><summary>Phase 0 end: Evidence Ledger and interview questions (tutor only)</summary>
+
+Ask the learner to report: **Ran & Passed** (commands and output, for example the `ls`), **Read statically** (the lines reviewed), **Untested** (anything not run).
+
+Interview questions:
+1. Why does a workflow file have to be at the repo root?
+2. What would a reviewer check first in a workflow file?
+3. Which lines in `deploy.yml` decide what a push can change?
+4. How would you show that a workflow reads no secret value?
+
+Answer hints:
+1. GitHub reads workflows only from there (`code/README.md`).
+2. The `permissions` block and the triggers.
+3. `on:`, the `branches` list and the `paths` list (`deploy.yml:7-15`).
+4. Only `secrets.*` and `vars.*` references appear, never a literal. The GUID test is `tests/test_workflows.py:99-103`.
+
+</details>
+
 ## Phase 1: OIDC trust (extra)
 
 Delivers: an Entra app registration with a federated credential for `main`, and the role assignments. Done when: the federated credential subject and the role list both show the expected values. Entra ID setup may need an approval in your tenant.
@@ -161,7 +180,7 @@ Delivers: an Entra app registration with a federated credential for `main`, and 
 
 **Files the learner creates or edits:** a setup script of your own, for example `code/setup/oidc-setup.sh` in the learner folder. The reference has no script for this stage; it is the step this project leaves to you.
 
-**Reference:** `code/README.md:25-26` (setup steps 2 and 3, issuer and audience), `docs/adr/ADR-001-oidc-over-client-secret.md:9-11` (the decision), `docs/DESIGN.md:86` (the federated credential component).
+**Reference:** `code/README.md`, "Setup order" steps 2 and 5 (issuer, audience, subject), `docs/adr/ADR-001-oidc-over-client-secret.md:11` (the decision), `docs/adr/ADR-002-azure-instead-of-aws.md` (why Entra replaces IAM), DESIGN section 5 (components).
 
 **Concepts to look up:** `az ad app create`, `az ad sp create`, `az ad app federated-credential create --id --parameters` (the JSON fields `name`, `issuer`, `subject`, `audiences`), `az ad app federated-credential list --id --query "[].subject" -o tsv`. Verify flags with `--help`; they are not checked against the CLI in this review.
 
@@ -171,8 +190,8 @@ Delivers: an Entra app registration with a federated credential for `main`, and 
 
 <details><summary>Answer key (tutor only)</summary>
 
-1. `repo:OWNER/REPO:ref:refs/heads/main` (`code/README.md:26`). Renaming the repository or the branch changes it.
-2. It is the audience GitHub's OIDC token uses for Entra token exchange (`code/README.md:26`).
+1. `repo:OWNER/REPO:ref:refs/heads/main` (`code/README.md`, setup step 2). Renaming the repository or the branch changes it.
+2. It is the audience GitHub's OIDC token uses for Entra token exchange (`code/README.md`, setup step 2).
 
 </details>
 
@@ -197,7 +216,7 @@ Delivers: an Entra app registration with a federated credential for `main`, and 
 
 **Verify:** `az ad app federated-credential list --id <app-object-id> --query "[].subject" -o tsv` shows the subject. Teardown: nothing billable. Entra objects have no cost; confirm the p17 group state with `az group exists --name "$AZ_RESOURCE_GROUP"`.
 
-**Known reference issues:** the reference gives no script for this stage. The subject format is written from memory and must be checked on first use.
+**Known reference issues:** the reference gives no script for this stage. The subject format is written from memory and must be checked on first use (`code/README.md`, "Verify on first install", item 2).
 
 **Recall questions after the stage:**
 1. Which three things does Entra check on the token? Must say: issuer, audience and subject.
@@ -220,7 +239,7 @@ Delivers: an Entra app registration with a federated credential for `main`, and 
 
 **Files the learner creates or edits:** the same setup script, with the role steps.
 
-**Reference:** `code/README.md:27` (the two roles), `docs/DESIGN.md:87` (components), `docs/DESIGN.md:117` (failure rows).
+**Reference:** `code/README.md`, setup step 3 and "Permissions needed for the identity cleanup" (the Graph permission is needed only for destroy's identity step), DESIGN section 4 D4 and section 9 (the failure rows for `AcrPush` and `Contributor`).
 
 **Concepts to look up:** `az role assignment create --assignee-object-id --assignee-principal-type ServicePrincipal --role Contributor --resource-group`, `--role AcrPush --scope <registry id>`, `az role assignment list --assignee <client id> --resource-group "$AZ_RESOURCE_GROUP" -o table`.
 
@@ -231,7 +250,7 @@ Delivers: an Entra app registration with a federated credential for `main`, and 
 <details><summary>Answer key (tutor only)</summary>
 
 1. The pipeline updates apps and deletes the group; it does not change role assignments. `Owner` would allow granting roles.
-2. The pipeline pushes images (`deploy.yml:48-49`).
+2. The pipeline pushes images (`deploy.yml:86-87`).
 
 </details>
 
@@ -249,7 +268,7 @@ Delivers: an Entra app registration with a federated credential for `main`, and 
 3. The principal type is `ServicePrincipal`.
 
 **Common mistakes:**
-- `AcrPull` only. The push step gets "denied" (`docs/PHASES.md:26`).
+- `AcrPull` only. The push step gets "denied" (PHASES troubleshooting table).
 - `Contributor` at subscription scope. Works, but wider than needed.
 - Assigning before the service principal exists. The create fails.
 
@@ -272,9 +291,27 @@ Delivers: an Entra app registration with a federated credential for `main`, and 
 
 **Done when:** the role list shows both roles at the expected scopes.
 
+<details><summary>Phase 1 end: Evidence Ledger and interview questions (tutor only)</summary>
+
+Ask the learner to report: **Ran & Passed** (the subject list and the role list, with output), **Read statically** (the setup script), **Untested** (a real login from GitHub, which phase 4 tests).
+
+Interview questions:
+1. Why no client secret?
+2. What three values does an Entra federated credential check?
+3. What breaks if the repository is renamed?
+4. Why is `Contributor` on the group enough for the pipeline, and what does it still not allow?
+
+Answer hints:
+1. Nothing long-lived to leak or rotate (ADR-001).
+2. Issuer, audience and subject.
+3. The subject no longer matches; login fails.
+4. It can update apps and delete the group, but cannot grant roles. The identity cleanup needs a directory permission that `Contributor` does not give (`code/README.md`).
+
+</details>
+
 ## Phase 2: Secrets and variables (extra)
 
-Delivers: three GitHub secrets and four GitHub variables, with names that match the workflows. Done when: the Actions settings list the seven names, and no value is in any file.
+Delivers: three GitHub secrets and five GitHub variables, with names that match the workflows. Done when: the Actions settings list the eight names, and no value is in any file.
 
 ### Stage 2.1: The three secrets
 
@@ -282,7 +319,7 @@ Delivers: three GitHub secrets and four GitHub variables, with names that match 
 
 **Files the learner creates or edits:** none in the repo. Values go into GitHub only.
 
-**Reference:** `code/README.md:33-37` (names and use), `code/README.md:43` (no value in any file), `code/.env.example:4-7` (names only).
+**Reference:** `code/README.md`, "GitHub settings (names only)" (names and use), `code/README.md`, "Values are never written in any file", `code/.env.example:4-7` (names only), `code/.github/workflows/deploy.yml:45-47` (pre-flight) and `:74-76` (login).
 
 **Concepts to look up:** GitHub Settings > Secrets and variables > Actions, `${{ secrets.NAME }}`, log masking, `gh secret list` (read-only; verify flags with `--help`).
 
@@ -292,7 +329,7 @@ Delivers: three GitHub secrets and four GitHub variables, with names that match 
 
 <details><summary>Answer key (tutor only)</summary>
 
-1. They identify the app and the tenant. No credential grants access without the OIDC token (README line 35).
+1. They identify the app and the tenant. No credential grants access without the OIDC token (`code/README.md`, GitHub settings table).
 2. Masking hides an exact match in logs. A transformed or split value can still leak.
 
 </details>
@@ -301,18 +338,18 @@ Delivers: three GitHub secrets and four GitHub variables, with names that match 
 1. Open the repository's Actions secrets page.
 2. Add `AZURE_CLIENT_ID` with the app's client ID.
 3. Add `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID`.
-4. Check the three names against `deploy.yml:36-38`.
+4. Check the three names against `deploy.yml:45-47` and `:74-76`.
 
 **Learner writes:** the three secrets in GitHub. No file.
 
 **Review checklist (tutor):**
-1. The names match `deploy.yml:36-38` and `destroy.yml:38-40` exactly.
+1. The names match `deploy.yml:45-47`, `:74-76` and `destroy.yml:47-49` exactly.
 2. No value is in a repo file, a notebook shared with others, or a chat message.
 3. The learner knows these are IDs, not passwords.
 
 **Common mistakes:**
 - `AZURE_CLIENT_SECRET` added. It is not used; the design has no client secret (ADR-001).
-- Name typos such as `AZURE_CLIENTID`. The login step reports a missing value.
+- Name typos such as `AZURE_CLIENTID`. The pre-flight step reports the missing name.
 - Pasting the values into a commit. Check the history.
 
 **Verify:** `gh secret list` (read-only) shows the three names. Pass: names only, no values printed.
@@ -323,130 +360,156 @@ Teardown: GitHub secrets cost nothing. No Azure change in this stage.
 **Recall questions after the stage:**
 1. What is the difference between a secret and a variable here? Must say: the three IDs are secrets; the names are variables.
 2. Why does no value go in a file? Must say: a file can be committed and read.
-3. What happens with a misspelled name? Must say: the login step reports a missing value.
+3. What happens with a misspelled name? Must say: the pre-flight step stops the run and names the missing setting.
 
 <details><summary>Answer points (tutor only)</summary>
 
 1. Both are stored by GitHub; the split follows sensitivity and what the workflow reads.
 2. Files are copied and shared; GitHub stores them encrypted.
-3. The login fails with a missing value.
+3. The run stops before login, with the missing name.
 
 </details>
 
 **Done when:** `gh secret list` shows the three names.
 
-### Stage 2.2: The four variables
+### Stage 2.2: The five variables
 
-**Goal:** `AZ_RESOURCE_GROUP`, `ACR_NAME`, `API_APP_NAME` and `WEB_APP_NAME` exist as GitHub variables, with the values from p17's `01-env.sh`.
+**Goal:** `CAPSTONE_ROOT`, `AZ_RESOURCE_GROUP`, `ACR_NAME`, `API_APP_NAME` and `WEB_APP_NAME` exist as GitHub variables, with values from p17's `01-env.sh` for the four platform names and the folder from the repo root for `CAPSTONE_ROOT`.
 
 **Files the learner creates or edits:** none in the repo.
 
-**Reference:** `code/README.md:38-41` (names and source), `code/.env.example:9-13` (names only), `code/.github/workflows/deploy.yml:18-21` (how each is read).
+**Reference:** `code/README.md`, "GitHub settings (names only)" (names and source), `code/.env.example:9-16` (names only), `code/.github/workflows/deploy.yml:27-33` (how each is read), `:48-52` (pre-flight check).
 
 **Concepts to look up:** `${{ vars.NAME }}`, GitHub variables versus secrets, `gh variable list` (read-only; verify flags with `--help`).
 
 **Concept questions before coding:**
 1. Why are these variables and not secrets?
 2. What happens if `API_APP_NAME` names the wrong app?
+3. Why is `CAPSTONE_ROOT` a variable and not written in the YAML?
 
 <details><summary>Answer key (tutor only)</summary>
 
-1. They are names, not credentials. Anyone with read access to the repository could see them anyway (README line 40 says "not secret").
-2. Stage 6 would update the wrong app or fail on a missing app. The smoke test then shows the error (`docs/PHASES.md:28`).
+1. They are names, not credentials. Anyone with read access to the repository could see them anyway (`code/README.md`, "not secret" in the table).
+2. The update step changes the wrong app, or the smoke test fails on a missing app. The run shows the error in its diagnostics.
+3. The folder moves when the repository layout changes. One variable is one place to fix (DESIGN D10).
 
 </details>
 
 **Pseudocode:**
-1. Read the four values from p17's `code/deploy/01-env.sh` (the lines for `RG_NAME`, `ACR_NAME`, `API_APP`, `WEB_APP`).
+1. Read the four platform values from p17's `code/deploy/01-env.sh` (the lines for `RG_NAME`, `ACR_NAME`, `API_APP`, `WEB_APP`).
 2. Add each as a GitHub variable. Use the workflow's name on the left: `API_APP_NAME` takes the value of `API_APP`.
-3. Check the names against `deploy.yml:18-21`.
+3. Add `CAPSTONE_ROOT` with the folder, from the repo root, that contains the p15 and p17 folders.
+4. Check the names against `deploy.yml:27-33`.
 
-**Learner writes:** the four variables in GitHub.
+**Learner writes:** the five variables in GitHub.
 
 **Review checklist (tutor):**
 1. `API_APP_NAME` takes `API_APP`, and `WEB_APP_NAME` takes `WEB_APP`.
 2. `AZ_RESOURCE_GROUP` takes `RG_NAME`.
-3. No value is a placeholder.
+3. `CAPSTONE_ROOT` contains both `p15-inventory-start-here` and `p17-inventory-deploy-by-hand`, and it is not a placeholder.
+4. No value is a placeholder.
 
 **Common mistakes:**
-- Using `API_APP` as the variable name. The workflow reads `API_APP_NAME` (`deploy.yml:20`).
+- Using `API_APP` as the variable name. The workflow reads `API_APP_NAME` (`deploy.yml:30` and `:51`).
 - Copying the placeholder values from `.env.example`.
-- Typing the variable with a lowercase name. Variable names are case-sensitive.
+- Typing `CAPSTONE_ROOT` with a trailing slash. Then the paths become `folder//p15...`. Check with the pre-flight folder check.
 
-**Verify:** `gh variable list` (read-only) shows the four names. Pass: the names and values match p17's names file.
+**Verify:** `gh variable list` (read-only) shows the five names. Pass: the names and values match p17's names file, and the pre-flight step (stage 4.1) prints "All names are set".
 Teardown: no Azure change in this stage.
 
 **Known reference issues:** none.
 
 **Recall questions after the stage:**
 1. Why are the names not in the YAML? Must say: one workflow file serves any subscription (DESIGN D5).
-2. Which file holds the source values? Must say: p17's `01-env.sh`.
-3. What is the test for "no IDs in the files"? Must say: the GUID test in phase 3.
+2. Which file holds the platform values? Must say: p17's `01-env.sh`.
+3. What is the test for "no IDs and no project folder in the files"? Must say: the GUID test and the hard-coded folder test in phases 3 and 4.
 
 <details><summary>Answer points (tutor only)</summary>
 
 1. The same file works for any environment.
 2. p17 `code/deploy/01-env.sh`.
-3. `test_no_literal_azure_ids_appear_in_the_workflow_files`.
+3. `test_no_literal_azure_ids_appear_in_the_workflow_files` and `test_no_hard_coded_capstone_folder_in_the_workflows`.
 
 </details>
 
-**Done when:** `gh variable list` shows the four names with the expected values.
+**Done when:** `gh variable list` shows the five names with the expected values.
+
+<details><summary>Phase 2 end: Evidence Ledger and interview questions (tutor only)</summary>
+
+Ask the learner to report: **Ran & Passed** (`gh secret list` and `gh variable list` output, names only), **Read statically** (the reference lines checked), **Untested** (the pre-flight step's real behaviour with a missing name, which stage 4.1 covers).
+
+Interview questions:
+1. Why are the Azure IDs secrets when they are not passwords?
+2. Why are the platform names variables?
+3. What does log masking in the logs not protect against?
+4. Where should a new secret value go, and where should it never go?
+
+Answer hints:
+1. They are identifiers; keeping them secret limits attack surface.
+2. They are names, not credentials, and they should change with the environment.
+3. Transformed or split values can leak.
+4. GitHub secrets or Key Vault; never a file or a chat.
+
+</details>
 
 ## Phase 3: Offline workflow tests (extra)
 
-Delivers: a test file that reads both workflows with PyYAML and checks their rules. Done when: 11 test cases pass with no network.
+Delivers: a test file that reads both workflows with PyYAML and checks their rules. Done when: 10 test cases pass with no network, and the tests for the files you have so far are not skipped.
 
 ### Stage 3.1: Test helpers
 
-**Goal:** the learner writes the module header, the paths, the GUID pattern, and the three helpers `load`, `triggers`, and the step helpers.
+**Goal:** the learner writes the module header, the paths, the GUID pattern, the project-folder constant, the configuration name list, and the helpers `text`, `load`, `triggers`, `all_steps`, `login_steps`.
 
 **Files the learner creates or edits:** `code/tests/test_workflows.py` (the top part), `code/requirements.txt`.
 
-**Reference:** `code/tests/test_workflows.py:1-33` (docstring 1-5, imports 7-14, `WORKFLOWS` 16, `GUID` 17, `load` 20-21, `triggers` 24-25, `all_steps` 28-29, `login_steps` 32-33). `code/requirements.txt:1-3`.
+**Reference:** `code/tests/test_workflows.py:1-8` (docstring), `:10-16` (imports), `:19` (`WORKFLOWS`), `:20` (`GUID`), `:21` (`CAPSTONE_FOLDER`), `:22-23` (`CONFIG_NAMES`), `:26-31` (`text`, skips when the file is missing), `:33-34` (`load`), `:37-38` (`triggers`), `:41-42` (`all_steps`), `:45-46` (`login_steps`). `code/requirements.txt:1-3`.
 
-**Concepts to look up:** `Path(__file__).resolve().parents[1]`, `yaml.safe_load`, `re.compile`, `str.startswith`, `doc["on"] if "on" in doc else doc[True]`, `from __future__ import annotations`.
+**Concepts to look up:** `Path(__file__).resolve().parents[1]`, `yaml.safe_load`, `re.compile`, `str.startswith`, `doc["on"] if "on" in doc else doc[True]`, `from __future__ import annotations`, `pytest.skip`.
 
 **Concept questions before coding:**
 1. Why is `parents[1]` the right count from `code/tests/`?
 2. Why does `triggers()` check two keys?
+3. Why does `text()` call `pytest.skip` instead of raising an error?
 
 <details><summary>Answer key (tutor only)</summary>
 
-1. `parents[0]` is `tests/`, `parents[1]` is `code/`. The workflows live under `code/.github/workflows` (`test_workflows.py:16`).
+1. `parents[0]` is `tests/`, `parents[1]` is `code/`. The workflows live under `code/.github/workflows` (`test_workflows.py:19`).
 2. PyYAML parses the bare `on` as `True` (YAML 1.1). The check accepts both (`test_workflows.py:3-4`).
+3. A missing workflow file belongs to a later phase. A skip keeps the earlier phases green, and the skip message names the file.
 
 </details>
 
 **Pseudocode:**
-1. Write the module docstring: PyYAML parses, no network.
+1. Write the module docstring: PyYAML parses, no network, phase order.
 2. Import `re`, `Path`, `Any`, `pytest`, `yaml`.
 3. Set `WORKFLOWS` to the `.github/workflows` folder under `code/`.
 4. Compile the GUID pattern: eight, four, four, four, twelve hex digits.
-5. Write `load(name)` that reads a file and calls `yaml.safe_load`.
-6. Write `triggers(doc)` that returns the value under `on`, or under `True`.
-7. Write `all_steps(doc)` and `login_steps(doc)` that flatten the steps.
+5. Set `CAPSTONE_FOLDER` to the project folder name that must never appear in a workflow file, and `CONFIG_NAMES` to the eight setting names.
+6. Write `text(name)` that returns the file text, or skips if the file is missing.
+7. Write `load(name)` that calls `yaml.safe_load` on `text(name)`.
+8. Write `triggers(doc)` that returns the value under `on`, or under `True`.
+9. Write `all_steps(doc)` and `login_steps(doc)` that flatten the steps.
 
 **Learner writes:**
 - `requirements.txt` with `pyyaml>=6.0` and `pytest>=8.0`.
 - The docstring, imports, constants.
-- `load`, `triggers`, `all_steps`, `login_steps`.
+- `text`, `load`, `triggers`, `all_steps`, `login_steps`.
 
 **Review checklist (tutor):**
 1. `WORKFLOWS` ends in `.github/workflows` under `code/`.
 2. `triggers` handles both keys.
 3. `all_steps` iterates every job's `steps`.
-4. `load` uses `encoding="utf-8"`.
+4. `text` and `load` use `encoding="utf-8"`.
 
 **Common mistakes:**
 - `parents[2]`, which points above `code/`. Files are not found.
-- `doc["on"]` only. Fails with a `KeyError: 'on'` (`docs/PHASES.md:33`).
+- `doc["on"]` only. Fails with a `KeyError: 'on'` (PHASES troubleshooting table).
 - Forgetting `safe_load` and using `load` without a Loader. Newer PyYAML requires a Loader.
 
 **Verify:** from the learner's `code/` folder, run `python -m pytest -q --collect-only` (collects, runs nothing). It should report collected tests once the tests exist (stage 3.2).
 Teardown: no Azure change. Offline only.
 
-**Known reference issues:** the offline tests were never run (`code/README.md:69`). Treat the first run as the test of the tests.
+**Known reference issues:** the offline tests were never run (`code/README.md`, "Verify on first install", item 1). Treat the first run as the test of the tests.
 
 **Recall questions after the stage:**
 1. Why a regular expression for GUIDs? Must say: to catch IDs written into files.
@@ -463,38 +526,38 @@ Teardown: no Azure change. Offline only.
 
 **Done when:** the module imports and the helpers exist (collect shows no import error).
 
-### Stage 3.2: The nine test functions
+### Stage 3.2: The eight phase-3 test functions
 
-**Goal:** the learner writes the test functions for the rules in DESIGN F6, and 11 cases pass.
+**Goal:** the learner writes the eight test functions for the base rules, and 10 cases pass (`parse` and `GUID` are parametrized over two files each).
 
 **Files the learner creates or edits:** `code/tests/test_workflows.py` (the test functions).
 
-**Reference:** `code/tests/test_workflows.py:36-41` (parse, parametrized), `:44-45` (push to main), `:48-49` (deploy OIDC), `:52-59` (login secret names), `:62-66` (smoke test), `:69-74` (destroy manual and confirm), `:77-78` (destroy OIDC), `:81-88` (destroy order), `:91-95` (no GUIDs, parametrized).
+**Reference:** `code/tests/test_workflows.py:51` (parse, parametrized), `:59` (push to main), `:63` (deploy OIDC), `:67` (login secret names), `:77` (destroy manual and confirm), `:85` (destroy OIDC), `:89` (destroy order), `:99` (no GUIDs, parametrized).
 
 **Concepts to look up:** `@pytest.mark.parametrize`, `assert`, `next(i for i, s in enumerate(steps) if ...)`, `str(step.get("uses", ""))`, `re.search`, `is True`.
 
 **Concept questions before coding:**
-1. How many test cases does the file produce, and how?
+1. How many test cases does the file produce at the end of phase 3, and how?
 2. Why does the destroy-order test compare two indexes?
 
 <details><summary>Answer key (tutor only)</summary>
 
-1. Nine functions. Two are parametrized over two files each, so 11 cases (`code/README.md`, DESIGN section 10).
-2. It proves the confirm check and the login come before the delete (`test_workflows.py:86-88`).
+1. Eight functions in phase 3. Two are parametrized over two files each, so 10 cases. The total becomes 18 at the end of phase 5 (DESIGN section 10).
+2. It proves the confirm check and the login come before the delete (`test_workflows.py:89-97`).
 
 </details>
 
 **Pseudocode:**
 1. Parse test: parametrize over `deploy.yml` and `destroy.yml`; assert a name and jobs exist.
-2. Deploy tests: trigger branch is `main`; `id-token` is `write`; one login step with the three secret references; `curl` and `/health` appear in the text.
+2. Deploy tests: trigger branch is `main`; `id-token` is `write`; one login step with the three secret references.
 3. Destroy tests: `workflow_dispatch` present with `confirm` required; `id-token` is `write`; the first step reads `CONFIRM` from `env`; the login index is before the delete index.
 4. GUID test: parametrize over both files; the regex finds nothing.
 
-**Learner writes:** the nine test functions with the same names as the reference, in order.
+**Learner writes:** the eight test functions with the same names as the reference, in order.
 
 **Review checklist (tutor):**
-1. Eleven cases in total when run: parse 2, GUID 2, others 7.
-2. The destroy test uses `triggers(doc)`, not `doc["on"]` (`test_workflows.py:72-73`).
+1. Ten cases when run in phase 3: parse 2, GUID 2, others 6.
+2. The destroy test uses `triggers(doc)`, not `doc["on"]`.
 3. Each test reads files only. No `az`, no network.
 4. The login test asserts exactly one login step.
 
@@ -503,10 +566,10 @@ Teardown: no Azure change. Offline only.
 - `steps[0]` assumed to be the confirm step in a file that changed.
 - `is True` on a value that is a string. Compare the actual YAML type.
 
-**Verify:** from the learner's `code/` folder, `python -m pytest -q` prints `11 passed`. The tests make no network call.
+**Verify:** from the learner's `code/` folder, `python -m pytest -q -k "not paths and not dispatch and not configuration and not smoke and not diagnostics and not hard_coded and not identity"` prints `10 passed`. These are the phase-3 cases. The full file has 18 cases once phases 4 and 5 are done. The tests make no network call.
 Teardown: no Azure change.
 
-**Known reference issues:** the reference tests were never run. The count of 11 is from reading, not from a run (`code/README.md:66`).
+**Known reference issues:** the reference tests were never run. The count of 10 for phase 3 is from reading, not from a run (`code/README.md`, "Verify on first install", item 1).
 
 **Recall questions after the stage:**
 1. Why parametrize? Must say: the same check on two files without copy-paste.
@@ -521,93 +584,112 @@ Teardown: no Azure change.
 
 </details>
 
-**Done when:** `python -m pytest -q` prints `11 passed`.
+**Done when:** the scoped command in Verify prints `10 passed` with no skips.
+
+<details><summary>Phase 3 end: Evidence Ledger and interview questions (tutor only)</summary>
+
+Ask the learner to report: **Ran & Passed** (the `pytest` output, `10 passed`), **Read statically** (the reference tests), **Untested** (the tests on a YAML the learner edited wrongly; try one broken key on a branch copy).
+
+Interview questions:
+1. Why test workflow files offline?
+2. What does the GUID test catch, and what does it miss?
+3. Why parametrize the tests?
+4. What is the risk of a test that only checks key names?
+
+Answer hints:
+1. Fast, no network, catches config mistakes before a push.
+2. Literal IDs in files; it misses wrong but valid values.
+3. One body, many files.
+4. It passes a workflow that does the wrong thing with the right keys.
+
+</details>
 
 ## Phase 4: Deploy on push (extra)
 
-Delivers: a push to `main` builds, pushes and updates both apps, then smoke-tests `/health`. Done when: the `deploy-inventory` run is green, and the smoke test prints `{"status":"ok"}`.
+Delivers: a push to `main` that changes app code builds, pushes and updates both apps, smoke-tests the web page and `/health`, and writes a summary. A failure prints diagnostics. The run can also be started by hand. Done when: the `deploy-inventory` run is green, both smoke lines show HTTP 200, a docs-only push starts no run, and 17 tests pass.
 
-### Stage 4.1: Trigger, permissions, concurrency and login
+### Stage 4.1: Trigger, paths, dispatch, permissions, concurrency, pre-flight and login
 
-**Goal:** the learner's `deploy.yml` has the trigger, the minimal permissions, the concurrency lock, the env block, and the OIDC login step.
+**Goal:** the learner's `deploy.yml` has the trigger with the paths filter and `workflow_dispatch`, the minimal permissions, the concurrency lock, the env block with `CAPSTONE_ROOT`, the pre-flight check, and the OIDC login step.
 
-**Files the learner creates or edits:** `<repo root>/.github/workflows/deploy.yml` (the learner's copy in the learner folder, then copied to the repo root).
+**Files the learner creates or edits:** `code/.github/workflows/deploy.yml` in the learner folder, then copied to `<repo root>/.github/workflows/deploy.yml`.
 
-**Reference:** `code/.github/workflows/deploy.yml:1-38` (name 3, trigger 5-7, permissions 9-11, concurrency 13-15, env 17-23, job 25-28, checkout 30-31, login 33-38).
+**Reference:** `code/.github/workflows/deploy.yml:5-24` (name, trigger with paths 7-16, permissions 18-20, concurrency 22-24), `:26-33` (env), `:35-41` (job and checkout), `:43-69` (pre-flight), `:71-76` (login). `code/README.md`, "Important" section (the root variable and the trigger paths).
 
-**Concepts to look up:** `on: push: branches: [main]`, `permissions`, `concurrency: group, cancel-in-progress`, `env:` with `${{ vars.* }}`, `runs-on: ubuntu-latest`, `timeout-minutes`, `actions/checkout@v4`, `azure/login@v2` inputs `client-id`, `tenant-id`, `subscription-id`.
+**Concepts to look up:** `on: push: branches: [main]`, `on.push.paths` and glob patterns (`**`), `workflow_dispatch`, `permissions`, `concurrency: group, cancel-in-progress`, `env:` with `${{ vars.* }}`, `${!name}` indirect expansion in bash, `[ -z ]` and `[ -d ]`, `::error::`, `timeout-minutes`, `actions/checkout@v4`, `azure/login@v2`.
 
 **Concept questions before coding:**
-1. Why does the workflow ask only for `contents: read` and `id-token: write`?
-2. Why `cancel-in-progress: false`?
+1. Why can't the `paths:` filter read `vars.CAPSTONE_ROOT`?
+2. What does `${!name}` expand to in the pre-flight loop?
 
 <details><summary>Answer key (tutor only)</summary>
 
-1. Least permissions (DESIGN N4). Nothing else is needed for checkout and OIDC login.
-2. A half-done deploy must not be cut off (`deploy.yml:15`, DESIGN N3).
+1. GitHub reads the `on` filters from the file before any job runs, and `on` filters take no expressions. That is why the project folder names are literal in the paths and the root folder is a variable (`deploy.yml:10-11`, DESIGN N7).
+2. The value of the variable whose name is stored in `name`. `${!name}` with `name=ACR_NAME` expands to the value of `ACR_NAME`. The loop prints only the name when the value is empty (`deploy.yml:55-61`).
 
 </details>
 
 **Pseudocode:**
 1. Name the workflow `deploy-inventory`.
-2. Trigger on push to `main` only.
+2. Trigger on push to `main`, with a `paths:` list of the two app folders and the workflow file, and add `workflow_dispatch`.
 3. Set top-level permissions to `contents: read` and `id-token: write`.
-4. Set the concurrency group and `cancel-in-progress: false`.
-5. Set env values from `vars.AZ_RESOURCE_GROUP`, `vars.ACR_NAME`, `vars.API_APP_NAME`, `vars.WEB_APP_NAME`, plus `APP_CONTEXT` and `DOCKER_DIR` as paths from the repo root.
-6. Write one job with `runs-on`, `timeout-minutes`, checkout, and the login step with the three secrets.
+4. Set the concurrency group `inventory-deploy` and `cancel-in-progress: false`.
+5. Set env values from the variables, and build `APP_CONTEXT` and `DOCKER_DIR` from `CAPSTONE_ROOT`.
+6. Write one job with `runs-on`, `timeout-minutes`, checkout, the pre-flight step, and the login step with the three secrets.
+7. In the pre-flight step, loop over the eight names and print the name of each empty one. Then check that both folders exist.
 
-**Learner writes:** the top of `deploy.yml` down to the login step.
+**Learner writes:** in the learner folder copy, rewrite the top of `deploy.yml` down to the login step from the pseudocode, then compare each block with the reference lines. Refresh the repo-root copy when the stage passes.
 
 **Review checklist (tutor):**
-1. The trigger is `push` on `main`, not `pull_request` or every branch.
+1. The trigger is `push` on `main` with paths, plus `workflow_dispatch`. Not `pull_request`, and not every branch.
 2. Permissions are exactly the two, at the top.
 3. The concurrency group is `inventory-deploy`, matching destroy.
-4. The login uses `secrets` for the three IDs.
-5. `APP_CONTEXT` and `DOCKER_DIR` point at the learner's real folders from the repo root.
+4. The pre-flight step runs before login and prints names, never values.
+5. `APP_CONTEXT` and `DOCKER_DIR` are built from `CAPSTONE_ROOT`, and no file contains the root folder name (test 14).
 
 **Common mistakes:**
-- `id-token: write` missing. The login step fails with a missing token (`docs/PHASES.md:24`).
-- Secrets read through `vars`, or variables through `secrets`.
-- Paths relative to the workflow file rather than the repo root.
+- `paths: ["${{ vars.CAPSTONE_ROOT }}/..."]`. Expressions are not read in `on`.
+- `$name` instead of `${!name}`. It expands to the name, so the check never fails.
+- The pre-flight step placed before checkout. The folder check then fails, because the repository is not on the runner yet.
 
-**Verify:** the YAML parses: `python -c "import yaml,sys; yaml.safe_load(open('.github/workflows/deploy.yml')); print('ok')"` prints `ok`. Parsing only.
+**Verify:** `python -c "import yaml; d=yaml.safe_load(open('.github/workflows/deploy.yml')); print(d.get('on', d.get(True))['push']['paths'])"` prints the two folder patterns and the workflow path. Parsing only. Then `python -m pytest -q -k "paths or dispatch or configuration or hard_coded"` in `code/` passes the four stage-4.1 tests. The smoke and diagnostics tests belong to stage 4.3 and may fail until then; read the failure names, they say which block is missing.
 Teardown: a parse check changes nothing. End the session with `bash code/deploy/99-teardown.sh` in the p17 folder if its group is up.
 
-**Known reference issues:** `deploy.yml:22-23` paths are repo-root paths for the reference layout (see the stage 0.2 note).
+**Known reference issues:** the paths filter names the p15 and p17 folders. If the learner renames them, change `deploy.yml:13-14` too.
 
 **Recall questions after the stage:**
 1. What does the concurrency group do with a second push? Must say: it waits in the queue.
 2. Why `timeout-minutes: 30`? Must say: a hung job cannot run forever.
-3. Why is the login a step and not a secret file? Must say: OIDC needs no stored credential.
+3. Why does a docs-only push start no run? Must say: the paths filter does not match it.
 
 <details><summary>Answer points (tutor only)</summary>
 
 1. Queues behind the first.
 2. Bounds the run cost and hangs.
-3. The token is requested per run.
+3. None of the changed files matches a path in the trigger.
 
 </details>
 
-**Done when:** the YAML parses and the learner can name each of the four blocks.
+**Done when:** the YAML parses, the learner can name each block, and the pre-flight step fails with a named missing setting when a test copy is run with one variable blank (the learner describes it, does not need to run it).
 
-### Stage 4.2: Build, push, update and smoke test
+### Stage 4.2: Build, push and update the two apps
 
-**Goal:** the learner's job builds both images with the SHA tag, pushes them, updates both apps, and smoke-tests `/health`.
+**Goal:** the learner's job builds both images with the SHA tag, pushes them, and updates both apps with the new image.
 
 **Files the learner creates or edits:** `<repo root>/.github/workflows/deploy.yml` (the steps after the login).
 
-**Reference:** `code/.github/workflows/deploy.yml:40-51` (build and push), `:53-56` (API update), `:58-59` (web update), `:61-64` (smoke test). Read the Dockerfiles with `p17 code/deploy/docker/Dockerfile.api` and `Dockerfile.web`.
+**Reference:** `code/.github/workflows/deploy.yml:78-89` (build and push), `:91-94` (API update), `:96-97` (web update). Read the Dockerfiles at `<CAPSTONE_ROOT>/p17-inventory-deploy-by-hand/code/deploy/docker/Dockerfile.api` and `Dockerfile.web`.
 
-**Concepts to look up:** `az acr login --name`, `az acr show --query loginServer -o tsv`, `docker build --platform linux/amd64 -f <Dockerfile> -t <tag> <context>`, `docker push`, `$GITHUB_SHA`, `$GITHUB_ENV`, `az extension add --name containerapp --upgrade --yes`, `az containerapp update --image`, `az containerapp show --query properties.configuration.ingress.fqdn -o tsv`, `curl --fail --silent --show-error --retry 5 --retry-delay 10 --retry-all-errors`.
+**Concepts to look up:** `az acr login --name`, `az acr show --query loginServer -o tsv`, `docker build --platform linux/amd64 -f <Dockerfile> -t <tag> <context>`, `docker push`, `$GITHUB_SHA`, `$GITHUB_ENV`, `az extension add --name containerapp --upgrade --yes`, `az containerapp update --image`.
 
 **Concept questions before coding:**
 1. Why tag with the commit SHA and not `latest`?
-2. Why the `--retry-all-errors` flag on the smoke test?
+2. Why update with `--image` only?
 
 <details><summary>Answer key (tutor only)</summary>
 
 1. `latest` moves, so a rollback is unclear. A SHA is exactly one commit (DESIGN D3).
-2. A cold start returns errors for about a minute; retries cover it (DESIGN section 9).
+2. The platform configuration stays as p17 created it. Only the image changes (DESIGN D4, ADR-003).
 
 </details>
 
@@ -617,55 +699,133 @@ Teardown: a parse check changes nothing. End the session with `bash code/deploy/
 3. Push both. Write both image names into `GITHUB_ENV`.
 4. Add the containerapp extension. Update the api app with `--image "$API_IMAGE"`.
 5. Update the web app with `--image "$WEB_IMAGE"`.
-6. Read the api FQDN and call `/health` with the retry flags.
 
-**Learner writes:** the build, push, update and smoke steps.
+**Learner writes:** the build, push and update steps.
 
 **Review checklist (tutor):**
 1. Tags are `$GITHUB_SHA`, not `latest`.
 2. Both builds use `--platform linux/amd64`.
-3. Both updates use `--image` only (platform config stays as p17 created it, DESIGN D4).
-4. The smoke test runs against `https://` and `/health`, and uses the retry flags.
-5. No value is echoed except image names.
+3. Both updates use `--image` only.
+4. No value is echoed except image names.
 
 **Common mistakes:**
 - `API_IMAGE` used in a later step without writing `GITHUB_ENV`. The variable is empty.
-- The smoke test on the wrong app (`API_APP` versus `WEB_APP`). Point at `deploy.yml:63`.
-- Missing `--retry-all-errors`. A 503 during a cold start fails at once.
+- The update on the wrong app (`API_APP` versus `WEB_APP`). Point at `deploy.yml:94` and `:97`.
+- The web image built from the API Dockerfile. Point at `deploy.yml:85`.
 
-**Verify:** push a small README change to `main` (the learner's own copy). Open the run in the Actions tab. Pass: `deploy-inventory` is green, and the smoke step prints `{"status":"ok"}`. Then `az containerapp revision list --name "$API_APP" --resource-group "$AZ_RESOURCE_GROUP" -o table` shows a new active revision.
-Teardown: a deploy keeps live apps running. End the session with the teardown rule at the top (`destroy-inventory` on the throwaway environment, or `99-teardown.sh`).
+**Verify:** `python -m pytest -q` in `code/` still passes the phase 3 tests. For the live check, push a change under the p15 folder on `main` (the learner's own copy). Open the run. Then `az containerapp revision list --name "$API_APP" --resource-group "$AZ_RESOURCE_GROUP" -o table` shows a new active revision.
+Teardown: a deploy keeps live apps running. End the session with the teardown rule at the top.
 
-**Known reference issues:** the reference never ran. The smoke test checks only `/health`. A green run does not prove the chat works (DESIGN section 13, question 4).
+**Known reference issues:** the reference never ran. The two `GITHUB_ENV` values are read later by the smoke test and the summary (stage 4.3), so they are not dead values.
 
 **Recall questions after the stage:**
 1. What does a revision represent? Must say: one deploy of one image configuration.
-2. Why update with `--image` only? Must say: the platform config stays as p17 created it.
-3. What does a green smoke test not prove? Must say: that the agent answers a chat.
+2. Why build each image for `linux/amd64`? Must say: the runner and the container host must match the platform.
+3. What does a changed image do to the platform config? Must say: nothing, it only changes the image.
 
 <details><summary>Answer points (tutor only)</summary>
 
 1. The unit of rollback and of traffic.
-2. Only the image changes.
-3. The health endpoint is liveness, not the agent's behaviour.
+2. A build on a different architecture can fail to start on the platform.
+3. Only the image changes.
 
 </details>
 
-**Done when:** the run is green, the smoke test prints `{"status":"ok"}`, and the learner has recorded the run link.
+**Done when:** the run is green up to the update steps, and the learner has recorded the revision name.
 
-## Phase 5: Destroy with a typed confirm (extra)
+### Stage 4.3: Smoke tests, summary and diagnostics
 
-Delivers: a manual destroy that fails on a wrong word before any login, and deletes the group on the right word. Done when: the wrong-word run fails at step 1, and the right-word run deletes a throwaway group.
+**Goal:** the learner's workflow smoke-tests the web page and `/health` with the same retry loop, writes a summary, and prints diagnostics only when an earlier step failed.
+
+**Files the learner creates or edits:** `<repo root>/.github/workflows/deploy.yml` (the last three steps). `code/tests/test_workflows.py` (tests 9, 13 and 14 if the learner adds them).
+
+**Reference:** `code/.github/workflows/deploy.yml:99-120` (smoke test with `wait_for_200`), `:122-131` (summary), `:133-155` (diagnostics). `code/tests/test_workflows.py:106` (smoke test), `:134` (diagnostics), `:142` (no hard-coded folder).
+
+**Concepts to look up:** a bash function with `local`, `seq`, `curl -s -o /dev/null -w '%{http_code}' --max-time 10`, `|| true` inside `$()`, `GITHUB_ENV`, `$GITHUB_STEP_SUMMARY`, `${GITHUB_SHA::7}`, `if: failure()`, `::group::` and `::endgroup::`, `set +e`, `exit 0`.
+
+**Concept questions before coding:**
+1. Why is `|| true` needed after the `curl` command substitution?
+2. Why does the diagnostics step end with `exit 0`?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. `curl` exits non-zero when the connection fails, and under the step's `-e` setting that would stop the step at once. `-w` has already printed `000`, so `|| true` lets the loop retry.
+2. The step must not change the run's result. The earlier failed step keeps the run red. `exit 0` stops the diagnostics from adding a second, confusing failure.
+
+</details>
+
+**Pseudocode:**
+1. Define `wait_for_200 url`: loop 20 times; print the HTTP code; return 0 on 200; sleep 15 seconds between attempts; print an error and return 1 after the last attempt.
+2. Read the web and API FQDNs with `az containerapp show --query properties.configuration.ingress.fqdn -o tsv`. Write both to `GITHUB_ENV`.
+3. Call `wait_for_200` on `https://<web>/` and on `https://<api>/health`. Use `|| exit 1` on each call.
+4. Summary step: append the web URL, the API URL, the short commit and both image names to `$GITHUB_STEP_SUMMARY` with `>>`.
+5. Diagnostics step: `if: failure()`. Log in state, image tags with `az acr repository show-tags`, then for each app its state, revisions, replicas and the last 80 log lines, each in a `::group::`. End with `exit 0`.
+
+**Learner writes:** the three steps.
+
+**Review checklist (tutor):**
+1. The smoke step checks both URLs with the same function, and exits 1 when either fails.
+2. The FQDNs are written to `GITHUB_ENV` and read by the summary.
+3. The summary appends with `>>`, not `>`.
+4. The diagnostics step uses `if: failure()` exactly, not `always()`.
+5. The diagnostics step never prints a secret, and every query is best effort.
+
+**Common mistakes:**
+- `if: always()` on diagnostics. It runs on green runs too, and clutters the log.
+- `exit 1` inside the function. It ends the step the same way, but the learner should use `return` so the caller decides.
+- The summary written with `>` instead of `>>`, which erases earlier output.
+
+**Verify:** `python -m pytest -q -k "not identity"` in `code/` prints 17 passed (phase 4 complete; the identity test belongs to phase 5). On `main`, a green run shows two lines "answered HTTP 200" and the summary box. A red run (phase 6 exercise a) shows the diagnostics groups.
+Teardown: the smoke tests change nothing. End with the teardown rule at the top.
+
+**Known reference issues:** `az containerapp logs show --tail` and `az acr repository show-tags --orderby` are not checked against the CLI in this review (`code/README.md`, "Verify on first install", items 2 and 3). The worst-case smoke window is about 8 minutes, not 5 (DESIGN F4).
+
+**Recall questions after the stage:**
+1. What does a green smoke test not prove? Must say: that the agent answers a chat.
+2. Why does the diagnostics step run only on failure? Must say: it collects evidence for a red run and adds noise to a green one.
+3. Why both URLs in the smoke test? Must say: the page can be down while the API is up, and the reverse.
+
+<details><summary>Answer points (tutor only)</summary>
+
+1. The health endpoint is liveness, not the agent's behaviour (DESIGN section 13, question 4).
+2. Evidence on red, quiet on green.
+3. Each app is a separate container app with its own ingress.
+
+</details>
+
+**Done when:** the run is green, both smoke lines print HTTP 200, the summary box shows both URLs, and the learner has recorded the run link. The scoped command reports 17 passed.
+
+<details><summary>Phase 4 end: Evidence Ledger and interview questions (tutor only)</summary>
+
+Ask the learner to report: **Ran & Passed** (the green run link, the two HTTP 200 lines, the `pytest` count), **Read statically** (the reference lines for the diagnostics commands), **Untested** (a red run and its diagnostics, a docs-only push that starts nothing, two quick pushes that queue).
+
+Interview questions:
+1. What does concurrency protect, and what does it not protect?
+2. Why tag with the SHA, and what does the tag give you during an incident?
+3. Why does a paths filter help, and what can it hide?
+4. What is the difference between CI and CD in this workflow?
+
+Answer hints:
+1. Overlapping deploys and cut-off deploys. It does not stop a bad image from reaching live.
+2. One commit per image, a clean rollback target, and the run that built it.
+3. It saves runs. It hides a change that affects the image but is outside the paths (for example a shared file in another folder).
+4. CI checks changes (here, the smoke test and the offline tests); CD puts the build in an environment.
+
+</details>
+
+## Phase 5: Destroy with a typed confirm and identity cleanup (extra)
+
+Delivers: a manual destroy that fails on a wrong word before any login, deletes the group with retries on the right word, and can remove the Entra identity last. Done when: the wrong-word run fails at step 1, the right-word run deletes a throwaway group, a throwaway identity is gone, and 18 tests pass.
 
 ### Stage 5.1: Confirm check and login
 
-**Goal:** `destroy.yml` has the manual trigger with a required `confirm` input, the check step that reads it through `env:`, and the login step after the check.
+**Goal:** `destroy.yml` has the manual trigger with a required `confirm` input and an optional `delete_identity` input, the check step that reads `confirm` through `env:`, and the login step after the check.
 
 **Files the learner creates or edits:** `<repo root>/.github/workflows/destroy.yml` (the learner's copy).
 
-**Reference:** `code/.github/workflows/destroy.yml:5-11` (trigger and input), `:13-15` (permissions), `:17-19` (concurrency), `:26-33` (check), `:35-40` (login).
+**Reference:** `code/.github/workflows/destroy.yml:6-17` (trigger and inputs), `:19-21` (permissions), `:23-25` (concurrency), `:35-42` (check), `:44-49` (login).
 
-**Concepts to look up:** `workflow_dispatch`, `inputs:` with `description`, `required: true`, `type: string`, `${{ inputs.confirm }}`, `env:`, `::error::`, `exit 1`.
+**Concepts to look up:** `workflow_dispatch`, `inputs:` with `description`, `required`, `type: string`, `type: boolean` and `default`, `${{ inputs.confirm }}`, `env:`, `::error::`, `exit 1`.
 
 **Concept questions before coding:**
 1. Why does the check run before the login?
@@ -679,7 +839,7 @@ Delivers: a manual destroy that fails on a wrong word before any login, and dele
 </details>
 
 **Pseudocode:**
-1. Name the workflow `destroy-inventory`. Trigger only on `workflow_dispatch` with the `confirm` input, required, type string.
+1. Name the workflow `destroy-inventory`. Trigger only on `workflow_dispatch` with the `confirm` input, required, type string, and the `delete_identity` input, boolean, default false.
 2. Set the same minimal permissions as deploy.
 3. Set the concurrency group to `inventory-deploy` with `cancel-in-progress: false`.
 4. Add a first step with `env:` mapping `CONFIRM` to the input. In `run:`, compare `$CONFIRM` with `destroy`. On mismatch, print an `::error::` message that says nothing was deleted, and `exit 1`.
@@ -689,20 +849,20 @@ Delivers: a manual destroy that fails on a wrong word before any login, and dele
 
 **Review checklist (tutor):**
 1. The trigger is `workflow_dispatch` only.
-2. `confirm` is required.
+2. `confirm` is required, and `delete_identity` defaults to false.
 3. The check reads `$CONFIRM`, set from `env:`, and the comparison is exact.
 4. The check step is index 0 and the login comes after it.
 5. The concurrency group is the same as deploy's.
 
 **Common mistakes:**
-- `${{ inputs.confirm }}` inside the `run:` block. Point at `destroy.yml:27-28`.
+- `${{ inputs.confirm }}` inside the `run:` block. Point at `destroy.yml:36-37`.
 - A case-insensitive or trimmed comparison. The reference expects exactly `destroy`.
-- The workflow missing from "Run workflow" because it is not on the default branch (`docs/PHASES.md:32`).
+- The workflow missing from "Run workflow" because it is not on the default branch (PHASES troubleshooting table).
 
-**Verify:** the YAML parses (as in stage 4.1). The learner can name the step order: check, login, delete.
+**Verify:** `python -m pytest -q` in `code/` shows test 7 (destroy order) passing. The learner can name the step order: check, login, delete, identity, verify.
 Teardown: parsing changes nothing. Use the teardown rule at the top if the group is up.
 
-**Known reference issues:** `destroy.yml:18` shares the deploy group. A destroy waits for a deploy and cannot race it (intended).
+**Known reference issues:** `destroy.yml:23-25` shares the deploy group. A destroy waits for a deploy and cannot race it (intended).
 
 **Recall questions after the stage:**
 1. What does a wrong word do? Must say: step 1 fails, no login, nothing deleted.
@@ -717,67 +877,147 @@ Teardown: parsing changes nothing. Use the teardown rule at the top if the group
 
 </details>
 
-**Done when:** the learner can name the order check, login, delete, and the YAML parses.
+**Done when:** the learner can name the order check, login, delete, identity, verify, and the YAML parses.
 
-### Stage 5.2: Delete and the two runs
+### Stage 5.2: Delete the group with retries
 
-**Goal:** the delete step runs after login, and the two runs are done on a throwaway environment: one wrong word, one right word.
+**Goal:** the delete step skips when the group is already gone, retries up to three times with a 60-second gap, and fails with a clear message when all attempts fail.
 
 **Files the learner creates or edits:** `<repo root>/.github/workflows/destroy.yml` (the delete step).
 
-**Reference:** `code/.github/workflows/destroy.yml:42-45` (delete). `code/tests/test_workflows.py:81-88` (the order test).
+**Reference:** `code/.github/workflows/destroy.yml:51-66` (delete with retries). `code/.github/workflows/destroy.yml:68-82` is the next stage.
 
-**Concepts to look up:** `az group delete --name --yes`, `az group exists --name`, `vars.AZ_RESOURCE_GROUP` in a step's `env:`.
+**Concepts to look up:** `az group exists --name`, `az group delete --name --yes` (waits until Azure finishes), `for attempt in 1 2 3`, `if az ...; then`, `exit 0` inside a loop, `::warning::`.
 
 **Concept questions before coding:**
-1. Which group should the right-word run delete, and why not the main one yet?
-2. How do you prove the delete finished?
+1. Why check `az group exists` before the delete?
+2. Why retry, and why wait between attempts?
 
 <details><summary>Answer key (tutor only)</summary>
 
-1. A throwaway group, built from p17 scripts 01 to 06 under other names. The main group is needed for phases 6 and 7 (`docs/PHASES.md:39`). The reference does not describe how to build the throwaway; the learner must set it up.
-2. `az group exists --name` prints `false`, and the Actions run is green.
+1. A run that is repeated after a partial success should not fail on a group that is already gone.
+2. Azure sometimes still holds a resource, such as a network card, for a short time. A pause lets it release (DESIGN section 9, failure row).
 
 </details>
 
 **Pseudocode:**
-1. Add the delete step after login. Read the group name from `vars.AZ_RESOURCE_GROUP` in the step's `env:`.
-2. Run `az group delete --name "$AZ_RESOURCE_GROUP" --yes`.
-3. Run the wrong-word run first (type `Destroy` or `destr`). Confirm the login step is skipped.
-4. Run the right-word run on the throwaway group. Confirm the delete.
+1. If `az group exists` prints `false`, print "already gone" and exit 0.
+2. Loop over attempts 1 to 3. On success, print the attempt number and exit 0.
+3. On failure, print a `::warning::`, sleep 60 seconds, and try again.
+4. After the last attempt, print `::error::` and exit 1.
 
 **Learner writes:** the delete step.
 
 **Review checklist (tutor):**
 1. The delete comes after the login and the check.
 2. `--yes` is present.
-3. The group name comes from `vars`, not a hard-coded name.
-4. The learner records both run links.
+3. The group name comes from `env` (`AZ_RESOURCE_GROUP`), not a hard-coded name.
+4. The learner knows the error message says nothing about the cause, only that it failed three times.
 
 **Common mistakes:**
 - Running the right word on the main group before phases 6 and 7. The apps are gone.
-- Assuming a deleted group returns at once. Azure deletes in the background.
-- Forgetting that a push after destroy fails at the update steps because the apps are gone (README line 25).
+- Assuming a deleted group returns at once. Azure deletes in the background, and `--yes` waits for it.
+- A retry loop that does not exit on success, so it deletes three times.
 
-**Verify:** the wrong-word run shows the check step failing and no login step. The right-word run is green, and `az group exists --name "<throwaway group>"` prints `false` after a few minutes.
-Teardown: this stage is the teardown for the throwaway group. Rebuild the main environment from p17 01 to 06 before phase 6.
+**Verify:** `python -m pytest -q` in `code/` still passes test 7. The learner can explain each of the three attempts in the log.
+Teardown: this stage is part of the throwaway destroy in stage 5.3.
 
-**Known reference issues:** `docs/PHASES.md:12` says "throwaway environment" without a procedure. The learner needs to define it.
+**Known reference issues:** the retry count and the 60-second gap are design choices, not measured values.
 
 **Recall questions after the stage:**
-1. What does the wrong-word run prove? Must say: the gate fails before any Azure login.
-2. What does the right-word run prove? Must say: the delete works end to end.
-3. Why a throwaway group? Must say: the destroy is irreversible.
+1. Why is the check for an existing group first? Must say: a repeated run should not fail on a group that is already gone.
+2. What does the retry protect against? Must say: a transient Azure hold on a resource.
+3. How does the run show a final failure? Must say: an `::error::` line and exit 1.
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. The check is a real gate.
-2. The login and the delete work with the OIDC identity.
-3. Irreversible actions need a safe target to rehearse on.
+1. Idempotent reruns.
+2. A short delay for release.
+3. A red run with the error annotation.
 
 </details>
 
-**Done when:** the wrong-word run failed at step 1 and the throwaway group is confirmed gone.
+**Done when:** the learner can explain the three paths: already gone, success, and failure after three attempts.
+
+### Stage 5.3: Delete the Entra identity and verify
+
+**Goal:** when `delete_identity` is ticked, the run deletes the federated credential, the service principal and the app registration, in that order. An `if: always()` step then writes what is left to the run summary.
+
+**Files the learner creates or edits:** `<repo root>/.github/workflows/destroy.yml` (the identity step and the verify step). `code/tests/test_workflows.py` (test 15) if the learner adds it.
+
+**Reference:** `code/.github/workflows/destroy.yml:68-82` (identity), `:84-101` (verify). `code/tests/test_workflows.py:149` (test 15). `code/README.md`, "Manual identity cleanup" (the fallback by hand) and "Permissions needed for the identity cleanup".
+
+**Concepts to look up:** `az ad app show --id --query id -o tsv` (object ID), `az ad app federated-credential list --id --query "[].name" -o tsv`, `az ad app federated-credential delete --id --federated-credential-id`, `az ad sp show`, `az ad sp delete --id`, `az ad app delete --id`, `if: ${{ inputs.delete_identity }}`, `if: always()`, `$GITHUB_STEP_SUMMARY`. Verify flags with `--help`.
+
+**Concept questions before coding:**
+1. Why delete the federated credential, then the service principal, then the app?
+2. Why does the verification step use `if: always()`?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. Each object depends on the one before. Deleting the app would remove the credential and the service principal too, but deleting them one by one shows which object failed, and a failure leaves the rest visible.
+2. A failed identity step must still show what is left. Without `always()`, the list would be skipped on the very run that needs it.
+
+</details>
+
+**Pseudocode:**
+1. Only when the input is true: read the object ID of the app from its client ID.
+2. List the federated credential names. Delete each one with the object ID.
+3. If the service principal exists, delete it.
+4. Delete the app registration with the object ID.
+5. Verify step, `if: always()`: write the resource group state to the summary. If `delete_identity` is true, also write whether the app and the service principal still show up, and add the recycle-bin note and the Key Vault note.
+
+**Learner writes:** the identity step and the verify step.
+
+**Review checklist (tutor):**
+1. The identity step runs after the group delete (test 15).
+2. The condition is `${{ inputs.delete_identity }}`, and the default is false.
+3. The order is credential, service principal, app.
+4. The verify step runs with `always()`, and writes to `$GITHUB_STEP_SUMMARY`.
+5. Role assignments are removed before the service principal (see `code/README.md`, manual cleanup). The automated step relies on Azure removing them with the principal. Check this on the throwaway app.
+
+**Common mistakes:**
+- Deleting the app first. The credential and the principal stay behind as orphans, and the learner cannot see which one failed.
+- `if: always()` missing on verify. A failed identity step then hides the list.
+- Ticking `delete_identity` on the real environment before the end of the course. The next deploy's login then fails until setup B is repeated (PHASES phase gates).
+
+**Verify:** on a throwaway app registration (not the real one), run destroy with the right word and `delete_identity` ticked. Then `az ad app show --id "<client ID>"` gives an error that the app does not exist. `python -m pytest -q` in `code/` prints 18 passed. If the Graph permission is missing, the identity step fails, and the manual steps in `code/README.md` finish the job.
+Teardown: this stage is the teardown for the identity. Confirm with the verify list.
+
+**Known reference issues:** the identity step needs a Graph directory permission with admin consent for the identity that runs destroy (`code/README.md`). Not verified in a tenant. `az ad app federated-credential` flags are not checked against the CLI (`code/README.md`, "Verify on first install", item 2). Key Vault soft-delete may keep the name until purged.
+
+**Recall questions after the stage:**
+1. What is the last thing destroy deletes? Must say: the Entra app registration, after the group.
+2. Why is the identity deletion opt-in? Must say: the next login depends on it, and the routine teardown must not break the next deploy.
+3. What does the verify list show when the identity step fails? Must say: what is still there, so the learner knows what to delete by hand.
+
+<details><summary>Answer points (tutor only)</summary>
+
+1. The app registration, after the resource group and its credential.
+2. A routine teardown between sessions must keep the next login working.
+3. The remaining objects, so the manual cleanup is exact.
+
+</details>
+
+**Done when:** the throwaway identity is gone and the verify list is written, or the manual steps are done and the learner has recorded which objects were removed by hand.
+
+<details><summary>Phase 5 end: Evidence Ledger and interview questions (tutor only)</summary>
+
+Ask the learner to report: **Ran & Passed** (the wrong-word run failing at step 1 with no login step, the right-word run on the throwaway group, the `pytest` count of 18), **Read statically** (the identity step), **Untested** (the identity step's Graph permission in the real tenant, unless the learner tested it).
+
+Interview questions:
+1. Why is destroy manual?
+2. Why does the check run before the login?
+3. Why share the concurrency group with deploy?
+4. Why is the identity deletion last, and why is it opt-in?
+
+Answer hints:
+1. Deletion is irreversible (DESIGN D7).
+2. A wrong word must not cause an Azure call.
+3. A destroy must never race a deploy.
+4. The login depends on the identity, so it goes last. Opt-in keeps the routine teardown from breaking the next deploy (DESIGN D9).
+
+</details>
 
 ## Phase 6: Day-2 operations (extra)
 
@@ -789,40 +1029,40 @@ Delivers: three exercises: a broken health route caught by the smoke test, a rol
 
 **Files the learner creates or edits:** the learner's own copy of the p15 API in `excersices/Capstone-Practice/` (on a branch). Do not edit the reference folder.
 
-**Reference:** `code/.github/workflows/deploy.yml:61-64` (smoke test). p15 `app/api.py:61-63` (the `/health` route).
+**Reference:** `code/.github/workflows/deploy.yml:99-120` (smoke test, API line 120). p15 `app/api.py:61-63` (the `/health` route; check the line numbers in p15 before the learner edits).
 
-**Concepts to look up:** `git switch -c`, `git revert`, the `curl --fail` behaviour on a 500 or 404, `--retry-all-errors`.
+**Concepts to look up:** `git switch -c`, `git revert`, the `curl --fail` behaviour on a 500 or 404 (the reference uses `-w '%{http_code}'`, which does not fail on its own), `--retry-all-errors`-style retry through a loop.
 
 **Concept questions before coding:**
-1. What does `curl --fail` do on a 404?
+1. What does the reference smoke test do on a 404, and how is that different from `curl --fail`?
 2. Why does the smoke test retry, and when does a retry hide a real failure?
 
 <details><summary>Answer key (tutor only)</summary>
 
-1. It exits with an error, so the step fails (no output on the body).
-2. Retries cover a cold start (DESIGN section 9). A persistent failure still fails after the last retry, so a short outage is hidden only if it ends within the retries.
+1. The loop reads the code `404`, is not `200`, and retries. After 20 attempts the step fails. `curl --fail` would exit non-zero at once; the reference chose the loop so a cold start is not reported as a failure.
+2. Retries cover a cold start (DESIGN section 9). A persistent failure still fails after the last attempt, so a short outage is hidden only if it ends within the retries.
 
 </details>
 
 **Pseudocode:**
 1. Create a branch. Change the `/health` route in the learner's API copy to return a wrong status.
-2. Push the branch. Confirm the deploy does not run (it deploys only from `main`), so merge into a test branch that runs the workflow, or run the deploy steps locally (decide with the learner).
-3. Read the smoke step's failure in the Actions log.
+2. The deploy runs only on `main` (paths filter and branch filter). To test the broken build without touching `main`, run the smoke loop locally against a test URL, or merge into a test branch that runs the workflow (decide with the learner; DESIGN section 9).
+3. Read the smoke step's failure in the Actions log, and the `attempt N for ...: HTTP 404` lines.
 4. Revert the change and confirm the next run is green.
 
 **Learner writes:** the one-line route change on a branch, then the revert.
 
 **Review checklist (tutor):**
 1. The change is on a branch, never on `main`, in the learner's folder.
-2. The learner can point at the smoke step's exit and the HTTP status.
+2. The learner can point at the smoke step's error line and the HTTP status.
 3. The revert is a commit, not a force-push.
 
 **Common mistakes:**
 - Breaking `/health` on `main`. It deploys to live apps.
-- Expecting the branch to deploy. The workflow only triggers on `main` (`deploy.yml:7`).
-- A retry loop read as a hang. Point at the retry flags.
+- Expecting the branch to deploy. The workflow only triggers on `main` (`deploy.yml:9`).
+- A retry loop read as a hang. Point at the 15-second sleep and the attempt lines.
 
-**Verify:** the smoke step fails with a non-zero exit on the broken build, and the revert run is green. Record both run links.
+**Verify:** the smoke step fails with the `did not return HTTP 200 after 20 attempts` error on the broken build, and the revert run is green. Record both run links.
 Teardown: the broken build never reached a live revision if you kept it off `main`. End with the teardown rule at the top.
 
 **Known reference issues:** the reference has no branch-based test run; the exercise needs a decision on how the broken build is tested without touching `main` (DESIGN section 9, phase 6 row).
@@ -834,7 +1074,7 @@ Teardown: the broken build never reached a live revision if you kept it off `mai
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. The failed status fails the curl step.
+1. The non-200 status fails the loop.
 2. The history keeps the evidence.
 3. Liveness only.
 
@@ -848,9 +1088,9 @@ Teardown: the broken build never reached a live revision if you kept it off `mai
 
 **Files the learner creates or edits:** the learner's notes.
 
-**Reference:** `code/.github/workflows/deploy.yml:44` (SHA image tag), `:56` (API update). `docs/DESIGN.md:118` (failure row for rollback). `docs/PHASES.md:32` (log command).
+**Reference:** `code/.github/workflows/deploy.yml:82` (SHA image tag), `:94` (API update), `:129-130` (summary image lines), `:152` (logs command in diagnostics). DESIGN section 9 (rollback rows) and section 7 (images accumulate).
 
-**Concepts to look up:** `az containerapp revision list --name --resource-group -o table`, `az containerapp revision activate --name --resource-group --revision` (verify flags with `--help`), `az containerapp logs show --name --resource-group --follow`, the Actions run log for the build step.
+**Concepts to look up:** `az containerapp revision list --name --resource-group -o table`, `az containerapp revision activate --name --resource-group --revision` (verify flags with `--help`), `az containerapp logs show --name --resource-group --tail 80`, the Actions run log for the build step.
 
 **Concept questions before coding:**
 1. What is the unit of rollback here, the commit or the revision?
@@ -859,7 +1099,7 @@ Teardown: the broken build never reached a live revision if you kept it off `mai
 <details><summary>Answer key (tutor only)</summary>
 
 1. The revision. A revert commit redeploys through the pipeline; activating a previous revision is faster and needs no build (DESIGN N6).
-2. The build step's `docker build -t` line shows the tag, which is the SHA (`deploy.yml:44`).
+2. The build step's `docker build -t` line and the summary box show the tag, which is the SHA (`deploy.yml:82`, `:131`).
 
 </details>
 
@@ -885,26 +1125,44 @@ Teardown: the broken build never reached a live revision if you kept it off `mai
 **Verify:** `az containerapp revision list --name "$API_APP" --resource-group "$AZ_RESOURCE_GROUP" -o table` shows the active flag on the revision you chose.
 Teardown: the rollback changes live traffic. End with the teardown rule at the top.
 
-**Known reference issues:** the `revision activate` and `logs show` flags are not checked against the CLI in this review. Use `--help` first.
+**Known reference issues:** the `revision activate` and `logs show` flags are not checked against the CLI in this review. Use `--help` first (`code/README.md`, "Verify on first install", item 3).
 
 **Recall questions after the stage:**
 1. When is rollback by revision better than revert? Must say: when speed matters and the old image still exists.
-2. Where is the image tag recorded? Must say: the build step and the revision.
+2. Where is the image tag recorded? Must say: the build step, the summary and the revision.
 3. What must stay true for a rollback? Must say: the old image is still in the registry.
 
 <details><summary>Answer points (tutor only)</summary>
 
 1. Speed, no build time.
-2. Build log, and the revision's image.
+2. Build log, the summary, and the revision's image.
 3. The image is kept in ACR (DESIGN section 7 says images accumulate).
 
 </details>
 
 **Done when:** the learner has activated a previous revision, confirmed `/health`, and recorded the image tag.
 
+<details><summary>Phase 6 end: Evidence Ledger and interview questions (tutor only)</summary>
+
+Ask the learner to report: **Ran & Passed** (the failing run link, the green revert run link, the revision list output), **Read statically** (the smoke step and the diagnostics commands), **Untested** (a rollback that activates a revision whose image was removed from the registry).
+
+Interview questions:
+1. What is the unit of rollback?
+2. What does `/health` check?
+3. Why revert instead of force-push?
+4. What is the cost of a rollback that needs a rebuild?
+
+Answer hints:
+1. The revision; the old image must still exist.
+2. Liveness of the process, not the agent (DESIGN section 13, question 4).
+3. History keeps the evidence.
+4. Lead time, and a longer outage.
+
+</details>
+
 ## Phase 7: Pipeline exercises (extra)
 
-Delivers: a test job that gates the deploy, pinned actions, and a production environment with a reviewer. Done when: a failing test blocks the deploy (red run kept as evidence), and `test_workflows.py` still passes.
+Delivers: a test job that gates the deploy, pinned actions, a production environment with a reviewer, and an announcement step. Done when: a failing test blocks the deploy (red run kept as evidence), `test_workflows.py` still passes, and the announcement arrives.
 
 ### Stage 7.1: Test job, needs, and pinned actions
 
@@ -912,9 +1170,9 @@ Delivers: a test job that gates the deploy, pinned actions, and a production env
 
 **Files the learner creates or edits:** `<repo root>/.github/workflows/deploy.yml` (the new job and the action lines), `code/tests/test_workflows.py` (if the job list changes).
 
-**Reference:** no test job exists in the reference (DESIGN section 12 item 3). Structure to copy from: `code/.github/workflows/deploy.yml:25-28` (job shape). Action lines: `:31` and `:34`.
+**Reference:** no test job exists in the reference (DESIGN section 12 item 3). Structure to copy from: `code/.github/workflows/deploy.yml:35-39` (job shape). Action lines: `:41` (checkout) and `:72` (login).
 
-**Concepts to look up:** `jobs:` with two keys, `needs: test`, `actions/setup-python@<sha>`, `pytest` in p15's `code/` folder, the commit SHA of an action (from its release page; verify on the day).
+**Concepts to look up:** `jobs:` with two keys, `needs: test`, `actions/setup-python@<sha>`, `pytest` in p15's `code/` folder (the folder comes from `CAPSTONE_ROOT`), the commit SHA of an action (from its release page; verify on the day).
 
 **Concept questions before coding:**
 1. What does `needs:` do when the test job fails?
@@ -928,7 +1186,7 @@ Delivers: a test job that gates the deploy, pinned actions, and a production env
 </details>
 
 **Pseudocode:**
-1. Add a `test` job on `ubuntu-latest` that checks out, sets up Python, installs p15's requirements, and runs `pytest` in p15's `code/` folder.
+1. Add a `test` job on `ubuntu-latest` that checks out, sets up Python, installs p15's requirements, and runs `pytest` in the p15 `code/` folder under `$CAPSTONE_ROOT`.
 2. Add `needs: test` to the `deploy` job.
 3. Replace `actions/checkout@v4` and `azure/login@v2` with the commit SHA of the same release. Keep the version in a comment.
 4. Update the test file if it counts jobs or steps.
@@ -939,7 +1197,7 @@ Delivers: a test job that gates the deploy, pinned actions, and a production env
 1. `deploy` lists `needs: test`.
 2. The test job has no Azure login (it needs none).
 3. Each pinned action has a comment with its version.
-4. `test_workflows.py` still passes (`python -m pytest -q` prints 11 passed or the learner's new count).
+4. `test_workflows.py` still passes (`python -m pytest -q` prints 18 passed or the learner's new count).
 
 **Common mistakes:**
 - A SHA copied from the wrong release. Check the action's repository.
@@ -972,7 +1230,7 @@ Teardown: the test job uses no Azure resource. End with the teardown rule for an
 
 **Files the learner creates or edits:** `<repo root>/.github/workflows/deploy.yml` (the `environment:` line), and the setup script from phase 1 (the new federated credential).
 
-**Reference:** `docs/DESIGN.md:141` (open question 2), `docs/adr/ADR-001-oidc-over-client-secret.md:23` (consequence: a second credential).
+**Reference:** DESIGN section 12 (open question 2), `docs/adr/ADR-001-oidc-over-client-secret.md:23` (consequence: a second credential).
 
 **Concepts to look up:** `environment:` on a job, required reviewers (repository settings), the subject `repo:OWNER/REPO:environment:production`, `az ad app federated-credential create` (verify flags).
 
@@ -982,7 +1240,7 @@ Teardown: the test job uses no Azure resource. End with the teardown rule for an
 
 <details><summary>Answer key (tutor only)</summary>
 
-1. The OIDC subject changes to the environment form. The old credential does not match, so login fails with "no matching federated identity" (`docs/PHASES.md:23`).
+1. The OIDC subject changes to the environment form. The old credential does not match, so login fails with "no matching federated identity" (PHASES troubleshooting table).
 2. A person must approve each deploy, which stops a bad push reaching live apps.
 
 </details>
@@ -1013,7 +1271,7 @@ Teardown: a waiting job costs nothing; the approved deploy keeps live apps runni
 
 **Recall questions after the stage:**
 1. What is the new subject for the deploy? Must say: `repo:OWNER/REPO:environment:production`.
-2. Why keep the `main` credential? Must say: the tests or other jobs may still use it.
+2. Why keep the `main` credential? Must say: other flows may still use it.
 3. What does a reviewer gate not protect against? Must say: an approved bad image still reaches live apps.
 
 <details><summary>Answer points (tutor only)</summary>
@@ -1026,19 +1284,98 @@ Teardown: a waiting job costs nothing; the approved deploy keeps live apps runni
 
 **Done when:** the paused deploy waits for approval and then runs green.
 
+### Stage 7.3: Announce each deploy (exercise)
+
+**Goal:** after a successful deploy, a step posts the URL and the short commit to a chat channel through an incoming webhook stored as a secret. Nothing is posted on a failed run.
+
+**Files the learner creates or edits:** `<repo root>/.github/workflows/deploy.yml` (one step at the end). The learner creates the webhook secret in GitHub. No file holds the webhook URL.
+
+**Reference:** `code/.github/workflows/deploy.yml:122-131` (summary step: the same values, written to the run summary). No announcement exists in the reference (this is an exercise).
+
+**Concepts to look up:** `secrets.DEPLOY_WEBHOOK_URL` (learner-chosen name), `env:` for a secret, `if: success()` (the default), `curl -X POST -H "Content-Type: application/json" -d`, a JSON body built with `printf` or `jq -n`, the channel's webhook format (Slack and Teams differ; verify the current format on the day).
+
+**Concept questions before coding:**
+1. Why pass the webhook URL through `env:` and not in the `run:` script?
+2. Why should the announcement step run only on success?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. A webhook URL is a credential: anyone with it can post. Through `env:`, it is masked in logs and never pasted into the script text.
+2. A failed deploy is not a release. The diagnostics already show the failure, and a "deployed" message would mislead the channel.
+
+</details>
+
+**Pseudocode:**
+1. Add a step after the summary, with `if: success()` (the default).
+2. Map the webhook secret to an env variable in the step's `env:`.
+3. If the variable is empty, print a notice and exit 0, so a missing webhook does not fail the deploy.
+4. Build a short message with the web URL and the short commit (`${GITHUB_SHA::7}`).
+5. POST the message with `curl`. Use `--fail` so a bad webhook shows in the log.
+
+**Learner writes:** the step, and the secret `DEPLOY_WEBHOOK_URL` in GitHub.
+
+**Review checklist (tutor):**
+1. The webhook value comes from `secrets`, and no `echo` or `set -x` prints it.
+2. The step runs only on success.
+3. An empty secret gives a notice, not a failure.
+4. The message has the URL and the commit, not the image digest or any secret.
+
+**Common mistakes:**
+- `set -x` at the top of the step. It prints the URL with the secret in it.
+- `if: always()` on the step. It announces failed deploys.
+- Using `>` to a file instead of posting. The step runs without sending anything.
+
+**Verify:** a successful run posts one message to the channel. An empty secret prints the notice and the run stays green. `python -m pytest -q` still passes.
+Teardown: no Azure change. Remove the webhook in the chat tool when the course ends.
+
+**Known reference issues:** no webhook is created here. The message format differs between Slack and Teams, and the formats change over time (verify on the day). `curl` for a webhook is not an LLM call, so the LangChain-only rule does not apply.
+
+**Recall questions after the stage:**
+1. Why is a webhook URL a secret? Must say: anyone who has it can post to the channel.
+2. Why does the step not fail when the secret is missing? Must say: the deploy succeeded; the announcement is optional.
+3. Why only on success? Must say: a failed deploy must not be announced as a release.
+
+<details><summary>Answer points (tutor only)</summary>
+
+1. It is a credential for posting.
+2. The announcement is optional; the deploy is the product.
+3. A failed deploy is not a release.
+
+</details>
+
+**Done when:** the message arrives on a successful run, and an empty secret gives the notice with a green run.
+
+<details><summary>Phase 7 end: Evidence Ledger and interview questions (tutor only)</summary>
+
+Ask the learner to report: **Ran & Passed** (the red test run and the skipped deploy, the approved deploy, the posted message), **Read statically** (the pinned action lines), **Untested** (a SHA pin that the learner has not checked against its release page).
+
+Interview questions:
+1. What does `needs:` change, and what does it not protect?
+2. Why pin actions to SHAs?
+3. What does an environment reviewer protect against?
+4. Why does an environment change the OIDC subject?
+
+Answer hints:
+1. The deploy waits for the test and is skipped when it fails. It does not check that the tests cover the change.
+2. A moved tag can change code (DESIGN section 8).
+3. A human approves each deploy; an approved bad build still gets through.
+4. The token carries the environment name, so the subject changes (ADR-001).
+
+</details>
+
 ## Phase 8: Ship and retro
 
-Delivers: a retro with three measured deploy durations, the open questions the learner chose, and four interview answers with a critique. Done when: the retro lists the three durations and the answers.
+Delivers: a retro with three measured deploy durations, the cost check, the open questions the learner chose, and four interview answers with a critique. Done when: the retro lists the three durations, the minutes and storage figures, and the answers.
 
-### Stage 8.1: Measure three deploys
+### Stage 8.1: Measure three deploys and the cost
 
-**Goal:** three pushes to `main` (or three runs of the deploy) are timed against the N1 target.
+**Goal:** three pushes to `main` that change app code (or three runs of the deploy) are timed against the N1 target, and the cost figures from DESIGN section 11 are checked.
 
 **Files the learner creates or edits:** the learner's retro notes.
 
-**Reference:** `docs/DESIGN.md:25` (N1 target, under 10 minutes), `docs/DESIGN.md:129` (live evaluation), `docs/PHASES.md:15` (the retro row).
+**Reference:** DESIGN N1 (target, under 10 minutes), DESIGN section 10 (live evaluation), DESIGN section 11 (cost, to verify), PHASES phase 8.
 
-**Concepts to look up:** the Actions run page (start, end, duration), `gh run list --workflow deploy.yml` (read-only; verify flags), `az containerapp revision list` for the revision name.
+**Concepts to look up:** the Actions run page (start, end, duration), the billed minutes on the workflow's usage page, `gh run list --workflow deploy.yml` (read-only; verify flags with `--help`), `az containerapp revision list` for the revision name, `az acr show-usage --name "$ACR_NAME"` (verify flags with `--help`).
 
 **Concept questions before coding:**
 1. What counts as the start and the end of a deploy?
@@ -1052,27 +1389,30 @@ Delivers: a retro with three measured deploy durations, the open questions the l
 </details>
 
 **Pseudocode:**
-1. Push three small changes to `main`, spaced apart, or re-run the deploy three times.
+1. Push three small app changes to `main`, spaced apart, or re-run the deploy three times.
 2. For each run, note the start time, the end time, and the duration.
 3. Note the revision name for each run.
 4. Compare with the 10-minute target.
+5. Note the Actions minutes billed for the three runs, and the registry usage from `az acr show-usage`. Compare with DESIGN section 11 and verify the prices on the pricing pages named there.
 
-**Learner writes:** the three rows in the retro notes: run link, duration, revision name, result.
+**Learner writes:** the three rows in the retro notes: run link, duration, revision name, result. Then one row for minutes and one for registry usage.
 
 **Review checklist (tutor):**
 1. Three runs, not one.
 2. Each row has a run link, a duration, a revision name and a result.
 3. The learner states whether each run met the target.
+4. The cost rows cite the pricing page used, with the date.
 
 **Common mistakes:**
 - Timing from the local push instead of the run start.
 - Counting a red run as a deploy.
 - Mixing runs from before and after a change.
+- Copying the DESIGN section 11 figures without checking them on the day.
 
 **Verify:** the three rows exist and each run link opens. Pass: all three results are recorded, whatever they are.
 Teardown: the deploys left the apps live. End with the teardown rule at the top.
 
-**Known reference issues:** none. The N1 target is a target, not a measured result.
+**Known reference issues:** none. The N1 target is a target, not a measured result. The cost figures in DESIGN section 11 are estimates from pricing pages, not measured on this project.
 
 **Recall questions after the stage:**
 1. What is lead time? Must say: time from commit to live.
@@ -1087,7 +1427,7 @@ Teardown: the deploys left the apps live. End with the teardown rule at the top.
 
 </details>
 
-**Done when:** three measured rows are in the retro notes.
+**Done when:** three measured rows and the cost rows are in the retro notes.
 
 ### Stage 8.2: Retro and the open questions
 
@@ -1095,7 +1435,7 @@ Teardown: the deploys left the apps live. End with the teardown rule at the top.
 
 **Files the learner creates or edits:** the learner's retro notes.
 
-**Reference:** `docs/DESIGN.md:138-145` (open questions 1 to 6), `docs/DESIGN.md:147-156` (interview questions), `docs/PHASES.md:15` (retro row).
+**Reference:** DESIGN section 12 (open questions 1 to 7), DESIGN section 13 (interview questions), PHASES phase 8.
 
 **Concepts to look up:** delivery metrics (lead time, deploy duration, change failure rate), the open questions as decisions.
 
@@ -1111,11 +1451,11 @@ Teardown: the deploys left the apps live. End with the teardown rule at the top.
 </details>
 
 **Pseudocode:**
-1. Write the three durations from stage 8.1.
+1. Write the three durations from stage 8.1 and the cost rows.
 2. Pick the open questions you will do, and say why each one matters.
 3. Answer the four interview questions from DESIGN section 13 in your own words.
 4. Write a short critique of each answer.
-5. Run the teardown rule: destroy the throwaway group and confirm the main group is gone.
+5. Run the teardown rule: destroy the throwaway group and confirm the main group is gone. Then decide with the learner whether to delete the Entra identity (stage 5.3).
 
 **Learner writes:** the retro notes.
 
@@ -1138,153 +1478,29 @@ Teardown: this stage ends the project. Confirm no billable resource is left, and
 **Recall questions after the stage:**
 1. What is change failure rate? Must say: the share of deploys that need a fix or rollback.
 2. Which open question would you take first and why? Must say: a reason tied to a risk.
-3. What proves the project is finished? Must say: teardown confirmed and the retro written.
+3. What proves the project is finished? Must say: teardown confirmed, identity decision made, and the retro written.
 
 <details><summary>Answer points (tutor only)</summary>
 
 1. The share of deploys needing a fix or rollback.
 2. Answers vary; the reason must name a risk.
-3. Resources gone and the retro written.
+3. Resources gone, the identity decided, and the retro written.
 
 </details>
 
 **Done when:** the retro is written, the group is confirmed gone, and the learner has the Evidence Ledger.
 
-## Phase end: Evidence Ledger and senior questions
+<details><summary>Phase 8 end: Evidence Ledger and interview questions (tutor only)</summary>
 
-After the last stage of each phase, the tutor asks the learner to report:
-- **Ran & Passed:** the commands and runs the learner ran, with output or run links.
-- **Read statically:** the lines reviewed but not executed.
-- **Untested:** anything still not run (for example the failing-test red run, the reviewer gate, the throwaway destroy).
+Ask the learner to report: **Ran & Passed** (the three run links and durations, the `pytest` count), **Read statically** (the cost pages used), **Untested** (every open question not chosen, and the cost figures until checked on the day).
 
-Phase 0 interview questions:
-1. Why does a workflow file have to be at the repo root?
-2. What would a reviewer check first in a workflow file?
-3. Which line in `deploy.yml` decides what a push can change?
-4. How would you show that a workflow reads no secret value?
-
-<details><summary>Answer hints (tutor only)</summary>
-
-1. GitHub reads workflows only from there (`code/README.md:9`).
-2. The `permissions` block and the triggers.
-3. `on:` and the `branches` list (`deploy.yml:5-7`).
-4. Only `secrets.*` and `vars.*` references appear, never a literal (`test_workflows.py:91-95`).
-
-</details>
-
-Phase 1 interview questions:
-1. Why no client secret?
-2. What three values does an Entra federated credential check?
-3. What breaks if the repository is renamed?
-4. Why is `Contributor` on the group enough for the pipeline?
-
-<details><summary>Answer hints (tutor only)</summary>
-
-1. Nothing long-lived to leak or rotate (ADR-001).
-2. Issuer, audience and subject.
-3. The subject no longer matches; login fails.
-4. It can update apps and delete the group, but cannot grant roles.
-
-</details>
-
-Phase 2 interview questions:
-1. Why are the Azure IDs secrets when they are not passwords?
-2. Why are the four names variables?
-3. What does masking in the logs not protect against?
-4. Where should a new secret value go, and where should it never go?
-
-<details><summary>Answer hints (tutor only)</summary>
-
-1. They are identifiers; keeping them secret limits attack surface.
-2. They are names, not credentials.
-3. Transformed or split values can leak.
-4. GitHub secrets or Key Vault; never a file or a chat.
-
-</details>
-
-Phase 3 interview questions:
-1. Why test workflow files offline?
-2. What does the GUID test catch, and what does it miss?
-3. Why parametrize the tests?
-4. What is the risk of a test that only checks key names?
-
-<details><summary>Answer hints (tutor only)</summary>
-
-1. Fast, no network, catches config mistakes before a push.
-2. Literal IDs in files; it misses wrong but valid values.
-3. One body, many files.
-4. It passes a workflow that does the wrong thing with the right keys.
-
-</details>
-
-Phase 4 interview questions:
-1. What does concurrency protect?
-2. Why tag with the SHA?
-3. What does a green smoke test not prove?
-4. What is the difference between CI and CD in this workflow?
-
-<details><summary>Answer hints (tutor only)</summary>
-
-1. Overlapping deploys and cut-off deploys.
-2. One commit per image, a clean rollback target.
-3. That the agent answers a chat (DESIGN section 13, question 4).
-4. CI checks changes (here, the offline tests); CD puts the build in an environment.
-
-</details>
-
-Phase 5 interview questions:
-1. Why is the destroy manual?
-2. Why does the check run before the login?
-3. Why share the concurrency group with deploy?
-4. What would you add before a destroy in a team?
-
-<details><summary>Answer hints (tutor only)</summary>
-
-1. Deletion is irreversible (DESIGN D7).
-2. A wrong word must not cause an Azure call.
-3. A destroy must never race a deploy.
-4. An environment with a reviewer and a second identity (DESIGN open questions 1 and 2).
-
-</details>
-
-Phase 6 interview questions:
-1. What is the unit of rollback?
-2. What does `/health` check?
-3. Why revert instead of force-push?
-4. What is the cost of a rollback that needs a rebuild?
-
-<details><summary>Answer hints (tutor only)</summary>
-
-1. The revision; the old image must still exist.
-2. Liveness of the process, not the agent (DESIGN section 13, question 4).
-3. History keeps the evidence.
-4. Lead time, and a longer outage.
-
-</details>
-
-Phase 7 interview questions:
-1. What does `needs:` change?
-2. Why pin actions to SHAs?
-3. What does an environment reviewer protect against?
-4. Why does the environment change the OIDC subject?
-
-<details><summary>Answer hints (tutor only)</summary>
-
-1. The deploy waits for the test and is skipped when it fails.
-2. A moved tag can change code (DESIGN section 8).
-3. A human approves each deploy; an approved bad build still gets through.
-4. The token carries the environment name, so the subject changes (ADR-001).
-
-</details>
-
-Phase 8 interview questions:
+Interview questions:
 1. What is lead time, and how did you measure it?
 2. What is change failure rate?
 3. Which open question would you take first?
 4. What is the one thing the pipeline still misses?
 
-<details><summary>Answer hints (tutor only)</summary>
-
+Answer hints:
 1. Commit to live; from the run times.
 2. Share of deploys that need a fix or rollback.
 3. Usually the identity split (DESIGN open question 1).
@@ -1296,6 +1512,7 @@ Critique every answer bluntly after the learner gives it. Name what is missing a
 
 ## Phase gates (tutor reminders)
 
-- Do not push to `main` until phase 2 is complete. A push without secrets fails at login.
+- Do not push app code to `main` until phase 2 is complete. A push without secrets fails at the pre-flight check.
 - Keep the destroy run for last, and run the right word only on a throwaway group.
+- Delete the Entra identity only after the last deploy (stage 5.3).
 - End every session with the teardown rule at the top.

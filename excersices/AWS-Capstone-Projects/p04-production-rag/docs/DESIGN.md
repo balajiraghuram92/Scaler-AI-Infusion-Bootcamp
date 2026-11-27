@@ -1,6 +1,77 @@
 # Production RAG: Pinecrest Outfitters Q&A (fictional store)
 
-Status: written 26 Nov 2026. The code is written but **not run**. Targets below are design targets until the live tests in PHASES.md are done.
+Status: written 26 Nov 2026. Fix pass 27 Nov 2026 added the scope table, the extra build items and the ADRs 004 to 007. The code is written but **not run**. Targets below are design targets until the live tests in PHASES.md are done.
+
+## Scope from the site page
+
+Source: `AWS-Capstone/production-rag/index.html` (Project 4, modules 00 to 14, labs, simulations and the capstone exercises). Covered = built in code, with a test. Added = design and phase row, reference code partly or not written (see the Stage column in PHASES.md). Out = not built, with the reason.
+
+Counts (60 rows): **built in code, including partial: 33**; **mixed (code for part, design for the rest): 5** (rows 18, 22, 32, 42, 43); **design and phase only: 19**; **out of scope: 3** (rows 54, 55, 60).
+
+| # | Site deliverable (module) | Where we cover it | Status |
+|---|---|---|---|
+| 1 | Upload API: type and size checks, SHA-256 de-dup, 202 Accepted (M4) | `ingest/upload.py`, `ingest/intake.py`, `api_documents.py` (P6) | covered |
+| 2 | Object storage keeps originals (M3, M4) | `ingest/blobs.py` local folder; Azure Blob in ADR-005 (P6) | covered (local) |
+| 3 | Queue with priorities: interactive and bulk (M4) | `ingest/queue.py` (P6) | covered (in-process) |
+| 4 | Statuses uploaded, queued, processing, indexed, failed (M4) | `ingest/jobs.py` (P6) | covered |
+| 5 | Retries with back-off 10, 30, 60 s; dead-letter (M4) | `ingest/worker.py`, `ingest/jobs.py` (P6) | covered |
+| 6 | Idempotency: deterministic chunk ids, replace in one transaction (M4) | `ingest/chunking.py`, `replace_document` in both stores (P1, P3) | covered |
+| 7 | Duplicate upload returns the existing document (M4, exercise 1) | `intake.submit` returns `duplicate: true` (P6) | covered |
+| 8 | Delete a document and its chunks (M13, exercise 5) | `DELETE /documents/{id}` (P6). Cached answers are not yet dropped (open item 13) | covered (partial) |
+| 9 | Heading and table extraction; font-size headings (M5) | Markdown and HTML headings in `html_markdown.py` (P1). Font-size headings and PDF tables are not built | added |
+| 10 | Page routing: text, scanned, mixed; OCR only where needed (M5) | `ingest/page_route.py` (P1). `pdf_adapter.py` still uses its own empty-text test | covered (routing function) |
+| 11 | VLM escalation when OCR output is poor (M5) | `needs_vlm` in `page_route.py` (P1). The VLM call is not built | covered (decision only) |
+| 12 | Text cleaning: NFKC, footers, hyphen breaks, one rupee form (M5) | `ingest/cleaning.py` (P1), wired into the indexer | covered |
+| 13 | Repeated header and footer removal (M5) | `strip_repeated_lines` (P1). Not yet wired into the PDF adapter | covered (function) |
+| 14 | CSV row written as "column: value" (M5) | `csv_row_to_text` (P1) | covered |
+| 15 | Heading-aware chunking, overlap, metadata (M6) | `ingest/chunking.py` (P1), with access and status copied to chunks | covered |
+| 16 | Six or seven chunking strategies and the chunking lab (M6, lab 03) | Heading and window strategies built. Semantic, LLM-based, parent-child and late chunking are design only (P9) | added (partial) |
+| 17 | Contextual retrieval: one situating sentence per chunk (M6, M12) | Heading path is the free version (P1). LLM version is P9 | added |
+| 18 | Embedding model choice, metadata, MRL and quantisation (M7, lab 04) | `embedding_model` stored per vector (P3). Model choice and quantisation are design and lab rows (P9) | covered (storage), added (choice) |
+| 19 | HNSW, IVF and PQ index choice; ef_search (M8, lab 05) | pgvector HNSW defaults in DESIGN section 4 (P3). The FAISS lab is not built | added |
+| 20 | Hybrid search: vector plus BM25, fused with RRF k = 60 (M8, lab 06) | `retrieval/rrf.py`, `bm25.py`, `hybrid.py` (P2, P3) | covered |
+| 21 | Metadata filters: status, version, access (M8, M11) | `retrieval/acl.py` (P3) | covered |
+| 22 | Post-filter trap and iterative scans (M8) | Filters run before scoring in the in-memory store. The pgvector iterative-scan setting is live (P3, open item 11) | covered (in memory), added (live) |
+| 23 | Self-query, multi-query, HyDE, routing (M8, lab 07) | Design rows only (P9) | added |
+| 24 | Conversation rewriting for follow-up questions (M8) | Not built, single-turn API (P9) | added |
+| 25 | LLM reranker with safe fallback (M8, lab 08) | `retrieval/reranker.py` (P4) | covered |
+| 26 | Cross-encoder reranker (M8) | Design row only, needs a model (P9) | added |
+| 27 | Context budget, lost-in-the-middle ordering, refusal threshold (M9) | Citation check and refusal sentence (P4). Token budget and edge ordering are design rows (P9) | covered (partial) |
+| 28 | Grounding rules and exact refusal sentence (M9) | `answer/prompt.py`, `answer/citations.py` (P4) | covered |
+| 29 | Structured JSON answer with self-check (M9) | Plain text answer with citations. JSON mode is design only (P9) | added |
+| 30 | Golden set of 33 questions with unanswerable share of 20% or more (M10) | `tests/fixtures/eval_questions.json`, 33 rows, 7 unanswerable (P7, ADR-007) | covered |
+| 31 | Retrieval metrics: hit, recall, precision, MRR, nDCG, context precision (M10) | `evaluation/metrics.py` (P7) | covered |
+| 32 | Answer metrics: correctness, faithfulness, relevancy, refusal accuracy (M10) | `refusal_accuracy` (P7). Faithfulness and the LLM judge need a live model (P7, live) | covered (refusal), added (judge) |
+| 33 | Regression gate and CI for every change (M10) | `evaluation/migration.py` decides cutover (P7). The CI workflow is not written | added |
+| 34 | Online signals and slices by question type (M10) | `question_type` in each case, slices in the runner (P7). Online feedback is not built | covered (slices) |
+| 35 | Access control in retrieval with groups from the verified caller (M11) | `access.py`, `retrieval/acl.py`, `X-Groups` (P3, P5, P6). Header stands in for auth (ADR-003) | covered |
+| 36 | PII redaction at ingest with checksums: Aadhaar, PAN, card, mobile, email (M11) | `security/pii.py`, `security/checksums.py` (P1) | covered |
+| 37 | Injection: detect, strip, label untrusted, log (M11) | `security/injection.py` (P1, P5). Chunk quarantine is not built; the wrapped-attack gap is a strict xfail test | covered (partial) |
+| 38 | Tracing: trace id and per-stage spans (M12) | `trace_id` and `stage_ms` in every answer and log (P4, P6) | covered (JSON logs) |
+| 39 | Semantic cache at 0.92, scoped by groups and index version (M12) | `answer/cache.py` (P8). Not yet called by `RagService` | covered (module) |
+| 40 | Prompt caching, embedding cache, batch APIs (M12) | Design rows only (P8) | added |
+| 41 | Cost per query in Decimal; cost levers (M12) | `cost.py` (P0), `cost_usd` in answers (P6) | covered |
+| 42 | Latency budget by stage and streaming (M12) | `StageTimer` per stage (P0). Streaming is not built | covered (timers), added (streaming) |
+| 43 | Blue/green embedding migration with shadow evaluation (M12, reembed) | `evaluation/migration.py` cutover gate (P7). The backfill and column swap are live work (P10) | covered (gate), added (swap) |
+| 44 | Freshness: new, changed and deleted documents; index versions (M12) | Replace on re-ingest (P1, P3), delete (P6). Index versioning is `index_version` (P8) | covered |
+| 45 | Failure handling table: fallbacks, failover, escalation (M12) | Failure table in DESIGN section 9. Provider failover and keyword-only fallback are design rows (P8, P9) | covered (partial) |
+| 46 | Agentic RAG with a step cap of 4 (M12, M14) | Design row (P9). Reference code not written | added |
+| 47 | Text-to-SQL over a read-only view (M12) | Design row (P9). Reference code not written | added |
+| 48 | Tools for personal data through the caller's own token, such as an orders API (M12, M14) | Design row (P9). Needs a live API | added |
+| 49 | Multimodal RAG: captions or multimodal embeddings (M12, M14) | Design row (P9). Needs a VLM | added |
+| 50 | GraphRAG (M12) | Design row (P9), listed as not worth it at this size | added |
+| 51 | Production checklist (M13) | Written in the code README as the first-install list | covered (partial) |
+| 52 | Docker Compose with Postgres, Redis and API (M13, option A) | Not written. It needs live infrastructure | added |
+| 53 | CLI scripts: `ingest_samples.py`, `ask.py` (M13) | The API and `python -m app.main ingest` cover them. The scripts are not written | added |
+| 54 | Web UI and interactive docs pages (M13, M4 simulation) | Out of scope: UI work. FastAPI's `/docs` page is the UI we use | out of scope |
+| 55 | Interactive simulations on the site (M02 to M12) | Out of scope: UI work | out of scope |
+| 56 | Hindi and Indian-language retrieval and OCR (M14, M5) | Design row (P9). The golden set has no Hindi question yet | added |
+| 57 | Redis and RQ queue (M4, M13) | Swapped for the in-process queue, ADR-005 | covered (swapped) |
+| 58 | S3 or MinIO object storage (M3) | Swapped for the local folder, ADR-005 | covered (swapped) |
+| 59 | Tesseract, Textract and VLM OCR providers (M5) | Interface only. Azure Document Intelligence is the target, ADR-006 | added (swapped) |
+| 60 | Paid hosted services: Langfuse, LangSmith, Cohere Rerank, Voyage, Textract (M10, M12) | Out of scope: paid services we cannot fake offline. Their open-source equivalents are the observability row (P8) | out of scope |
+
+Learner decision, recorded: Azure instead of AWS and LangChain for LLM calls (AGENTS.md). The three swaps are ADR-005 (queue, blobs) and ADR-006 (OCR). The fixture corpus is ADR-007.
 
 ## 1. Problem framing
 
@@ -20,7 +91,11 @@ A good result: a correct answer in one or two sentences, each claim cited to a p
 - F6. Treat retrieved text as untrusted data. Strip lines that give instructions, and log each one.
 - F7. Filter every store query by tenant. Tenant comes from the `X-Tenant-Id` header only.
 - F8. `POST /ask` returns JSON with the answer, citations, stage timings, token counts and cost.
-- F9. Offline evaluation: Recall@k, MRR and nDCG@k on a 20-question fictional fixture.
+- F9. Offline evaluation: Recall@k, MRR, nDCG@k and context precision on a 33-question fictional fixture, 7 of them unanswerable.
+- F10. Access groups on every document and chunk. A caller sees only chunks whose groups overlap its own, and only active versions unless it asks for archived ones. Enforced in the store, before scoring.
+- F11. Ingest through a job: upload returns 202 with the job id. Statuses uploaded, queued, processing, indexed, failed. Retries with back-off 10, 30 and 60 s, then failed after four attempts. Re-upload of the same bytes is a duplicate.
+- F12. Redact personal data (mobile, email, PAN, Aadhaar, card number) before chunking. Cards and Aadhaar numbers need a valid check digit.
+- F13. Delete a document: its chunks go, its job goes. Re-ingest of a changed document replaces every chunk of it.
 
 **Non-functional (targets; each is measured in a later phase)**
 
@@ -53,6 +128,12 @@ A good result: a correct answer in one or two sentences, each claim cited to a p
 | Fusion | Weighted score sum; learned fusion | RRF, k = 60 | No score normalisation, and it is one line of maths to test. |
 | Reranker | Cross-encoder model; LLM JSON order | LLM returns JSON labels; falls back to RRF order on bad output | No extra model to host. Bad output degrades instead of failing. ADR-002. |
 | Tenant | Path parameter; JWT claim; header | `X-Tenant-Id` header, validated by regex, required on every store call | Auth is out of scope for v1. Store methods have no default for `tenant_id`. ADR-003. |
+| Access groups | Per-user filter in the prompt; ACL in the store | `X-Groups` header for the caller, `access` list on each document, required `groups` on every store read | Enforced before scoring, so hidden chunks never reach BM25, the reranker or the prompt. ADR-003. |
+| Job queue | Redis + RQ; Azure Service Bus | In-process `JobQueue` with two priorities and a fake-clock test | One process only; swap later. ADR-005. |
+| Originals | S3 or MinIO; Azure Blob | Local folder, `LocalBlobStore` | Keeps originals for re-processing. ADR-005. |
+| Keyword search | Postgres `ts_rank_cd` | BM25 in Python (see the row above) | ADR-004. |
+| OCR | Textract; Tesseract | Interface and fail-fast default; Azure Document Intelligence as target | ADR-006. |
+| Personal data | Presidio NER for everything | Regex with check digits (Luhn, Verhoeff) for numbers, NER for names later | Few false positives on order numbers. Names are open (section 12). |
 | Citations | Structured tool output; inline markers | Inline `[S#]` markers, checked against the source list | Simple, and easy to check in code. Unknown markers are removed. |
 | Injection defence | Classifier model; strip and label | Regex strip of instruction-like lines, plus untrusted tags in the prompt | Cheap and deterministic. A classifier can be added later as a second layer. ADR-003. |
 | Chunking | Fixed token windows; sentence splitter | Heading-aware sections, then character windows broken on spaces, with overlap | Keeps a policy heading with its text. No tokenizer dependency. |
@@ -129,10 +210,12 @@ Log event `ask_completed` (JSON, one line): tenant id, question length, grounded
 
 | Data | Where | Read by |
 |---|---|---|
-| Chunks and vectors | `rag_chunks` table (pgvector), primary key (`tenant_id`, `chunk_id`) | `list_chunks(tenant)`, `vector_search(tenant, vector, k)` |
-| Keyword index | Built in memory from `list_chunks(tenant)` for each request | `Bm25Index(...).search` |
+| Chunks and vectors | `rag_chunks` table (pgvector), primary key (`tenant_id`, `chunk_id`); columns `access`, `status`, `embedding_model` | `list_chunks(tenant, groups)`, `vector_search(tenant, vector, k, groups, embedding_model)`, `replace_document`, `delete_document` |
+| Keyword index | Built in memory from `list_chunks(tenant, groups)` for each request | `Bm25Index(...).search` |
 | Source pages | `code/tests/fixtures/pinecrest/` for tests; a real corpus is loaded from a folder | `load_document` |
-| Eval questions | `code/tests/fixtures/eval_questions.json` (20 rows) | `load_cases` |
+| Eval questions | `code/tests/fixtures/eval_questions.json` (33 rows, 7 unanswerable) | `load_cases` |
+| Jobs and originals | `JobStore` (in memory) and `LocalBlobStore` folder | `DocumentIntake`, `IngestWorker` |
+| Semantic cache (module, not yet wired) | `SemanticCache` keyed by tenant, groups and `index_version` | `answer/cache.py` |
 
 - The tenant filter sits in the store. Every method takes `tenant_id` with no default, and `check_tenant_id` runs before any query.
 - `chunk_id` hashes the tenant, so the same page in two tenants gets two chunk ids. The primary key is (`tenant_id`, `chunk_id`), so a write can never replace another tenant's row, even when a chunk id repeats. *Review pass, 26 Nov: the key was `chunk_id` alone before; it now matches the in-memory store.*
@@ -148,6 +231,9 @@ Log event `ask_completed` (JSON, one line): tenant id, question length, grounded
 - **OCR and PDF:** they fail closed. A scanned page raises instead of being indexed as empty text.
 - **Secrets:** only variable names live in `.env.example`. `load_dotenv` runs in `main.py` only. No value is printed.
 - **Refusal:** no valid citation means the answer is replaced with the refusal sentence.
+- **Access groups:** `X-Groups` is parsed by `access.py`; `public` is always added for the caller and never implicit for a document. Store reads require `groups` with no default. A public caller cannot list or rank an HR chunk (`tests/test_acl.py`, `tests/test_documents_api.py`).
+- **Uploads:** allow-list by suffix, 20 MB limit, magic-byte check for PDF and images, UTF-8 check for text, executables refused (`ingest/upload.py`).
+- **Personal data:** redacted before chunking. A number is redacted only if its check digit is valid. Logs hold labels and counts, never values (`security/pii.py`).
 
 ## 9. Failure modes
 
@@ -167,7 +253,12 @@ Log event `ask_completed` (JSON, one line): tenant id, question length, grounded
 | Token usage missing from provider | Estimate by word count, labelled `token_source=estimate` | `test_cost.py::test_invoke_with_usage_estimates_when_the_model_reports_none` |
 | Money drift (floats) | Decimal arithmetic, rounded half-up to 6 places | `test_cost.py::test_cost_is_an_exact_decimal` |
 | Double click or retry on `/ask` | Read-only, no writes, so repeats are safe | **Untested** (by design: no side effects) |
-| Restart | Chunks are durable in pgvector. The keyword index is rebuilt per request | **Untested live.** |
+| Restart | Chunks are durable in pgvector. The keyword index is rebuilt per request. Queued and processing jobs live in memory and are lost | **Untested live.** Job loss is a known limit (ADR-005). |
+| Ingest failure (OCR timeout, bad file) | Retry at 10, 30 and 60 s, then `failed` with the error | `test_worker.py::test_failures_back_off_then_dead_letter_after_four_attempts` |
+| Re-upload of the same bytes | Returns the existing job, `duplicate: true`, HTTP 200 | `test_documents_api.py::test_the_same_file_again_returns_200_as_a_duplicate` |
+| Re-ingest of a changed document | Replaces every chunk of that document in one call; no stale rows | `test_ingest.py::test_reingest_replaces_stale_chunks` |
+| Caller without the group | Chunk not listed, not ranked, and not cited | `test_acl.py`, `test_documents_api.py::test_the_question_respects_the_callers_groups` |
+| Wrapped injection across lines | Only the first line is stripped | **Known gap.** `test_injection.py::test_wrapped_attack_is_fully_removed_at_ingest` is an xfail (open item 12). |
 
 ## 10. Evaluation plan
 
@@ -181,7 +272,8 @@ Log event `ask_completed` (JSON, one line): tenant id, question length, grounded
 
 **Live (later, needs pgvector and a real model):**
 
-- Recall@1, Recall@3, MRR and nDCG@3 on the 20 questions, for keyword only, vector only and hybrid. Target: Recall@3 of at least 0.85 for hybrid.
+- Recall@1, Recall@3, MRR, nDCG@3 and context precision on the 26 answerable questions, for keyword only, vector only and hybrid. Target: Recall@3 of at least 0.85 for hybrid.
+- Refusal accuracy on the 7 unanswerable questions (`refusal_accuracy`). Target: at least 6 of 7 refused.
 - Faithfulness: review 20 answers by hand. Each claim must be supported by the cited source. Target: no unsupported claim.
 - Refusal: add 5 out-of-scope questions. Target: all 5 refused.
 - Latency and cost per query over 50 runs: p50, p95, tokens and ₹ or $ per query.
@@ -214,7 +306,14 @@ Example price for the arithmetic only: US$3 per million input tokens and US$15 p
 8. The injection filter works line by line, so a `<` at the end of one line and `source>` at the start of the next is not caught. A classifier layer is the answer (ADR-003). (Found in review; not changed.)
 9. The TEMPLATE lists `enquire_llm` in `core/llminfo.py`. This project has none. `cost.invoke_with_usage` is the single call site, so it was left out on purpose. (Found in review; not changed.)
 10. The PDF path is tested only with a fake pypdf reader. `page.images` and real scanned PDFs are untested. (Found in review; not changed.)
-11. The pgvector SQL (upsert, search) is untested. Only the method signatures and the primary key are checked offline. (Found in review; not changed.)
+11. The pgvector SQL (replace, delete, search with the access overlap) is untested. Only the method signatures and the primary key are checked offline. (Found in review; not changed.)
+12. Chunk quarantine is not built. The line filter misses the wrapped attack in `tests/fixtures/attacks/`, and the xfail test records it. The fix is the site's Module 11 layer 1: quarantine a chunk that holds any instruction-like line, then hide it in `retrievable`. (Fix pass, 27 Nov.)
+13. Deleting a document does not drop cached answers built from it. The semantic cache is not yet called by `RagService`; wiring it needs the index version from the store. (Fix pass, 27 Nov.)
+14. Job state is in memory, so a restart loses queued jobs. Production needs a table and a durable queue (ADR-005). (Fix pass, 27 Nov.)
+15. The document URL uses the file name, not the document id, so two uploads with one file name get the same URL. (Fix pass, 27 Nov.)
+16. Repeated-line removal ignores digits, so "Rule 1" and "Rule 2" on most pages are removed together. Check this on a real PDF before wiring it into the PDF adapter. (Fix pass, 27 Nov.)
+17. Failed jobs are retried even for a corrupt file, which is the site's behaviour. A permanent-error short cut is a learner decision. (Fix pass, 27 Nov.)
+18. The site's golden set (33 questions in `code/eval/golden.jsonl`) is not in the page text, so ours is a Pinecrest set (ADR-007). Names and addresses are not redacted; an NER tool is needed. (Fix pass, 27 Nov.)
 
 ## 13. Four senior interview questions
 

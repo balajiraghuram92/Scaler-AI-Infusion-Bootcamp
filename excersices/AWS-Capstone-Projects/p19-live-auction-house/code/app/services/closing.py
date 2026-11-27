@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import case, null, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db.models import Auction
@@ -46,7 +46,11 @@ def close_auction(
                     .values(
                         status="closed",
                         winner_id=Auction.highest_bidder_id,
-                        winning_amount_minor=Auction.current_price_minor,
+                        # No bids means no winning amount. The starting price is not a sale.
+                        winning_amount_minor=case(
+                            (Auction.highest_bidder_id.is_(None), null()),
+                            else_=Auction.current_price_minor,
+                        ),
                         closed_at=now,
                     )
                     .execution_options(synchronize_session=False)

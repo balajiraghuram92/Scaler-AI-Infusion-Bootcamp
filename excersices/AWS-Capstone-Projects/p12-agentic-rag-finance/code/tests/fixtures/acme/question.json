@@ -1,0 +1,7 @@
+{
+  "case_id": "site-acme-quick-ratio-001",
+  "note": "Fictional. Acme Robotics, Future with Shivank Bank and every figure come from the site's Section 10 data pack.",
+  "question": "Does Acme's Q3 quick ratio satisfy the firm's risk policy?",
+  "expected_doc_ids": ["acme_10k_excerpt", "acme_earnings_call_q3", "firm_risk_policy"],
+  "key_facts": ["1.18", "1.00", "1.23"]
+}

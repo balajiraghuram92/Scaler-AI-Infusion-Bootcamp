@@ -54,6 +54,26 @@ class OutboxEvent(Base):
     payload: Mapped[str] = mapped_column(Text)  # JSON text
     created_at: Mapped[datetime] = mapped_column(DateTime)
     published_at: Mapped[datetime | None] = mapped_column(DateTime, default=None)
+    traceparent: Mapped[str | None] = mapped_column(String(55), default=None)  # W3C, see observability/traceparent.py
+
+
+class ConsumedEvent(Base):
+    """Inbox table: one row per outbox event a consumer has handled. The primary key is the dedupe."""
+
+    __tablename__ = "consumed_events"
+
+    event_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    consumed_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class WebhookEvent(Base):
+    """Provider webhook ids already applied. A replayed event id is a no-op (docs/adr/ADR-005)."""
+
+    __tablename__ = "payment_webhook_events"
+
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    order_id: Mapped[int] = mapped_column(Integer, index=True)
+    received_at: Mapped[datetime] = mapped_column(DateTime)
 
 
 class Order(Base):

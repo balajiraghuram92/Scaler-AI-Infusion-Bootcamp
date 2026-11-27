@@ -11,13 +11,10 @@ import pytest
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.adapters.broker import InMemoryBroker
-from app.adapters.pubsub import InMemoryPubSub
+# Only Phase 0-1 modules at the top, so a Phase 1 build collects. Later-phase fixtures import inside.
 from app.core.config import Settings
 from app.db.session import create_schema, make_engine, make_session_factory
-from app.observability.tracing import ListTracer
 from app.services.auctions import create_auction
-from tests.fakes import FakePaymentProvider
 
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "auctions.json"
 NOW = datetime(2026, 11, 1, 10, 0, 0)  # naive UTC, as the app stores it
@@ -47,22 +44,30 @@ def session_factory(engine: Engine) -> sessionmaker[Session]:
 
 
 @pytest.fixture
-def broker() -> InMemoryBroker:
+def broker():  # Phase 4
+    from app.adapters.broker import InMemoryBroker
+
     return InMemoryBroker()
 
 
 @pytest.fixture
-def pubsub() -> InMemoryPubSub:
+def pubsub():  # Phase 4
+    from app.adapters.pubsub import InMemoryPubSub
+
     return InMemoryPubSub()
 
 
 @pytest.fixture
-def provider() -> FakePaymentProvider:
+def provider():  # Phase 6
+    from tests.fakes import FakePaymentProvider
+
     return FakePaymentProvider()
 
 
 @pytest.fixture
-def tracer() -> ListTracer:
+def tracer():  # Phase 7 (ListTracer). Phase 2 tests can pass any object with span() here.
+    from app.observability.tracing import ListTracer
+
     return ListTracer()
 
 

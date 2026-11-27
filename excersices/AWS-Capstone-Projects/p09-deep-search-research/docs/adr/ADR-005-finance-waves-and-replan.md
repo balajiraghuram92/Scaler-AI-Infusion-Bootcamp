@@ -1,0 +1,21 @@
+# ADR-005: Finance track runs dependency waves in plain Python, with a rate gate and a bounded re-plan loop
+
+- **Status:** Accepted, 27 Nov 2026. Not yet run.
+- **Context:** The site's deep-search lab plans seven tasks with dependencies (tasks 1 to 5 run first, then 6, then 7). Each metrics or filing call is rate limited (SEC EDGAR about 10 requests a second; Financial Datasets per plan). A failed tool must lead to a re-plan, at most twice, and the memo must say what is still missing.
+- **Options:**
+  - (a) Extend the news track's LangGraph `Send` graph with a re-plan edge (`collect` back to `plan`).
+  - (b) A finance graph in LangGraph with a `wave` loop and reducers reset per attempt.
+  - (c) Plain Python: a `while` loop over waves, a `ThreadPoolExecutor` per wave, a `RateGate` around every tool call, and a `for` loop over attempts.
+- **Decision:** (c). The finance track is `app/fin/`. Its nodes are functions called from `deep_search()`. It reuses `Budget`, `expired()`, `get_llm()` and the Tavily tool.
+- **Why:**
+  - A re-plan edge in LangGraph would re-run `Send` fan-outs, so `hits`, `searched` and `errors` would need a reset per attempt. That is the fragile part of (a) and (b).
+  - The wave loop is a dependency rule, not a fan-out of unknown size. Plain Python makes the rule one `if` that a test can read.
+  - Everything is testable offline with a fake clock, fake tools and `FakeListChatModel`. The rate gate takes an injected clock and sleep, so no test waits for real time.
+  - ADR-001 still holds for the news track. This decision does not change it.
+- **Consequences:**
+  - Two orchestration styles live in one project. `app/fin/` must not import LangGraph, and the news track must not import `app/fin/`.
+  - The wall-clock check runs before each wave. A call that is already running can overrun the limit by one call. This is the same known limit as ADR-004.
+  - Waves use threads. The LLM is called only from the main thread (planning, synthesis) and from one thinking task per wave, so `FakeListChatModel`'s index is never shared across threads.
+  - The re-plan passes the problems (gaps and errors) into the planner prompt. It does not reuse the earlier results, so every attempt fetches again. The site calls this out as a cost to fix later (DESIGN section 14, open item 4).
+- **Tests:** `tests/test_fin_graph.py` (waves, cycles), `tests/test_fin_execute.py` (waves, failure isolation, clock stop), `tests/test_fin_ratelimit.py` (window and slot release), `tests/test_fin_orchestrate.py` (one, two and three attempts).
+- **Revisit when:** runs need a human approval step between planning and fetching (then a checkpointer and `interrupt()` belong in the finance graph, and writes must stay below the interrupt), or when a re-plan that keeps successful results is measured to save more than 30% of tool calls.

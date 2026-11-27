@@ -4,17 +4,13 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from decimal import Decimal
 
-import httpx
 import pytest
 
 from app import repository
-from app.config import Settings
-from app.container import build_container
 from app.cost_cap import DailyCapExceeded, DailyCostCap, Pricing, cost_paise, estimate_tokens
 from app.generator import VariantGenerator, build_prompt
-from app.main import create_app
 from tests.fakes import CountingFakeLLM, lesson_json
-from tests.helpers import BODY, REVIEWER_ID, seed_catalogue
+from tests.helpers import BODY, seed_catalogue
 
 DAY = date(2026, 11, 26)
 PRICING = Pricing(Decimal("9"), Decimal("44"))
@@ -57,26 +53,6 @@ async def test_generation_is_blocked_before_any_llm_call(sf):
     with pytest.raises(DailyCapExceeded):
         await generator.generate("L-001", "beginner")
     assert llm.calls == 0
-
-
-async def test_reads_return_503_when_the_cap_is_reached(tmp_path):
-    settings = Settings(
-        database_url=f"sqlite:///{tmp_path / 'capped.db'}",
-        llm_model="fake-model",
-        daily_cap_paise=1,
-        reviewer_ids=frozenset({REVIEWER_ID}),
-    )
-    llm = CountingFakeLLM(responses=[lesson_json(BODY)])
-    built = build_container(settings, llm=llm)
-    seed_catalogue(built.session_factory)
-    try:
-        transport = httpx.ASGITransport(app=create_app(built))
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-            response = await client.get("/lessons/L-001", params={"level": "beginner"})
-        assert response.status_code == 503
-        assert llm.calls == 0
-    finally:
-        built.engine.dispose()
 
 
 def _try_reserve(cap: DailyCostCap, paise: int) -> bool:

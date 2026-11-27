@@ -1,0 +1,10 @@
+{
+  "fictional": false,
+  "note": "TEMPLATE for the real-vendor gold set (M2, M6). Fill one entry per vendor and field by hand, with the URL and the date you read it. Nothing here is measured yet.",
+  "vendors": [
+    {"vendor_id": "REPLACE_ME", "name": "REPLACE_ME", "legal_name": "REPLACE_ME", "official_domains": [], "checked_on": "YYYY-MM-DD",
+     "fields": [
+       {"field": "cert.soc2_type2.status", "value": "REPLACE_ME", "url": "", "page_date": "YYYY-MM-DD", "evidence": "documented"}
+     ]}
+  ]
+}

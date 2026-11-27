@@ -1,15 +1,22 @@
 # p08 Fundamental analysis: tutoring stages
 
-How to use: one stage per tutoring turn group. Do the stages in order. Never skip "Learner writes" or "Review checklist".
+Fix pass 27 Nov 2026. Line numbers below were read from the reference files as they stand after the fix pass. Re-check them with `grep -n` before you quote them, because the learner's file will differ.
+
+How to use: one stage per tutoring turn group. Do the stages in order. Never skip "Learner writes" or "Review checklist". Answer keys and hints stay hidden until the learner has answered.
+
 Learner folder: `excersices/Capstone-Practice/p08-fundamental-analysis/`. Reference: `excersices/AWS-Capstone-Projects/p08-fundamental-analysis/code/`.
 
 Path convention: every path in this guide is relative to the learner folder root and mirrors the reference `code/` layout. So `app/ratios.py` means `excersices/Capstone-Practice/p08-fundamental-analysis/app/ratios.py`. If the learner puts everything under a `code/` folder instead, add `code/` to every path and to every verify command.
 
 Run every verify command from the learner folder root (the folder that holds `pytest.ini`).
 
-Tutor note on phase order: `docs/PHASES.md` puts `synthesis.py` in P5, but the P4 tests (`test_fan_out...` and `test_pm_receives...`) need a portfolio manager node and a verdict. So this guide teaches the portfolio manager's happy path in Stage 4.2 and its error branches in Stage 5.1. Tell the learner this at the start of Phase 4.
+Tutor note on phase order: `docs/PHASES.md` puts `synthesis.py` in P5, but the P4 tests (the fan-out test and the PM prompt test) need a portfolio manager node and a verdict. So this guide teaches the portfolio manager's happy path in Stage 4.2 and its error branches in Stage 5.1. Tell the learner this at the start of Phase 4. The rating in P10 and the brief in P11 extend the same node and the same view, so each later phase adds fields, not a new node.
 
-Reference status (read statically on this guide's date, nothing run): `code/README.md` says "Status: written, not run yet". Treat every reference value as unverified until the learner's own run passes.
+Phase order: P0 to P6 are the first build. P7 to P11 extend it (fix pass). P12 is the retro. P13 is later work with no reference code. Each phase's tests collect with only the files of that phase and earlier phases.
+
+Test names: the final test file uses five lenses. Where a stage in P4 or P5 names a test, it gives the name used in that phase and the name in the final file.
+
+Reference status (read statically on the fix-pass date, nothing run): `code/README.md` says "Status: written, not run yet". Treat every reference value as unverified until the learner's own run passes.
 
 ## Module warm-up (once, before Phase 1)
 
@@ -17,14 +24,14 @@ Ask these four, one at a time. Let the learner answer before you show a key.
 
 1. Why build `Decimal("0.1")` from a string and not `Decimal(0.1)`? <details><summary>Answer key (tutor only)</summary>A float 0.1 is a binary approximation, so the Decimal inherits its error. A string gives the exact decimal value. This is also why money fields refuse bare JSON numbers (the JSON parser makes them floats first).</details>
 2. What does `ROUND_HALF_EVEN` do to `0.12345` at 4 decimal places, and why use it over half-up? <details><summary>Answer key (tutor only)</summary>It gives `0.1234`, because the digit before the 5 is even. Banker's rounding avoids a systematic upward bias when many values are rounded. The test `test_rounding_is_half_even` checks this.</details>
-3. An analyst's narrative quotes a margin. Where does that number come from, and what is the LLM allowed to do with it? <details><summary>Answer key (tutor only)</summary>Python computes the number (`metrics.py`) and passes it in the prompt as text. The LLM may only repeat it. It never computes, sets a stance or sets a verdict (DESIGN section 4, ADR-002).</details>
+3. A lens's narrative quotes a margin. Where does that number come from, and what is the LLM allowed to do with it? <details><summary>Answer key (tutor only)</summary>Python computes the number (`metrics.py`) and passes it in the prompt as text. The LLM may only repeat it. It never computes, sets a stance, a label or the rating (DESIGN section 4, ADR-002, ADR-003).</details>
 4. Two LangGraph nodes write the same state key in one step, and the key has no reducer. What happens? <details><summary>Answer key (tutor only)</summary>LangGraph raises an error, because it cannot merge two writes into a key that holds one value. A list key with `operator.add` merges them by concatenation. This is why `reports` needs a reducer (`app/state.py`).</details>
 
 ---
 
 ## Phase 0: Scaffold (P0)
 
-Delivers the folder layout, config files, the fictional fixture, the scripted replies and a fail-fast LLM helper. Done when: `pytest --collect-only` shows no import errors, and `conftest.py` loads the fixture and the scripted replies.
+Delivers the folder layout, config files, the base fictional fixture, the scripted replies and a fail-fast LLM helper. Done when: `pytest --collect-only` shows no import errors, and `conftest.py` loads the fixture and the scripted replies.
 
 ### Stage 0.1: Skeleton and config
 
@@ -32,7 +39,7 @@ Delivers the folder layout, config files, the fictional fixture, the scripted re
 
 **Files the learner creates or edits:** `requirements.txt`, `pytest.ini`, `.env.example` (names only), `app/__init__.py`, `app/core/__init__.py`, `tests/__init__.py`.
 
-**Reference:** `code/requirements.txt:1-7`, `code/pytest.ini:1-3`, `code/app/__init__.py` (empty), `code/app/core/__init__.py` (empty), `code/tests/__init__.py` (empty), `code/.env.example` (names only; this guide did not read its contents, so check the names against `code/app/core/llminfo.py:19-21`).
+**Reference:** `code/requirements.txt:1-7`, `code/pytest.ini:1-3`, `code/app/__init__.py` (empty), `code/app/core/__init__.py` (empty), `code/tests/__init__.py` (empty), `code/.env.example` (names only; check the names against `code/app/core/llminfo.py:19-21`).
 
 **Concepts to look up:** `pytest.ini` keys `pythonpath` and `testpaths`; `pytest --collect-only`; lower-bound pins (`>=`); `python-dotenv`; `pydantic>=2.7`.
 
@@ -80,19 +87,19 @@ Delivers the folder layout, config files, the fictional fixture, the scripted re
 
 **Done when:** `python -m pytest --collect-only -q` runs with no ImportError, and the learner has confirmed the `.env.example` names.
 
-### Stage 0.2: Fixture, conftest and the fail-fast LLM helper
+### Stage 0.2: Base fixture, conftest and the fail-fast LLM helper
 
-**Goal:** the fictional company fixture and the scripted replies exist, `conftest.py` loads both, and `get_llm` raises ValueError when the three env values are missing.
+**Goal:** the base fictional fixture (three years, money as strings, market block) and the scripted replies exist, `conftest.py` loads both, and `get_llm` raises ValueError when the three env values are missing.
 
 **Files the learner creates or edits:** `tests/fixtures/kestrel_financials.json`, `tests/fixtures/scripted_replies.json`, `tests/conftest.py`, `app/core/llminfo.py`.
 
 **Reference:**
-- `code/tests/fixtures/kestrel_financials.json:1-55` (the learner types this data; it is input data, not logic. Check the golden values in Stage 2.2 against it).
-- `code/tests/fixtures/scripted_replies.json:1-22`.
+- `code/tests/fixtures/kestrel_financials.json:1-117` (the learner types the base data in this stage; P7, P8 and P9 add fields and blocks, named in those stages). The fixture is input data, not logic.
+- `code/tests/fixtures/scripted_replies.json:1-26` (six role keys in the final version; this stage needs only the first five).
 - `code/tests/conftest.py:1-19` (`company_payload` at 11-13, `scripted_replies` at 16-19).
-- `code/app/core/llminfo.py:13-14` (`_env` helper), `:17-27` (`get_llm`), `:18` (`load_dotenv()`), `:19-21` (the three env names), `:22-26` (the fail-fast check).
+- `code/app/core/llminfo.py:13-14` (`_env` helper), `:17-27` (`get_llm`; `load_dotenv()` in it, the env names at 19-21, the fail-fast check after).
 
-**Concepts to look up:** `pathlib.Path(__file__).parent`; `json.loads`; `pytest.fixture`; `os.getenv`; `str.strip`; `str.rstrip`; `str.removesuffix`; `dotenv.load_dotenv`; `langchain_anthropic.ChatAnthropic`; `ValueError`.
+**Concepts to look up:** `pathlib.Path(__file__).parent`; `json.loads`; `pytest.fixture`; `os.getenv`; `str.strip`; `str.removesuffix`; `dotenv.load_dotenv`; `langchain_anthropic.ChatAnthropic`; `ValueError`.
 
 **Concept questions before coding:**
 1. Why are the fixture's money values JSON strings such as `"1210.00"`? <details><summary>Answer key (tutor only)</summary>A bare JSON number is turned into a float by `json.loads` before Decimal sees it. Stage 2.1 refuses floats for this reason.</details>
@@ -100,20 +107,20 @@ Delivers the folder layout, config files, the fictional fixture, the scripted re
 3. Why should `get_llm` raise instead of returning a stub model when config is missing? <details><summary>Answer key (tutor only)</summary>AGENTS.md says to fail fast. A silent stub makes a misconfigured run look real, and the learner would only find out at the review meeting.</details>
 
 **Pseudocode:**
-1. Fixture: ticker `KCMP`, name `Kestrel Components Ltd (FICTIONAL)`, currency `USD`, and three year rows (2023, 2024, 2025). Every money field is a string. Add a `market` block with an `as_of` date, a share price and a shares-outstanding value, all as strings. The latest-year revenue is `"1210.00"`, total equity `"1100.00"`, share price `"30.00"`, shares `"100.00"`.
-2. Scripted replies: one entry per role: `ratio_analyst`, `growth_analyst`, `valuation_analyst`, `risk_quality_analyst` (each with `narrative` and `key_points`), and `portfolio_manager` (with `thesis` and `what_would_change_our_mind`). Each narrative must start with a marker: `RATIO-NARRATIVE`, `GROWTH-NARRATIVE`, `VALUATION-NARRATIVE`, `RISK-NARRATIVE`, or `PM-THESIS`. Stage 4.2 tests check these markers.
-3. `conftest.py`: read the fixture file into a dict, and read the replies file and re-encode each entry as a JSON string. Both are pytest fixtures, and both build paths from `Path(__file__).parent`.
-4. `get_llm(max_tokens)`: load the dotenv file; read the three env values through a helper that strips whitespace; strip any trailing slash and the `/v1/messages` suffix from the endpoint; if any value is empty, raise ValueError naming the three variables but not their values; otherwise return the chat model class with model, key, base URL and max tokens.
+1. Fixture: ticker `KCMP`, name `Kestrel Components Ltd (FICTIONAL)`, currency `USD`, and three year rows (2023, 2024, 2025). Every money field is a string. The 2025 revenue is `"1210.00"`, total equity `"1100.00"`. Add a `market` block with `as_of`, `share_price` `"30.00"` and `shares_outstanding` `"100.00"`.
+2. Scripted replies: one entry per role for `ratio_analyst`, `growth_analyst`, `valuation_analyst`, `risk_quality_analyst` (each with `narrative` and `key_points`), and `portfolio_manager` (with `thesis` and `what_would_change_our_mind`). Each narrative starts with a marker (`RATIO-NARRATIVE`, `GROWTH-NARRATIVE`, `VALUATION-NARRATIVE`, `RISK-NARRATIVE`, `PM-THESIS`). Stage 4.2 tests check these markers.
+3. `conftest.py`: read the fixture into a dict, and read the replies and re-encode each entry as a JSON string. Both are pytest fixtures and both build paths from `Path(__file__).parent`.
+4. `get_llm(max_tokens)`: load the dotenv file; read the three env values through a helper that strips whitespace; strip a trailing slash and the `/v1/messages` suffix from the endpoint; if any value is empty, raise ValueError naming the three variables but not their values; otherwise return the chat model with model, key, base URL and max tokens.
 
 **Learner writes:**
 - `tests/fixtures/kestrel_financials.json`: three years, money as strings, plus the market block.
-- `tests/fixtures/scripted_replies.json`: five role keys with the markers above.
+- `tests/fixtures/scripted_replies.json`: the five role keys with the markers above.
 - `tests/conftest.py`: `company_payload` and `scripted_replies` fixtures.
 - `app/core/llminfo.py`: `_env` helper and `get_llm(max_tokens: int = 600)`.
 - The ValueError message names the three variables only.
 
 **Review checklist (tutor):**
-1. Every money field in the fixture is a quoted string (for example `"revenue": "1210.00"`), with no bare digits.
+1. Every money field in the fixture is a quoted string (for example `"revenue": "1210.00"`).
 2. The years are 2023, 2024, 2025, in ascending order.
 3. `scripted_replies.json` has the five role keys, and each narrative begins with its marker.
 4. `conftest.py` builds paths from `Path(__file__).parent`, not from the working directory.
@@ -123,20 +130,20 @@ Delivers the folder layout, config files, the fictional fixture, the scripted re
 
 **Common mistakes:**
 - A bare number such as `"revenue": 1210.0`. Spot: digits with no quotes in the fixture. Stage 2.1's test refuses it.
-- `os.getenv` without `.strip()`, so a trailing space passes the check and fails later. Spot: `_env` helper missing.
-- A stub model returned when config is missing. Spot: any return path other than the chat model class.
+- `os.getenv` without `.strip()`, so a trailing space passes the check and fails later. Spot: the `_env` helper is missing.
+- A stub model returned when config is missing. Spot: any return path other than the chat model.
 
 **Verify:** from the learner folder, `python -m pytest --collect-only -q` has no import errors. Then `python -c "from app.core.llminfo import get_llm; get_llm()"` with no `.env` values set raises ValueError that names the three variables.
 
 **Known reference issues:**
-- `code/README.md` has no "Verify on first install" section, although the other capstone projects do. Before the first live run (Stage 6.2), check by hand that the Azure AI Foundry Claude base URL, the auth header that `ChatAnthropic` sends, and the `removesuffix("/v1/messages")` on `code/app/core/llminfo.py:19` all match the endpoint form the learner was given.
+- `code/README.md` has no "Verify on first install" section for the LLM values. Before the first live run (Stage 6.2), check by hand that the Azure AI Foundry Claude base URL, the auth header that `ChatAnthropic` sends, and the `removesuffix("/v1/messages")` on `code/app/core/llminfo.py:19` all match the endpoint form the learner was given.
 - `get_llm` sets no request timeout (`code/app/core/llminfo.py:27`). This is open in DESIGN section 12, item 4.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only): recall questions after Stage 0.2</summary>
 1. Why must the fixture money values be strings? Good answer: `json.loads` makes bare numbers floats before Decimal sees them, and floats drift.
 2. Why does `get_llm` raise? Good answer: fail fast on missing config (AGENTS.md); a silent stub would hide a misconfigured run.
-3. What does `conftest.py` provide to the tests? Good answer: the fictional company dict and the five scripted replies, both loaded from files, with no network or `.env`.
+3. What does `conftest.py` provide to the tests? Good answer: the fictional company dict and the scripted replies, both loaded from files, with no network or `.env`.
 </details>
 
 **Done when:** `--collect-only` runs with no ImportError, the fixture loads as JSON, and `get_llm()` raises ValueError with no env values set.
@@ -153,7 +160,7 @@ Delivers `ratios.py`, `valuation.py` and `quality.py`: pure Decimal functions wi
 
 **Files the learner creates or edits:** `app/ratios.py`, `tests/test_ratios.py`.
 
-**Reference:** `code/app/ratios.py:1-52` (constants 8-11; `round_to` 14-15; `divide` 18-22; `yoy_growth` 25-27; `cagr` 30-40; `interest_cover` 43-47; `fcf_conversion` 50-52). `code/tests/test_ratios.py:1-55` (CAGR tests 11-22; rejects 25-29; yoy 32-34; zero denominator 37-39; half-even 42-44; interest cover 47-49; FCF conversion 52-55).
+**Reference:** `code/app/ratios.py:8-12` (constants; `PERCENT_PLACES` at 11 was added in the fix pass for P8 and can wait), `:15-16` (`round_to`), `:19-23` (`divide`), `:26-28` (`yoy_growth`), `:31-41` (`cagr`), `:44-48` (`interest_cover`), `:51-53` (`fcf_conversion`). `code/tests/test_ratios.py:1-55` (CAGR tests 11-22; rejects 25-29; yoy 32-34; zero denominator 37-39; half-even 42-44; interest cover 47-49; FCF conversion 52-55).
 
 **Concepts to look up:** `decimal.Decimal`; `decimal.ROUND_HALF_EVEN`; `Decimal.quantize`; `Decimal` exponentiation with a `Decimal` exponent; `pytest.raises(ValueError, match=...)`.
 
@@ -172,7 +179,7 @@ Delivers `ratios.py`, `valuation.py` and `quality.py`: pure Decimal functions wi
 7. `fcf_conversion(fcf, net_income)`: divide with label `net income`.
 
 **Learner writes:**
-- `app/ratios.py`: docstring, the four constants, and the six functions with those exact names.
+- `app/ratios.py`: docstring, the constants, and the six functions with those exact names.
 - `tests/test_ratios.py` with these checks: CAGR of 1000 to 1210 over two years is 0.1000; CAGR of 100 to 200 over three years is 0.2599; CAGR can be negative (100 to 50 over one year is -0.5000); CAGR rejects zero and negative values; yoy growth is 0.1000; `divide` refuses zero with a message matching `revenue`; half-even rounding (0.12345 gives 0.1234, 0.123456 gives 0.1235); interest cover gives 11 and the cap 10; FCF conversion refuses a loss with a message matching `net income`.
 
 **Review checklist (tutor):**
@@ -186,9 +193,9 @@ Delivers `ratios.py`, `valuation.py` and `quality.py`: pure Decimal functions wi
 **Common mistakes:**
 - Float inputs in tests, such as `Decimal(0.1)`. Spot: a `Decimal(` call with an unquoted number.
 - Checking `if not denominator` instead of `<= 0`. Spot: negative inputs pass through.
-- A float exponent such as `** 0.5`. Spot: a float literal after `**`. Decimal raises TypeError. Use the Decimal division `Decimal(1) / Decimal(years)`.
+- A float exponent such as `** 0.5`. Spot: a float literal after `**`. Use the Decimal division `Decimal(1) / Decimal(years)`.
 
-**Verify:** from the learner folder, `python -m pytest tests/test_ratios.py -q`. Pass: 9 passed.
+**Verify:** from the learner folder, `python -m pytest tests/test_ratios.py -q`. Pass: all tests in the file pass.
 
 **Known reference issues:** none found on reading. The reference was never run.
 
@@ -199,7 +206,7 @@ Delivers `ratios.py`, `valuation.py` and `quality.py`: pure Decimal functions wi
 3. What does `cagr` return for a start of 1000 and an end of 1210 over 2 years? Good answer: 0.1 (exactly, before rounding).
 </details>
 
-**Done when:** `python -m pytest tests/test_ratios.py -q` shows 9 passed.
+**Done when:** `python -m pytest tests/test_ratios.py -q` passes with no failures.
 
 ### Stage 1.2: valuation.py, quality.py and their tests
 
@@ -207,14 +214,14 @@ Delivers `ratios.py`, `valuation.py` and `quality.py`: pure Decimal functions wi
 
 **Files the learner creates or edits:** `app/valuation.py`, `app/quality.py`, `tests/test_valuation_quality.py`.
 
-**Reference:** `code/app/valuation.py:1-22` (`market_cap` 8-9; `enterprise_value` 12-13; `multiple` 16-18; `fcf_yield` 21-22). `code/app/quality.py:1-43` (constants 8-13; `_clamp01` 16-17; `component_scores` 20-31; `quality_score` 34-42). `code/tests/test_valuation_quality.py:1-47`.
+**Reference:** `code/app/valuation.py:8-9` (`market_cap`), `:12-13` (`enterprise_value`), `:16-18` (`multiple`), `:21-22` (`fcf_yield`). `code/app/quality.py:8-13` (constants), `:16-17` (`_clamp01`), `:20-31` (`component_scores`), `:34-42` (`quality_score`). `code/tests/test_valuation_quality.py:1-47`.
 
 **Concepts to look up:** `min` and `max` for clamping; `sum(values, start)`; `Decimal.quantize` with `SCORE_PLACES`; reuse of `app.ratios.divide` and `round_to`; `pytest.raises(match=...)`.
 
 **Concept questions before coding:**
 1. Why should `valuation.py` call `ratios.divide` and not write its own zero check? <details><summary>Answer key (tutor only)</summary>One refusal rule and one message format across the project. A second check could drift from the first.</details>
 2. Why clamp each quality component to 0 to 1 before averaging? <details><summary>Answer key (tutor only)</summary>One extreme input (for example a huge ROE) would otherwise dominate the score, and the 0 to 100 range would be lost.</details>
-3. The four components have equal weight. What is the cost of that choice? <details><summary>Answer key (tutor only)</summary>Equal weight is a judgement, not a fact. The learner should name it as a teaching value and be able to say what would change it (the thresholds note at the top of `quality.py` says the same).</details>
+3. The four components have equal weight. What is the cost of that choice? <details><summary>Answer key (tutor only)</summary>Equal weight is a judgement, not a fact. The learner should name it as a teaching value and say what would change it (the note at the top of `quality.py` says the same).</details>
 
 **Pseudocode:**
 1. `market_cap(price, shares)`: price times shares.
@@ -222,7 +229,7 @@ Delivers `ratios.py`, `valuation.py` and `quality.py`: pure Decimal functions wi
 3. `multiple(numerator, denominator, label)`: divide with `ratios.divide`, then round to 2 decimal places.
 4. `fcf_yield(fcf, cap)`: divide with label `market cap`.
 5. Quality constants: ROE full score at 0.20, leverage zero score at debt-to-equity 2, interest cover full score at 10, score rounded to 0.1.
-6. `_clamp01(value)`: the value limited to the range 0 to 1.
+6. `_clamp01(value)`: limit the value to the range 0 to 1.
 7. `component_scores(roe, debt_to_equity, cover, conversion)`: a dict of four components. ROE divided by the full-score ROE. Leverage is one minus debt-to-equity divided by the zero-score leverage. Cover divided by the full-score cover. Cash conversion as given. Clamp each.
 8. `quality_score(...)`: average the four clamped components, multiply by 100, round to one decimal place with half-even.
 
@@ -245,18 +252,18 @@ Delivers `ratios.py`, `valuation.py` and `quality.py`: pure Decimal functions wi
 - Clamping the average instead of each component. Spot: `_clamp01` called on the sum.
 - Missing `* 100`, so a score of 52.5 comes out as 0.525. Spot: no multiplication before quantize.
 
-**Verify:** `python -m pytest tests/test_valuation_quality.py -q`. Pass: 7 passed. Then `python -m pytest tests/test_ratios.py tests/test_valuation_quality.py -q` gives 16 passed.
+**Verify:** `python -m pytest tests/test_valuation_quality.py -q`. Then `python -m pytest tests/test_ratios.py tests/test_valuation_quality.py -q` passes.
 
 **Known reference issues:** none found on reading. The reference was never run.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only): recall questions after Stage 1.2</summary>
 1. What is the enterprise value of a company with cap 3000, debt 360 and cash 190? Good answer: 3170.
-2. Why multiply the average by 100 and quantize to one decimal? Good answer: the score is reported on 0 to 100 with one decimal place (DESIGN section 6, PortfolioView inputs).
+2. Why multiply the average by 100 and quantize to one decimal? Good answer: the score is reported on 0 to 100 with one decimal place.
 3. Why does `valuation` reuse `divide`? Good answer: one refusal rule and one message format.
 </details>
 
-**Done when:** all 16 tests in `test_ratios.py` and `test_valuation_quality.py` pass.
+**Done when:** all tests in `test_ratios.py` and `test_valuation_quality.py` pass.
 
 ### Phase end: Evidence Ledger and interview questions (P1)
 
@@ -265,7 +272,7 @@ Delivers `ratios.py`, `valuation.py` and `quality.py`: pure Decimal functions wi
   1. Why is `Decimal` the right type for ratios and money, and what do you do with a CAGR on negative earnings? <details><summary>Answer hint</summary>Float drift breaks exact golden tests. ROUND_HALF_EVEN at output. CAGR is undefined for a non-positive start or end, so raise and report. Do not invent a rate (DESIGN section 13, Q4).</details>
   2. The quality score weights four components equally. How would you justify that to a reviewer, and how would you prove a weight change is deliberate? <details><summary>Answer hint</summary>Name it as a teaching value. Move weights into named constants. Any change needs a golden test to move with it and, if it matters, an ADR.</details>
   3. `divide` refuses a negative denominator as well as zero. Why is refusal better than returning the sign-flipped number? <details><summary>Answer hint</summary>A negative equity or EPS makes the multiple meaningless. A refusal turns into an error report for that lens. A flipped sign would look like a real multiple to the reader.</details>
-  4. How would you show the rounding policy is the same for ratios, multiples and money? <details><summary>Answer hint</summary>One `round_to` function with an explicit rounding mode. Tests at half-even boundaries. Rounding only at the output, not in the middle of the maths (although see the Stage 2.2 known issue).</details>
+  4. How would you show the rounding policy is the same for ratios, multiples and money? <details><summary>Answer hint</summary>One `round_to` function with an explicit rounding mode. Tests at half-even boundaries. Rounding only at the output, not in the middle of the maths.</details>
 
 ---
 
@@ -273,13 +280,15 @@ Delivers `ratios.py`, `valuation.py` and `quality.py`: pure Decimal functions wi
 
 Delivers the input contract in `schemas.py`, the metric builders in `metrics.py` and the stance rules in `stance.py`. Done when: `tests/test_metrics_stance.py` passes, with golden values: revenue CAGR 0.1000; EV/EBITDA 10.50; quality 84.4. Stances: ratio, growth and risk positive; valuation neutral. Missing market data and negative EPS fail as designed.
 
+The P2 references below point at the final files. In P2, use only the lines that exist for P2 (the base fields and the first metrics). Later phases add the rest (P7 to P10).
+
 ### Stage 2.1: schemas.py (input contract and validators)
 
 **Goal:** `CompanyFinancials.model_validate` accepts the fixture, refuses bare JSON numbers for money, and refuses years that are not unique and ascending.
 
 **Files the learner creates or edits:** `app/schemas.py`, `tests/test_metrics_stance.py` (the first four tests only: the fixture is valid; years must be ascending; money as a JSON number is refused; and the `load` helper).
 
-**Reference:** `code/app/schemas.py:10-17` (`_refuse_json_number` and `DecimalStr`), `:20-21` (`MissingInputError`), `:24-36` (`YearStatement`), `:39-42` (`MarketData`), `:45-70` (`CompanyFinancials`; the validator at 53-58; the properties at 60-70). Test: `code/tests/test_metrics_stance.py:12-19`, `:75-86`.
+**Reference:** `code/app/schemas.py:13-20` (`_refuse_json_number` and `DecimalStr` at 17), `:23-24` (`MissingInputError`), `:27-44` (`YearStatement`; the balance-sheet fields 37-44 come in P7), `:47-51` (`MarketData`; `eps_forward` at 51 comes in P7), `:79-106` (`CompanyFinancials` with the validator at 89-94 and the properties at 96-106). Tests: `code/tests/test_metrics_stance.py:12-13` (load), `:16-19`, `:82-86`.
 
 **Concepts to look up:** `typing.Annotated`; `pydantic.BeforeValidator`; `pydantic.Field` with `ge`, `gt`, `min_length`, `max_length`; `pydantic.model_validator(mode="after")`; `datetime.date`; `pydantic.ValidationError` (a subclass of ValueError); `@property`.
 
@@ -314,10 +323,10 @@ Delivers the input contract in `schemas.py`, the metric builders in `metrics.py`
 - The after-validator with no `return self`. Spot: a validator body that ends without return.
 - `latest` returning `years[0]`. Spot: the property index.
 
-**Verify:** `python -m pytest tests/test_metrics_stance.py -q -k "valid or ascending or json_number"`. Pass: 3 passed.
+**Verify:** `python -m pytest tests/test_metrics_stance.py -q -k "valid or ascending or json_number"`. Pass: the three tests pass.
 
 **Known reference issues:**
-- `code/app/schemas.py:50` sets `min_length=2`, so the contract accepts two years. DESIGN section 1 targets three. Not in the reference README and no test covers it. Ask the learner whether to tighten it.
+- `code/app/schemas.py:79-83` sets `min_length=2` on `years`, so the contract accepts two years. DESIGN section 1 targets three. No test covers it. Ask the learner whether to tighten it.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only): recall questions after Stage 2.1</summary>
@@ -330,21 +339,21 @@ Delivers the input contract in `schemas.py`, the metric builders in `metrics.py`
 
 ### Stage 2.2: metrics.py and stance.py with golden tests
 
-**Goal:** the four metric builders return named Decimals that match the golden values, and the four stance rules return the expected stances.
+**Goal:** the metric builders return named Decimals that match the golden values, and the stance rules return the expected stances.
 
 **Files the learner creates or edits:** `app/metrics.py`, `app/stance.py`, `tests/test_metrics_stance.py` (the golden tests and the two failure tests added to the file from Stage 2.1).
 
-**Reference:** `code/app/metrics.py:14-25` (`ratio_metrics`), `:28-40` (`growth_metrics`), `:43-58` (`valuation_metrics`), `:61-74` (`risk_metrics`). `code/app/stance.py:8` (POSITIVE, NEUTRAL, NEGATIVE), `:11-16` (`ratio_stance`), `:19-24` (`growth_stance`), `:27-32` (`valuation_stance`), `:35-40` (`risk_stance`). Tests: `code/tests/test_metrics_stance.py:22-58` (golden), `:61-72` (failure cases).
+**Reference:** `code/app/metrics.py:25-44` (`ratio_metrics`; the balance-sheet keys 37-41 come in P7), `:47-59` (`growth_metrics`), `:62-87` (`valuation_metrics`; the P7 and P8 blocks inside it are named in those stages), `:116-133` (`risk_metrics`; the stress keys come in P10 at 130-132). `code/app/stance.py:11-16` (`ratio_stance`), `:19-24` (`growth_stance`), `:27-32` (`valuation_stance`), `:35-40` (`risk_stance`). Tests: `code/tests/test_metrics_stance.py:22-58` (golden), `:61-72` (failure cases).
 
 **Concepts to look up:** `dict[str, Decimal]`; `round_to` with `RATIO_PLACES` and `MONEY_PLACES`; `ratios.cagr`; `ratios.yoy_growth`; `valuation.multiple`; `quality.quality_score`; `MissingInputError`; `copy.deepcopy` for test payloads; `del` on a dict key.
 
 **Concept questions before coding:**
 1. Why compare Decimal metrics with Decimal thresholds such as `Decimal("0.05")`? <details><summary>Answer key (tutor only)</summary>To keep one number type through the maths. Mixing in float literals invites drift at the boundary.</details>
-2. In `risk_metrics`, why is ROE and debt-to-equity used unrounded inside the quality score? <details><summary>Answer key (tutor only)</summary>The score is computed from the exact ratios, and rounding happens only when the value goes in the output dict. This matches the rule in REMEMBER.md, but see the known issue below: the builders round their own outputs.</details>
+2. In `risk_metrics`, why is ROE and debt-to-equity used unrounded inside the quality score? <details><summary>Answer key (tutor only)</summary>The score is computed from the exact ratios, and rounding happens only when the value goes in the output dict. The known issue below says the builders round their own outputs, so the rule and the code differ.</details>
 3. A stance rule reads `m["pe"]`. What happens if the key is missing? <details><summary>Answer key (tutor only)</summary>A KeyError. Stage 5.2's `analyst_report` catches only ValueError and ArithmeticError, so a KeyError would stop the whole run. Ask the learner to say why this matters.</details>
 
 **Pseudocode:**
-1. `ratio_metrics`: gross margin from revenue minus cost of sales over revenue; operating margin for the latest and the first year; the change between them; net margin; ROE. Divide each with `ratios.divide` on the right denominator, round each with the ratio places.
+1. `ratio_metrics`: gross margin from revenue minus cost of sales over revenue; operating margin for the latest and the first year; the change between them; net margin; ROE. Divide each with `ratios.divide` on the right denominator, and round each with the ratio places.
 2. `growth_metrics`: years equal latest fiscal year minus first fiscal year. Revenue CAGR and EPS CAGR with `ratios.cagr`. Latest-year revenue growth with `ratios.yoy_growth`.
 3. `valuation_metrics`: if market data is missing, raise MissingInputError. Otherwise compute market cap; EV; EBITDA as operating income plus D&A; P/E, EV/EBITDA, P/B and P/S with `valuation.multiple`; FCF yield. Round money to money places.
 4. `risk_metrics`: ROE, debt-to-equity, interest cover and FCF conversion using the `ratios` helpers; quality score from `quality.quality_score`; round the outputs.
@@ -353,7 +362,7 @@ Delivers the input contract in `schemas.py`, the metric builders in `metrics.py`
 **Learner writes:**
 - `app/metrics.py`: the four builders. Keys: `gross_margin`, `operating_margin`, `operating_margin_change`, `net_margin`, `roe`; `revenue_cagr`, `eps_cagr`, `revenue_growth_latest_year`; `market_cap`, `enterprise_value`, `pe`, `ev_to_ebitda`, `price_to_book`, `price_to_sales`, `fcf_yield`; `roe`, `debt_to_equity`, `interest_cover`, `fcf_conversion`, `quality_score`.
 - `app/stance.py`: the constants and the four stance functions with those names.
-- Golden tests: revenue CAGR 0.1000; EV/EBITDA 10.50; quality 84.4; the four stances. Add the failure tests: missing market data raises MissingInputError; negative EPS in the last year makes the EPS CAGR raise ValueError.
+- Golden tests: revenue CAGR 0.1000; EV/EBITDA 10.50; quality 84.4; the four stances. The failure tests: missing market data raises MissingInputError; negative EPS in the last year makes the EPS CAGR raise ValueError.
 
 **Review checklist (tutor):**
 1. Every metric key is present, with the right rounding: ratios to 4 places, multiples through `valuation.multiple` (2 places), money to 2 places.
@@ -368,11 +377,11 @@ Delivers the input contract in `schemas.py`, the metric builders in `metrics.py`
 - The margin change using the latest year for the baseline. Spot: `op_margin_then` computed from `now`.
 - Wrong golden values, such as debt-to-equity as 360/1210. Spot: the denominator in the test comment. The correct figure is 360/1100, which is 0.3273.
 
-**Verify:** `python -m pytest tests/test_metrics_stance.py -q`. Pass: 9 passed (the reference file has 9 test functions, so the learner's file should match once complete).
+**Verify:** `python -m pytest tests/test_metrics_stance.py -q`. Pass: the golden and failure tests pass.
 
 **Known reference issues:**
 - `code/tests/test_metrics_stance.py:36` comment says "about 8.2 percent". The asserted value 0.0818 is 8.18 percent. The assertion is correct and the comment is wrong. Ask the learner to fix the comment in their own file.
-- REMEMBER.md says "Round only at the output", but the builders round when they build the dict (`code/app/metrics.py:20-23`, `:31-36`). Ask the learner to decide the rule and make the document match the code.
+- REMEMBER.md says "Round only at the output", but the builders round when they build the dict (`code/app/metrics.py:25-44`). Ask the learner to decide the rule and make the document match the code.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only): recall questions after Stage 2.2</summary>
@@ -381,7 +390,7 @@ Delivers the input contract in `schemas.py`, the metric builders in `metrics.py`
 3. Which stance does valuation return for the fixture, and why? Good answer: neutral. P/E is 18.18, which is above 15 and below 30, so neither the positive nor the negative rule fires.
 </details>
 
-**Done when:** all 9 tests in `test_metrics_stance.py` pass, and the golden values match.
+**Done when:** all golden and failure tests in `test_metrics_stance.py` pass, and the golden values match.
 
 ### Phase end: Evidence Ledger and interview questions (P2)
 
@@ -404,7 +413,7 @@ Delivers the reply parser in `narrative.py`, the prompt builders in `prompts.py`
 
 **Files the learner creates or edits:** `app/narrative.py`, `tests/test_narrative.py`.
 
-**Reference:** `code/app/narrative.py:16-18` (`LLMAnalystJSON`), `:21-23` (`LLMSynthesisJSON`), `:26-31` (`parse_json_text`; the fence strip is at 28-30), `:34-36` (`ask_json`). Tests: `code/tests/test_narrative.py:1-25`.
+**Reference:** `code/app/narrative.py:13` (`T`), `:16-18` (`LLMAnalystJSON`), `:21-23` (`LLMSynthesisJSON`), `:26-31` (`parse_json_text`; the fence strip is at 28-30), `:34-36` (`ask_json`). Tests: `code/tests/test_narrative.py:1-25`.
 
 **Concepts to look up:** `langchain_core.language_models.BaseChatModel`; `langchain_core.messages.SystemMessage` and `HumanMessage`; `BaseModel.model_validate_json`; `str.strip`; `str.removeprefix`; `Field(min_length, max_length)`; `typing.TypeVar(bound=BaseModel)`; `await llm.ainvoke(...)`.
 
@@ -433,22 +442,22 @@ Delivers the reply parser in `narrative.py`, the prompt builders in `prompts.py`
 
 **Common mistakes:**
 - Stripping the backticks but leaving the word `json`. Spot: a parse error on a fenced reply. The test `test_strips_a_markdown_code_fence` catches it.
-- Using `.invoke(` inside an async function. Spot: `invoke` in `ask_json`. This blocks the event loop when four analysts run in parallel.
+- Using `.invoke(` inside an async function. Spot: `invoke` in `ask_json`. This blocks the event loop when the lenses run in parallel.
 - No `min_length` on the narrative, so an empty string passes. Spot: `Field` on `narrative` without `min_length`.
 
-**Verify:** `python -m pytest tests/test_narrative.py -q`. Pass: 4 passed.
+**Verify:** `python -m pytest tests/test_narrative.py -q`. Pass: all four tests pass.
 
 **Known reference issues:**
-- `code/app/narrative.py:30` removes a leading `json` case-sensitively, so a reply starting with `JSON` keeps the word and fails to parse. It is a small gap, not in the reference README. Ask the learner whether to handle it.
+- `code/app/narrative.py:30` removes a leading `json` case-sensitively, so a reply starting with `JSON` keeps the word and fails to parse. It is a small gap. Ask the learner whether to handle it.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only): recall questions after Stage 3.1</summary>
-1. What does the analyst do with a ValueError from `parse_json_text`? Good answer: it turns it into an error report for that analyst (Stage 5.2), so the other lenses run.
-2. Why is the fence strip tolerant but the schema strict? Good answer: ADR-002. Wrapper differences are harmless; the schema is the contract that the code relies on.
-3. Why `await llm.ainvoke` and not `invoke`? Good answer: the four analysts run concurrently in one event loop, so a blocking call would serialise them.
+1. What does the analyst do with a ValueError from `parse_json_text`? Good answer: it turns it into an error report for that analyst (Stage 4.1), so the other lenses run.
+2. Why is the fence strip tolerant but the schema strict? Good answer: ADR-002. Wrapper differences are harmless; the schema is the contract the code relies on.
+3. Why `await llm.ainvoke` and not `invoke`? Good answer: the lenses run concurrently in one event loop, so a blocking call would serialise them.
 </details>
 
-**Done when:** all 4 narrative tests pass.
+**Done when:** all four narrative tests pass.
 
 ### Stage 3.2: prompts.py, reports.py and state.py
 
@@ -456,13 +465,13 @@ Delivers the reply parser in `narrative.py`, the prompt builders in `prompts.py`
 
 **Files the learner creates or edits:** `app/prompts.py`, `app/reports.py`, `app/state.py`.
 
-**Reference:** `code/app/prompts.py:8` (`ROLE_PREFIX`), `:9-13` (`RULES`), `:14-15` (JSON shapes), `:18-19` (`system_prompt`), `:22-24` (`analyst_user_prompt`), `:27-31` (`synthesis_user_prompt`), `:34-38` (`_report_block`). `code/app/reports.py:8` (`NOT_ADVICE`), `:11-23` (`AnalystReport`, with `failed` at 21-23), `:26-36` (`PortfolioView`). `code/app/state.py:10-15`.
+**Reference:** `code/app/prompts.py:8` (`ROLE_PREFIX`), `:9-13` (`RULES`), `:14-15` (JSON shapes), `:18-19` (`system_prompt`), `:22-24` (`analyst_user_prompt`), `:27-32` (`synthesis_user_prompt`; the rating line is the P10 addition), `:35-39` (`_report_block`). `code/app/reports.py:8` (`NOT_ADVICE`), `:11-23` (`AnalystReport`, with `failed` at 21-23), `:26-43` (`PortfolioView`; the label and rating fields 37-42 come in P10). `code/app/state.py:10-15`.
 
 **Concepts to look up:** `typing.Literal`; `typing.Annotated`; `operator.add`; `typing.TypedDict(total=False)`; `collections.abc.Sequence`; `Field(default_factory=dict)`; a classmethod constructor.
 
 **Concept questions before coding:**
 1. Why does the ROLE line come first in the system prompt? <details><summary>Answer key (tutor only)</summary>The test fake reads the first message and splits on `ROLE: ` to choose a scripted reply. Moving the line breaks routing.</details>
-2. What does the `operator.add` reducer do when two analysts write `reports` in one step? <details><summary>Answer key (tutor only)</summary>It concatenates the two lists, so both reports survive. Without a reducer LangGraph refuses the concurrent writes (warm-up question 4).</details>
+2. What does the `operator.add` reducer do when two lenses write `reports` in one step? <details><summary>Answer key (tutor only)</summary>It concatenates the two lists, so both reports survive. Without a reducer LangGraph refuses the concurrent writes (warm-up question 4).</details>
 3. Why does `AnalystReport.stance` allow None? <details><summary>Answer key (tutor only)</summary>An error report has no stance. The portfolio manager counts only ok reports, so None must be a valid value.</details>
 
 **Pseudocode:**
@@ -509,47 +518,47 @@ Delivers the reply parser in `narrative.py`, the prompt builders in `prompts.py`
 
 ### Phase end: Evidence Ledger and interview questions (P3)
 
-- **Evidence Ledger prompt:** ask the learner to list the narrative test run (4 passed), the import checks, and what is untested (the live model's reply shape). Remind the tutor to report *Ran & Passed*, *Read statically* and *Untested*.
+- **Evidence Ledger prompt:** ask the learner to list the narrative test run, the import checks, and what is untested (the live model's reply shape). Remind the tutor to report *Ran & Passed*, *Read statically* and *Untested*.
 - **Four senior interview questions:**
-  1. Why does the LLM never compute a ratio, and how would you prove the narrative did not drift from the numbers? <details><summary>Answer hint</summary>Deterministic metrics with golden tests. The LLM gets the numbers as input only. A narrative number check and a judge are the next layers (DESIGN section 13, Q1; DESIGN section 12, item 1).</details>
+  1. Why does the LLM never compute a ratio, and how would you prove the narrative did not drift from the numbers? <details><summary>Answer hint</summary>Deterministic metrics with golden tests. The LLM gets the numbers as input only. A narrative number check and a judge are the next layers (DESIGN section 12, item 1).</details>
   2. The reply contract is JSON text, not structured output. What do you give up? <details><summary>Answer hint</summary>Provider-native validation and tool-calling reliability. You gain offline tests with a scripted fake and a provider-neutral path (ADR-002). Name the revisit trigger.</details>
-  3. A prompt-injection attempt sits in the company name. What can it change? <details><summary>Answer hint</summary>The narrative text, which is untrusted. It cannot change a number, a stance or a verdict, because those are set in Python. Say what residual risk remains (DESIGN section 8).</details>
+  3. A prompt-injection attempt sits in a headline or the company name. What can it change? <details><summary>Answer hint</summary>The narrative text, which is untrusted. It cannot change a number, a stance, a label or the rating, because those are set in Python. Say what residual risk remains (DESIGN section 8).</details>
   4. Why keep the reply's markdown fence tolerant but the field limits strict? <details><summary>Answer hint</summary>Wrapper noise is harmless and common. Field limits protect the output size and the schema the code depends on.</details>
 
 ---
 
 ## Phase 4: Analysts and LangGraph fan-out (P4, extra)
 
-Delivers the four analyst specs and runner, the graph wiring (parallel edges out of `prepare`, fan-in to the portfolio manager), and the happy-path portfolio manager. Done when: `test_fan_out_runs_each_analyst_once_then_the_pm_once` and `test_pm_receives_all_four_analyst_reports` pass.
+Delivers the analyst specs and runner, the graph wiring (parallel edges out of `prepare`, fan-in to the portfolio manager), and the happy-path portfolio manager. In P4 the first version has four lenses (ratio, growth, valuation, risk). P9 adds the fifth (news). Done when: the two fan-out tests pass with four lenses. The final tests in `tests/test_graph.py` (five lenses) are updated in P9 and P10.
 
 ### Stage 4.1: analysts.py (happy path) and the scripted fake
 
-**Goal:** `ANALYSTS` holds four specs; `analyst_report` returns an ok report for one analyst; `analyst_node` wraps it as a graph node; `tests/fakes.py` routes each call by its ROLE line.
+**Goal:** `ANALYSTS` holds the specs; `analyst_report` returns an ok report for one lens; `analyst_node` wraps it as a graph node; `tests/fakes.py` routes each call by its ROLE line.
 
 **Files the learner creates or edits:** `app/analysts.py`, `tests/fakes.py`.
 
-**Reference:** `code/app/analysts.py:24-30` (`AnalystSpec`), `:33-54` (`ANALYSTS`), `:57-68` (runner start; the error guards at 58-67 are for Stage 5.2), `:78-86` (ok report), `:89-93` (`analyst_node`). `code/tests/fakes.py:13-38` (`ScriptedFakeChatModel`), `:25-38` (`_generate`), `:32` (ROLE routing), `:33-34` (call and prompt recording).
+**Reference:** `code/app/analysts.py:25-31` (`AnalystSpec`), `:34-62` (`ANALYSTS`; the news spec at 56-61 comes in P9, so in P4 use the first four), `:65-94` (`analyst_report`; the guards at the top and the try at 69-77 are for Stage 4.1's error path and Stage 5.2), `:97-101` (`analyst_node`). `code/tests/fakes.py:13-38` (`ScriptedFakeChatModel`), `:25-38` (`_generate`, ROLE routing at 32).
 
-**Concepts to look up:** `dataclasses.dataclass(frozen=True)`; `collections.abc.Callable`; `typing.Awaitable`; `langchain_core.language_models.chat_models.BaseChatModel`; `ChatResult`; `ChatGeneration`; `AIMessage`; `pydantic.Field(default_factory=...)`.
+**Concepts to look up:** `dataclasses.dataclass(frozen=True)`; `collections.abc.Callable`; `typing.Awaitable`; `langchain_core.language_models.chat_models.BaseChatModel`; `ChatResult`; `ChatGeneration`; `AIMessage`.
 
 **Concept questions before coding:**
-1. Why is `AnalystSpec` frozen and why does it hold functions as fields? <details><summary>Answer key (tutor only)</summary>One runner handles four lenses. Each lens is data (its compute function, its stance function, its title). Frozen makes the spec immutable, so no node can change another's configuration.</details>
-2. Why does the fake route on the ROLE line and not on call order? <details><summary>Answer key (tutor only)</summary>The four analysts run in parallel, so the call order is not fixed (ADR-002). Only the role in the prompt is reliable.</details>
-3. A node returns `{"reports": [report]}`. Why a list, not the report itself? <details><summary>Answer key (tutor only)</summary>The key is a list with the `operator.add` reducer. The reducer appends each node's list to the total, so four analysts give four reports.</details>
+1. Why is `AnalystSpec` frozen and why does it hold functions as fields? <details><summary>Answer key (tutor only)</summary>One runner handles every lens. Each lens is data (its compute function, its stance function, its title). Frozen makes the spec immutable, so no node can change another's configuration.</details>
+2. Why does the fake route on the ROLE line and not on call order? <details><summary>Answer key (tutor only)</summary>The lenses run in parallel, so the call order is not fixed (ADR-002). Only the role in the prompt is reliable.</details>
+3. A node returns `{"reports": [report]}`. Why a list, not the report itself? <details><summary>Answer key (tutor only)</summary>The key is a list with the `operator.add` reducer. The reducer appends each node's list to the total, so each lens adds one report.</details>
 
 **Pseudocode:**
 1. `AnalystSpec`: a frozen dataclass with role, title, instructions, a compute function (financials to metrics), and a stance function (metrics to stance).
-2. `ANALYSTS`: a tuple of four specs, in the order ratio, growth, valuation, risk and quality. Use the roles `ratio_analyst`, `growth_analyst`, `valuation_analyst`, `risk_quality_analyst`. Titles and one-sentence instructions as in the reference.
+2. `ANALYSTS`: a tuple of specs in the order ratio, growth, valuation, risk. Roles `ratio_analyst`, `growth_analyst`, `valuation_analyst`, `risk_quality_analyst`. Titles and one-sentence instructions as in the reference.
 3. `analyst_report(spec, state, llm)` (happy path): read financials from state; compute metrics with the spec's function; compute the stance with the spec's stance function; build the user prompt from the company name, metrics and stance; call `ask_json` with a system prompt built from the role, instructions and the analyst JSON shape; return an ok AnalystReport with the stance, the metrics, the narrative and the key points.
 4. `analyst_node(spec, llm)`: a closure that returns an async node. The node returns a dict with key `reports` holding a list with one report.
 5. `ScriptedFakeChatModel`: a BaseChatModel subclass with fields `script`, `raise_for`, `calls`, `prompts`. Define `_llm_type`. In `_generate`: read the role from the first message after the ROLE prefix; append the role to `calls`; store the last message as the prompt for that role; raise RuntimeError if the role is in `raise_for`; otherwise return an AIMessage with the scripted reply, or `{}` by default.
 
 **Learner writes:**
-- `app/analysts.py`: `AnalystSpec` (frozen dataclass), `ANALYSTS` (four specs), `analyst_report` (happy path only), `analyst_node`.
+- `app/analysts.py`: `AnalystSpec` (frozen dataclass), `ANALYSTS` (the four specs), `analyst_report` (happy path only), `analyst_node`.
 - `tests/fakes.py`: `ScriptedFakeChatModel` with the four fields and the `_llm_type` property.
 
 **Review checklist (tutor):**
-1. `ANALYSTS` has exactly four specs, with roles matching the scripted replies keys and later graph node names.
+1. `ANALYSTS` has the specs with roles matching the scripted replies keys and the graph node names.
 2. `analyst_report` calls compute before stance, and builds the user prompt from metrics and stance.
 3. The system prompt is built by `system_prompt(spec.role, ...)`, so the ROLE line exists.
 4. The fake's routing uses the same `"ROLE: "` prefix as `prompts.py`.
@@ -561,107 +570,107 @@ Delivers the four analyst specs and runner, the graph wiring (parallel edges out
 - Reading the role from `messages[1]`. Spot: index 1 in `_generate`. The role is in the system message at index 0.
 - No `_llm_type` property. Spot: the class body. BaseChatModel requires it, so the fake will not instantiate without it.
 
-**Verify:** `python -c "from app.analysts import ANALYSTS; print([s.role for s in ANALYSTS])"` prints the four roles in order. Then `python -m pytest --collect-only -q` has no import errors.
+**Verify:** `python -c "from app.analysts import ANALYSTS; print([s.role for s in ANALYSTS])"` prints the roles in order. Then `python -m pytest --collect-only -q` has no import errors.
 
 **Known reference issues:**
-- `code/app/analysts.py:66` and `:76` are error paths that this stage leaves out. Stage 5.2 adds them. Do not add them now.
+- `code/app/analysts.py:66-67` and `:76-77` are error paths. Stage 5.2 adds them. Do not add them now.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only): recall questions after Stage 4.1</summary>
-1. Why is the spec a dataclass of functions? Good answer: one runner for four lenses; the lens is data, so the runner has no per-lens branches.
+1. Why is the spec a dataclass of functions? Good answer: one runner for every lens; the lens is data, so the runner has no per-lens branches.
 2. Why route the fake by role? Good answer: parallel calls have no fixed order, so a list of canned replies would give the wrong reply to the wrong analyst.
 3. What does a node return, and what does the reducer do with it? Good answer: a partial update with `reports` as a one-item list; the reducer concatenates it into the shared list.
 </details>
 
-**Done when:** the four roles print in order, and collect-only is clean.
+**Done when:** the roles print in order, and collect-only is clean.
 
 ### Stage 4.2: graph.py, the happy-path portfolio manager, and the fan-out tests
 
-**Goal:** `build_graph(llm)` runs prepare, then the four analysts in parallel, then the portfolio manager once. The two fan-out tests pass.
+**Goal:** `build_graph(llm)` runs prepare, then the four lenses in parallel, then the portfolio manager once. The two fan-out tests pass.
 
-**Files the learner creates or edits:** `app/graph.py`, `app/synthesis.py` (happy path only), `tests/test_graph.py` (the first two tests, with the helpers).
+**Files the learner creates or edits:** `app/graph.py`, `app/synthesis.py` (happy path only), `tests/test_graph.py` (the fan-out test and the PM prompt test, with four lenses).
 
-**Reference:** `code/app/graph.py:19-28` (`prepare`), `:31-42` (`build_graph`; the fan-out edge is line 39, the fan-in edge is line 40). `code/app/synthesis.py:14-20` (`PM_ROLE`, `PM_INSTRUCTIONS`, `ORDER`, `POINTS`), `:23-30` (`verdict_for`), `:33-64` (node; the happy path is 51-64, and the early return at 49-50 is for Stage 5.1), `:69-73` (`_labels`). `code/tests/test_graph.py:10-35` (`ONE_EACH`, `run`, `by_role`, fan-out test), `:38-47` (PM receives test).
+**Reference:** `code/app/graph.py:19-28` (`prepare`), `:31-42` (`build_graph`; the fan-out edge is at 39, the fan-in edge at 40). `code/app/synthesis.py:18-24` (`PM_ROLE`, `PM_INSTRUCTIONS`, `ORDER`, `POINTS`), `:26-33` (`verdict_for`), `:36-75` (the PM node; the happy path is inside it, and the early return and failure branches belong to Stage 5.1), `:78-82` (`_labels`). `code/tests/test_graph.py:25-33` (the fan-out test; in the final file it is named `test_fan_out_runs_each_analyst_once_then_the_pm_once`), `:35-46` (the PM receives test; in the final file it is `test_pm_receives_all_five_reports_and_the_rating`, which adds the news marker and the rating line in P9 and P10).
 
 **Concepts to look up:** `langgraph.graph.StateGraph`; `START`; `END`; `StateGraph.add_node`; `StateGraph.add_edge`; `StateGraph.compile`; `graph.ainvoke`; `asyncio.run`; `collections.Counter`; `pydantic.ValidationError`.
 
 **Concept questions before coding:**
-1. Why does the portfolio manager run once when four edges point into it? <details><summary>Answer key (tutor only)</summary>All four analysts finish in the same superstep, so the next superstep schedules the manager once. This holds only because each analyst is exactly one step deep. The reference README lists this as a fragile point (see below).</details>
+1. Why does the portfolio manager run once when four edges point into it? <details><summary>Answer key (tutor only)</summary>All four lenses finish in the same superstep, so the next superstep schedules the manager once. This holds only because each lens is exactly one step deep. The reference README lists this as a fragile point.</details>
 2. What is a superstep in LangGraph? <details><summary>Answer key (tutor only)</summary>One round of execution in which every node that is ready runs, concurrently. Nodes fanned out from one node share a superstep.</details>
 3. Why does `build_graph` take `llm` as an argument? <details><summary>Answer key (tutor only)</summary>The same graph serves the CLI (real model) and the tests (scripted fake). Only the argument differs (ADR-002).</details>
 
 **Pseudocode:**
 1. `prepare(state)`: try to validate the `company` value from state into CompanyFinancials (empty dict if missing). On ValidationError, return financials None and an input_error that counts the field errors. Otherwise return the financials and no input_error.
 2. `verdict_for(score, complete)`: if not complete, return `incomplete`. If the score is 2 or more, return `constructive`. If -2 or less, return `cautious`. Otherwise `mixed`.
-3. `portfolio_manager_node(llm)` (happy path): sort the reports into the fixed analyst order; count the ok reports; score is the sum of points for each ok stance; complete is true when all four analysts are ok; compute the verdict; build the synthesis prompt from the company, verdict, score and reports; call `ask_json` with the PM system prompt and the synthesis shape; return a PortfolioView with the thesis and the what-would-change list.
-4. `build_graph(llm)`: create a StateGraph over AnalysisState. Add the `prepare` node and the PM node. Add an edge from START to prepare. For each analyst spec: add its node, add an edge from prepare to it (fan-out), and add an edge from it to the PM node (fan-in). Add an edge from the PM node to END. Compile.
+3. `portfolio_manager_node(llm)` (happy path): sort the reports into the fixed lens order; score is the sum of points for each ok stance; complete is true when all lenses are ok; compute the verdict; build the synthesis prompt from the company, verdict, score and reports; call `ask_json` with the PM system prompt and the synthesis shape; return a PortfolioView with the thesis and the what-would-change list.
+4. `build_graph(llm)`: create a StateGraph over AnalysisState. Add the `prepare` node and the PM node. Add an edge from START to prepare. For each lens spec: add its node, add an edge from prepare to it (fan-out), and add an edge from it to the PM node (fan-in). Add an edge from the PM node to END. Compile.
 5. `_labels(state)`: if financials is None, return the fallback pair; otherwise return name and ticker. (The fallback is used in Stage 5.1.)
 
 **Learner writes:**
 - `app/graph.py`: `prepare` (including its input_error branch) and `build_graph(llm)`.
 - `app/synthesis.py`: `PM_ROLE`, `PM_INSTRUCTIONS`, `ORDER`, `POINTS`, `verdict_for`, `portfolio_manager_node` (happy path), `_labels`.
-- `tests/test_graph.py`: `ONE_EACH`, `run`, `by_role`, `test_fan_out_runs_each_analyst_once_then_the_pm_once`, `test_pm_receives_all_four_analyst_reports`.
+- `tests/test_graph.py`: `ONE_EACH`, `run`, `by_role`, the fan-out test, the PM receives test.
 
 **Review checklist (tutor):**
-1. `build_graph` has four edges out of prepare (fan-out), four edges into the PM node (fan-in), one edge from START to prepare and one from the PM node to END.
+1. `build_graph` has one fan-out edge out of prepare and one fan-in edge into the PM node per lens, plus one edge from START to prepare and one from the PM node to END.
 2. Node names match the roles in `ANALYSTS` and `PM_ROLE` (`portfolio_manager`). No node name equals a state key (company, financials, input_error, reports, portfolio).
 3. `prepare` returns input_error on bad input and never raises.
 4. `verdict_for` uses 2 and -2 as the thresholds.
-5. `ONE_EACH` counts one call for each of the five roles.
-6. The PM prompt contains one `[role]` block per analyst.
+5. `ONE_EACH` counts one call for each role.
+6. The PM prompt contains one `[role]` block per lens.
 
 **Common mistakes:**
-- Only one edge into the PM node. Spot: the loop adds the fan-in edge for one analyst only. The PM then runs with partial reports or not at all.
+- Only one edge into the PM node. Spot: the loop adds the fan-in edge for one lens only. The PM then runs with partial reports or not at all.
 - Taking `llm` from a global, or calling `get_llm()` inside `graph.py`. Spot: any import or call of `get_llm` in the graph module.
 - Mutating state in a node, such as `state["reports"].append(...)`. Spot: an in-place change. Nodes must return partial updates.
 
-**Verify:** `python -m pytest tests/test_graph.py -q -k "fan_out or pm_receives"`. Pass: 2 passed.
+**Verify:** `python -m pytest tests/test_graph.py -q -k "fan_out or pm_receives"`. Pass: both tests pass.
 
 **Known reference issues:**
-- `code/app/graph.py:40` gives fan-in by the edge count only. It works because every analyst is one step deep. `add_edge([...], PM)` (a waiting edge) would state "after all four" in the code. The reference README lists this as open, so decide it before Phase 5.
+- `code/app/graph.py:39-40` gives fan-in by the edge count only. It works because every lens is one step deep. `add_edge([...], PM)` (a waiting edge) would state "after all lenses" in the code. The reference README lists this as open, so decide it before Phase 5.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only): recall questions after Stage 4.2</summary>
-1. How many times does the PM run, and what makes that true? Good answer: once, because the four analysts share one superstep. Mention the one-step-deep condition.
-2. What does the fan-out edge from prepare do? Good answer: it makes all four analysts ready in the same step, so they run concurrently.
+1. How many times does the PM run, and what makes that true? Good answer: once, because the lenses share one superstep. Mention the one-step-deep condition.
+2. What does the fan-out edge from prepare do? Good answer: it makes every lens ready in the same step, so they run concurrently.
 3. Why does the graph take an llm argument? Good answer: one graph for tests and CLI; only the model differs.
 </details>
 
-**Done when:** the two fan-out tests pass.
+**Done when:** the two fan-out tests pass with four lenses.
 
 ### Phase end: Evidence Ledger and interview questions (P4)
 
 - **Evidence Ledger prompt:** ask the learner to list the two passing graph tests, what they only read (the PM's sort and score logic), and what is untested (the waiting edge, the error paths). Remind the tutor to report *Ran & Passed*, *Read statically* and *Untested*.
 - **Four senior interview questions:**
   1. Why LangGraph for this job, and when would you pick CrewAI instead? <details><summary>Answer hint</summary>Explicit typed state, reducers and fan-in; LangChain model classes; offline fakes. CrewAI suits role-play crews with little branching. See ADR-001 (DESIGN section 13, Q2).</details>
-  2. What happens if you add a fifth analyst that takes two steps, not one? <details><summary>Answer hint</summary>The fan-in edges no longer line up: the PM may run before the slow analyst, or run twice. A waiting edge that names all analysts is the fix (reference open item at code/app/graph.py:40).</details>
-  3. How would you make the fan-out test fail if someone added a second call to one analyst? <details><summary>Answer hint</summary>The `Counter` of calls against `ONE_EACH` (test_graph.py:32). A duplicate call changes the count, so the assertion fails.</details>
-  4. Why does the portfolio manager take all four reports and not the raw metrics? <details><summary>Answer hint</summary>The PM sees the reports and the rule-set verdict. Passing raw metrics would widen the PM's inputs and the prompt. This is an open question (DESIGN section 12, item 6), so say what you would test.</details>
+  2. What happens if you add a lens that takes two steps, not one? <details><summary>Answer hint</summary>The fan-in edges no longer line up: the PM may run before the slow lens, or run twice. A waiting edge that names all lenses is the fix (reference open item at code/app/graph.py:39-40).</details>
+  3. How would you make the fan-out test fail if someone added a second call to one lens? <details><summary>Answer hint</summary>The `Counter` of calls against `ONE_EACH` (test_graph.py:25-33). A duplicate call changes the count, so the assertion fails.</details>
+  4. Why does the portfolio manager take all reports and not the raw metrics? <details><summary>Answer hint</summary>The PM sees the reports and the rule-set verdict. Passing raw metrics would widen the PM's inputs and the prompt. This is an open question (DESIGN section 12, item 6), so say what you would test.</details>
 
 ---
 
 ## Phase 5: Synthesis and failure isolation (P5, extra)
 
-Delivers the verdict rules, the PM's error branches, and the analyst error paths. Done when: `test_missing_input_gives_four_error_reports_and_no_llm_calls`, `test_bad_json_from_one_analyst_is_an_error_report`, `test_provider_exception_in_one_analyst_is_isolated` and `test_pm_provider_failure_keeps_the_rule_based_view` all pass, and the whole offline suite passes.
+Delivers the PM's error branches and the analyst error paths. Done when: `test_missing_input_gives_five_error_reports_and_no_llm_calls`, `test_bad_json_from_one_analyst_is_an_error_report`, `test_provider_exception_in_one_analyst_is_isolated` and `test_pm_provider_failure_keeps_the_rule_based_view` all pass, and the whole offline suite passes. The test names are the final names with five lenses. Until P9 is done, the counts in them are for four lenses, so use the P4 counts while you work through P5.
 
 ### Stage 5.1: Portfolio manager edge cases
 
-**Goal:** the PM skips the LLM when no analyst is ok, and keeps the rule-based view with `pm_error` when the thesis call fails.
+**Goal:** the PM skips the LLM when no lens is ok, and keeps the rule-based view with `pm_error` when the thesis call fails.
 
 **Files the learner creates or edits:** `app/synthesis.py` (the early return and the failure branch), `tests/test_graph.py` (`test_pm_provider_failure_keeps_the_rule_based_view`).
 
-**Reference:** `code/app/synthesis.py:35` (sort), `:36-38` (ok, score, complete), `:40` (verdict), `:41-48` (base dict), `:49-50` (early return), `:52-57` (try and pm_error), `:58-64` (success return). `code/tests/test_graph.py:93-99`.
+**Reference:** `code/app/synthesis.py:36-75` (the PM node): the sort and ok lines near the top, `complete` and the verdict, the base dict, the no-ok early return (the `if not ok` block), the `ask_json` try with `pm_error` in its except, and the success return. `code/app/synthesis.py:27-34` (`verdict_for`). `code/tests/test_graph.py:58-66` (missing input), `:123-130` (PM provider failure).
 
 **Concepts to look up:** `sorted(..., key=...)`; `dict.get` with a default; `sum` over a generator; `**` dict unpacking into a Pydantic model; `except Exception`.
 
 **Concept questions before coding:**
-1. Why does the PM skip the LLM when no analyst is ok? <details><summary>Answer key (tutor only)</summary>There is nothing to synthesise. Skipping saves a call, and the view says incomplete with no invented thesis.</details>
+1. Why does the PM skip the LLM when no lens is ok? <details><summary>Answer key (tutor only)</summary>There is nothing to synthesise. Skipping saves a call, and the view says incomplete with no invented thesis.</details>
 2. Why is the verdict `incomplete` even when the score is 3? <details><summary>Answer key (tutor only)</summary>Any error report makes the view incomplete, so a partial view never looks like a full one. `complete` is the test, not the score.</details>
 3. Why keep the rule-based view when the thesis call fails? <details><summary>Answer key (tutor only)</summary>The stances and the verdict still hold. Only the words are missing, and `pm_error` records that.</details>
 
 **Pseudocode:**
-1. Sort the reports into the fixed analyst order. Use a default position for unknown roles.
-2. ok is the list of reports with status ok. score is the sum of points for their stances. complete is true when the count of ok reports equals the number of analysts.
+1. Sort the reports into the fixed lens order. Use a default position for unknown roles.
+2. ok is the list of reports with status ok. score is the sum of points for their stances. complete is true when the count of ok reports equals the number of lenses.
 3. verdict is `verdict_for(score, complete)`. base is a dict of ticker, company, verdict, score, complete and reports.
 4. If ok is empty, return a PortfolioView built from base, with no LLM call.
 5. Build the synthesis prompt. Try `ask_json` with the PM system prompt. On any Exception, return a PortfolioView from base with `pm_error` set to the exception's type name and message.
@@ -684,14 +693,14 @@ Delivers the verdict rules, the PM's error branches, and the analyst error paths
 - A default thesis string returned on failure. Spot: a thesis value in the except branch. It must stay None.
 - Catching the exception without setting `pm_error`. Spot: the except branch has no `pm_error=`.
 
-**Verify:** `python -m pytest tests/test_graph.py -q -k pm_provider_failure`. Pass: 1 passed.
+**Verify:** `python -m pytest tests/test_graph.py -q -k pm_provider_failure`. Pass: the test passes.
 
 **Known reference issues:**
-- `code/app/synthesis.py:56` catches `Exception`. A coding bug in the PM (for example a missing key) becomes a quiet `pm_error`. This is not in the reference README. Ask the learner whether a narrower catch is better.
+- `code/app/synthesis.py` catches `Exception` around the thesis call. A coding bug in the PM (for example a missing key) becomes a quiet `pm_error`. Ask the learner whether a narrower catch is better.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only): recall questions after Stage 5.1</summary>
-1. What does a view with no ok analysts look like? Good answer: verdict incomplete, score 0, no thesis, no LLM call.
+1. What does a view with no ok lenses look like? Good answer: verdict incomplete, score 0, no thesis, no LLM call.
 2. What does `pm_error` tell a reader? Good answer: the view has the rule-based result but the thesis failed, with the reason.
 3. Why does `complete` drive the verdict? Good answer: any error must make the view incomplete, regardless of the score.
 </details>
@@ -700,21 +709,21 @@ Delivers the verdict rules, the PM's error branches, and the analyst error paths
 
 ### Stage 5.2: Analyst error paths and isolation tests
 
-**Goal:** every expected failure becomes an error report for its own lens; the other three still run; no LLM call is made for a lens that cannot compute.
+**Goal:** every expected failure becomes an error report for its own lens; the other lenses still run; no LLM call is made for a lens that cannot compute.
 
-**Files the learner creates or edits:** `app/analysts.py` (the error branches in `analyst_report`), `tests/test_graph.py` (`test_missing_input_gives_four_error_reports_and_no_llm_calls`, `test_missing_market_data_fails_only_the_valuation_analyst`, `test_bad_json_from_one_analyst_is_an_error_report`, `test_provider_exception_in_one_analyst_is_isolated`).
+**Files the learner creates or edits:** `app/analysts.py` (the error branches in `analyst_report`), `tests/test_graph.py` (`test_missing_input_gives_five_error_reports_and_no_llm_calls`, `test_missing_market_data_fails_only_the_valuation_analyst`, `test_bad_json_from_one_analyst_is_an_error_report`, `test_provider_exception_in_one_analyst_is_isolated`).
 
-**Reference:** `code/app/analysts.py:58-59` (input_error guard), `:61-62` (no financials guard), `:63-67` (compute try with `except (ValueError, ArithmeticError)`), `:69-77` (narrative try with `except Exception`). `code/tests/test_graph.py:50-56`, `:59-69`, `:72-81`, `:84-90`.
+**Reference:** `code/app/analysts.py:65-94`: the input_error guard and the no-financials guard at the top (66-69), the compute try with `except (ValueError, ArithmeticError)` (71-75), the narrative try with `except Exception` (77-85). `code/tests/test_graph.py:58-66`, `:68-81`, `:102-112`, `:114-121`.
 
 **Concepts to look up:** `try` and `except` with a tuple of exception types; `AnalystReport.failed`; `MissingInputError`; `ArithmeticError`; `copy.deepcopy`; `del` on a dict key.
 
 **Concept questions before coding:**
 1. Why does the compute try catch only ValueError and ArithmeticError, but the narrative try catches Exception? <details><summary>Answer key (tutor only)</summary>A compute failure is an expected data problem with a known type. A model call can fail in many ways (network, auth, rate limit, parse), and isolation needs one broad net there. That breadth is a trade-off, and the learner should be able to name it.</details>
 2. Why must the LLM call be skipped for a lens that cannot compute? <details><summary>Answer key (tutor only)</summary>The stance is undefined without metrics, so the prompt would have nothing true to say. The call also costs money for no result.</details>
-3. What does isolation mean when four analysts run in one superstep? <details><summary>Answer key (tutor only)</summary>An exception that escapes a node stops the superstep. Each analyst must catch its own expected failures and return a report, so the others are not disturbed.</details>
+3. What does isolation mean when the lenses run in one superstep? <details><summary>Answer key (tutor only)</summary>An exception that escapes a node stops the superstep. Each lens must catch its own expected failures and return a report, so the others are not disturbed.</details>
 
 **Pseudocode:**
-1. If the state has an input_error, return an error report for this analyst with that error text.
+1. If the state carries an input error, return an error report for this lens with that message.
 2. If financials is None, return an error report with "no financials to analyse".
 3. Try: compute the metrics and the stance. On ValueError or ArithmeticError, return an error report that starts with "cannot compute:".
 4. Build the user prompt (outside any try).
@@ -723,7 +732,7 @@ Delivers the verdict rules, the PM's error branches, and the analyst error paths
 
 **Learner writes:**
 - The two guards, the compute try and the narrative try in `analyst_report`.
-- The four named tests in `tests/test_graph.py`, plus the existing two from Stage 4.2, so the file has seven test functions.
+- The four named tests in `tests/test_graph.py`, plus the existing two from Stage 4.2.
 
 **Review checklist (tutor):**
 1. The guards run before any LLM call. In the missing-input test, `fake.calls` is empty.
@@ -738,92 +747,85 @@ Delivers the verdict rules, the PM's error branches, and the analyst error paths
 - `return None` in place of a failed report. Spot: a bare return. The reducer then appends None and the PM fails on `r.role`.
 - Catching only ValueError around the LLM call. Spot: `except ValueError` in the narrative block. Then `test_provider_exception_in_one_analyst_is_isolated` fails, because the RuntimeError escapes and stops the run.
 
-**Verify:** `python -m pytest tests/test_graph.py -q`. Pass: 7 passed. Then `python -m pytest -q` for the whole offline suite. Pass: 36 passed (9 ratio + 7 valuation and quality + 9 metrics and stance + 4 narrative + 7 graph). Check the count against the file list before reporting it.
+**Verify:** `python -m pytest tests/test_graph.py -q`. Pass: the graph tests pass. Then `python -m pytest -q` for the whole offline suite. Check the count against the file list before reporting it.
 
 **Known reference issues:**
-- `code/app/analysts.py:66` catches only ValueError and ArithmeticError in the compute try. Any other exception in compute fails the whole run. The reference README calls this deliberate and asks for a review.
-- `code/app/analysts.py:76` catches `Exception` around the LLM call. The reference README calls this deliberate.
+- `code/app/analysts.py:71-75` catches only ValueError and ArithmeticError in the compute try. Any other exception in compute fails the whole run. The reference README calls this deliberate and asks for a review.
+- `code/app/analysts.py:77-85` catches `Exception` around the LLM call. The reference README calls this deliberate.
 - No request timeout (`code/app/core/llminfo.py:27`). DESIGN section 9 lists the timeout as not covered offline, and section 12, item 4 leaves retries and timeouts open.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only): recall questions after Stage 5.2</summary>
-1. Why does a bad JSON reply leave the other three reports alone? Good answer: the failure is caught inside that analyst's node and returned as a report, so the superstep completes.
-2. What does an analyst return when its input is missing, and why no LLM call? Good answer: a failed report with the input error; no call, because there is no metric to describe.
+1. Why does a bad JSON reply leave the other lenses alone? Good answer: the failure is caught inside that lens's node and returned as a report, so the superstep completes.
+2. What does a lens return when its input is missing, and why no LLM call? Good answer: a failed report with the input error; no call, because there is no metric to describe.
 3. What is the trade-off in catching Exception around the model call? Good answer: a broad catch isolates provider failures, but it also hides programming errors in that block. Name the risk.
 </details>
 
-**Done when:** all 7 graph tests pass, and the whole offline suite passes.
+**Done when:** the isolation tests pass, and the whole offline suite passes.
 
 ### Phase end: Evidence Ledger and interview questions (P5)
 
 - **Evidence Ledger prompt:** ask the learner to list the full offline run with its pass count, and what they only read (the broad catches). Name the untested live failure modes: timeouts, rate limits and real provider error shapes. Remind the tutor to report *Ran & Passed*, *Read statically* and *Untested*.
 - **Four senior interview questions:**
-  1. One analyst's model call times out. What does the user see, and what does the system cost you? <details><summary>Answer hint</summary>That lens shows an error report and the verdict is incomplete. No silent retry, because retries multiply latency and cost. Name a per-call timeout and a retry cap as the next step (DESIGN section 13, Q3).</details>
+  1. One lens's model call times out. What does the user see, and what does the system cost you? <details><summary>Answer hint</summary>That lens shows an error report and the verdict is incomplete, with no rating. No silent retry, because retries multiply latency and cost. Name a per-call timeout and a retry cap as the next step (DESIGN section 13, Q3).</details>
   2. Why does the error report keep the exception type name for the model failure? <details><summary>Answer hint</summary>It tells the reader and the on-call engineer what kind of failure happened, without leaking the traceback. It also makes the test assertion precise (the prefix "narrative failed").</details>
-  3. A provider returns a 429 for the PM only. What happens to the portfolio? <details><summary>Answer hint</summary>The PM's `try` catches it, `pm_error` is set, and the rule-based view is returned with four ok reports and the rule verdict (Stage 5.1). The thesis is missing, and the reader is told why.</details>
+  3. A provider returns a 429 for the PM only. What happens to the portfolio? <details><summary>Answer hint</summary>The PM's try catches it, `pm_error` is set, and the rule-based view is returned with the ok reports and the rule verdict (Stage 5.1). The thesis is missing, and the reader is told why.</details>
   4. Why does isolation between parallel branches matter more than retry logic in v1? <details><summary>Answer hint</summary>A failure in one branch must not stop the others. Retries are an optimisation on top of isolation. Without isolation, one bad reply kills the run and the reader gets nothing.</details>
 
 ---
 
 ## Phase 6: CLI and live run (P6, extra)
 
-Delivers `cli.py`, which prints a PortfolioView as JSON, and one live run on the fixture with Claude Haiku on Azure AI Foundry. Done when: offline `python -m pytest -q` is green. Live (manual, not in the offline suite): the CLI prints a PortfolioView, 20 runs give p95 at or below 12 s and at or below US$0.01 per run, and two runs give the same metrics.
+Delivers the first `cli.py`: read a file, run the graph, print the view as JSON. The final CLI (`--brief`, `--trace`, injected factory) comes in P11. Done when: `python -m pytest -q` is green and one live run prints a `PortfolioView`.
 
-### Stage 6.1: cli.py
+### Stage 6.1: cli.py (first version)
 
-**Goal:** `python -m app.cli <file>` reads the company JSON, runs the graph, and prints the PortfolioView as JSON. A missing argument prints usage and returns exit code 2.
+**Goal:** `main` reads one file, builds the graph with the real LLM, runs it, and prints the view as JSON. It returns an exit code.
 
 **Files the learner creates or edits:** `app/cli.py`.
 
-**Reference:** `code/app/cli.py:16-24` (`main`), `:20` (read and `json.loads`), `:21` (`get_llm` and `build_graph`), `:22` (`asyncio.run` and `ainvoke`), `:23` (print with `model_dump_json(indent=2)`), `:27-28` (the `__main__` guard).
+**Reference:** `code/app/cli.py:12-13` (imports of `get_llm` and `build_graph`), `:44-62` (`main` in the final file; the flag parsing and `--brief`/`--trace` are P11 additions, so for P6 use the usage check and the JSON print only), `:62` (the `__main__` guard is the last line of the file).
 
-**Concepts to look up:** `sys.argv`; `pathlib.Path.read_text(encoding="utf-8")`; `json.loads`; `asyncio.run`; `graph.ainvoke`; `BaseModel.model_dump_json(indent=2)`; `SystemExit`; `raise SystemExit(main(sys.argv))`.
+**Concepts to look up:** `pathlib.Path.read_text`; `json.loads`; `asyncio.run`; `model_dump_json(indent=2)`; `sys.argv`; `raise SystemExit`.
 
 **Concept questions before coding:**
 1. Why does `main` return an int instead of calling `sys.exit` inside? <details><summary>Answer key (tutor only)</summary>A function that returns a code can be tested directly. Only the `__main__` guard exits the process.</details>
 2. Why use `model_dump_json` and not `json.dumps` on the view? <details><summary>Answer key (tutor only)</summary>`json.dumps` cannot serialise a Decimal. Pydantic writes Decimals as strings and handles the nested models.</details>
-3. Why is `get_llm()` called only in `main`? <details><summary>Answer key (tutor only)</summary>The CLI is the only place that picks the real provider. Tests inject a fake through `build_graph`. This is the seam the known issue below asks about.</details>
+3. Why is `get_llm()` called only in `main`? <details><summary>Answer key (tutor only)</summary>The CLI is the only place that picks the real provider. Tests inject a fake through `build_graph`. In P11 the factory becomes a parameter so the CLI itself is testable.</details>
 
 **Pseudocode:**
-1. If there is not exactly one argument after the program name, print a usage line to stderr and return 2.
-2. Read the file named by the argument as UTF-8, and parse it as JSON.
-3. Get the LLM with `get_llm()`, and build the graph with it.
-4. Run `graph.ainvoke` on `{"company": payload}` inside `asyncio.run`.
-5. Print the `portfolio` value's JSON with indent 2. Return 0.
-6. In the `__main__` guard, raise SystemExit with the result of `main(sys.argv)`.
+1. Check the argument count. On a wrong count, print the usage line to stderr and return 2.
+2. Read and parse the JSON file.
+3. Build the graph with `get_llm()`.
+4. Run it with `asyncio.run` on the `ainvoke` call, with the payload as `company`.
+5. Print the view as indented JSON. Return 0.
 
 **Learner writes:**
-- `app/cli.py`: `main(argv: list[str]) -> int` and the `__main__` guard, with the usage message.
-- Stretch (optional, and the reference's open item): a `main` parameter that takes an LLM factory, defaulting to `get_llm`. Then a test can pass a fake. Mark this as beyond the reference.
+- `app/cli.py`: the usage check, the read, the graph run, the print, and the `__main__` guard.
 
 **Review checklist (tutor):**
-1. The usage check is `len(argv) != 2`, and it returns 2. `argv[0]` is the program name.
-2. The file is read with `encoding="utf-8"`.
-3. `asyncio.run` wraps `graph.ainvoke`, and nothing else calls it.
-4. The output is `state["portfolio"].model_dump_json(indent=2)`, not the whole state.
-5. `main` returns an int, and the guard passes it to SystemExit.
-6. Nothing prints a key or an endpoint, and an error from `get_llm` is not silently swallowed.
+1. `main` returns an int and never calls `sys.exit`.
+2. The printed text comes from `model_dump_json`, not `json.dumps`.
+3. The `__main__` guard calls `raise SystemExit(main(sys.argv))`.
+4. The usage message goes to stderr.
 
 **Common mistakes:**
-- Printing the whole state. Spot: `print(state)` or `json.dumps(state)`. The state holds objects that do not serialise.
-- No `if __name__ == "__main__":` guard, so importing the module runs the CLI. Spot: a top-level call to `main`.
-- `sys.argv[1]` with no length check. Spot: no usage branch, so a missing argument raises IndexError.
+- `print(state["portfolio"])` without the JSON method. Spot: the print shows the Python repr, not JSON.
+- Calling `get_llm()` at import time. Spot: a module-level call.
 
-**Verify:** `python -m app.cli` with no argument prints the usage line, and `echo $?` prints 2. Then `python -m pytest -q` still reports the offline suite green.
+**Verify:** `python -m app.cli` (no argument) prints the usage line and exits with 2. With keys set, `python -m app.cli tests/fixtures/kestrel_financials.json` prints JSON.
 
 **Known reference issues:**
-- `cli.py` has no offline test, because `main` calls `get_llm()` directly (`code/app/cli.py:21`). The reference README asks for an injected factory. The stretch item above is that fix.
-- `get_llm()` raises ValueError when config is missing (`code/app/core/llminfo.py:22-26`), and `main` does not catch it. The learner gets a traceback, not a message.
-- `json.loads` on a bad file is not caught (`code/app/cli.py:20`).
+- The final `cli.py` has an injected factory and flags (P11). For P6, `main` takes `argv` only, and the factory is not yet a parameter. The CLI has no offline test until P11.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only): recall questions after Stage 6.1</summary>
-1. Why does the CLI print only the portfolio? Good answer: it is the output contract (F9); the state holds intermediate objects.
-2. Why does `main` take argv as a parameter? Good answer: it can be called from a test with any argument list.
-3. What is the seam for testing the CLI? Good answer: the LLM. Injecting it lets a test avoid env values and network calls.
+1. Why return an int from main? Good answer: testable, and only the guard exits.
+2. Why `model_dump_json`? Good answer: it serialises Decimals and nested models correctly.
+3. Where does the provider get chosen? Good answer: in `main`, through `get_llm`, which fails fast on missing config.
 </details>
 
-**Done when:** the usage check prints and exits 2, and the offline suite is still green.
+**Done when:** the usage check works, and the file prints JSON with keys set.
 
 ### Stage 6.2: Live run, determinism, latency and cost
 
@@ -831,7 +833,7 @@ Delivers `cli.py`, which prints a PortfolioView as JSON, and one live run on the
 
 **Files the learner creates or edits:** no code. The learner creates `.env` at the repo root from `code/.env.example`, and keeps a local run log outside git.
 
-**Reference:** `code/app/cli.py:21-23` (the call path), `code/app/core/llminfo.py:17` (default `max_tokens` 600), `docs/DESIGN.md:29-30` (N1 and N2 targets), `:179-183` (live evaluation), `:185-197` (cost and latency budget).
+**Reference:** `code/app/cli.py:21-23` (the call path), `code/app/core/llminfo.py:17` (default `max_tokens` 600), `docs/DESIGN.md` section 2 (N1 and N2 targets) and section 11 (cost and latency budget).
 
 **Concepts to look up:** `time.perf_counter`; the nearest-rank percentile; `response.usage_metadata` on the chat model reply; environment variables loaded from the repo root.
 
@@ -842,8 +844,8 @@ Delivers `cli.py`, which prints a PortfolioView as JSON, and one live run on the
 
 **Pseudocode:**
 1. Create `.env` at the repo root from `code/.env.example`, with the three real values. Do not commit it, and do not paste its values into any file or chat.
-2. Run the CLI once on the fixture. Check that the JSON has `complete` true, a verdict, and four reports with status ok.
-3. Run the CLI 20 times. Time each whole run with a monotonic clock, around the full command. Sort the 20 times. The nearest-rank p95 is the 19th value (the value at position ceiling of 0.95 times 20, which is 19).
+2. Run the CLI once on the fixture. Check that the JSON has `complete` true, a verdict, and five reports with status ok.
+3. Run the CLI 20 times. Time each whole run with a monotonic clock, around the full command. Sort the 20 times. The nearest-rank p95 is the 19th value.
 4. Record the token counts per run, or estimate them with DESIGN section 11 and the current price sheet. State the price source and date.
 5. Compare the metrics block of two runs. Ignore narratives and key points. The metrics must match exactly.
 
@@ -853,7 +855,7 @@ Delivers `cli.py`, which prints a PortfolioView as JSON, and one live run on the
 
 **Review checklist (tutor):**
 1. `.env` is at the repo root, is not committed, and no values appear in any markdown file.
-2. The live PortfolioView on the fixture has `complete` true and four ok reports.
+2. The live PortfolioView on the fixture has `complete` true and the lens reports ok.
 3. The timing wraps the whole CLI run, not one model call. N1 is end to end.
 4. The p95 comes from the 19th of 20 sorted timings, not an average.
 5. Cost uses the current price sheet, with its source and date. The placeholder is not quoted as measured.
@@ -868,8 +870,8 @@ Delivers `cli.py`, which prints a PortfolioView as JSON, and one live run on the
 **Verify:** `python -m app.cli tests/fixtures/kestrel_financials.json` (run from the learner folder) prints JSON with `"complete": true` and a verdict. Pass criteria: p95 at or below 12 s over 20 runs; cost at or below US$0.01 per run at the current price; metrics identical across two runs. Until these runs happen, record the live checks as Untested.
 
 **Known reference issues:**
-- `code/README.md:62` says the live run is "not run yet". This stage is the first live run.
-- Before the first live run, check by hand the Azure AI Foundry Claude base URL, the auth header that `ChatAnthropic` sends, and the `removesuffix("/v1/messages")` on `code/app/core/llminfo.py:19`. The reference README has no "Verify on first install" section.
+- `code/README.md` says the live run is "not run yet". This stage is the first live run.
+- Before the first live run, check by hand the Azure AI Foundry Claude base URL, the auth header that `ChatAnthropic` sends, and the `removesuffix("/v1/messages")` on `code/app/core/llminfo.py:19`.
 - `max_tokens` defaults to 600 (`code/app/core/llminfo.py:17`). A truncated JSON reply fails to parse, which becomes an error report. Check the output token counts before deciding whether the PM needs a higher cap.
 - DESIGN section 11 prices are placeholders (US$1 and US$5 per million tokens).
 
@@ -877,10 +879,10 @@ Delivers `cli.py`, which prints a PortfolioView as JSON, and one live run on the
 <details><summary>Answer key (tutor only): recall questions after Stage 6.2</summary>
 1. Why is p95 the number to quote for N1? Good answer: the target is a tail target, and the user waits for the slowest call.
 2. What would make the two-run comparison fail, even with a correct design? Good answer: a changed fixture or a changed rounding rule. A model change alone cannot change the metrics, because the LLM is not in the maths.
-3. What does a truncated reply cause? Good answer: a parse failure for that analyst, so an error report, verdict incomplete.
+3. What does a truncated reply cause? Good answer: a parse failure for that lens, so an error report, verdict incomplete.
 </details>
 
-**Done when:** 20 timed runs are logged, p95 and cost are computed with their sources, and the two-run metric comparison is recorded for Phase 7.
+**Done when:** 20 timed runs are logged, p95 and cost are computed with their sources, and the two-run metric comparison is recorded for Phase 7. If the live runs do not happen, record the checks as Untested.
 
 ### Phase end: Evidence Ledger and interview questions (P6)
 
@@ -888,129 +890,798 @@ Delivers `cli.py`, which prints a PortfolioView as JSON, and one live run on the
 - **Four senior interview questions:**
   1. How did you measure p95 and cost, and what would make your number wrong? <details><summary>Answer hint</summary>Twenty samples are a small tail. Warm and cold starts differ. Placeholder or stale prices. Token counts from the provider, not guesses. Say which of these applied.</details>
   2. The metrics match across runs. What would break that, and what would not? <details><summary>Answer hint</summary>A changed fixture, a changed rounding rule or a changed threshold would break it. A different model wording would not, because the LLM is outside the maths (N4).</details>
-  3. The default `max_tokens` is 600. What breaks if the model truncates its JSON? <details><summary>Answer hint</summary>The JSON parse fails and that lens becomes an error report with verdict incomplete. Measure output tokens, then raise the cap for the PM only if needed. Name the trade-off in cost.</details>
+  3. The default `max_tokens` is 600. What breaks if the model truncates its JSON? <details><summary>Answer hint</summary>The JSON parse fails and that lens becomes an error report with verdict incomplete and no rating. Measure output tokens, then raise the cap for the PM only if needed. Name the trade-off in cost.</details>
   4. Why fail fast on missing env values instead of falling back to the fake for the CLI? <details><summary>Answer hint</summary>AGENTS.md says fail fast. A fallback would make a misconfigured run look like a real answer, and the learner would not notice until the review meeting.</details>
 
 ---
 
-## Phase 7: Ship and retro (P7, extra)
+## Phase 7: Input fields and extra ratios (P7, extra, fix pass)
 
-Delivers the evidence record: the offline and live results written into the docs, the ADR statuses and revisit triggers, and the four interview answers critiqued. Done when: the Evidence Ledger is filled in (Ran & Passed, Read statically, Untested), and each ADR has a status and a revisit trigger.
+Delivers the balance-sheet and dividend fields, `eps_forward`, and the extra ratios: ROA, current ratio, quick ratio, EV/revenue, dividend yield, payout ratio and forward P/E. These cover 21 ratio names on the site's dictionary (DESIGN scope row 15). Done when: `tests/test_extra_ratios.py` passes with the golden values ROA 0.0825, current 2.0000, quick 1.5000, EV/revenue 2.62, dividend yield 0.0133, payout 0.2424, forward P/E 16.67.
 
-### Stage 7.1: Evidence Ledger and measured numbers
+### Stage 7.1: Input fields in schemas.py and the balance-sheet ratios
 
-**Goal:** DESIGN section 11 holds measured latency, cost and token figures, and REMEMBER.md matches the code and the measurements.
+**Goal:** `YearStatement` gains total assets, current assets, current liabilities, inventory and dividends; `MarketData` gains `eps_forward`; the ratio metrics gain ROA, current and quick ratio.
 
-**Files the learner creates or edits:** `docs/DESIGN.md` (section 11, and the status of N1 and N2), `docs/REMEMBER.md`.
+**Files the learner creates or edits:** `app/schemas.py` (new fields), `app/metrics.py` (`ratio_metrics` additions), `tests/fixtures/kestrel_financials.json` (the new fields for all three years), `tests/test_extra_ratios.py` (the first two tests and the zero-assets test).
 
-**Reference:** `docs/DESIGN.md:29-30` (N1 and N2), `:34-35` (N6 and N7), `:185-197` (section 11). `docs/REMEMBER.md:1-52`. `code/README.md:51` ("Status: written, not run yet") and `:62`. `code/README.md:79-95` (review pass and open issues).
+**Reference:** `code/app/schemas.py:37-44` (the five new `YearStatement` fields), `:51` (`eps_forward`). `code/app/metrics.py:25-44` (`ratio_metrics`; the new keys are the three after `roe`). `code/tests/test_extra_ratios.py:20-25` (balance-sheet test), `:48-52` (zero total assets). `code/tests/fixtures/kestrel_financials.json:1-117` (each year block now ends with the five new fields).
 
-**Concepts to look up:** evidence levels (Ran & Passed, Read statically, Untested); measured versus estimated figures; placeholder prices.
+**Concepts to look up:** `Field(gt=0)` versus `Field(ge=0)`; `Decimal` quantize to 4 places; the `ratios.divide` refusal label.
 
 **Concept questions before coding:**
-1. What is the difference between "Read statically" and "Untested"? <details><summary>Answer key (tutor only)</summary>Read statically means the learner read the code and it looks right. Untested means nothing was run that would show it. Both are honest; neither is Ran & Passed.</details>
-2. Why replace the DESIGN section 11 price before quoting cost? <details><summary>Answer key (tutor only)</summary>The price is a placeholder, and a quoted cost needs the current price sheet with its date.</details>
-3. Why keep run logs out of the repo? <details><summary>Answer key (tutor only)</summary>DESIGN N6: no real company data, keys or run history in the repo.</details>
+1. Why does `total_assets` use `gt=0` but `dividends_paid` uses `ge=0`? <details><summary>Answer key (tutor only)</summary>A divisor must be positive, so total assets and current liabilities are `gt=0`. Dividends are a numerator (and a company may pay none), so zero is valid.</details>
+2. Why does `quick_ratio` subtract inventory from current assets? <details><summary>Answer key (tutor only)</summary>The quick ratio leaves out inventory, which is the least liquid current asset. The site defines it this way.</details>
+3. Why is a new required field a breaking change for old payloads? <details><summary>Answer key (tutor only)</summary>An old payload without the field fails validation with a missing-field error. That is the contract working. The fixture is updated in the same stage, and the learner notes the change in the README.</details>
 
 **Pseudocode:**
-1. Run `python -m pytest -q` and record the count and the time (N7 says under 5 s).
-2. Fill the ledger: list each item under exactly one of Ran & Passed, Read statically and Untested.
-3. In section 11, replace the estimate with the measured p50 and p95 from Phase 6 and the token counts. Keep the estimate beside it for comparison. Cite the price source and date.
-4. Update the limits in REMEMBER.md so they match what was measured and what was not.
+1. In `YearStatement`, add five fields after the cash-flow field. Use `gt=0` for the two divisors and `ge=0` for the others, with `DecimalStr`.
+2. In `MarketData`, add `eps_forward` as an optional `DecimalStr` defaulting to None.
+3. Update the fixture: add the five fields to each of the three years with the values in the table below.
+4. In `ratio_metrics`, add ROA as net income over total assets, current ratio as current assets over current liabilities, and quick ratio as current assets minus inventory over current liabilities. Round each with the ratio places.
+
+Fixture values (2023 / 2024 / 2025): total assets 1800 / 1900 / 2000; current assets 560 / 580 / 600; current liabilities 320 / 310 / 300; inventory 140 / 145 / 150; dividends 30 / 35 / 40. The market block adds `"eps_forward": "1.80"`.
 
 **Learner writes:**
-- The Evidence Ledger, in the DESIGN or REMEMBER document (the learner picks one and says where).
-- The measured section 11 table, with the price source and date.
-- Updated status of N1 and N2 (met or missed, with the numbers).
-- Edited REMEMBER.md limits.
+- The five new `YearStatement` fields and the `eps_forward` field.
+- The three ratio keys in `ratio_metrics`.
+- The fixture additions.
+- Two tests: the ratio golden values, and a zero total assets refused.
 
 **Review checklist (tutor):**
-1. The offline result is a real count from a run, not "should pass".
-2. Each ledger item sits in exactly one of the three levels.
-3. Section 11 cites the price source and date, and the placeholder is marked as such.
-4. N1 and N2 each say met or missed, with the figure.
-5. REMEMBER.md still names the narrative number check and the missing retries as limits.
-6. No key, endpoint or real data appears in any markdown file. Check by searching for `https://` and for any value the learner typed into `.env`.
+1. Each divisor has `gt=0`. Each numerator has `ge=0` or is a plain `DecimalStr`.
+2. `eps_forward` is optional and is not required for the valuation lens to run.
+3. The fixture has all five fields in all three years, as quoted strings.
+4. The three new keys use `RATIO_PLACES`.
 
 **Common mistakes:**
-- "Tests pass" in Ran & Passed with no count or command. Spot: the ledger line has no number.
-- A placeholder cost quoted as measured. Spot: the US$1 and US$5 figures under a "measured" heading.
-- An endpoint URL pasted into the doc. Spot: `https://` in any markdown file.
+- Forgetting one year in the fixture, so validation fails for that year. Spot: a year block with a missing key.
+- Subtracting inventory in the wrong place. Spot: `current_assets - inventory` in the numerator only.
 
-**Verify:** the saved `python -m pytest -q` output is in the ledger. `grep -rn "https://" docs/` shows no endpoint from the learner's `.env`.
+**Verify:** `python -m pytest tests/test_extra_ratios.py -q -k "balance_sheet or zero_total"`. Pass: both tests pass.
 
-**Known reference issues:**
-- DESIGN section 11 prices are placeholders (`docs/DESIGN.md:195`).
-- `code/README.md:62` says the live run is not yet run.
-- REMEMBER.md line 40 says golden values are worked by hand. Stage 2.2 found one wrong comment (`test_metrics_stance.py:36`) in the reference, so the learner should check the arithmetic, not trust the comment.
+**Known reference issues:** `code/app/schemas.py:37-44` makes the new fields required. Older payloads fail validation (intended). Say so in the README.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only): recall questions after Stage 7.1</summary>
-1. What goes in Ran & Passed? Good answer: only what was run, with the command and the count.
-2. Why is a placeholder price not a measurement? Good answer: it was chosen, not observed, so it cannot support a claim about cost.
-3. What must the ledger say about live runs if none were done? Good answer: they are Untested, and the claim about p95 and cost is not made.
+1. What is the ROA for the fixture 2025, and how is it computed? Good answer: 0.0825, net income 165 over total assets 2000.
+2. What is the current ratio for 2025? Good answer: 2.0000, current assets 600 over current liabilities 300.
+3. Why is `dividends_paid` allowed to be zero? Good answer: it is a numerator, and a company may pay no dividend.
 </details>
 
-**Done when:** the ledger and section 11 hold real numbers with sources, and the grep for endpoints and keys is clean.
+**Done when:** the balance-sheet tests pass, and the fixture loads.
 
-### Stage 7.2: ADR statuses, revisit triggers and interview answers
+### Stage 7.2: Dividend, payout and forward multiples in the valuation lens
 
-**Goal:** each ADR carries a dated status and a revisit trigger that can be checked, and the four interview questions have written answers the learner has critiqued.
+**Goal:** the valuation metrics gain EV/revenue, dividend yield, payout ratio, and forward P/E when `eps_forward` is present. Forward P/E is optional.
 
-**Files the learner creates or edits:** `docs/adr/ADR-001-framework-choice.md`, `docs/adr/ADR-002-numbers-in-python-json-narrative.md`, and the answers in `docs/DESIGN.md` section 13.
+**Files the learner creates or edits:** `app/metrics.py` (`valuation_metrics` additions, the optional forward block), `tests/test_extra_ratios.py` (the dividend, optional-forward and JSON-number tests).
 
-**Reference:** `docs/adr/ADR-001-framework-choice.md:3` (status), `:40-44` (revisit). `docs/adr/ADR-002-numbers-in-python-json-narrative.md:3` (status), `:33-36` (revisit). `docs/DESIGN.md:209-219` (section 13).
+**Reference:** `code/app/metrics.py:62-87` (`valuation_metrics`; the extra keys are in the dict, and the optional forward block follows it). `code/tests/test_extra_ratios.py:27-46` (dividend and multiples, optional forward, JSON number refusal).
 
-**Concepts to look up:** ADR structure (Context, Options, Decision, Consequences, Revisit when); status values such as Accepted and Superseded; a revisit trigger as a measurable condition.
+**Concepts to look up:** `valuation.multiple`; `ratios.divide`; optional dict keys with `if ... is not None`; `copy.deepcopy` with `del` for the optional test.
 
 **Concept questions before coding:**
-1. What makes a revisit trigger useful? <details><summary>Answer key (tutor only)</summary>A condition you can measure or observe, such as "narrative numbers drift in live runs at a rate above X". "When needed" is not a trigger.</details>
-2. When do you mark an ADR Superseded instead of editing it? <details><summary>Answer key (tutor only)</summary>When the decision changes. Keep the old record, mark it superseded, and link the new ADR, so the reasoning stays visible.</details>
-3. ADR-001 says to re-check framework details before you rely on them. Why? <details><summary>Answer key (tutor only)</summary>Framework features and release status change fast, so a claim written in one month can be wrong the next. The ADR asks the reader to verify before using a claim in a decision.</details>
+1. Why does forward P/E live in an `if` rather than always being present? <details><summary>Answer key (tutor only)</summary>Forward EPS is a forecast a payload may not carry. A missing optional input must drop the metric, not invent a value or fail the lens.</details>
+2. Why is payout divided by net income and not by EPS? <details><summary>Answer key (tutor only)</summary>Payout is dividends over earnings, in money. Dividing by EPS would need a share count and a per-share dividend the payload does not carry.</details>
+3. Why does the forward P/E use `valuation.multiple` and not a raw division? <details><summary>Answer key (tutor only)</summary>One refusal rule and one rounding rule (2 places). A raw division would skip the refusal of a zero or negative EPS.</details>
 
 **Pseudocode:**
-1. For each ADR, set the Status line with the date you decided. Keep Accepted unless the decision actually changed.
-2. Compare each Revisit section with the Phase 6 measurements. Sharpen any trigger that cannot be checked.
-3. Write answers to DESIGN section 13, questions 1 to 4, in your own words, before you read the hints.
-4. Critique each answer: what is missing, and what is a claim without evidence. Rewrite the weakest one.
+1. Keep the existing market-cap and EV steps.
+2. In the returned dict, add EV/revenue with `valuation.multiple` on EV and revenue; dividend yield as dividends over market cap; payout as dividends over net income. Use `ratios.divide` with labels.
+3. If `eps_forward` is not None, add forward P/E as price over forward EPS with `valuation.multiple`.
 
-**Learner writes:**
-- The Status line in both ADRs, with a date.
-- Revisit edits that make each trigger checkable.
-- Written answers to DESIGN section 13, and a short critique of each.
+**Learner writes:** the three new keys, the optional block, and the rest of `test_extra_ratios.py` (dividend and multiples golden values, optional forward, JSON-number refusal for `eps_forward`).
 
 **Review checklist (tutor):**
-1. Each ADR Status line has a date and one allowed status word.
-2. Each revisit trigger names a condition the learner can measure or observe.
-3. The ADR-001 claims about other frameworks are marked as opinions, or are re-checked, not stated as settled fact.
-4. Each interview answer names a file or a line, for example `app/graph.py`, `app/ratios.py`.
-5. No answer claims a number the learner did not measure.
+1. The optional key is added only inside the `if`.
+2. Dividend yield and payout use `ratios.divide` with labels.
+3. EV/revenue uses the enterprise value from the same function, not a recomputed one.
 
 **Common mistakes:**
-- Answering question 3 with "use better prompts". Spot: no mention of rules, thresholds or tests.
-- A revisit trigger of "when needed". Spot: no measurable condition.
-- Changing an ADR's decision text without changing its status. Spot: the Decision section changed, the status line still says Accepted from the original date.
+- Setting `forward_pe` to None when absent. Spot: the key appears with a None value, and the metrics then hold a None where the type is Decimal. Leave the key out.
+- Dividing by market cap in the wrong order. Spot: cap over dividends.
 
-**Verify:** `grep -n "^- Status" docs/adr/*.md` shows a status and a date for each ADR.
+**Verify:** `python -m pytest tests/test_extra_ratios.py -q`. Pass: all tests in the file pass, including the forward-P/E-optional test.
 
-**Known reference issues:**
-- ADR-001 framework claims are dated 26 Nov 2026 and say to re-check version-specific claims. Nothing has re-checked them.
-- DESIGN section 12 items 1 (narrative number check) and 4 (retries and timeouts) are still open. The revisit triggers should point at them.
+**Known reference issues:** none found on reading. The forward P/E in the scope table is optional by design.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only): recall questions after Stage 7.2</summary>
-1. What is a good revisit trigger for ADR-002? Good answer: a measurable one, such as narrative numbers that drift from the metrics in live runs above a stated rate (the ADR's own trigger, sharpened with a number from Phase 7).
-2. What should happen to an ADR when the decision changes? Good answer: mark the old one superseded, link the new one, and keep the history.
-3. Why is a critique of your own interview answers part of the retro? Good answer: it shows which claims lack evidence, which is what a senior interviewer will probe.
+1. What is the forward P/E for the fixture? Good answer: 16.67, price 30 over forward EPS 1.80.
+2. What is the payout ratio for 2025? Good answer: 0.2424, dividends 40 over net income 165.
+3. What happens when `eps_forward` is absent? Good answer: the forward key is left out, and the other metrics still come out.
 </details>
 
-**Done when:** both ADRs have a dated status and checkable revisit triggers, and the four section 13 answers are written and critiqued.
+**Done when:** `tests/test_extra_ratios.py` passes.
 
 ### Phase end: Evidence Ledger and interview questions (P7)
 
-- **Evidence Ledger prompt:** ask the learner for the final ledger in one place: Ran & Passed (the offline suite count and the live checks they ran), Read statically (the parts they only read), and Untested (live timeouts, rate limits, narrative number drift, real data). Remind the tutor to report *Ran & Passed*, *Read statically* and *Untested*, and to say what each level means.
-- **Four senior interview questions (new for this phase):**
-  1. Which of your numbers would you bet a review meeting on, and which would you not? Why? <details><summary>Answer hint</summary>Bet on the golden metrics (N3): exact, tested on the fixture, produced in Python. Do not bet on narrative wording, measured p95 from 20 runs, or the placeholder cost until the price sheet is cited.</details>
-  2. If the company file came from a real data vendor, what would change in this design first? <details><summary>Answer hint</summary>The input contract and its currency and fiscal calendar (DESIGN section 12, item 2). The money-as-string rule stays. Stance thresholds would need a per-sector review (item 3).</details>
+- **Evidence Ledger prompt:** ask the learner to list the golden values checked by hand, the fixture change, and what is untested (the live balance sheet from a real source). Remind the tutor to report *Ran & Passed*, *Read statically* and *Untested*.
+- **Four senior interview questions:**
+  1. Why are some inputs optional (`eps_forward`, `peers`, `news`) and others required? <details><summary>Answer hint</summary>A required input is needed for the core numbers; an optional one drops a metric or a lens. Optional inputs never invent a value (F7).</details>
+  2. A data vendor sends dividends in cents. What breaks first? <details><summary>Answer hint</summary>Units. The payout and yield become 100 times too large and look like a real signal. The contract says USD millions, so a unit check belongs in the input mapping (DESIGN section 12, item 2).</details>
+  3. Why does ROA not use the `divide` refusal for a loss? <details><summary>Answer hint</summary>The numerator may be negative: a loss gives a negative ROA, which is real information. Only the denominator must be positive.</details>
+  4. How would you show the 21 ratio names are all covered? <details><summary>Answer hint</summary>A test per family with golden values, and the scope table mapping each name to a key (DESIGN scope row 15).</details>
+
+---
+
+## Phase 8: DCF and peer valuation (P8, extra, fix pass)
+
+Delivers rule-based DCF inputs with reasons, the five-year DCF, bear, base and bull cases, and the weighted peer premium with the cap. Done when: `tests/test_dcf.py` and `tests/test_peers.py` pass, with the hand-worked values: DCF per share 30.92, the zero-growth identity 8.00, the terminal share about three-quarters, peer premium 16.9, the no-forward-P/E case 22.4, and the capped P/B case 33.3.
+
+### Stage 8.1: dcf.py (rules, DCF and scenarios)
+
+**Goal:** `choose_inputs` returns growth, discount, terminal and the reasons; `dcf_value` returns the per-share value, the EV and the terminal share; `scenarios` returns bear, base and bull; `upside_pct` returns the upside.
+
+**Files the learner creates or edits:** `app/dcf.py`, `tests/test_dcf.py`.
+
+**Reference:** `code/app/dcf.py:13-25` (constants, one per line; `GROWTH_CAP` at 19 and `LEVERAGE_TRIGGER` at 21 carry our choices), `:28-40` (`DcfInputs`, `DcfResult`), `:43-49` (`_pct`, `_revenue_fell_twice`), `:52-61` (`_growth`), `:64-71` (`_discount`), `:74-80` (`choose_inputs`), `:83-99` (`dcf_value`), `:102-115` (`scenarios`), `:118-120` (`upside_pct`). `code/tests/test_dcf.py:16-49` (rule tests), `:52-58` (hand-worked value), `:61-75` (identity and refusals), `:78-90` (ordering, missing market, upside).
+
+**Concepts to look up:** `dataclasses.dataclass(frozen=True)`; `tuple` for reasons; `Decimal` power with an integer exponent; `min` and `max` for clamping; `ratios.cagr`; `ratios.yoy_growth`; `f"{value:.1f}"` on a Decimal.
+
+**Concept questions before coding:**
+1. Why is the terminal formula divided by `(discount - terminal)`, and what happens when the two get close? <details><summary>Answer key (tutor only)</summary>The Gordon formula gives a value that grows without bound as the gap shrinks. That is why the terminal growth is capped at 3% and the discount must stay above it.</details>
+2. Why does a bull case lower the discount rate and not raise growth only? <details><summary>Answer key (tutor only)</summary>Bull means both better growth and a lower required return. The scenario moves both inputs in the favourable direction, so the case is coherent and not a one-input stress.</details>
+3. Why are the reasons returned with the inputs and not logged? <details><summary>Answer key (tutor only)</summary>The brief must show them, and a test can check them. A log line is not part of the output contract.</details>
+
+**Pseudocode:**
+1. `choose_inputs(f)`: compute the FCF CAGR over the fiscal years. Growth: if revenue fell in both latest years, use the shrinking value; else if the FCF CAGR is more than 3 points from 8%, use the CAGR clamped to 6% to 12%; else use 8%. Discount: if debt/equity is above 3.0 and FCF fell, use 10%; else 9%. Terminal: 3%. Return the three values with one reason line each.
+2. `dcf_value(fcf, net_debt, shares, growth, discount, terminal)`: refuse terminal above 3%, discount not above terminal, shares not positive. Project five years, discounting each. Add the Gordon terminal value discounted by five years. Equity is EV minus net debt. Per share is equity over shares, rounded to cents. Terminal share is terminal PV over EV.
+3. `scenarios(f)`: refuse missing market data. Run `dcf_value` for bear (growth minus 2 points, discount plus 1), base, and bull (growth plus 2, discount minus 1).
+4. `upside_pct(intrinsic, price)`: intrinsic over price, minus 1, times 100, rounded to 1 place.
+
+**Learner writes:**
+- The constants, the two dataclasses, the helpers, `choose_inputs`, `dcf_value`, `scenarios`, `upside_pct`.
+- `tests/test_dcf.py` with the golden, identity, refusal and ordering tests.
+
+**Review checklist (tutor):**
+1. `dcf_value` raises before doing any maths when a guard fails.
+2. The explicit projection multiplies the flow by `(1 + growth)` each year, so year one is FCF times 1.08 (or the chosen growth).
+3. The terminal value is discounted by `YEARS` (5), not by one year.
+4. `choose_inputs` lists the reasons in the order growth, discount, terminal.
+5. No float literal appears in `dcf.py`.
+
+**Common mistakes:**
+- Discounting the terminal value by 4 years. Spot: `** (YEARS - 1)`.
+- Using `discount` where the growth belongs in the terminal formula. Spot: the terminal line.
+- The shrinking rule checked after the CAGR rule, so it never wins. Spot: the order of the two `if` blocks in `_growth`.
+
+**Verify:** `python -m pytest tests/test_dcf.py -q`. Pass: all tests in the file pass, including `test_fixture_dcf_value_is_hand_worked` (30.92).
+
+**Known reference issues:**
+- The hand-worked value 30.92 was checked by hand to about 0.001 and has not been run. If the test fails, check the arithmetic by hand before changing the expected value (REMEMBER.md, testing rules).
+- The growth cap, the shrinking value, the 10% discount and the 6% floor are our choices, not the site's. DESIGN section 12, item 9, and ADR-003 say so.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): recall questions after Stage 8.1</summary>
+1. What growth does the fixture get, and why? Good answer: 12%. The FCF CAGR is about 20.2%, more than 3 points from 8%, so it is capped at 12%.
+2. Why does the zero-growth identity hold? Good answer: with growth and terminal both zero, EV is FCF over the rate exactly; here 100 over 0.10 is 1000.
+3. What is the terminal share for the fixture, and what does the site say? Good answer: about 0.784, close to the site's about three-quarters.
+</details>
+
+**Done when:** `tests/test_dcf.py` passes.
+
+### Stage 8.2: peers.py and the peer keys in valuation_metrics
+
+**Goal:** the weighted premium uses five multiples with the weights 30, 25, 20, 15 and 10; missing multiples drop out with their weight; each premium is capped at plus or minus 100%; `valuation_metrics` gains the DCF keys and the peer premium.
+
+**Files the learner creates or edits:** `app/peers.py`, `app/metrics.py` (`SUBJECT_KEYS`, `_dcf_metrics`, `_peer_premium`, and the DCF and peer lines in `valuation_metrics`), `tests/test_peers.py`.
+
+**Reference:** `code/app/peers.py:14-21` (`WEIGHTS`, `PREMIUM_CAP`), `:24-26` (`premium_pct`), `:29-40` (`weighted_premium`). `code/app/metrics.py:16-22` (`SUBJECT_KEYS`), `:62-87` (`valuation_metrics`; the call to `_dcf_metrics` and the peer line are inside it), `:90-101` (`_dcf_metrics`), `:104-113` (`_peer_premium`). `code/tests/test_peers.py:12-17` (fixture premium 16.9), `:20-25` (missing forward P/E 22.4), `:28-34` (cap 33.3), `:37-47` (refusals).
+
+**Concepts to look up:** `dict` comprehension with a filter; `max` and `min` for a symmetric cap; `sum(..., Decimal(0))`; `raise MissingInputError`.
+
+**Concept questions before coding:**
+1. Why are the weights re-scaled when a multiple is missing? <details><summary>Answer key (tutor only)</summary>The weights should describe the multiples used. If the forward P/E is missing, the other four weights must sum to one, or the premium is biased towards zero.</details>
+2. Why keep the raw premium in the breakdown but cap only the weighted sum? <details><summary>Answer key (tutor only)</summary>The reader needs the true premium to judge the input. The cap is a rule for the verdict, and it should not hide the raw number.</details>
+3. Why is `SUBJECT_KEYS` a mapping and not one name for both sides? <details><summary>Answer key (tutor only)</summary>The peer keys (`ev_ebitda`) and the valuation keys (`ev_to_ebitda`) differ. The mapping keeps the two names apart in one place.</details>
+
+**Pseudocode:**
+1. `premium_pct(subject, peer, label)`: divide with `ratios.divide` (refuses a zero or negative peer), then percent above peer as `(subject / peer - 1) * 100`.
+2. `weighted_premium(subject, peers)`: for each weighted key present on both sides, compute the premium. If none, raise MissingInputError. The weight used is the sum of their weights. Cap each premium at plus or minus 100 for the sum. Return the weighted sum over the weight used, rounded to 1 place, and the rounded breakdown with the raw premiums.
+3. `_dcf_metrics(f)`: run the scenarios; return bear, base and bull per share, the base upside against the price, and the base terminal share rounded to 4 places.
+4. In `valuation_metrics`, after the existing keys: update with the DCF keys; build the subject from `SUBJECT_KEYS`; add the peer premium from `f.peers.as_dict()`.
+
+**Learner writes:**
+- `peers.py`: `WEIGHTS`, `PREMIUM_CAP`, `premium_pct`, `weighted_premium`.
+- `metrics.py`: `SUBJECT_KEYS`, `_dcf_metrics`, `_peer_premium`, and the call lines in `valuation_metrics`.
+- `tests/test_peers.py`: the fixture premium, the missing forward P/E, the cap, the zero peer refusal, the no-common-multiple case, the missing peer block.
+
+**Review checklist (tutor):**
+1. The weighted sum uses the capped premiums, and the breakdown uses the raw ones.
+2. `weight used` is the sum of the weights of the premiums that exist, not a constant 1.
+3. A missing peer block raises MissingInputError with the words "peer multiples" in the message.
+4. `valuation_metrics` raises before computing when `peers` is None or `market` is None.
+
+**Common mistakes:**
+- Dividing by the full weight sum (always 1) when a multiple is missing. Spot: `total / Decimal(1)`.
+- Capping before computing the breakdown, so the breakdown shows the capped number. Spot: the breakdown reads the capped dict.
+- Using the valuation key `ev_to_ebitda` for the peer key `ev_ebitda`. Spot: the subject dict has no `ev_ebitda` and the premium is silently skipped.
+
+**Verify:** `python -m pytest tests/test_peers.py -q`. Pass: all tests in the file pass.
+
+**Known reference issues:**
+- With the cap, a P/B premium of 242.7% contributes at most 10 points, not 24 (site section 4.4). The cap is our choice; the median is still open (DESIGN section 12, item 8).
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): recall questions after Stage 8.2</summary>
+1. What is the weighted peer premium for the fixture, and what are its five premiums? Good answer: 16.9; forward 4.19, EV/EBITDA 16.67, P/E 21.2, P/S 24.0, P/B 36.5, each weighted.
+2. What does a missing forward P/E do to the weights? Good answer: the forward weight drops out and the other four rescale to sum to one, giving 22.4 on the no-forward example.
+3. Why does a zero peer multiple raise and not return a huge premium? Good answer: a zero denominator has no meaningful premium; the refusal turns it into an error report.
+</details>
+
+**Done when:** `tests/test_peers.py` passes, and the valuation lens reports the DCF and peer keys on the fixture.
+
+### Phase end: Evidence Ledger and interview questions (P8)
+
+- **Evidence Ledger prompt:** ask the learner to list the DCF and peer golden values, show the hand arithmetic for 30.92 and 16.9, and state what is untested (the live peer lists). Remind the tutor to report *Ran & Passed*, *Read statically* and *Untested*.
+- **Four senior interview questions:**
+  1. About three-quarters of the value comes from the terminal value. What does that tell you about the model? <details><summary>Answer hint</summary>A DCF is mostly a bet on the long run. Small changes to the long-run rate swing the value a lot, so the valuation must show its inputs and a sensitivity range (the bear and bull cases).</details>
+  2. The discount rate goes from 9% to 11%. Roughly how much does the value fall, and why does it matter? <details><summary>Answer hint</summary>Compute it on the fixture with the test helpers, do not guess. The point is sensitivity: the inputs are the decision, so a human should approve them (homework 2, P13).</details>
+  3. A peer premium of +240% is in the data. What do you do? <details><summary>Answer hint</summary>Cap it or use the median, and show the raw number in the breakdown. Name the choice and its effect on the verdict (DESIGN section 12, item 8).</details>
+  4. Why do the DCF and the peer verdict use the same label scale, and why is that a trap? <details><summary>Answer hint</summary>The labels read the same, but a positive DCF upside means cheap and a positive peer premium means expensive. Compare them by rank on one scale, and say which way each points (the mirror trap, ADR-003).</details>
+
+---
+
+## Phase 9: News and sentiment lens (P9, extra, fix pass)
+
+Delivers headline scoring with whole-word matching, the themes, the aggregate, the five-level sentiment label, the confidence rule, and the fifth lens in the graph. Done when: `tests/test_news.py` passes; the fixture aggregate is 0.000 (neutral, medium confidence); "redefines" is not a risk headline; `test_no_news_fails_only_the_news_analyst` passes.
+
+### Stage 9.1: news.py (scores, flags, themes, aggregate)
+
+**Goal:** `score_headline`, `has_risk_keyword`, `clamp_limit`, `sentiment_label`, `sentiment_confidence`, `themes` and `summarise` return the golden values.
+
+**Files the learner creates or edits:** `app/news.py`, `tests/test_news.py`.
+
+**Reference:** `code/app/news.py:14-30` (keyword sets and constants; `_WORD` at 30), `:33-35` (`words`), `:38-45` (`score_headline`), `:48-53` (`headline_lean`), `:56-57` (`has_risk_keyword`), `:60-62` (`clamp_limit`), `:65-74` (`sentiment_label`), `:77-83` (`sentiment_confidence`), `:86-91` (`themes`), `:94-110` (`summarise`). `code/tests/test_news.py:15-35`, `:38-47` (fixture aggregate), `:50-53` (themes), `:56-80` (empty, clamp, confidence, labels).
+
+**Concepts to look up:** `re.compile` and `findall`; `frozenset`; `sorted`; `set` comprehension; `timedelta.days` (from `date` subtraction); `Decimal` division and `round_to`.
+
+**Concept questions before coding:**
+1. Why does a substring test flag "redefines" and a word test does not? <details><summary>Answer key (tutor only)</summary>"redefines" contains the letters of "fine". A substring test checks letters; a whole-word test splits into words first, so "redefines" is one word that is not "fine".</details>
+2. Why is the headline score between -1 and +1 by its formula, and why does "no signal words" give zero? <details><summary>Answer key (tutor only)</summary>The formula divides the difference by the sum, so the result is always between -1 and +1. A headline with no signal words says nothing, so zero is the honest value.</details>
+3. Why is an average of headlines more useful than any single one? <details><summary>Answer key (tutor only)</summary>One headline can only lean; a strong sentiment shows only across many. The aggregate is what the lens reads, and the risk headlines are listed separately because one lawsuit matters more than ten routine stories.</details>
+
+**Pseudocode:**
+1. `words(text)`: lower-case the text and find all runs of letters.
+2. `score_headline(text)`: count bullish and bearish words. If both are zero, return zero with three places. Else return the difference over the sum, rounded to three places.
+3. `has_risk_keyword(title)`: true when any word is in the risk set.
+4. `clamp_limit(n)`: keep the number between 1 and 20.
+5. `sentiment_label(avg)`: thresholds 0.40 and 0.15 each side, else NEUTRAL, with the five labels.
+6. `sentiment_confidence(count, recent)`: LOW under 5; HIGH at 10 or more with 7 or more recent; else MEDIUM.
+7. `themes(items)`: collect the words of every title; return the sorted bullish signal words found, and the sorted bearish ones, each at most five.
+8. `summarise(items)`: refuse an empty list; sort newest first and keep up to the clamped limit; score each title; average the scores; count bullish and bearish leans and risk headlines; count the headlines within 30 days of the newest.
+
+**Learner writes:**
+- `app/news.py`: the sets, the constants, and the functions above with those names.
+- `tests/test_news.py`: the "redefines" test; the real-fine test; the three scores (1.000, -1.000, 0.333); the fixture aggregate; the fixture themes; the empty refusal; the clamp; the confidence rule; the label bands.
+
+**Review checklist (tutor):**
+1. `words` uses a regex on lower-case text, not `in` on the raw string.
+2. `score_headline` returns zero with three places when there are no signal words.
+3. `summarise` raises ValueError on an empty list (the lens turns it into an error report).
+4. The recency count uses `(newest - date).days <= 30`.
+5. `themes` returns sorted lists, so the output is the same on every run.
+
+**Common mistakes:**
+- `if word in text` substring checks. Spot: a substring check on the title string instead of on the word list.
+- Dividing by the headline count before summing. Spot: a per-item division in the loop.
+- Forgetting `Decimal(0)` as the start of `sum`. Spot: `sum(scores)` on an empty list returns the int 0.
+
+**Verify:** `python -m pytest tests/test_news.py -q`. Pass: all tests in the file pass.
+
+**Known reference issues:**
+- The site's keyword lists are copied as they are. Some words are arguable ("upgrade" as a bullish word); the learner should say so (DESIGN section 12, item 3).
+- `fined` is in the risk set, and "fine" is the risk word that a whole-word test finds in "fine of". That is intended. Check it.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): recall questions after Stage 9.1</summary>
+1. What is the score for "Strong buyback offsets weak margins"? Good answer: 0.333, two bullish words and one bearish: (2 - 1) / 3.
+2. Why is the fixture's average zero, and what is the label? Good answer: the six scores sum to zero (+1, +1, -1, 0, 0, -1), so the label is NEUTRAL.
+3. Why does the recency count use the newest article and not today? Good answer: the payload has no clock, so the rule stays deterministic; the reference point is the newest headline.
+</details>
+
+**Done when:** `tests/test_news.py` passes.
+
+### Stage 9.2: The fifth lens (stance, metric lens and the analyst spec)
+
+**Goal:** the news lens returns its metrics, a three-level stance from the average, and runs as the fifth node in the graph.
+
+**Files the learner creates or edits:** `app/stance.py` (`sentiment_stance`), `app/metrics.py` (`news_lens`), `app/analysts.py` (the fifth spec), `tests/test_graph.py` (the five-lens counts and the news marker).
+
+**Reference:** `code/app/stance.py:43-49` (`sentiment_stance`). `code/app/metrics.py:136-140` (`news_lens`). `code/app/analysts.py:56-61` (the fifth `AnalystSpec`). `code/tests/test_graph.py:11-14` (`LENSES`, `ONE_EACH`), `:48-56` (the isolation test for news and risk), `:92-100` (no news fails only the news lens). `code/tests/test_news.py:81-84` (stance test).
+
+**Concepts to look up:** `dict` union (`|`) for the Counter; a frozen tuple of specs; `pytest` asserting in a loop.
+
+**Concept questions before coding:**
+1. Why does the news stance use the average and not the risk-headline count? <details><summary>Answer key (tutor only)</summary>The stance is a vote on tone. Risk headlines are reported separately in the brief so they are not counted twice. The learner should say whether that is the right split (DESIGN section 12, item 3).</details>
+2. Why does `news_lens` raise for an empty list and not return zeros? <details><summary>Answer key (tutor only)</summary>Zero would look like a neutral reading. The lens must say it cannot read the news, which F7 requires.</details>
+3. Why does adding a fifth lens leave the fixture's score unchanged? <details><summary>Answer key (tutor only)</summary>The fixture's news stance is neutral (0 points). The test checks that the score stays at 3, which proves the new lens is wired but neutral.</details>
+
+**Pseudocode:**
+1. `sentiment_stance(m)`: average above 0.15 is positive; below minus 0.15 is negative; else neutral.
+2. `news_lens(f)`: return `news.summarise(f.news)`.
+3. Add the fifth `AnalystSpec` to the tuple: role `news_sentiment_analyst`, a title, an instruction that names the tone, the themes and the risk headlines, the `news_lens` compute and the `sentiment_stance` stance.
+4. Tests: `ONE_EACH` counts five lenses plus the PM; the PM prompt contains the NEWS marker; the no-news test expects only the news lens to fail.
+
+**Learner writes:** the stance function, the lens function, the fifth spec, the test updates.
+
+**Review checklist (tutor):**
+1. `sentiment_stance` returns the stance constants (`positive`, `neutral`, `negative`) from `stance.py`.
+2. The fifth spec is last in the tuple, so the ORDER map in the PM stays correct.
+3. The fixture scripted reply for `news_sentiment_analyst` exists, or the lens gets the default `{}` and fails parsing.
+4. `news_lens` does not call the LLM.
+
+**Common mistakes:**
+- The news spec placed before the risk spec, so the PM's ORDER changes. Spot: the tuple order.
+- A scripted reply missing for the new role, so the lens fails and the fixture view is incomplete. Spot: `scripted_replies.json` has no `news_sentiment_analyst` key.
+
+**Verify:** `python -m pytest tests/test_graph.py tests/test_news.py -q`. Pass: the fan-out test with five lenses and the no-news test pass.
+
+**Known reference issues:**
+- The P9 graph tests assert the rating only in P10. Until P10, drop the `rating` asserts from `tests/test_graph.py`.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): recall questions after Stage 9.2</summary>
+1. What stance does the fixture's news lens get, and what does the score stay at? Good answer: neutral, and the score stays at 3.
+2. Why must the news spec come last? Good answer: the PM's order map follows the tuple, and the reference order is ratio, growth, valuation, risk, news.
+3. What does the news lens do with no headlines? Good answer: it raises ValueError, the analyst reports an error, and the rest run.
+</details>
+
+**Done when:** the five-lens fan-out and the no-news isolation tests pass.
+
+### Phase end: Evidence Ledger and interview questions (P9)
+
+- **Evidence Ledger prompt:** ask the learner to list the news tests run, the substring bug they reproduced by reading, and what is untested (recency, real headlines). Remind the tutor to report *Ran & Passed*, *Read statically* and *Untested*.
+- **Four senior interview questions:**
+  1. The keyword score says "upgrade" is bullish. Defend or attack that. <details><summary>Answer hint</summary>Keyword rules are crude and fast; the LLM reads the subtle cases. Name a test that would catch a bad keyword (a fixture headline with a known tone) and say what you would change (DESIGN section 12, item 3).</details>
+  2. A headline says "Company denies fraud allegations". What does the code do? <details><summary>Answer hint</summary>It flags "fraud" as a risk headline, although the sense is good news for the company. The flag goes to the reader, not into a number, so a human judges it. Say so.</details>
+  3. How would you make the sentiment confidence measurable? <details><summary>Answer hint</summary>Score it on a labelled set of headlines and compare the labels with a human rubric (live evaluation, not offline). Until then the rule is a written choice (DESIGN section 10).</details>
+  4. Why does the news lens need no tools or LLM call to compute its numbers? <details><summary>Answer hint</summary>The numbers come from the payload and from fixed word lists. Adding a model would add cost and randomness to a number the reader needs to reproduce.</details>
+
+---
+
+## Phase 10: Rating table, risk register and stress test (P10, extra, fix pass)
+
+Delivers the five-level labels, the combine rule with confidence, the risk verdict, the financial health, the 5 by 4 rating table, the stress test and the risk register, and the labels and rating on the portfolio view. Done when: `tests/test_verdicts.py` passes (all 20 rating cells and the band edges), `tests/test_risk.py` passes (stressed cover 6.6000, runway 2.3554), and the fixture rating is HOLD.
+
+### Stage 10.1: verdicts.py (scales, combine rule and the rating table)
+
+**Goal:** the valuation scale, the DCF and peer labels on one scale, the combine rule with confidence, the risk verdict, the financial health, the rating table, and `labels_from_reports` all return the site's values.
+
+**Files the learner creates or edits:** `app/verdicts.py`, `tests/test_verdicts.py`.
+
+**Reference:** `code/app/verdicts.py:12-18` (`VALUATION_SCALE`), `:19` (`RISK_COLUMNS`), `:20-26` (`RATING_TABLE`), `:27-29` (`LABEL_KEYS` and role names), `:32-42` (`dcf_verdict`), `:45-55` (`peer_verdict`), `:58-59` (`rank`), `:62-69` (`combine_valuation`), `:72-80` (`risk_verdict`), `:83-93` (`financial_health`), `:96-97` (`rating_for`), `:100-104` (`rating_from`), `:107-125` (`labels_from_reports`). `code/tests/test_verdicts.py:20-29` (bands), `:32-45` (mirror trap, same label, one level apart), `:47-62` (fixture combination), `:65-80` (rating table and site example), `:85-100` (risk and health), `:103-133` (labels from reports).
+
+**Concepts to look up:** `tuple.index`; a dict keyed by label, with a tuple of rating per risk column; `max` over ranks; `dict.fromkeys`; `abs` for the gap between ranks.
+
+**Concept questions before coding:**
+1. Why put the DCF label and the peer label on the same scale, and what does a positive rank mean? <details><summary>Answer key (tutor only)</summary>A positive rank means expensive. Both labels are about fair value against price, so one scale compares them. The DCF label already points the right way, because its label is about the price against value.</details>
+2. Why take the more expensive reading when the two labels differ? <details><summary>Answer key (tutor only)</summary>The site says to believe the more cautious of the two. It is a stated choice, and the learner should say when it would be wrong (for example a cheap DCF that is a stale input).</details>
+3. Why is the rating withheld for an incomplete view? <details><summary>Answer key (tutor only)</summary>A rating looks final. Showing one on an incomplete view would hide a missing lens. The rule is the same as the verdict's (F7, DESIGN section 6).</details>
+
+**Pseudocode:**
+1. Define the valuation scale as five labels in order from SIGNIFICANTLY UNDERVALUED to SIGNIFICANTLY OVERVALUED. Define the risk columns, and the rating table as a dict from each label to four ratings.
+2. `dcf_verdict(upside)`: above 30 is the first label; above 15 the second; from minus 15 up to 15 the middle; from minus 30 to minus 15 the fourth; below minus 30 the fifth.
+3. `peer_verdict(premium)`: the same bands, but mirrored so that a large positive premium is the fifth label.
+4. `rank(label)`: the position in the scale, minus 2.
+5. `combine_valuation(a, b)`: the gap between the ranks gives the confidence (0 HIGH, 1 MEDIUM, else LOW). The label is the scale entry at the larger rank plus 2.
+6. `risk_verdict(de, quality)`: HIGH at 1.5 or more debt/equity or quality below 40; ELEVATED at 1.0 or more or quality below 50; MODERATE above 0.5 or quality below 60; else LOW.
+7. `financial_health(stances)`: STRONG if all positive; WEAK if two or more negative; SOLID if no negative and at least one positive; else MIXED.
+8. `rating_for(valuation, risk)`: the table cell. `rating_from(labels, complete)`: None unless complete and both labels exist.
+9. `labels_from_reports(by_role)`: fill the labels from the ok reports, with None for missing lenses.
+
+**Learner writes:**
+- `app/verdicts.py` with the names above.
+- `tests/test_verdicts.py`: band edges, the mirror trap, same label, one level apart, the fixture combination, the 20-cell table, the site example and the fixture rating, the complete-view rule, the risk bands, the health rules, the labels from the fixture, and the missing-lens case.
+
+**Review checklist (tutor):**
+1. The rating table has five rows of four ratings, copied from the site without changing a cell.
+2. `combine_valuation` returns the label for `max(rank) + 2`, the cautious reading.
+3. `risk_verdict` returns the bare column names (LOW, MODERATE, ELEVATED, HIGH), which the table indexes.
+4. `rating_from` returns None when `complete` is False.
+5. `labels_from_reports` leaves a label None when its lens is missing, and does not raise.
+
+**Common mistakes:**
+- Table rows shifted by one column. Spot: the SLIGHTLY OVERVALUED row has HOLD in the LOW column, and a test catches a shift.
+- Using `min` instead of `max` in the combine rule. Spot: the label becomes the cheaper reading.
+- Returning "LOW RISK" from `risk_verdict` when the table wants "LOW". Spot: the table index fails with a ValueError.
+
+**Verify:** `python -m pytest tests/test_verdicts.py -q`. Pass: all tests in the file pass, including the 20 table cells.
+
+**Known reference issues:**
+- `test_fixture_combination` takes the fixture as a parameter it does not use. Harmless. Ask the learner to remove it.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): recall questions after Stage 10.1</summary>
+1. What is the rating for SLIGHTLY OVERVALUED with LOW risk, and for SLIGHTLY UNDERVALUED with LOW risk? Good answer: HOLD, and BUY (the site's worked example).
+2. What confidence does a DCF label of FAIRLY VALUED and a peer label of SLIGHTLY OVERVALUED get? Good answer: MEDIUM, one level apart, and the combined label is SLIGHTLY OVERVALUED.
+3. Why does a DCF upside of +40 and a peer premium of +40 give LOW confidence? Good answer: opposite readings on one scale, so the ranks are four apart.
+</details>
+
+**Done when:** `tests/test_verdicts.py` passes.
+
+### Stage 10.2: risk.py, the view labels and the rating in the PM node
+
+**Goal:** the stress test and the risk register return the golden values; the PM node sets the labels and the rating on the view; the PM prompt carries the rating line.
+
+**Files the learner creates or edits:** `app/risk.py`, `app/metrics.py` (the stress keys in `risk_metrics`), `app/reports.py` (the label and rating fields), `app/prompts.py` (the rating line in `synthesis_user_prompt`), `app/synthesis.py` (the labels and the rating), `tests/test_risk.py`, `tests/test_graph.py` (the rating assertions).
+
+**Reference:** `code/app/risk.py:12-14` (the stress constants), `:17-28` (`stress_metrics`), `:31-64` (`register`). `code/app/metrics.py:116-133` (`risk_metrics`; the stress update is at 132). `code/app/reports.py:37-42` (label and rating fields). `code/app/prompts.py:27-32` (`synthesis_user_prompt` with the rating line). `code/app/synthesis.py:36-75` (the PM node; the labels and rating are set in the happy path, and `**labels` is in `base`). `code/tests/test_risk.py:13-35` (stress golden and register). `code/tests/test_graph.py:35-46` (PM prompt shows the rating), `:123-130` (rating survives a failed thesis call).
+
+**Concepts to look up:** `divide` with a month count; `round_to`; `dict.get` with a default for an optional metric; `**labels` unpacking into a Pydantic model; `Optional[str]`.
+
+**Concept questions before coding:**
+1. Why does the stress test take 20% of revenue times the gross margin, and not 20% of EBIT? <details><summary>Answer key (tutor only)</summary>A revenue fall with the cost base unchanged removes the gross profit on the lost sales. EBIT falls by that amount, which is the margin on the lost revenue, not a flat percentage of EBIT.</details>
+2. Why is cash runway counted only when the company burns cash? <details><summary>Answer key (tutor only)</summary>Runway is months of costs covered by cash with no new money. A company with positive FCF makes new cash, so a low runway would mislead the reader.</details>
+3. Why does the rating use `complete` and not just the two labels? <details><summary>Answer key (tutor only)</summary>F7: a view with an error lens must not show a rating, even if valuation and risk are fine.</details>
+
+**Pseudocode:**
+1. `stress_metrics(f)`: gross margin from revenue and cost of sales; stressed EBIT as EBIT minus 20% of revenue times the gross margin; total costs as revenue minus EBIT; monthly costs as total costs over 12 (refused if not positive); runway as cash over monthly costs. Return the three values rounded.
+2. `register(m)`: four rows, each a (risk, category, severity, evidence). Leverage severity from debt/equity thresholds 1.5 and 1.0. Interest severity from stressed cover thresholds 3 and 6. Runway severity only when conversion is below zero (thresholds 3 and 6), else LOW with "(not burning cash)" in the name. News flags severity from the count (2 HIGH, 1 MEDIUM).
+3. `risk_metrics`: add the three stress keys to the dict.
+4. `PortfolioView`: add the six label fields with None defaults.
+5. PM node: after the scores, compute the labels from the ok reports; compute the rating with `rating_from` and the completeness flag; add them to the base dict; pass the rating to the prompt.
+6. `synthesis_user_prompt`: add a rating line, or the line "not issued" when there is no rating.
+
+**Learner writes:** the functions above, the view fields, the prompt line, the PM changes, `tests/test_risk.py`, and the rating assertions in `test_graph.py`.
+
+**Review checklist (tutor):**
+1. `stress_metrics` refuses non-positive total costs through `divide` with a label.
+2. The register's runway row changes its name when the company is not burning cash, so the reader sees why.
+3. The view's label fields are all optional with None defaults, so the no-ok path still builds.
+4. The PM computes the rating only from the labels and the completeness flag. The LLM does not see a rating it can change.
+5. `test_graph.py` asserts `rating == "HOLD"` on the complete fixture view and `None` on incomplete ones.
+
+**Common mistakes:**
+- Computing the rating before the labels exist. Spot: `rating_from` called above `labels_from_reports`.
+- Treating a missing news flag count as an error. Spot: `news.get(..., Decimal(0))` in the brief is the right default.
+- A runway severity that ignores the burning-cash rule. Spot: the severity line does not test `burning`.
+
+**Verify:** `python -m pytest tests/test_risk.py tests/test_graph.py -q`. Pass: the risk tests and the rating assertions pass.
+
+**Known reference issues:**
+- The runway row for the fixture reads 2.3554 months. A reader could take that as alarming. The register's "not burning cash" label is there for that reason, and the learner should say so.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): recall questions after Stage 10.2</summary>
+1. What is the stressed interest cover for the fixture, and how is it computed? Good answer: 6.6000; stressed EBIT 145.2 over interest 22.
+2. What is the register's severity for the fixture, in order? Good answer: LOW, LOW, LOW, MEDIUM (leverage, interest, runway not burning, one news flag).
+3. What happens to the rating when a news lens fails? Good answer: the view is incomplete, so the rating is None, even though valuation and risk are fine.
+</details>
+
+**Done when:** the risk tests and the rating assertions pass.
+
+### Phase end: Evidence Ledger and interview questions (P10)
+
+- **Evidence Ledger prompt:** ask the learner to list the 20 rating cells, the label bands and the risk golden values checked, and what is untested (the rules' sensitivity). Remind the tutor to report *Ran & Passed*, *Read statically* and *Untested*.
+- **Four senior interview questions:**
+  1. The rating is a lookup table. Why is that better for an audit than a model's judgement? <details><summary>Answer hint</summary>Same inputs give the same rating, and an auditor checks one cell in seconds. The brief prints the derivation (ADR-003, DESIGN section 4).</details>
+  2. Change the risk verdict from MODERATE to ELEVATED for one company. What changes in the rating? <details><summary>Answer hint</summary>Work it out from the table for the company's valuation row, then check it with a test. It is a good way to show the table is not arbitrary.</details>
+  3. How would you prove the stress test is right? <details><summary>Answer hint</summary>Hand-worked golden values (145.2, 6.6, 2.3554), a second method on a simple case, and a review by a finance reader of the assumption that the cost base is fixed.</details>
+  4. What does a HOLD rating tell a portfolio manager, and what does it not tell them? <details><summary>Answer hint</summary>It says the combined valuation and the risk net to neutral on the rule table. It does not say the company is good, or when to act. Human judgement and the open questions sit on top (DESIGN section 12).</details>
+
+---
+
+## Phase 11: Brief, CLI trace and token costs (P11, extra, fix pass)
+
+Delivers the text brief in the site's layout (every verdict, the DCF inputs and their reasons, the risk register, the themes, the risk headlines, the sources), the final CLI with `--brief`, `--trace` and an injected factory, and the token-cost calculator. Done when: `tests/test_cli.py` passes (JSON output; the brief with the rating derivation and the DCF input line, under 800 words; the trace with the five lenses before the PM; the usage error), and `tests/test_costs.py` passes ($747.45, $343.6125 and $30,364.875 a month).
+
+### Stage 11.1: brief.py and costs.py
+
+**Goal:** `render_brief` builds the site's sections from the view and the financials, and `monthly_cost` reproduces the site's calculator.
+
+**Files the learner creates or edits:** `app/brief.py`, `app/costs.py`, `tests/test_costs.py`.
+
+**Reference:** `code/app/brief.py:15-19` (`_metric`), `:22-30` (`_risk_table`), `:33-37` (`_valuation_inputs`), `:40-49` (`_news_lines`), `:52-59` (`_sources`), `:62-95` (`render_brief`). `code/app/costs.py:11-14` (constants), `:17-21` (`Tier`), `:24-27` (the tiers and the two measured token pairs), `:30-38` (`cost_per_question`), `:41-50` (`monthly_cost`). `code/tests/test_costs.py:8-28`.
+
+**Concepts to look up:** `dataclasses.dataclass(frozen=True)`; `Decimal` arithmetic with a batch factor; `str.join`; a `list` of lines joined with newlines; `enumerate(..., start=1)`.
+
+**Concept questions before coding:**
+1. Why is the brief built by code and not by the PM's LLM call? <details><summary>Answer key (tutor only)</summary>An auditor checks every line against a number, and the layout must not drift. The LLM writes only the thesis, and the code copies the rest verbatim (ADR-001, DESIGN section 4).</details>
+2. Why does the cost formula put the cache factor on the input tokens only? <details><summary>Answer key (tutor only)</summary>Cached input is billed at a discount, but output is billed as normal. The site's calculator does the same, so the test reproduces its numbers.</details>
+3. Why does the batch discount apply to the whole question and not to the input only? <details><summary>Answer key (tutor only)</summary>The site's calculator applies the batch factor to the per-question total. The learner should say whether that matches the provider's terms (check the current price sheet, DESIGN section 11).</details>
+
+**Pseudocode:**
+1. `render_brief(view, financials)`: build the header, the investment verdict lines (valuation, risk, the rating derivation, the overall rating, sentiment and health), the intrinsic value and price lines when the valuation lens is ok, the valuation section with the DCF input reasons and the peer premium, the risk register, the market sentiment lines (themes and risk headlines), the thesis or the reason it is missing, and the sources with the disclaimer.
+2. `_sources(financials)`: a numbered line per headline with its title, publisher, date, lean and link; "none supplied" when there are none.
+3. `cost_per_question(in_tokens, out_tokens, tier, cached, batched)`: input tokens times the input price times the cache factor (if cached), plus output tokens times the output price, over one million, times the batch factor if batched.
+4. `monthly_cost(per_day, in_tokens, out_tokens, tier, cached, batched)`: the per-question cost times questions per day times 30.
+
+**Learner writes:** `brief.py` (the helpers and `render_brief`), `costs.py` (the tiers, the two token pairs, the two functions), and `tests/test_costs.py` (the five cost tests).
+
+**Review checklist (tutor):**
+1. The brief's rating line reads "Applying rating table => ..." so the derivation is visible.
+2. The DCF input lines come from `dcf.choose_inputs`, so they match the rules, not a copy.
+3. The sources show the lean from `score_headline`, not a stored value.
+4. `cost_per_question` multiplies the output tokens by the output price, not the input price.
+5. The monthly cost multiplies by 30 days, the constant in `costs.py`.
+
+**Common mistakes:**
+- The cache factor applied to output tokens. Spot: `cache` in the output term.
+- A brief that prints the rating without the valuation and risk labels. Spot: the verdict section lacks the derivation.
+- Monthly cost with 31 days. Spot: the constant is 30 (site's calculator).
+
+**Verify:** `python -m pytest tests/test_costs.py -q`. Pass: the five cost tests pass. The brief is checked in Stage 11.2.
+
+**Known reference issues:**
+- The site's per-question token split (1,606 and 1,045, and 20,373 and 7,575) is a measurement from the site, not from our code. The learner should say so in the costs note.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): recall questions after Stage 11.1</summary>
+1. What is the monthly cost of the single-agent question on the small model at 10,000 a day? Good answer: $747.45 (per question $0.0024915, times 300,000).
+2. What is the cheapest setup in the site's calculator? Good answer: single agent, small model, cached and batched: $343.6125 a month.
+3. Why does the brief print the DCF inputs with their reasons? Good answer: so the reader can check the rules that drove the valuation (ADR-003).
+</details>
+
+**Done when:** `tests/test_costs.py` passes.
+
+### Stage 11.2: cli.py (flags, trace and the injected factory)
+
+**Goal:** the CLI accepts `--brief` and `--trace`, rejects unknown flags with a usage code, takes an injected LLM factory, and prints the trace order to stderr.
+
+**Files the learner creates or edits:** `app/cli.py`, `tests/test_cli.py`.
+
+**Reference:** `code/app/cli.py:28` (`FLAGS`), `:31-41` (`_run`, which reads each event and records the financials and the view), `:44-62` (`main`: the factory parameter at 44, the flag and usage checks next, the print at the end). `code/tests/test_cli.py:17-24` (JSON output), `:26-37` (brief), `:39-45` (trace order), `:47-49` (usage).
+
+**Concepts to look up:** `graph.astream(..., stream_mode="updates")`; `dict.get` on an update that may be None; `str.removeprefix`; output capture with pytest `capsys`; `Callable[[], BaseChatModel]`.
+
+**Concept questions before coding:**
+1. Why is the factory a parameter with a default, not a module-level import? <details><summary>Answer key (tutor only)</summary>A test passes a fake, so no key is needed. The default keeps the real CLI behaviour unchanged.</details>
+2. What does the finish order prove, and what does it not prove? <details><summary>Answer key (tutor only)</summary>It shows the lenses finished before the PM, which fits the fan-out. It does not prove they ran at the same time in wall-clock terms; the learner would need timing for that.</details>
+3. Why are the flags checked before the file is read? <details><summary>Answer key (tutor only)</summary>A usage error should not cost a file read or a graph build. The check is cheap and gives an immediate, clear exit code.</details>
+
+**Pseudocode:**
+1. `main(argv, make_llm=get_llm)`: take the arguments after the program name. Paths are the arguments without a leading dash. Unknown dash arguments are an error. If the path count is not one or there is an unknown flag, print the usage line to stderr and return 2.
+2. Read the payload; build the graph with `make_llm()`.
+3. `_run`: stream the updates. For each node, print its name to stderr when tracing. Keep the financials from the prepare update and the view from the PM update.
+4. If no view, print a message and return 1. Else print the brief when `--brief` is set, or the view as JSON. Return 0.
+
+**Learner writes:** `cli.py` (the flag set, `_run`, `main` with the factory) and `tests/test_cli.py` (the four tests). Each test passes a factory that returns the scripted fake.
+
+**Review checklist (tutor):**
+1. `main` does not call `get_llm()` at import time, only as the default of the parameter.
+2. The trace prints to stderr, and the output goes to stdout, so pipes stay clean.
+3. A bad flag returns 2 before reading the file.
+4. The brief test checks the word count is under 800 on the fixture.
+
+**Common mistakes:**
+- Printing the trace to stdout, which breaks the JSON for a pipe. Spot: `print(...)` without `file=sys.stderr`.
+- Keeping only the last update's financials. Spot: `financials = update.get(...)` overwrites with None.
+- A test that depends on the scripted replies being in a particular order. Spot: a test that assumes the lens call order; the trace test checks the set, not the order.
+
+**Verify:** `python -m pytest tests/test_cli.py -q`. Pass: all four tests pass.
+
+**Known reference issues:**
+- The trace test checks that the five lenses come before the PM, not their wall-clock overlap (the learner should note the limit).
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): recall questions after Stage 11.2</summary>
+1. Why does `--trace` go to stderr? Good answer: stdout carries the JSON or brief, so the trace must not mix into it.
+2. What does the usage test expect? Good answer: exit code 2 and a usage line on stderr for an unknown flag.
+3. Why is the factory injected? Good answer: the tests run the whole CLI offline with a scripted fake and no keys.
+</details>
+
+**Done when:** `tests/test_cli.py` passes.
+
+### Phase end: Evidence Ledger and interview questions (P11)
+
+- **Evidence Ledger prompt:** ask the learner to list the cost values checked by hand and the CLI tests run, and what is untested (the live brief, the price sheet date). Remind the tutor to report *Ran & Passed*, *Read statically* and *Untested*.
+- **Four senior interview questions:**
+  1. Why print the derivation of the rating on the page? <details><summary>Answer hint</summary>The reader checks a rating in seconds, and an audit trail sits next to the number. It also stops the LLM from becoming the only source of the verdict (DESIGN section 4).</details>
+  2. The token bill is 10 times larger for a meeting of agents. What would you do first? <details><summary>Answer hint</summary>Measure, then tier the model, shorten the context and cache the prompt prefix. The site's six levers are the list (DESIGN section 11). Do not change the design before the numbers exist.</details>
+  3. A reviewer asks why the brief says "not issued". What do you say? <details><summary>Answer hint</summary>The view is incomplete: a lens failed, so no rating is shown, by rule (F7). The reason is in the lens's error report.</details>
+  4. How would you test the brief layout against drift? <details><summary>Answer hint</summary>A golden test on the fixture for the key lines, a word-count limit, and a review of the layout against the site's sample.</details>
+
+---
+
+## Phase 12: Ship and retro (P12, extra)
+
+Delivers the retro: the Evidence Ledger for the whole project, the measured numbers (or the reason they are open), the ADR statuses and the interview answers. Done when: the offline suite has been run once and its result recorded, N1 and N2 are measured or marked open, and the ADRs (001 to 004) each have a status and a revisit trigger.
+
+### Stage 12.1: Evidence Ledger and measured numbers
+
+**Goal:** the learner states what was run, what was only read, and what is untested, and puts the measured or open numbers into DESIGN §11.
+
+**Files the learner creates or edits:** `docs/DESIGN.md` (§11 numbers), `code/README.md` (the Evidence Ledger and "Verify on first install" results). No code changes.
+
+**Reference:** `code/README.md` "Verify on first install" and "Remaining open items". `docs/DESIGN.md` section 2 (N1 to N8) and section 11.
+
+**Concepts to look up:** the Evidence Ledger categories; p95 from sorted samples; the price sheet date.
+
+**Concept questions before coding:**
+1. Which of your numbers would you bet a review meeting on, and which would you not? <details><summary>Answer key (tutor only)</summary>Bet on the golden metrics (N3): exact, tested on the fixture, computed in Python. Do not bet on narrative wording, a measured p95 from twenty runs, or a placeholder cost until the price sheet is cited.</details>
+2. What is the difference between "Read statically" and "Untested"? <details><summary>Answer key (tutor only)</summary>Read statically means the learner read the code and it looks right. Untested means nothing was run that would show it. Both are honest; neither is Ran and Passed.</details>
+3. Why keep run logs out of the repo? <details><summary>Answer key (tutor only)</summary>DESIGN N6: no real company data, keys or run history in the repo.</details>
+
+**Pseudocode:**
+1. Run the offline suite once. Record the pass count, the failures and the time.
+2. Fill the Evidence Ledger with three lists: Ran and Passed (the suite result), Read statically (the files re-read), Untested (live runs, the hand-worked numbers not yet run).
+3. Put the measured p95 and cost in DESIGN §11, with the price sheet date, or mark N1 and N2 open with the reason.
+
+**Learner writes:** the Evidence Ledger in `code/README.md`, and the §11 numbers in `docs/DESIGN.md`.
+
+**Review checklist (tutor):**
+1. The ledger names the test files, not just the total.
+2. The cost has a price sheet date and a source.
+3. No keys, endpoints or run logs are in any file.
+4. The DCF value 30.92 is listed as hand-worked and checked, or as untested if it failed.
+
+**Common mistakes:**
+- Calling the hand-worked numbers "verified" without a run. Spot: the word "verified" in the ledger.
+- A cost quoted without its price date. Spot: the §11 line has no date.
+
+**Verify:** the ledger lists the three categories, and DESIGN §11 has either the measured numbers with their date or the open flag.
+
+**Known reference issues:** the reference was never run. Every number is a hand-worked estimate until this stage.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): recall questions after Stage 12.1</summary>
+1. Name one number you would not defend in review, and why. Good answer: the narrative wording or the placeholder cost, since neither is exact or dated.
+2. What goes in Untested? Good answer: live runs, real data, the rules' sensitivity, and any hand-worked value that has not been run.
+3. Why does N3 need no LLM? Good answer: the metrics are Python, so their golden values are exact and repeatable.
+</details>
+
+**Done when:** the Evidence Ledger and DESIGN §11 are filled, or the open items are named.
+
+### Stage 12.2: ADR statuses, revisit triggers and interview answers
+
+**Goal:** each ADR has a status and a revisit trigger, and the four senior interview answers are written and critiqued.
+
+**Files the learner creates or edits:** `docs/adr/ADR-001` to `ADR-004` (status lines only if needed), `docs/REMEMBER.md` (the one-page summary).
+
+**Reference:** `docs/adr/ADR-001-framework-choice.md` (the "Revisit when" section and the fix-pass update), `docs/adr/ADR-002-numbers-in-python-json-narrative.md`, `docs/adr/ADR-003-rules-not-llm-for-inputs-and-labels.md`, `docs/adr/ADR-004-input-file-not-live-market-data.md`. `docs/REMEMBER.md` (the whole file).
+
+**Concepts to look up:** the ADR format (status, context, decision, consequences, revisit when); superseding an ADR rather than editing its decision.
+
+**Concept questions before coding:**
+1. What makes a revisit trigger useful? <details><summary>Answer key (tutor only)</summary>A condition you can measure or observe, such as "labels move by one level when an input moves by 1%". "When needed" is not a trigger.</details>
+2. When do you mark an ADR Superseded instead of editing it? <details><summary>Answer key (tutor only)</summary>When the decision changes. Keep the old record, mark it superseded, and link the new ADR, so the reasoning stays visible.</details>
+3. ADR-001 says to re-check framework details before you rely on them. Why? <details><summary>Answer key (tutor only)</summary>Framework features and release status change fast, so a claim written in one month can be wrong the next.</details>
+
+**Pseudocode:**
+1. For each ADR, check the status line and add one revisit trigger that is measurable.
+2. Update `REMEMBER.md` so it matches the final code: five lenses, the rules, the rating and the limits.
+3. Write the four interview answers, then critique each one bluntly: what is missing, what is overstated, what the reviewer would ask next.
+
+**Learner writes:** the status and trigger lines, the REMEMBER update, and the four written answers.
+
+**Review checklist (tutor):**
+1. Each ADR has a status, a date and a revisit trigger.
+2. `REMEMBER.md` names five lenses and the rating table.
+3. The interview answers cite the design section or ADR they rely on.
+4. The critique names one claim the learner cannot yet defend.
+
+**Common mistakes:**
+- A revisit trigger such as "when needed". Spot: no number, no observable condition.
+- REMEMBER repeating the old four-lens design. Spot: the word "four" in the lens count.
+
+**Verify:** `grep -n "Revisit when" docs/adr/*.md` shows a trigger in each ADR. `grep -n "four analysts" docs/REMEMBER.md` returns nothing.
+
+**Known reference issues:** ADR-002 and ADR-001 carry the fix-pass updates. Check that their revisit sections still read correctly after the learner's edits.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): recall questions after Stage 12.2</summary>
+1. Give one measurable revisit trigger for ADR-003. Good answer: a label that flips when an input moves by a small amount, measured in a sensitivity run.
+2. What does "superseded" tell a reader? Good answer: the decision changed, and the link shows what replaced it.
+3. Why re-check framework claims? Good answer: they drift fast, so a claim can be stale before it is quoted.
+</details>
+
+**Done when:** every ADR has a status and a trigger, and REMEMBER matches the code.
+
+### Phase end: Evidence Ledger and interview questions (P12)
+
+- **Evidence Ledger prompt:** the final ledger for the whole project: Ran and Passed (the suite and its files), Read statically (every file re-read), Untested (live runs, real data, sensitivity). Remind the tutor to report all three.
+- **Four senior interview questions:**
+  1. Which of your rules would a regulator ask about first, and what is your evidence? <details><summary>Answer hint</summary>The valuation rules and the rating table. The evidence is the test list, the hand-worked numbers and the ADR-003 trade-off with its revisit trigger.</details>
+  2. Your design gives a HOLD for a company you would not hold. What do you do? <details><summary>Answer hint</summary>Check the inputs first (the file, the peers, the news), then the rule that moved the label, then the table cell. A bad input is a data problem; a bad rule is a design change with its own ADR.</details>
   3. What would you cut if the team had one week to ship a second version? <details><summary>Answer hint</summary>Cut the narrative before the numbers. Keep the rules, the isolation and the golden tests. Name what you would measure first to justify the cut.</details>
-  4. How would you handle a provider outage during the review meeting? <details><summary>Answer hint</summary>The design gives error reports and verdict incomplete, with no retry in v1. Adding a cached last-good run is a new persistence decision and needs its own ADR, because ADR-002 and the design say no persistence in v1.</details>
+  4. How would you handle a provider outage during the review meeting? <details><summary>Answer hint</summary>The design gives error reports, an incomplete verdict and no rating, with no retry in v1. A cached last-good run is a new persistence decision and needs its own ADR, because ADR-002 and the design say no persistence in v1.</details>
+
+---
+
+## Phase 13: Later work (P13, design only, reference code not written)
+
+Covers the scope rows marked Later (DESIGN scope rows 18, 41, 67 to 70 and 77 to 80). The reference code is not written, and the stages say what it would need. Done when: each stage's "Done when" is met by writing the design and naming the reference it would need. No code is required.
+
+### Stage 13.1: Live data behind the payload contract
+
+**Goal:** a fetch that writes the P0 payload from a licensed source, with a tested field mapping, so the lenses do not change (ADR-004).
+
+**Files the learner creates or edits:** none in this stage. A design note in `docs/` (a new ADR for the source) and a mapping table.
+
+**Reference:** `code/app/schemas.py:13-106` (the contract the fetch must fill). The reference code for the fetch is not written, and `code/README.md` says so under "Not tested".
+
+**Concepts to look up:** units (USD millions, percent versus ratio); fiscal calendars; licence terms; rate limits.
+
+**Concept questions before coding:**
+1. Which field units would a fetch most likely get wrong? <details><summary>Answer key (tutor only)</summary>Money in thousands versus millions, percent versus ratio, and a fiscal year that ends in a different month. The contract fixes the unit, so the mapping must convert.</details>
+2. Why is the mapping a tested function? <details><summary>Answer key (tutor only)</summary>The lenses trust the payload. A mapping bug moves every number at once, so it needs a golden test on a recorded sample, with no network in the offline suite.</details>
+3. What does the licence say about storing the data? <details><summary>Answer key (tutor only)</summary>Storage rules differ. A recorded cassette is a copy, so check the licence before committing one (DESIGN N6).</details>
+
+**Pseudocode:**
+1. Choose the source and write its ADR, including the licence and the rate limits.
+2. Write the mapping from each source field to each contract field, with its unit conversion.
+3. Plan one recorded sample and the golden values it must produce.
+4. Name the function that fetches, and say where the network call sits (outside the offline suite).
+
+**Learner writes:** the ADR and the mapping table. No live code.
+
+**Review checklist (tutor):**
+1. Every contract field has a source field or a stated reason it is absent.
+2. Each unit conversion is written down.
+3. The network call is outside the offline tests.
+4. The licence is checked before any sample is stored.
+
+**Common mistakes:**
+- A mapping with no unit check. Spot: a field copied without a conversion column.
+- Live calls in the offline suite. Spot: a test that needs a key or the network.
+
+**Verify:** the ADR and the mapping table exist, and every contract field appears in the table.
+
+**Known reference issues:** the reference code is not written. Sector peer lists and live headlines are part of this stage too (scope rows 32 and 41).
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): recall questions after Stage 13.1</summary>
+1. Why does the lens code not change when the source changes? Good answer: the lenses read the payload contract, and the fetch fills that contract.
+2. Name two unit traps. Good answer: thousands versus millions; percent versus ratio.
+3. Where does the network call belong? Good answer: outside the offline suite, behind a function the tests do not call.
+</details>
+
+**Done when:** the ADR and the mapping table are written and reviewed.
+
+### Stage 13.2: Human approval of DCF inputs and memory of past briefs
+
+**Goal:** a pause before valuation for an analyst to confirm or change the growth and discount inputs, with LangGraph `interrupt()`, and a store of past briefs for a "what changed" comparison.
+
+**Files the learner creates or edits:** none in this stage. A design note in `docs/` with the graph change and the state it needs.
+
+**Reference:** `code/app/graph.py:31-42` (`build_graph`, where a pause would sit). `code/app/dcf.py` `choose_inputs` (`:74-80`), the values a human would confirm. The reference for the pause is not written.
+
+**Concepts to look up:** `langgraph.types.interrupt`; checkpointers; resume with `Command`; no side effects above an interrupt (AGENTS invariant: nodes re-run from the top on resume).
+
+**Concept questions before coding:**
+1. Why must a node with an interrupt have no writes above it? <details><summary>Answer key (tutor only)</summary>On resume the node runs again from the top. A write above the pause would happen twice.</details>
+2. What does a human change, and where is the change recorded? <details><summary>Answer key (tutor only)</summary>The growth or discount input, with a reason. It goes into the state and into the brief, so the reader sees who changed it.</details>
+3. What does a "what changed" comparison need from memory? <details><summary>Answer key (tutor only)</summary>Stored briefs keyed by ticker and date, with the same fields each time, so two briefs can be compared line by line.</details>
+
+**Pseudocode:**
+1. Choose the node that pauses, after `choose_inputs` and before the valuation values are used.
+2. Write the resume input: the approved or changed growth and discount, with a reason string.
+3. Note that the pausing node has no writes above the `interrupt()` call.
+4. Design the brief store: one row per run with the ticker, date and the view's fields. Name the query for the comparison.
+
+**Learner writes:** the design note and the store schema. No live code.
+
+**Review checklist (tutor):**
+1. The pause sits before any state write in its node.
+2. The resume input carries a reason, and the brief shows it.
+3. The store keys each brief by ticker and date.
+4. The per-user rule applies if an API is added (AGENTS invariant).
+
+**Common mistakes:**
+- A write before the interrupt in the same node. Spot: a `state` update above the pause.
+- A store with no date key, so two runs cannot be told apart. Spot: no date column.
+
+**Verify:** the design note names the node, the resume input and the store schema, and a reviewer can follow it.
+
+**Known reference issues:** the reference pause and store are not written. The approval gate needs a checkpointer, which the v1 design excludes (DESIGN section 4, persistence).
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): recall questions after Stage 13.2</summary>
+1. Why must the pausing node have no writes above the interrupt? Good answer: resume re-runs the node from the top, so earlier writes repeat.
+2. Why is a checkpointer needed? Good answer: a pause must survive a restart, and the v1 design has no persistence, so this is a new decision.
+3. What does the store need for a comparison? Good answer: ticker, date and fixed fields, so two briefs line up.
+</details>
+
+**Done when:** the design note names the node, the resume input, the checkpointer decision and the store schema.
+
+### Phase end: Evidence Ledger and interview questions (P13)
+
+- **Evidence Ledger prompt:** the design-only items are Untested by definition. Ask the learner to list them and say what would make each testable.
+- **Four senior interview questions:**
+  1. Why is live data a later phase and not part of v1? <details><summary>Answer hint</summary>Tests must be offline and repeatable (N4, N7). A live feed adds licences, rate limits and changing numbers. Build the contract first, then the feed (ADR-004).</details>
+  2. Why put a human approval on the DCF inputs and not on the rating? <details><summary>Answer hint</summary>The inputs are the judgement the model cannot make. The rating is a table on those inputs, so approving the inputs governs the rating too.</details>
+  3. What is the simplest memory that answers "what changed since last quarter"? <details><summary>Answer hint</summary>A table of briefs keyed by ticker and date, with the same fields, and a diff on the labels and the rating.</details>
+  4. Which later item would you build first, and why? <details><summary>Answer hint</summary>The live data mapping, because every other item reads the contract it fills. Name the measurement that would show it works (a golden test on a recorded sample).</details>

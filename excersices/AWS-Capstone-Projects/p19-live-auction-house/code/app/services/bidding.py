@@ -1,16 +1,20 @@
-"""Place a bid with one conditional UPDATE (compare-and-set).
+"""Place a bid: row lock, then clock, then one conditional UPDATE (compare-and-set).
 
-The WHERE clause carries every rule: the version the bidder saw, status, end time, seller and
-minimum. Two bids that saw the same version cannot both match. The bid row and the outbox row are
-written in the same transaction as the update. See docs/adr/ADR-002 and ADR-001.
+Order of work inside one transaction (docs/adr/ADR-002, docs/adr/ADR-004):
+1. SELECT ... FOR UPDATE on the auction row (on SQLite, BEGIN IMMEDIATE does this job).
+2. Read the clock. This happens after the lock, so a bid that waited past the end time is judged
+   at the moment of decision, not at the moment the request arrived.
+3. The WHERE clause carries every rule: the version the bidder saw, status, end time, seller and
+   minimum. The bid row and the outbox row are written in the same transaction.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import case, update
+from sqlalchemy import case, select, update
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.sql.dml import Update
 
@@ -36,15 +40,19 @@ def place_bid(
     bidder_id: str,
     amount_minor: int,
     expected_version: int,
-    now: datetime,
+    clock: Callable[[], datetime],
 ) -> BidResult:
     require_positive_minor(amount_minor)
     new_version = expected_version + 1
     with tracer.span("bid.place", auction_id=auction_id):
         with session_factory() as session:
             with session.begin():
+                session.execute(
+                    select(Auction.id).where(Auction.id == auction_id).with_for_update()
+                )  # step 1: the lock. Nothing below may run before this line.
+                decided_at = clock()  # step 2: the clock, read while holding the lock
                 result = session.execute(
-                    _compare_and_set(auction_id, bidder_id, amount_minor, expected_version, now)
+                    _compare_and_set(auction_id, bidder_id, amount_minor, expected_version, decided_at)
                 )
                 accepted = result.rowcount == 1
                 if accepted:
@@ -54,7 +62,7 @@ def place_bid(
                             bidder_id=bidder_id,
                             amount_minor=amount_minor,
                             version=new_version,
-                            created_at=now,
+                            created_at=decided_at,
                         )
                     )
                     add_outbox_event(
@@ -68,13 +76,15 @@ def place_bid(
                             "amount_minor": amount_minor,
                             "version": new_version,
                         },
-                        now=now,
+                        now=decided_at,
+                        traceparent=tracer.current_traceparent(),
                     )
-        if not accepted:
-            reason = _explain_rejection(
-                session_factory, auction_id, bidder_id, expected_version, amount_minor, now
-            )
-            raise BidRejected(reason)
+    # A rejection is a business outcome, not a span error, so it is raised after the span closes.
+    if not accepted:
+        reason, minimum_minor = _explain_rejection(
+            session_factory, auction_id, bidder_id, expected_version, amount_minor, decided_at
+        )
+        raise BidRejected(reason, minimum_minor=minimum_minor)
     return BidResult(auction_id=auction_id, version=new_version, amount_minor=amount_minor)
 
 
@@ -111,25 +121,41 @@ def _explain_rejection(
     expected_version: int,
     amount_minor: int,
     now: datetime,
-) -> str:
-    """Runs only after the CAS matched no row. Reads a fresh snapshot to name the reason."""
+) -> tuple[str, int | None]:
+    """Runs only after the CAS matched no row. Reads a fresh snapshot to name the reason.
+
+    Returns (reason, minimum_minor). The minimum is set only for below_minimum, so the 409 body
+    can tell the bidder the smallest amount that would be accepted on this fresh view.
+    """
     with session_factory() as session:
         auction = session.get(Auction, auction_id)
     if auction is None:
-        return "not_found"
+        return "not_found", None
     if auction.seller_id == bidder_id:
-        return "own_auction"
+        return "own_auction", None
     if auction.status != "open":
-        return "auction_closed"
+        return "auction_closed", None
     if auction.ends_at <= now:
-        return "auction_ended"
+        return "auction_ended", None
     if auction.version != expected_version:
-        return "stale_version"
+        return "stale_version", None
     minimum = minimum_next_bid(
         auction.current_price_minor,
         auction.min_increment_minor,
         has_bids=auction.highest_bidder_id is not None,
     )
     if amount_minor < minimum:
-        return "below_minimum"
-    return "conflict"
+        return "below_minimum", minimum
+    return "conflict", None
+
+
+def list_bids(session_factory: sessionmaker[Session], auction_id: int) -> list[Bid]:
+    """Bid history, newest first. Ties on created_at are broken by the higher id (later insert)."""
+    with session_factory() as session:
+        return list(
+            session.scalars(
+                select(Bid)
+                .where(Bid.auction_id == auction_id)
+                .order_by(Bid.created_at.desc(), Bid.id.desc())
+            )
+        )

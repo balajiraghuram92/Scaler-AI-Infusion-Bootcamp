@@ -92,6 +92,8 @@ def chunk_document(doc: SourceDoc, max_chars: int = 600, overlap: int = 100) -> 
                     heading_path=list(section.heading_path),
                     ordinal=ordinal,
                     text=piece,
+                    access=list(doc.access),
+                    status=doc.status,
                 )
             )
     return chunks

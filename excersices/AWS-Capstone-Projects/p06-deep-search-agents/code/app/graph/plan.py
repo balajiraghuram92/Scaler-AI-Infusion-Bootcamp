@@ -2,16 +2,20 @@
 Code then drops any check whose asserted value is not in the brief, cuts to the cap, and numbers the checks by position.
 Then the fan-out: one Send per check, so each check gets its own search worker (ADR-001)."""
 import re
+from typing import TYPE_CHECKING
 
 from langgraph.types import Send
 from pydantic import ValidationError
 
-from app.budget import MAX_CHECKS, STOP_SEARCH_CAP, STOP_WALL_CLOCK, expired, page_quota
-from app.checks.verdicts import normalize_value
-from app.graph.deps import Deps
+from app.budget import MAX_CHECKS, STOP_SEARCH_CAP, STOP_WALL_CLOCK, expired, page_quota, token_quota
 from app.graph.state import DiligenceState, WorkerInput
 from app.prompts import build_planner_prompt
 from app.schemas import CheckSpec, DiligencePlan
+from app.text import normalize_value
+from app.usage import total_tokens
+
+if TYPE_CHECKING:
+    from app.graph.deps import Deps
 
 FENCE_RE = re.compile(r"^\s*```(?:json)?\s*|\s*```\s*$")
 
@@ -59,23 +63,41 @@ def renumber(checks: list[CheckSpec]) -> list[CheckSpec]:
     return [check.model_copy(update={"id": f"c{index}"}) for index, check in enumerate(checks, start=1)]
 
 
-def make_plan_node(deps: Deps):
+def make_plan_node(deps: "Deps"):
     async def plan(state: DiligenceState) -> dict:
         if expired(state["started_at"], deps.clock(), deps.budget.timeout_s):
-            return {"plan_error": "wall-clock limit reached before planning", "stop_reasons": [STOP_WALL_CLOCK]}
+            return {
+                "plan_error": "wall-clock limit reached before planning",
+                "stop_reasons": [STOP_WALL_CLOCK],
+                "trace": [{"step": "plan", "result": "wall-clock limit"}],
+            }
+        checks_cap = min(deps.budget.max_searches, MAX_CHECKS)
         try:
-            reply = await deps.llm.ainvoke(build_planner_prompt(state["brief"], deps.budget.max_searches))
+            reply = await deps.llm.ainvoke(build_planner_prompt(state["brief"], checks_cap))
         except Exception as exc:  # provider error: fail cleanly, record the type name only
-            return {"plan_error": f"planner call failed ({type(exc).__name__})"}
+            return {"plan_error": f"planner call failed ({type(exc).__name__})", "round": 1}
+        tokens = [total_tokens(reply)]
         try:
             parsed = parse_plan(str(reply.content))
         except PlanError as exc:
-            return {"plan_error": str(exc)}
+            return {"plan_error": str(exc), "tokens": tokens, "round": 1}
         grounded, notes = ground_checks(parsed.checks, state["brief"])
         if not grounded:
-            return {"plan_error": "no check's asserted value appears in the brief", "budget_notes": notes}
-        checks, cut_notes = cap_checks(grounded, min(deps.budget.max_searches, MAX_CHECKS))
-        update: dict = {"checks": renumber(checks), "budget_notes": notes + cut_notes}
+            return {
+                "plan_error": "no check's asserted value appears in the brief",
+                "budget_notes": notes,
+                "tokens": tokens,
+                "round": 1,
+            }
+        checks, cut_notes = cap_checks(grounded, checks_cap)
+        checks = renumber(checks)
+        update: dict = {
+            "checks": checks,
+            "round": 1,
+            "budget_notes": notes + cut_notes,
+            "tokens": tokens,
+            "trace": [{"step": "plan", "checks": [c.key for c in checks]}],
+        }
         if cut_notes:
             update["stop_reasons"] = [STOP_SEARCH_CAP]
         return update
@@ -83,14 +105,26 @@ def make_plan_node(deps: Deps):
     return plan
 
 
-def make_fanout(deps: Deps):
+def make_fanout(deps: "Deps"):
     def fan_out(state: DiligenceState) -> list[Send] | str:
         if state.get("plan_error"):
             return "report"
         checks = state["checks"]
-        quota = page_quota(deps.budget.max_pages, len(checks))
+        workers = len(checks) * deps.budget.max_rounds
+        quota = page_quota(deps.budget.max_pages, workers)
+        tokens_each = token_quota(deps.budget.max_tokens, workers)
         return [
-            Send("check_worker", WorkerInput(check=check, quota=quota, started_at=state["started_at"]))
+            Send(
+                "check_worker",
+                WorkerInput(
+                    check=check,
+                    quota=quota,
+                    token_quota=tokens_each,
+                    started_at=state["started_at"],
+                    round=1,
+                    seen=[],
+                ),
+            )
             for check in checks
         ]
 

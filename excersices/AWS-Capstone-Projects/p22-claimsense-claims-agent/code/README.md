@@ -1,6 +1,6 @@
 # ClaimSense (P22): motor claims agent code
 
-Status: **written, not run.** Nothing in this folder has been installed, executed or tested by the author. The learner runs the offline tests first, then the live steps.
+Status: **written, not run.** Nothing in this folder has been installed, executed or tested. The learner runs the offline tests first, then the live steps. All names, clauses, claims and amounts are **fictional** except the worked numbers the site gives (noted in the test files).
 
 ## What it does
 
@@ -10,26 +10,33 @@ intake → extract documents → retrieve clauses → coverage check (LLM return
 
 - `auto_approve` only when the verdict is covered, no fraud rule fired, nothing was excluded, and the payable is under the limit.
 - `reject` and `review` pause at `interrupt()` until a reviewer with the `reviewer` role resumes with `approve` or `reject`. The reviewer must echo the `payload_hash` they were shown. The claim owner is refused with 403, even with the role.
+- Claims and graph checkpoints live in SQLite, so a waiting claim survives a restart (ADR-007).
 - Every step appends to an audit trail (step, user id, time, summary, tokens).
-- Every claim read filters by `user_id` from the `X-User-Id` header. The body cannot set `user_id`. The one lookup without an owner filter is the reviewer lookup on resume, which runs only after the role check.
+- Every claim read filters by `user_id` from the `X-User-Id` header. The body cannot set `user_id`.
 
-Design: `../docs/DESIGN.md`. Phases: `../docs/PHASES.md`. Decisions: `../docs/adr/`.
+The site's motor rules (depreciation by line, deductible, IDV cap, total loss, scored fraud, three queues, policy check, normalisation, letter, scorecard) are reference modules with offline tests. They are **not yet nodes of the graph** (open item 1 below).
+
+Design: `../docs/DESIGN.md` (section 0 maps every item on the site page). Phases: `../docs/PHASES.md`. Decisions: `../docs/adr/`.
 
 ## Layout
 
 ```
 code/
   app/
-    main.py            create_app(): FastAPI app, fail-fast config
-    auth.py            get_current_user (X-User-Id), get_current_roles and require_reviewer (X-User-Roles); dev headers, Entra ID later
-    schemas.py         Pydantic contracts (request models forbid extra fields)
-    api/claims.py      POST /claims, GET /claims/{id}, POST /claims/{id}/resume (reviewer role)
-    core/llminfo.py    get_llm() (ChatAnthropic), enquire_llm()
-    domain/            pure logic: money, fraud, citations, policy, extract, coverage, decision, audit
-    graph/             LangGraph state, dependencies, node files, build.py
-    store.py           in-memory claim repository (per-user filter on every call, except the reviewer lookup)
+    main.py              create_app(): FastAPI app, SQLite checkpointer, fail-fast config
+    auth.py              X-User-Id, X-User-Roles, require_reviewer (dev stand-ins)
+    schemas.py           Pydantic contracts (request models forbid extra fields)
+    api/claims.py        POST /claims, GET /claims/{id}, POST /claims/{id}/resume (reviewer role)
+    core/llminfo.py      get_llm() (ChatAnthropic, temperature 0), enquire_llm()
+    domain/              pure logic:
+                           money.py, fraud.py, decision.py, citations.py, policy.py, extract.py, coverage.py, audit.py  (Phases 1 to 6)
+                           normalise.py, motor.py, policy_check.py, motor_fraud.py, motor_route.py, letter.py           (fix pass)
+    graph/               LangGraph state, dependencies, node files, build.py
+    store.py             claim repository on SQLite (per-user filter on every call, except the reviewer lookup)
+  evals/scorecard.py     scorecard metrics over labelled rows (no runner yet)
   tests/               offline pytest; fixtures/ holds the FICTIONAL policy and 4 claims
-  deploy/main.bicep    minimal Azure Container Apps (registry, environment, app, Key Vault reference by name)
+  deploy/main.bicep    Azure Container Apps (registry, environment, app, Key Vault reference by name), one replica
+  deploy/Dockerfile    API image (no key inside)
   requirements.txt, pytest.ini, .env.example
 ```
 
@@ -44,7 +51,13 @@ pip install -r requirements.txt
 
 ## Verify on first install
 
-Nothing has been installed, so these are unchecked. If `pytest` fails on an import, check these paths first: `langgraph.types` (`Command`, `interrupt`), `langgraph.graph` (`StateGraph`, `START`, `END`), `langgraph.checkpoint.base` (`BaseCheckpointSaver`), `langgraph.checkpoint.memory` (`InMemorySaver`), `langchain_core.language_models.fake_chat_models` (`GenericFakeChatModel`), and `langchain_anthropic` (`ChatAnthropic`). Also check that each pinned version in `requirements.txt` exists on PyPI.
+Nothing has been installed, so these are unchecked.
+
+1. `langgraph.types` (`Command`, `interrupt`), `langgraph.graph` (`StateGraph`, `START`, `END`), `langgraph.checkpoint.base`, `langgraph.checkpoint.memory` (`InMemorySaver`) and `langchain_core.language_models.fake_chat_models` (`GenericFakeChatModel`) resolve.
+2. `langgraph.checkpoint.sqlite` (`SqliteSaver`) exists and accepts a `sqlite3` connection in the installed version. `langgraph-checkpoint-sqlite` is pinned as a range (`>=2.0,<4`), not an exact version: check the version that matches `langgraph==1.2.22` and pin it.
+3. `langchain_anthropic` (`ChatAnthropic`) accepts `temperature=0`.
+4. Each pinned version in `requirements.txt` exists on PyPI.
+5. `az bicep build --file deploy/main.bicep` compiles (the offline test only reads the text).
 
 ## Offline tests (no network, no LLM)
 
@@ -52,43 +65,61 @@ Nothing has been installed, so these are unchecked. If `pytest` fails on an impo
 pytest
 ```
 
-The tests use `GenericFakeChatModel` with scripted JSON replies. They do not read `.env`. They cover: exact payable values for the 4 fixture claims, the citation validator (unknown and unretrieved clause ids), each fraud rule, the reviewer gate, resume with a wrong hash, double resume (409), the resume role rules (403 for a non-reviewer, 403 for the claim owner even with the role, 200 for a reviewer), cross-user reads (404), bad model output (one retry, then review), provider timeout (503, no error text leaked), and a static check of the Bicep file.
+Test files and what they cover:
 
-## Live run (later)
+| File | Covers | Phase |
+|---|---|---|
+| `test_money.py`, `test_citations_and_retrieval.py`, `test_fraud.py` | the Trip Buddy-style percentage model, citations, keyword retrieval, labelled extraction, the 3 flag rules | 2 to 5 |
+| `test_graph_flow.py`, `test_api.py` | the 4 fixture claims' paths, the reviewer gate, owner refusal, double resume, wrong hash, 401/403/404/409, provider timeout | 6 to 7 |
+| `test_deploy_bicep.py`, `test_deploy_files.py` | static checks: Key Vault by name, no key in the Dockerfile, policy path | 8 |
+| `test_restart.py` | a waiting claim survives a restart (same-machine simulation) | F1 |
+| `test_normalise.py` | 21/10/2026, 6:40 PM, Rs. 22,500 | F2 |
+| `test_motor.py` | CLM-1001 payable 12,050 and CLM-1010 total loss 239,000 (site worked numbers) | F3 |
+| `test_policy_check.py`, `test_motor_fraud.py`, `test_motor_route.py` | policy issues, fraud points (CLM-1019 = 70), the 25 and 50 bands, the override note | F4 |
+| `test_letter_and_scorecard.py` | letter text, scorecard metrics on 4 fictional rows | F5 |
 
-1. Copy `.env.example` to `.env` and fill in the variable values. The names are `AZURE_HAIKU_ENDPOINT`, `AZURE_HAIKU_MODEL_NAME`, `AZURE_API_KEY`, `POLICY_PATH`.
+The tests use `GenericFakeChatModel` with scripted JSON replies. They do not read `.env`.
+
+## Live run (later, not run)
+
+1. Copy `.env.example` to `.env` and fill in the values. The names are `AZURE_HAIKU_ENDPOINT`, `AZURE_HAIKU_MODEL_NAME`, `AZURE_API_KEY`, `POLICY_PATH`, and optionally `CLAIMSENSE_DB_PATH`.
 2. Start the API: `uvicorn app.main:create_app --factory --port 8000`
-3. Create a claim: `POST /api/claims` with header `X-User-Id: <uuid>` and the body from `tests/fixtures/claims.json` (only the claim fields).
-4. Read the claim as its owner: `GET /api/claims/{claim_id}` shows `review.payload_hash` while it waits. A reviewer cannot read it yet (open issue 3).
-5. Resume as a reviewer: `POST /api/claims/{claim_id}/resume` with headers `X-User-Id: <reviewer uuid>` and `X-User-Roles: reviewer`, and body `{"action": "approve" | "reject", "payload_hash": "..."}`. The same call from the claim owner returns 403.
+3. Create a claim: `POST /api/claims` with `X-User-Id: <uuid>` and the claim fields from `tests/fixtures/claims.json`.
+4. Stop the server and start it again. The waiting claim must still be there (`GET /api/claims/{id}` as its owner).
+5. Read `review.payload_hash` as the owner. Resume as a reviewer: `POST /api/claims/{id}/resume` with `X-User-Id: <reviewer uuid>`, `X-User-Roles: reviewer`, and body `{"action": "approve" | "reject", "payload_hash": "..."}`. The owner's call returns 403.
+6. Teardown (Azure): `az group delete -n <resource-group> --yes` removes everything in the group. Not a script yet (open item 6).
+
+## Fix pass (27 Nov 2026)
+
+- `app/store.py`: rewritten on SQLite with the same method names. Empty `update` is a no-op. Only `status`, `decision` and `payable` can be updated.
+- `app/main.py`: `create_app(db_path=...)`. The claims and the `SqliteSaver` share one file. `CLAIMSENSE_DB_PATH` sets it, default `:memory:` for tests. Fixes the audit bug (`InMemorySaver` lost the restart test).
+- `app/core/llminfo.py`: `temperature=0`.
+- `app/domain/normalise.py`, `motor.py`, `policy_check.py`, `motor_fraud.py`, `motor_route.py`, `letter.py`: new pure modules (site scope, rows 2 to 18, 35).
+- `evals/scorecard.py`: scorecard metrics and wrong answers.
+- `tests/helpers.py`: app imports moved inside functions, so Phase 1 tests collect with only Phase 1 files. Restart test added.
+- `deploy/main.bicep`: `maxReplicas` 1 (one SQLite file). `deploy/Dockerfile` added.
+- `requirements.txt`: `langgraph-checkpoint-sqlite` added.
+- Docs: DESIGN section 0 (scope table, 52 rows: covered 33, added 13, out of scope 6), sections 3, 5, 7, 9, 12, 13; PHASES F1 to F6; ADR-005 to ADR-008.
 
 ## Not built or not tested
 
-- **Streamlit reviewer page:** not built in this batch (optional). Nothing here is tested for a UI.
-- **Persistence:** the repository and checkpointer are in memory. A restart loses claims. Production needs PostgreSQL for both (DESIGN.md section 12, item 7). The restart test reuses the same in-process checkpointer, so it is a simulation only.
-- **Bicep:** not compiled or deployed. The Key Vault role for the app's identity is not in the template: grant "Key Vault Secrets User" on the vault to the app's managed identity, then redeploy if the first deploy cannot read the secret.
-- **Container image:** no Dockerfile in this batch. The image must contain the policy JSON at the `policyPath` parameter's default (`/app/policy.json`).
-- **Live LLM:** never called by the tests. The live quality numbers (decision agreement, clause recall, faithfulness) are not measured yet.
-- **Auth:** `X-User-Id` and `X-User-Roles` are dev stand-ins. Any UUID is accepted, and any caller can send the reviewer role. Production uses Entra ID tokens (DESIGN.md section 12, item 9).
-- **Reviewer read access:** a reviewer cannot read a claim they do not own, so a reviewer screen cannot show the payload hash yet (DESIGN.md section 12, item 8).
-- **Self-review: fixed in the review pass,** for the claim owner's own id. A claimant can still send a second id with the reviewer header, so do not use the code for real decisions until roles come from a validated token (DESIGN.md section 12, items 5 and 9).
+- **Graph wiring:** the new domain modules are not graph nodes yet. The graph still uses the earlier decision (open item 1).
+- **Override note:** `override_needs_note` is tested, but the resume route does not check it yet (open item 2).
+- **PDF intake and reading:** the LLM PDF call, FIR reading and survey table reading are not written. Normalisation is written.
+- **Data pack:** the 19 clauses, 25 policies, 13 garages, prior claims and the 20 labelled claims are not in this repo. The fixtures are 4 fictional claims and 12 fictional clauses.
+- **Scorecard runner:** `evals/scorecard.py` has the metrics, not the command that runs the 20 claims.
+- **Portal:** Streamlit is UI work, out of scope.
+- **Cost check:** the rupee price table is not written. Latency is not measured.
+- **Persistence:** SQLite on one replica. PostgreSQL is design only.
+- **Auth:** `X-User-Id` and `X-User-Roles` are dev headers. Any caller can send any role (DESIGN.md section 12, item 9).
+- **Container and deploy:** the Dockerfile is checked statically, not built. The Bicep is not compiled or deployed. The Key Vault role for the app's identity is not in the template.
 
-## Review pass (26 Nov 2026)
+## Open items
 
-- `app/auth.py`: added `get_current_roles` and `require_reviewer`. Resume needs the `reviewer` role from `X-User-Roles`.
-- `app/api/claims.py`: resume checks the role first, then looks the claim up with `get_for_reviewer`, refuses the owner with 403, and writes under the owner's id. A wrong hash and a double click still return 409.
-- `app/store.py`: added `get_for_reviewer`, the one lookup without an owner filter. It is documented and runs only after the role check.
-- `app/graph/state.py`, `app/graph/nodes_intake.py`: `owner_id` is set at intake from the creating request.
-- `app/graph/nodes_review.py`: `OwnerReviewError` refuses the owner inside the graph too. `finish` writes under `owner_id`, so a reviewer's resume updates the owner's row.
-- `tests/test_api.py`: the cross-user read test now has user A read user B's claim (404). Resume tests use reviewer headers. Added tests for the owner (403, with and without the role), a non-reviewer (403), a reviewer approve and reject (200), and an unknown claim (404).
-- `tests/test_graph_flow.py`, `tests/helpers.py`: resume tests use a reviewer config. Added a graph-level owner refusal test.
-- `docs/DESIGN.md`, `docs/PHASES.md`, `docs/adr/ADR-001`: test names, the LLM call counts (NF1, NF2, section 11), the limits (persistence, Streamlit, roles) and section 12 now match the code.
-
-## Open issues (not fixed here)
-
-1. Persistence is in memory: a restart loses claims and checkpoints.
-2. The Streamlit reviewer page is not built.
-3. A reviewer cannot read a claim they do not own, so the reviewer screen has no payload hash.
+1. Wire `policy_check`, `motor_fraud` (scored), `motor_route` (three queues) and `letter` into the graph (stage 6.2).
+2. Check the override note in `resume_claim` and return 400 without a note.
+3. A reviewer cannot read a claim they do not own, so the reviewer screen has no payload hash (DESIGN.md section 12, item 8).
 4. Roles and user ids come from headers. They are forgeable and are not authentication.
-5. Extraction reads the three money lines only.
-6. Nothing is installed, run or measured: call counts, token prices and LLM behaviour are unchecked, and the pinned versions are unverified.
+5. PDF intake, FIR and survey reading, and the claims list endpoint are not written.
+6. Teardown is a documented command, not a script. The scorecard runner is not written.
+7. Nothing is installed, run or measured: call counts, prices, LLM behaviour and pinned versions are unchecked.

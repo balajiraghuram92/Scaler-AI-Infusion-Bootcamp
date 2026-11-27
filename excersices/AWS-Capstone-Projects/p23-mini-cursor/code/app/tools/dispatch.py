@@ -2,27 +2,25 @@
 
 from __future__ import annotations
 
-from typing import Union
-
 from app.errors import GuardError, ToolError
-from app.schemas import ListFilesCall, ReadFileCall, RunTestsCall, WriteFileCall
+from app.schemas import AgentAction, FindFilesCall, ListFilesCall, ReadFileCall, RunCommandCall, WriteFileCall
 from app.state import ToolContext
-from app.tools.files import list_files, read_file, write_file
-from app.tools.runner import run_tests
-
-ToolCall = Union[ListFilesCall, ReadFileCall, WriteFileCall, RunTestsCall]
+from app.tools.commands import run_command
+from app.tools.files import find_files, list_files, read_file, write_file
 
 
-def execute(ctx: ToolContext, action: ToolCall) -> str:
+def execute(ctx: ToolContext, action: AgentAction) -> str:
     try:
         if isinstance(action, ListFilesCall):
             return list_files(ctx.ws, action.args.path)
         if isinstance(action, ReadFileCall):
             return read_file(ctx, action.args.path)
+        if isinstance(action, FindFilesCall):
+            return find_files(ctx.ws, action.args.pattern)
         if isinstance(action, WriteFileCall):
             return write_file(ctx, action.args.path, action.args.content)
-        if isinstance(action, RunTestsCall):
-            return run_tests(ctx)
+        if isinstance(action, RunCommandCall):
+            return run_command(ctx, action.args.command)
         raise TypeError(f"no tool for {type(action).__name__}")
     except GuardError as exc:
         ctx.log.refusals.append(f"{action.tool}: {exc}")

@@ -28,3 +28,15 @@ def test_blank_user_id_is_rejected():
         store.put("", "note")
     with pytest.raises(ValueError, match="user_id is required"):
         store.recent("")
+
+
+def test_only_the_newest_notes_are_kept_per_user():
+    store = InMemoryEpisodicStore(max_notes=3)
+    for i in range(5):
+        store.put("user-a", f"note {i}")
+    assert store.recent("user-a", limit=10) == ["note 2", "note 3", "note 4"]
+
+
+def test_max_notes_must_be_positive():
+    with pytest.raises(ValueError, match="max_notes"):
+        InMemoryEpisodicStore(max_notes=0)

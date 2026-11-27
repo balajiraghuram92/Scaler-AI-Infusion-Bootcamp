@@ -1,0 +1,8 @@
+{
+  "_note": "FICTIONAL quiz items for offline tests. The answer key is server side only.",
+  "questions": [
+    {"question_id": "Q-001", "lesson_id": "L-001", "level": "beginner", "prompt": "1/2 + 1/3 equals ___ (lowest terms)", "choices": ["5/6", "2/5", "1/6"], "answer": "5/6"},
+    {"question_id": "Q-002", "lesson_id": "L-001", "level": "beginner", "prompt": "The common denominator of 1/4 and 1/6 is ___", "choices": ["12", "24", "10"], "answer": "12"},
+    {"question_id": "Q-003", "lesson_id": "L-002", "level": "beginner", "prompt": "2/4 is equivalent to 1/___", "choices": ["2", "4", "8"], "answer": "2"}
+  ]
+}

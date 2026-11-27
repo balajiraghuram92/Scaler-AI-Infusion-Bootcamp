@@ -1,6 +1,7 @@
-"""Settings from environment variables (names listed in .env.example) and the style guide loader.
+"""Settings from environment variables (names listed in .env.example), profile loaders and fixed limits.
 
-The round count and the edit cap are constants on purpose: environment variables must not raise them.
+NOVA_ROUNDS, MAX_SCRAPES, RELEVANCE_MIN and REVIEW_CAP are constants on purpose: environment variables must not
+raise them. MAX_EDITS is configurable within 1 to 5 (the site asks for a configurable review loop, default 3).
 """
 
 from __future__ import annotations
@@ -12,7 +13,10 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 NOVA_ROUNDS = 3
-MAX_EDITS = 2
+MAX_SCRAPES = 5
+RELEVANCE_MIN = 0.15
+REVIEW_CAP = 5
+REQUIRED_PROFILES = ("character", "article", "structure", "mechanics", "terminology", "tonality")
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _TRUE = {"1", "true", "yes", "on"}
 
@@ -25,14 +29,13 @@ def _env(name: str, default: str = "") -> str:
 class Settings:
     max_source_age_days: int = 365
     max_results: int = 5
+    max_edits: int = 3
     allowlist: frozenset[str] = frozenset()
-    fetch_enabled: bool = False
+    fetch_enabled: bool = True
     search_provider: str = "tavily"
     appinsights_connection: str = field(default="", repr=False)
-
-
-def style_guide_path() -> str:
-    return _env("STYLE_GUIDE_PATH")
+    trace_file: str = ""
+    examples_dir: str = ""
 
 
 def load_settings() -> Settings:
@@ -42,20 +45,51 @@ def load_settings() -> Settings:
     )
     if not domains:
         raise ValueError("TRUSTED_DOMAINS is empty. Set a comma-separated allowlist in .env.")
+    max_edits = int(_env("MAX_EDITS", "3"))
+    if not 1 <= max_edits <= 5:
+        raise ValueError("MAX_EDITS must be between 1 and 5.")
     return Settings(
         max_source_age_days=int(_env("MAX_SOURCE_AGE_DAYS", "365")),
         max_results=int(_env("MAX_RESULTS", "5")),
+        max_edits=max_edits,
         allowlist=domains,
-        fetch_enabled=_env("FETCH_ENABLED", "false").lower() in _TRUE,
+        fetch_enabled=_env("FETCH_ENABLED", "true").lower() in _TRUE,
         search_provider=_env("SEARCH_PROVIDER", "tavily").lower(),
         appinsights_connection=_env("APPLICATIONINSIGHTS_CONNECTION_STRING"),
+        trace_file=_env("TRACE_FILE"),
+        examples_dir=_env("EXAMPLES_DIR"),
     )
 
 
-def load_style_guide(path: str) -> str:
+def profiles_path() -> str:
+    return _env("PROFILES_DIR")
+
+
+def load_profiles(path: str) -> dict[str, str]:
+    """Read the six required profiles (<name>.md) from a folder. Fails fast on a missing folder or file."""
     if not path:
-        raise ValueError("STYLE_GUIDE_PATH is not set. Point it at your style guide file.")
-    file_path = Path(path)
-    if not file_path.is_file():
-        raise ValueError(f"Style guide not found at {path}.")
-    return file_path.read_text(encoding="utf-8")
+        raise ValueError("PROFILES_DIR is not set. Point it at the folder with the six profile files.")
+    folder = Path(path)
+    if not folder.is_dir():
+        raise ValueError(f"Profiles folder not found at {path}.")
+    missing = [name for name in REQUIRED_PROFILES if not (folder / f"{name}.md").is_file()]
+    if missing:
+        raise ValueError(f"Missing profile file(s): {', '.join(missing)}.")
+    return {name: (folder / f"{name}.md").read_text(encoding="utf-8") for name in REQUIRED_PROFILES}
+
+
+def profiles_block(profiles: dict[str, str]) -> str:
+    """Wrap each profile in a named tag so the writer and the reviewer cite the same rule names."""
+    return "\n\n".join(
+        f'<profile name="{name}">\n{text.strip()}\n</profile>' for name, text in profiles.items()
+    )
+
+
+def load_examples(path: str) -> list[str]:
+    """Example articles for style. An empty path means no examples (optional)."""
+    if not path:
+        return []
+    folder = Path(path)
+    if not folder.is_dir():
+        raise ValueError(f"Examples folder not found at {path}.")
+    return [item.read_text(encoding="utf-8") for item in sorted(folder.glob("*.md"))]

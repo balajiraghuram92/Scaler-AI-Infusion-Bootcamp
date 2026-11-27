@@ -1,4 +1,7 @@
-"""Settings loaded from environment variables. Missing required values fail at startup."""
+"""Settings loaded from environment variables. Missing required values fail at startup.
+
+Secrets (API keys) are read by core/llminfo.py and never stored here, so repr(Settings) is safe to log.
+"""
 
 import os
 from collections.abc import Mapping
@@ -8,6 +11,23 @@ from decimal import Decimal, InvalidOperation
 from dotenv import load_dotenv
 
 REQUIRED = ("DATABASE_URL", "LLM_PROVIDER", "LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL")
+
+# Field name -> environment variable, for every setting that must be greater than zero.
+POSITIVE_SETTINGS = {
+    "max_output_tokens": "MAX_OUTPUT_TOKENS",
+    "daily_cap_paise": "DAILY_LLM_CAP_PAISE",
+    "content_ttl_seconds": "CONTENT_TTL_SECONDS",
+    "pointer_ttl_seconds": "POINTER_TTL_SECONDS",
+    "outcome_ttl_seconds": "OUTCOME_TTL_SECONDS",
+    "retry_attempts": "RETRY_ATTEMPTS",
+    "breaker_failure_threshold": "BREAKER_FAILURE_THRESHOLD",
+    "breaker_cooldown_seconds": "BREAKER_COOLDOWN_SECONDS",
+    "job_batch_size": "JOB_BATCH_SIZE",
+    "sync_generation_max": "SYNC_GENERATION_MAX",
+    "playlist_min_items": "PLAYLIST_MIN_ITEMS",
+    "playlist_max_items": "PLAYLIST_MAX_ITEMS",
+    "playlist_ttl_seconds": "PLAYLIST_TTL_SECONDS",
+}
 
 
 @dataclass(frozen=True)
@@ -22,17 +42,28 @@ class Settings:
     pointer_ttl_seconds: float = 300.0
     outcome_ttl_seconds: float = 30.0
     reviewer_ids: frozenset[str] = frozenset()
+    small_model: str = ""  # LLM_SMALL_MODEL: same provider, cheaper model for simple tasks
+    backup_provider: str = ""  # LLM_BACKUP_PROVIDER set means a backup provider is configured
+    retry_attempts: int = 3
+    retry_base_seconds: float = 0.5
+    breaker_failure_threshold: int = 5
+    breaker_cooldown_seconds: float = 30.0
+    job_batch_size: int = 10
+    sync_generation_max: int = 5
+    playlist_refill_below: int = 5
+    playlist_min_items: int = 20
+    playlist_max_items: int = 30
+    playlist_ttl_seconds: float = 86_400.0
 
     def __post_init__(self) -> None:
-        if self.max_output_tokens <= 0:
-            raise ValueError("MAX_OUTPUT_TOKENS must be positive")
-        if self.daily_cap_paise <= 0:
-            raise ValueError("DAILY_LLM_CAP_PAISE must be positive")
+        # Error messages name the environment variable, because that is what the operator edits.
+        for field, env_name in POSITIVE_SETTINGS.items():
+            if getattr(self, field) <= 0:
+                raise ValueError(f"{env_name} must be positive")
         if self.input_paise_per_1k < 0 or self.output_paise_per_1k < 0:
-            raise ValueError("token prices must not be negative")
-        for name in ("content_ttl_seconds", "pointer_ttl_seconds", "outcome_ttl_seconds"):
-            if getattr(self, name) <= 0:
-                raise ValueError(f"{name} must be positive")
+            raise ValueError("PRICE_*_PAISE_PER_1K must not be negative")
+        if self.playlist_min_items > self.playlist_max_items:
+            raise ValueError("PLAYLIST_MIN_ITEMS must not exceed PLAYLIST_MAX_ITEMS")
 
 
 def _get(env: Mapping[str, str], name: str) -> str:
@@ -47,6 +78,16 @@ def _int(env: Mapping[str, str], name: str, default: int) -> int:
         return int(raw)
     except ValueError as exc:
         raise ValueError(f"{name} must be an integer, got {raw!r}") from exc
+
+
+def _float(env: Mapping[str, str], name: str, default: float) -> float:
+    raw = _get(env, name)
+    if not raw:
+        return default
+    try:
+        return float(raw)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be a number, got {raw!r}") from exc
 
 
 def _dec(env: Mapping[str, str], name: str, default: str) -> Decimal:
@@ -76,4 +117,16 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         output_paise_per_1k=_dec(env, "PRICE_OUTPUT_PAISE_PER_1K", "44"),
         daily_cap_paise=_int(env, "DAILY_LLM_CAP_PAISE", 50_000),
         reviewer_ids=reviewers,
+        small_model=_get(env, "LLM_SMALL_MODEL"),
+        backup_provider=_get(env, "LLM_BACKUP_PROVIDER"),
+        retry_attempts=_int(env, "RETRY_ATTEMPTS", 3),
+        retry_base_seconds=_float(env, "RETRY_BASE_SECONDS", 0.5),
+        breaker_failure_threshold=_int(env, "BREAKER_FAILURE_THRESHOLD", 5),
+        breaker_cooldown_seconds=_float(env, "BREAKER_COOLDOWN_SECONDS", 30.0),
+        job_batch_size=_int(env, "JOB_BATCH_SIZE", 10),
+        sync_generation_max=_int(env, "SYNC_GENERATION_MAX", 5),
+        playlist_refill_below=_int(env, "PLAYLIST_REFILL_BELOW", 5),
+        playlist_min_items=_int(env, "PLAYLIST_MIN_ITEMS", 20),
+        playlist_max_items=_int(env, "PLAYLIST_MAX_ITEMS", 30),
+        playlist_ttl_seconds=_float(env, "PLAYLIST_TTL_SECONDS", 86_400.0),
     )

@@ -34,6 +34,6 @@ def _run_tool(tool: BaseTool, action: ToolAction) -> str:
     """Run the retriever. A bad name or year becomes an observation the model can read and correct."""
     try:
         value = tool.invoke({"name": action.name, "year": action.year})
-    except KeyError as exc:  # lookup_ratio raises KeyError for an unknown name or year
+    except (KeyError, ValueError) as exc:  # KeyError: unknown name or year; ValueError: malformed year (guards.py)
         return f"error: {exc.args[0]}"
     return f"{action.name} {action.year} = {value}"

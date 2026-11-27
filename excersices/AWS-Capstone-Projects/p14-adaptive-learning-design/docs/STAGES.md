@@ -1,18 +1,20 @@
 # p14 Adaptive learning app: tutoring stages
 
+Rewritten 27 Nov 2026 (fix pass). Line numbers are from the reference `code/` as it stands after the fix pass. The learner's file will differ, so the tutor matches by function name first and uses the line only as a pointer.
+
 How to use: one stage per tutoring turn group. Do the stages in order. Never skip "Learner writes" or "Review checklist".
 Learner folder: `excersices/Capstone-Practice/p14-adaptive-learning-design/`. Reference: `excersices/AWS-Capstone-Projects/p14-adaptive-learning-design/code/`. Design: `excersices/AWS-Capstone-Projects/p14-adaptive-learning-design/docs/`.
 
 Test rules for every stage:
 - The files in reference `code/tests/` are the spec. Copy a test file unchanged into the learner's `tests/` when a Verify step says so. Never edit a test to make it pass.
-- Do not copy `tests/conftest.py` until Phase 4 is done. The reference conftest imports `app.container`, `app.main` and `tests.fakes` (reference lines 11-17), so no test under `tests/` collects until the whole app exists. Until then, a stub conftest with only the `settings` fixture (reference lines 20-26) and the `sf` fixture (reference lines 43-49) and their imports is enough.
-- `tests/test_cost_cap.py` imports `app.main` (line 15) and the `client` fixture needs the routers, so cap tests that use the API run only after Stage 3.2.
+- Copy `tests/conftest.py`, `tests/fakes.py`, `tests/helpers.py` and `tests/fixtures/` at Stage 1.2. They import later-phase code only inside fixtures, so each phase's tests collect on their own.
+- `app/main.py` gets one `include_router` line per phase (Stage 5.2, 6.1, 7.2, 9.3, 10.2, 11.2). Until then, a test that needs the API is not run.
 
-## Module warm-up (once, before Phase 1)
+## Module warm-up (once, before Phase 0)
 Ask these one at a time. Wait for the learner's answer before the answer key.
 
 1. Why does `load_settings` raise at startup instead of at the first request?
-<details><summary>Answer key (tutor only)</summary>A missing DATABASE_URL or LLM setting is a deploy failure, not a 500 on a learner's first read. Fail fast, and name the missing variables.</details>
+<details><summary>Answer key (tutor only)</summary>A missing DATABASE_URL or LLM setting is a deploy failure, not a 500 on a learner's first read. Fail fast, and name the missing variables but never their values.</details>
 
 2. Why is the daily spend cap computed with `Decimal` and rounded up, not with float?
 <details><summary>Answer key (tutor only)</summary>Float rounding can under-charge (34.5 can become 34.4999...). Decimal gives exact decimal arithmetic. Rounding up means the cap is never exceeded because of rounding.</details>
@@ -20,972 +22,1135 @@ Ask these one at a time. Wait for the learner's answer before the answer key.
 3. Why does `latest_approved_version` filter `status == 'approved'` in SQL, when the cache already holds only approved versions?
 <details><summary>Answer key (tutor only)</summary>A cache bug or a stale pointer must not leak pending text. The SQL filter is the last line of defence, and it is the test that proves it (DESIGN section 9, "Pending text served").</details>
 
-4. Why is learner identity a header and not a body field? What does `extra="forbid"` add?
-<details><summary>Answer key (tutor only)</summary>Identity comes from the caller, never from the content the caller can edit. `X-User-Id` is a stand-in for a validated token here, and production must replace it. `extra="forbid"` turns a body `learner_id` into a 422, so a forged value is rejected instead of silently ignored.</details>
+4. Why does the LLM never choose a learner id, a cost, or the question to grade?
+<details><summary>Answer key (tutor only)</summary>Anything the model writes is text, and text can be wrong or hostile. Ids come from the request header or the server's own data, costs from plain Python, and the grader's verdict from a deterministic check. The model may only write words.</details>
 
 ## Phase 0: Scaffold and config (extra)
-Delivers: `Settings` with fail-fast validation, `get_llm` and `enquire_llm`, and an app factory with `/health`. Done when: `pytest tests/test_config.py` passes; `load_settings({})` raises `ValueError` naming `DATABASE_URL`; `GET /health` returns 200.
+Delivers: `Settings` with fail-fast validation, and `get_llm`. Done when: `pytest tests/test_config.py` passes (9 tests).
 
-### Stage 0.1: Fail-fast settings and the LLM factory
-1. **Goal:** `load_settings` and `get_llm` fail with a clear `ValueError` before any call, and `tests/test_config.py` passes (7 tests).
-2. **Files the learner creates or edits:** `app/__init__.py` (empty), `app/config.py`, `app/core/__init__.py` (empty), `app/core/llminfo.py`, `tests/__init__.py` (empty), `pytest.ini` (copy unchanged), `requirements.txt` (copy, then install). Copy `tests/test_config.py` unchanged. Do not copy `conftest.py` yet.
-3. **Reference:** `code/app/config.py:10-79` (REQUIRED 10, Settings 13-35, helpers 38-57, load_settings 60-79, reviewer parse 70); `code/app/core/llminfo.py:16-43` (`_env` 16-17, `get_llm` 20-38, `enquire_llm` 41-43); `code/tests/test_config.py:8-57`.
-4. **Concepts to look up:** `dataclasses.dataclass(frozen=True)`, `__post_init__`, `collections.abc.Mapping`, `decimal.Decimal` and `InvalidOperation`, `dotenv.load_dotenv`, `str.removesuffix`, `langchain_anthropic.ChatAnthropic`, `langchain_openai.ChatOpenAI`, `langchain_core.language_models.BaseChatModel`, `ainvoke`.
+### Stage 0.1: Fail-fast settings
+1. **Goal:** `load_settings` raises `ValueError` naming each missing or bad variable, and never a value.
+2. **Files the learner creates or edits:** `app/config.py`.
+3. **Reference:** `code/app/config.py:13-31` (REQUIRED and POSITIVE_SETTINGS, the names), `34-66` (`Settings` and `__post_init__`), `101-132` (`load_settings`).
+4. **Concepts to look up:** `dataclasses.dataclass(frozen=True)`, `Decimal`, `InvalidOperation`, `dotenv.load_dotenv`, `Mapping`.
 5. **Concept questions before coding:**
-   a. Why does `load_settings` accept a mapping, and read `.env` only when the mapping is None?
-   <details><summary>Answer key (tutor only)</summary>Tests pass a dict and never touch files or the real environment. Production passes nothing and gets the environment plus `.env`.</details>
-   b. Why does `get_llm` check four names before it builds any client?
-   <details><summary>Answer key (tutor only)</summary>A half-configured client fails later with an opaque auth error. Checking first names what is missing.</details>
-   c. Why does `Settings` hold no API key?
-   <details><summary>Answer key (tutor only)</summary>Settings can be printed, logged or put in a traceback. The key is read only where the client is built (`test_config.py:34-36`).</details>
+   a. Why map each field to its environment name (POSITIVE_SETTINGS) instead of using the field name in the error?
+   <details><summary>Answer key (tutor only)</summary>The operator edits `.env`, so the error must name the variable they type. The field name is for code readers.</details>
+   b. Why is `Settings` frozen, and why does it hold no API key?
+   <details><summary>Answer key (tutor only)</summary>A frozen value cannot change after startup. Keeping keys out means `repr(settings)` is safe in a log.</details>
+   c. What should happen when `PLAYLIST_MIN_ITEMS` is larger than `PLAYLIST_MAX_ITEMS`?
+   <details><summary>Answer key (tutor only)</summary>Fail at startup with a message naming both variables. A playlist that can never be valid is a deploy error.</details>
 6. **Pseudocode:**
-   1. Declare `REQUIRED` as a tuple of the five names: DATABASE_URL, LLM_PROVIDER, LLM_BASE_URL, LLM_API_KEY, LLM_MODEL.
-   2. Frozen dataclass `Settings`: database URL, LLM model, max output tokens (600), input and output prices per 1,000 tokens as Decimal (9 and 44), daily cap in paise (50,000), three TTLs as floats (3600, 300, 30), reviewer ids as a frozenset.
-   3. `__post_init__`: raise ValueError naming the setting for a non-positive token limit or cap, a negative price, or a non-positive TTL.
-   4. Helpers `_get`, `_int`, `_dec`: strip the value; empty means the default; a bad number raises ValueError naming the variable and the raw value, never a secret.
-   5. `load_settings(env=None)`: if env is None call `load_dotenv()` and use `os.environ`. Collect every missing REQUIRED name and raise one ValueError listing all of them. Split REVIEWER_IDS on commas, strip, drop empties.
-   6. `get_llm(max_tokens=600)`: read the four LLM names; if any is empty raise ValueError "LLM config missing". For provider `anthropic` return `ChatAnthropic` with the base URL minus `/v1/messages`. For `openai` return `ChatOpenAI`. Anything else raises ValueError listing the allowed providers.
-   7. `async enquire_llm(llm, prompt)`: `await llm.ainvoke(prompt)` and return the whole message, so the caller can read usage.
-7. **Learner writes:**
-   - The `REQUIRED` tuple, five names, in this order.
-   - `Settings` with the field names and defaults in reference lines 14-24.
-   - `Settings.__post_init__` with the checks in reference lines 27-35.
-   - `_get(env, name)`, `_int(env, name, default)`, `_dec(env, name, default)`.
-   - `load_settings(env=None) -> Settings`.
-   - `get_llm(max_tokens: int = 600) -> BaseChatModel`, then `async enquire_llm(llm, prompt) -> AIMessage`.
+   1. Define the required names as a tuple.
+   2. Define a map from each positive field to its environment name.
+   3. In `__post_init__`, loop over the map and raise `ValueError` with the environment name when a value is not positive.
+   4. Check that prices are not negative and that the playlist minimum does not exceed the maximum.
+   5. `load_settings`: load `.env` when no mapping is passed; collect the missing required names; raise one error listing them; read each optional value with a typed helper that names the variable on a bad parse.
+7. **Learner writes:** the `REQUIRED` tuple; `POSITIVE_SETTINGS`; the `Settings` dataclass with its defaults; `__post_init__`; the `_get`, `_int`, `_float` and `_dec` helpers; `load_settings`.
 8. **Review checklist (tutor):**
-   - The missing-settings error names every missing variable in one message, and prints no values.
-   - The missing check runs before any `_int` or `_dec` parse.
-   - `REVIEWER_IDS="rev-a, rev-b ,"` gives `{"rev-a", "rev-b"}`.
-   - `_dec` builds Decimal from the string, never from a float.
-   - `Settings` is frozen, and no field holds the API key.
-   - `get_llm` raises before it constructs any client when a value is empty.
-   - The anthropic branch removes `/v1/messages`, not `/v1`.
+   - Every error message names an environment variable, never a value.
+   - `load_settings({})` raises with `DATABASE_URL` in the message.
+   - `_int` and `_float` return the default for an empty string and raise `ValueError` for junk.
+   - The dataclass is `frozen=True`, and no API key field exists.
+   - `playlist_min_items > playlist_max_items` is rejected.
+   - `retry_base_seconds` is allowed to be 0 (the tests depend on it).
 9. **Common mistakes:**
-   - `os.getenv(name).strip()` with no `or ""`: None crashes. Spot: `_get` has no default.
-   - `Decimal(0.009)` from a float: the value is not exact. Spot: `Decimal(` with a float argument.
-   - Logging the LLM key while debugging. Spot: any `print` or log line that reads `LLM_API_KEY`.
-   - Calling `load_dotenv()` in tests without monkeypatch. `load_dotenv` does not override existing variables, so an empty value set by the test sticks. Spot: `test_get_llm_fails_fast_without_config` fails only on a machine with a `.env`.
-10. **Verify:** from the learner folder run `pytest tests/test_config.py -q`. Pass looks like `7 passed`. Run this before copying conftest.py.
-11. **Known reference issues:** `code/app/config.py:18-19` and `code/.env.example:16-17` hold price assumptions, not a quoted price list. `code/app/core/llminfo.py:11` calls `load_dotenv()` at import time. The README has no "Verify on first install" list, although the AWS index says every README has one.
+   - Printing the value in an error message. Spot: a key or a URL with a password appears in the message.
+   - Checking required names with `os.environ` instead of the passed mapping. Spot: the tests cannot pass a mapping.
+   - Using `float(raw or 0)`. Spot: an empty value silently becomes zero, which for a cap means "block everything".
+10. **Verify:** from the learner folder, `pytest tests/test_config.py -q` should pass the settings tests. The `get_llm` tests need Stage 0.2.
+11. **Known reference issues:** none for this stage.
 12. **Recall questions after the stage:**
 <details><summary>Answer points (tutor only)</summary>
-1. Why one ValueError with every missing name? Points: one fix cycle for the learner; names only, never values.
-2. What does `frozen=True` protect? Points: settings cannot change after load, so a cap cannot be changed in the middle of a run.
-3. Why does `get_llm` check before building the client? Points: a clear error at the boundary; the provider SDK's error would be opaque.
+1. Why fail fast? Points: a deploy error must not become a request error.
+2. Why map to env names? Points: the operator edits the env file, not the code.
+3. Why no key in Settings? Points: `repr` is logged; a key must never reach a log.
 </details>
-13. **Done when:** `pytest tests/test_config.py -q` shows 7 passed, and the learner can explain why `get_llm` checks before building.
+13. **Done when:** `test_missing_required_settings_fail_fast`, `test_zero_daily_cap_is_rejected` and `test_non_numeric_price_is_rejected` pass.
 
-### Stage 0.2: App factory and health route
-1. **Goal:** `uvicorn app.main:app` serves `GET /health` with `{"status": "ok"}`, and no DB or LLM is touched at import.
-2. **Files the learner creates or edits:** `app/main.py`.
-3. **Reference:** `code/app/main.py:15-26` (factory and lifespan shell; skip the `build_container` line 19 and the dispose line 24 for now), `code/app/main.py:33-37` (health and return), `code/app/main.py:40` (module-level `app`). The routers at lines 10-12 and 29-31 come in Phases 3, 5 and 6.
-4. **Concepts to look up:** `fastapi.FastAPI(title=...)`, `@app.get`, `contextlib.asynccontextmanager`, FastAPI lifespan, `app.state`, `uvicorn app.main:app`.
+### Stage 0.2: The LLM factory
+1. **Goal:** `get_llm` returns a chat model for the named prefix, or raises `ValueError` with the names of the missing variables.
+2. **Files the learner creates or edits:** `app/core/llminfo.py`.
+3. **Reference:** `code/app/core/llminfo.py:24-43` (`get_llm`), `46-48` (`enquire_llm`).
+4. **Concepts to look up:** `langchain_anthropic.ChatAnthropic`, `langchain_openai.ChatOpenAI`, `str.removesuffix`, `os.getenv`, `BaseChatModel`.
 5. **Concept questions before coding:**
-   a. Why an app factory when a module-level `app` would also run?
-   <details><summary>Answer key (tutor only)</summary>Tests inject a fake container into a fresh app (`code/tests/conftest.py:52-57`). No global state is shared between tests.</details>
-   b. What does the module-level `app = create_app()` do at import time?
-   <details><summary>Answer key (tutor only)</summary>It builds the app object only. The lifespan that builds the container runs at server start, not import (`code/app/main.py:40`).</details>
-   c. Why should `/health` make no DB or LLM call?
-   <details><summary>Answer key (tutor only)</summary>Liveness must answer even when the database or the provider is down. Otherwise the platform restarts a healthy process.</details>
+   a. Why does `get_llm` take a `prefix` argument instead of reading only `LLM_*`?
+   <details><summary>Answer key (tutor only)</summary>The backup provider (`LLM_BACKUP_*`) uses the same code with another prefix. One factory, two configurations, no copy-paste.</details>
+   b. Why does a missing value raise, rather than return a stub model?
+   <details><summary>Answer key (tutor only)</summary>A stub answer looks like a real generation and gets reviewed as one. AGENTS.md forbids hard-coded fallbacks for LLM calls.</details>
 6. **Pseudocode:**
-   1. `create_app(container=None)` returns a new FastAPI object with a title.
-   2. Define a lifespan context manager. In this phase it only yields.
-   3. Add a `/health` route that returns a dict with key `status` and value `ok`.
-   4. Return the app. At module level, `app = create_app()`.
-7. **Learner writes:**
-   - `create_app(container: Container | None = None) -> FastAPI`. Keep the `Container` import out until Phase 1, and type the parameter as `object | None` until then.
-   - The `lifespan` function that yields only.
-   - `async def health()` returning the dict.
-   - The module-level `app`.
+   1. Read `{prefix}_PROVIDER`, `_BASE_URL`, `_API_KEY`, and the model from the argument or `{prefix}_MODEL`.
+   2. If any is empty, raise `ValueError` naming all four variables for that prefix.
+   3. Branch on the provider name (lower-cased): build the Anthropic or OpenAI-compatible client.
+   4. Otherwise raise `ValueError` naming the unknown provider.
+7. **Learner writes:** `_env`, `get_llm(max_tokens, prefix, model)`, `enquire_llm`.
 8. **Review checklist (tutor):**
-   - `/health` is `async` and returns exactly `{"status": "ok"}`.
-   - `/health` makes no DB or LLM call.
-   - `create_app` returns a new app each call, with no module state changed.
-   - No router module is imported before it exists.
-   - The lifespan has no side effects yet.
+   - The error lists all four variables for the chosen prefix.
+   - The Anthropic branch strips a trailing `/v1/messages` from the base URL.
+   - The unknown-provider error says `Unknown LLM_PROVIDER` for the default prefix (the test matches that text).
+   - `enquire_llm` returns the whole message, so the caller can read `usage_metadata`.
 9. **Common mistakes:**
-   - Importing `routes_lessons` before the file exists. Spot: `ModuleNotFoundError` at `uvicorn` start.
-   - Making `/health` depend on the container. Spot: 500 on health when no container is set.
-   - Calling `build_container` at import. Spot: the server connects to the database just by importing the module.
-10. **Verify:** from the learner folder run `uvicorn app.main:app --port 8000`, then `curl -s localhost:8000/health`. Pass looks like `{"status":"ok"}`.
-11. **Known reference issues:** `code/app/main.py:40` runs `create_app()` at import. That is harmless in this stage, but the reference lifespan (lines 16-24) builds the container from the environment, so a server start without a `.env` fails. That is intended, and it is covered in Phase 9.
+   - Forgetting `.rstrip("/")` on the base URL. Spot: double slashes in the request path.
+   - Reading the API key into a module constant at import time. Spot: a test that sets the env later sees the old value.
+10. **Verify:** `pytest tests/test_config.py -q`. All nine tests pass, including `test_get_llm_fails_fast_without_config` and `test_unknown_provider_is_rejected`.
+11. **Known reference issues:** `llminfo.py` calls `load_dotenv()` at import. It does not override variables that are already set, so a test that sets `""` keeps its value. This is intended.
 12. **Recall questions after the stage:**
 <details><summary>Answer points (tutor only)</summary>
-1. Why does health not need `.env`? Points: no container in this phase; the lifespan that reads settings does not exist yet.
-2. What runs at import, and what runs at startup? Points: import builds the app object; startup (lifespan) builds resources.
-3. Why keep the factory when the app is one object? Points: tests need a fresh app around a fake container.
+1. Why one prefix argument? Points: one factory serves the primary and the backup.
+2. Why raise instead of stub? Points: a stub reads like a real generation and gets reviewed.
+3. What does `enquire_llm` return and why? Points: the whole message, for usage metadata and the retry count.
 </details>
-13. **Done when:** `curl` returns `{"status":"ok"}` on a running server.
-
-**Phase 0 end**
-- **Evidence Ledger prompt:** ask the learner to list *Ran & Passed* (`pytest tests/test_config.py`, uvicorn and curl), *Read statically* (the `get_llm` branches, since no live provider was called) and *Untested* (any live LLM call, and the lifespan).
-- **Senior interview questions** (critique the answers bluntly; "for security" alone is not an answer):
-  1. Why fail at startup rather than at the first request? <details><summary>Hint (tutor only)</summary>A missing secret is a deploy failure, not a 500 for a learner.</details>
-  2. Why keep the API key out of `Settings`? <details><summary>Hint (tutor only)</summary>Logs, reprs and tracebacks. Read the key where the client is built.</details>
-  3. Why one `get_llm` for Anthropic and an OpenAI-compatible endpoint? <details><summary>Hint (tutor only)</summary>The rest of the code takes a BaseChatModel. Changing provider is configuration (ADR-002: injected LLM).</details>
-  4. Why an app factory? <details><summary>Hint (tutor only)</summary>Tests inject a fake container, and nothing runs at import.</details>
+13. **Done when:** all of `tests/test_config.py` passes.
 
 ## Phase 1: Data model and catalogue (extra)
-Delivers: seven SQLAlchemy tables, the container, and a fixture seed. Done when: `build_container` creates tables on SQLite, the seed loads 3 lessons and 2 learners, and a duplicate `(lesson_id, level, version)` raises IntegrityError (`test_generator.py::test_seed_and_unique_version_key`, which runs once conftest is in place).
+Delivers: the SQLAlchemy tables and the seed loader. Done when: `pytest tests/test_models.py` passes (seed loads 3 lessons and 2 learners; a duplicate version key raises).
 
-### Stage 1.1: Engine, constants and the seven tables
-1. **Goal:** the seven tables exist on SQLite, with the unique version key and the lookup indexes.
+### Stage 1.1: Constants, exceptions and the core tables
+1. **Goal:** the tables exist on SQLite, and the constants and exceptions the rest of the code imports are defined.
 2. **Files the learner creates or edits:** `app/db.py`, `app/domain.py`, `app/models.py`.
-3. **Reference:** `code/app/db.py:7-20` (Base 7-8, make_engine 11-16, session factory 19-20); `code/app/domain.py:6-31` (constants 6-11, utc_now 14-15, LessonBrief 18-23, exceptions 26-31); `code/app/models.py:12-87` (Learner 12-18, Concept 21-26, Lesson 29-36, LessonVariant 39-56, ProgressEvent 59-68, ReviewDecision 71-79, LlmSpendDaily 82-87).
-4. **Concepts to look up:** `DeclarativeBase`, `Mapped`, `mapped_column`, `UniqueConstraint`, `Index`, `create_engine(pool_pre_ping=True)`, `sessionmaker(expire_on_commit=False)`, `DateTime(timezone=True)`.
+3. **Reference:** `code/app/domain.py:6-18` (states), `21-23` (`utc_now`), `26-43` (`LessonBrief`, the exceptions); `code/app/models.py:12-57` (learners, concepts, lessons, `LessonVariant`), `60-89` (progress, reviews, spend); `code/app/db.py` (whole file).
+4. **Concepts to look up:** `DeclarativeBase`, `Mapped`, `mapped_column`, `UniqueConstraint`, `Index`, `sessionmaker(expire_on_commit=False)`.
 5. **Concept questions before coding:**
-   a. Why is `version` part of the unique key, not just `(lesson_id, level)`?
-   <details><summary>Answer key (tutor only)</summary>Each version is a new immutable row. The constraint makes two writers (batch job and API) fail on the same number, so only one row survives.</details>
-   b. Why `expire_on_commit=False`?
-   <details><summary>Answer key (tutor only)</summary>The code reads attributes after the session closes (for example `record_progress` returns `event.event_id`, `progress.py:32`). Without the flag, that read raises a detached-instance error.</details>
-   c. Why index `(lesson_id, level, status)`?
-   <details><summary>Answer key (tutor only)</summary>The pointer query filters on exactly those three columns (`repository.py:27-35`).</details>
+   a. Why does the variant table have a unique key on `(lesson_id, level, version)`?
+   <details><summary>Answer key (tutor only)</summary>Two writers (the batch and the API on a miss) must not both take the same version number. The database refuses the second insert, so no duplicate version can exist.</details>
+   b. Why is `progress_events` written but never updated?
+   <details><summary>Answer key (tutor only)</summary>An append-only log keeps the history and avoids lost updates. "Completed" is derived by query.</details>
+   c. Why `expire_on_commit=False`?
+   <details><summary>Answer key (tutor only)</summary>The code reads attributes after the session closes (for example the progress event id). Without it, those reads would fail.</details>
 6. **Pseudocode:**
-   1. `db.py`: a `Base` class from `DeclarativeBase`. `make_engine(url)` adds `check_same_thread=False` only for SQLite URLs. `make_session_factory(engine)` returns a sessionmaker.
-   2. `domain.py`: constants for levels, variant statuses, decisions and event types; `utc_now()`; frozen dataclass `LessonBrief`; exceptions `LessonNotFound` (LookupError) and `ReviewConflict` (RuntimeError).
-   3. `models.py`: seven classes on `Base`, using `Mapped[...]` and `mapped_column`.
-   4. `LessonVariant`: `__table_args__` with the unique constraint and the lookup index.
-   5. `ProgressEvent`: index on learner and event type.
-7. **Learner writes:**
-   - `Base`, `make_engine`, `make_session_factory`.
-   - The constants, `utc_now`, `LessonBrief`, `LessonNotFound`, `ReviewConflict`.
-   - Seven ORM classes with the reference column names. Index and constraint names: `uq_variant_version`, `ix_variant_lookup`, `ix_progress_learner_type`.
+   1. In `domain.py`, define the level and status constants, the batch states, and `MAX_BATCH_ATTEMPTS`.
+   2. Define `LessonBrief` as a frozen dataclass and the three domain exceptions as subclasses of the built-in base each one maps to.
+   3. In `models.py`, define each table as a class with a `__tablename__`, typed columns and the unique and index constraints.
+   4. In `db.py`, build the engine with `check_same_thread=False` for SQLite, and a session factory with `expire_on_commit=False`.
+7. **Learner writes:** the constants and exceptions; the `Learner`, `Concept`, `Lesson`, `LessonVariant`, `ProgressEvent`, `ReviewDecision` and `LlmSpendDaily` classes; the engine and session factory.
 8. **Review checklist (tutor):**
-   - Only the SQLite branch sets `check_same_thread`.
-   - `LessonVariant` has the unique constraint on `(lesson_id, level, version)` and the index on `(lesson_id, level, status)`.
-   - `ProgressEvent.event_id` is a 36-character string primary key, not an autoincrement.
-   - `LlmSpendDaily.spend_date` is the primary key, one row per day.
-   - Every money column is an integer named `*_paise`. No Float column anywhere.
-   - `ReviewDecision.decided_at` has a Python default (`utc_now`), not a database default.
+   - `LessonVariant` has `UniqueConstraint("lesson_id", "level", "version")`.
+   - `ProgressEvent` has no update path anywhere in the code.
+   - `LlmSpendDaily` uses the date as its primary key (one row per UTC day).
+   - `NothingToGenerate` subclasses `ValueError`, and the route maps it to 422.
+   - `make_engine` adds `check_same_thread=False` only for SQLite.
 9. **Common mistakes:**
-   - A plain integer `version` without the constraint. Spot: no IntegrityError when the same version is inserted twice.
-   - `Float` for `cost_paise`. Spot: `Float` in `models.py`.
-   - Core-style `Column(...)` mixed into `Mapped` classes. Spot: missing type hints and inconsistent class style.
-10. **Verify:** from the learner folder run `python -c "from app import models; from app.db import Base, make_engine; from sqlalchemy import inspect; e = make_engine('sqlite:///:memory:'); Base.metadata.create_all(e); print(sorted(inspect(e).get_table_names()))"`. Pass prints seven names: concepts, lesson_variants, lessons, learners, llm_spend_daily, progress_events, review_decisions.
-11. **Known reference issues:** `code/app/models.py:1` says variants and review rows are "immutable history", but `code/app/reviews.py:35` changes `variant.status`. The body is immutable; the status moves once from pending to approved or rejected. Ask the learner to word the docstring correctly.
+   - A unique key on `variant_id` alone. Spot: two versions of one lesson can exist.
+   - Timezone-naive datetimes. Spot: the daily cap rolls over at the wrong hour.
+   - Forgetting `Base.metadata` registration (the models module must be imported). Spot: `create_all` makes no tables.
+10. **Verify:** in the learner folder, `python -c "from app import models; from app.db import Base; print(sorted(Base.metadata.tables))"` lists the 7 core tables (the quiz table comes in Stage 10.2).
+11. **Known reference issues:** `lesson_variants.job_id` was added in the fix pass. A database created before that change needs its file deleted, because there are no migrations (README, verify step 6).
 12. **Recall questions after the stage:**
 <details><summary>Answer points (tutor only)</summary>
-1. What makes a second version a new row? Points: the unique key on `(lesson_id, level, version)`, and a new insert with `max + 1`.
-2. Why integers for paise? Points: exact sums; no float drift; cap arithmetic stays exact (ADR-003).
-3. Why `expire_on_commit=False` in this code? Points: values are read after the session closes.
+1. Why a unique key on the version triple? Points: no duplicate version under a race.
+2. Why append-only progress? Points: history, no lost updates, derived state.
+3. Why one spend row per day? Points: the cap resets by date with no cron job.
 </details>
-13. **Done when:** the verify command prints the seven table names.
+13. **Done when:** the table list matches the 7 core tables, and `tests/test_models.py` collects.
 
-### Stage 1.2: Container and fixture seed
-1. **Goal:** `build_container(settings, llm)` creates the tables, and a seed function loads the fictional catalogue and learners in one transaction.
-2. **Files the learner creates or edits:** `app/container.py`, `tests/helpers.py` (only `seed_catalogue` and the `FIXTURES` path for now), `tests/fixtures/catalog.json` and `tests/fixtures/learners.json` (copy unchanged; FICTIONAL data).
-3. **Reference:** `code/app/container.py:18-38` (Container 18-24, build_container 27-38, `create_all` line 29, `get_llm` line 31, generator and service 34-37); `code/tests/helpers.py:10` and `19-25` (FIXTURES path and seed); `code/tests/test_generator.py:49-69` (the unique-key check).
-4. **Concepts to look up:** `Base.metadata.create_all`, `session.begin()`, `session.add_all`, `pathlib.Path(__file__).parent`, `json.loads`, `sqlalchemy.exc.IntegrityError`.
+### Stage 1.2: Seed loader and test fixtures
+1. **Goal:** the fixture catalogue and learners load into a fresh database, and the `sf` fixture gives a session factory with all tables.
+2. **Files the learner creates or edits:** `tests/helpers.py` (`seed_catalogue`), `tests/conftest.py` (`sf` fixture and `settings`), `tests/fixtures/catalog.json`, `tests/fixtures/learners.json`.
+3. **Reference:** `code/tests/helpers.py:14-20` (constants), `23-29` (`seed_catalogue`); `code/tests/conftest.py:26-38` (`settings`), `56-63` (`sf`); `code/tests/fixtures/catalog.json`, `learners.json` (fictional).
+4. **Concepts to look up:** `pytest` fixtures and `tmp_path`, `Path.read_text(encoding=...)`, `session.add_all`, `pytest_asyncio.fixture`.
 5. **Concept questions before coding:**
-   a. Why does the reference call `create_all` a "development convenience"?
-   <details><summary>Answer key (tutor only)</summary>`create_all` makes tables but cannot alter them later and keeps no migration history. Use migrations (for example Alembic) before production (`container.py:29`).</details>
-   b. Why one `begin()` block for the whole seed?
-   <details><summary>Answer key (tutor only)</summary>All or nothing. A half-loaded catalogue would give confusing test results.</details>
-   c. Why does `build_container` accept an `llm` argument?
-   <details><summary>Answer key (tutor only)</summary>Tests inject `CountingFakeLLM`; production calls `get_llm`. This is the injection point in ADR-002.</details>
+   a. Why are fixture files fictional and in JSON, not hard-coded in Python?
+   <details><summary>Answer key (tutor only)</summary>Seed data belongs in fixtures (AGENTS.md). Fictional names prevent real personal data entering a repo, and JSON can be edited without touching code.</details>
+   b. Why does each test get its own SQLite file in `tmp_path`?
+   <details><summary>Answer key (tutor only)</summary>Tests must not share state. A shared file lets one test's cache or spend leak into another.</details>
 6. **Pseudocode:**
-   1. `build_container(settings, llm=None)`: make the engine from the database URL.
-   2. Call `create_all` on the engine. Note in a comment that migrations come later.
-   3. Make the session factory. Use the given `llm`, or call `get_llm(settings.max_output_tokens)` when none is given.
-   4. Build the cap, the pricing and the generator. Return a Container dataclass. Leave the `generator` and `lesson_service` fields as None until Phases 2 to 4 add them.
-   5. `seed_catalogue(sf)`: read the two JSON files from the fixtures folder; in one transaction add concepts, lessons and learners, one row per object.
-7. **Learner writes:**
-   - `Container` dataclass with fields settings, engine, session_factory, generator, lesson_service.
-   - `build_container(settings: Settings, llm: BaseChatModel | None = None) -> Container`.
-   - `seed_catalogue(session_factory)` in `tests/helpers.py`.
+   1. Read the catalogue JSON and the learners JSON from the fixtures folder.
+   2. In one transaction, add the concept, lesson and learner rows.
+   3. The `sf` fixture: make an engine on a file in `tmp_path`, create all tables, yield the session factory, dispose the engine.
+7. **Learner writes:** `seed_catalogue`; `settings` and `sf` fixtures in `conftest.py`; the two fixture files (copy them from the reference, then check the fictional labels).
 8. **Review checklist (tutor):**
-   - When `llm` is passed, `get_llm` is never called, so tests need no environment variables.
-   - `create_all` runs before the session factory is returned.
-   - The seed uses one `begin()` block.
-   - Every JSON key matches a model column exactly. An extra key raises a TypeError in `Lesson(**row)`.
-   - `display_name` is a label only. No real names.
-   - Nothing under `app/` reads the fixture files.
+   - The seed uses one `session.begin()` block.
+   - The fixture files say "FICTIONAL" in `_note`.
+   - `sf` disposes the engine after the test.
+   - `conftest.py` imports later-phase modules only inside fixtures (no `app.container` or `app.main` at the top).
 9. **Common mistakes:**
-   - Calling `get_llm` unconditionally. Spot: a test error "LLM config missing".
-   - Inserting learners before lessons. SQLite does not enforce foreign keys by default, so this passes silently. Spot: insert order in the seed function.
-   - Putting seed rows into a `.sql` file or Python module under `app/`. This breaks the AGENTS.md rule that seed rows go into PostgreSQL through `psql`. Spot: a new seed file in `app/`.
-10. **Verify:** write a short check (not in the reference). In a temp SQLite file, build the container with a fake LLM, seed it, and count rows: 3 lessons and 2 learners. Then insert a duplicate variant and expect IntegrityError. Once conftest is in place, the reference check is `pytest tests/test_generator.py::test_seed_and_unique_version_key -q`.
-11. **Known reference issues:** `code/tests/fixtures/*.json` are committed seed data. They are fictional and offline-only, which fits the tests. The live catalogue still has no `psql` seed path in the reference, and AGENTS.md requires one. Name this gap in the Phase 9 retro.
+   - A module-level engine shared by all tests. Spot: the second test sees the first test's rows.
+   - Importing `app.container` at the top of `conftest.py`. Spot: Phase 1 tests fail to collect.
+10. **Verify:** `pytest tests/test_models.py -q` passes.
+11. **Known reference issues:** none.
 12. **Recall questions after the stage:**
 <details><summary>Answer points (tutor only)</summary>
-1. Why all-or-nothing seed? Points: a partial catalogue gives misleading test failures.
-2. Why the `llm` parameter? Points: tests inject a fake; production uses `get_llm`; no network in tests.
-3. What does `create_all` not do? Points: it does not alter an existing table, so a changed column needs a migration.
+1. Why fictional fixtures? Points: no real personal data in the repo.
+2. Why a file per test? Points: isolation.
+3. Why keep imports lazy in conftest? Points: each phase's tests collect on their own.
 </details>
-13. **Done when:** the check prints 3 lessons, 2 learners, and raises IntegrityError on the duplicate version.
+13. **Done when:** `test_seed_and_unique_version_key` passes.
 
 **Phase 1 end**
-- **Evidence Ledger prompt:** *Ran & Passed* (the table-name check and the seed check), *Read statically* (the unique constraint and the seed order), *Untested* (PostgreSQL, where foreign keys are enforced).
+- **Evidence Ledger prompt:** *Ran & Passed* (the Phase 1 test), *Read statically* (the unique key and the seed), *Untested* (migrations, which do not exist yet).
 - **Senior interview questions:**
-  1. Why a unique key in the database rather than a check in code? <details><summary>Hint (tutor only)</summary>The batch job and the API race. Only the database sees both writers.</details>
-  2. Why integer paise for money? <details><summary>Hint (tutor only)</summary>Exact sums; ADR-003.</details>
-  3. If versions are immutable, why does a variant have a status? <details><summary>Hint (tutor only)</summary>The body is immutable; the state moves once from pending to approved or rejected (DESIGN section 6). The models docstring overstates it.</details>
-  4. Why sync SQLAlchemy with `asyncio.to_thread` instead of an async engine? <details><summary>Hint (tutor only)</summary>DESIGN section 3: a simpler path, so the single-flight lock is the teaching point.</details>
+  1. Why is a unique key a better guard against a race than a `SELECT max + 1` check? <details><summary>Hint (tutor only)</summary>The check is racy; the constraint is enforced by the database for every writer.</details>
+  2. Why not use one table for all statuses and events? <details><summary>Hint (tutor only)</summary>Different write patterns: versions are immutable and rare; events are append-only and frequent.</details>
+  3. What breaks when you add a column to a live table with `create_all`? <details><summary>Hint (tutor only)</summary>Nothing is added to an existing table. You need a migration. The README verify step explains the workaround.</details>
+  4. Why store money as paise, not rupees as a float? <details><summary>Hint (tutor only)</summary>Exact integer sums; the cap compares integers.</details>
 
 ## Phase 2: Read-through cache (extra)
-Delivers: `ReadThroughCache` with TTL, a per-key lock, an epoch check and counters. Done when: `tests/test_cache.py` passes: hit and miss, TTL expiry, failed load not cached, a stampede of 20 gives 1 load, and an invalidation during a load is not stored. `test_cache.py` needs no fixtures, so run it without conftest.
+Delivers: `ReadThroughCache` with TTL, per-key lock, epoch check and counters. Done when: `pytest tests/test_cache.py` passes (hit and miss, TTL, failed load not cached, stampede gives one load, invalidation during a load is not stored).
 
 ### Stage 2.1: TTL, hits, misses and failed loads
-1. **Goal:** `get_or_load` returns a cached value within the TTL, reloads after expiry, counts hits and misses, and never stores a failed load.
-2. **Files the learner creates or edits:** `app/cache.py`. Copy `tests/test_cache.py` unchanged.
-3. **Reference:** `code/app/cache.py:19-29` (class and init), `31-39` (`_get_fresh`), `41-45` (fast path), `54-59` (store after a successful load); `code/tests/test_cache.py:18-68` (hit and miss 18-32, TTL 35-51, failed load 54-68).
-4. **Concepts to look up:** `typing.Generic`, `TypeVar`, `collections.abc.Callable` and `Awaitable`, `time.monotonic`, the one-element tuple used as a "found" marker.
+1. **Goal:** a cache that returns fresh values, counts hits and misses, and never stores a failed load.
+2. **Files the learner creates or edits:** `app/cache.py`.
+3. **Reference:** `code/app/cache.py:19-29` (constructor, counters), `31-39` (`_get_fresh`), `41-59` (`get_or_load`, the first half of the lock logic).
+4. **Concepts to look up:** `Generic[V]`, `TypeVar`, `time.monotonic`, `asyncio.Lock`, `dict.get`.
 5. **Concept questions before coding:**
-   a. Why `time.monotonic` and not `time.time`?
-   <details><summary>Answer key (tutor only)</summary>The wall clock can jump backwards, so an entry could live forever. A TTL needs a clock that only moves forward.</details>
-   b. Why wrap the stored value in a tuple (`cache.py:39`)?
-   <details><summary>Answer key (tutor only)</summary>A cached None must count as a hit. Without the wrapper, a cached "no approved version" reloads on every read.</details>
-   c. Why must a failed load store nothing?
-   <details><summary>Answer key (tutor only)</summary>A provider blip would otherwise be served for the whole TTL (ADR-001 consequence).</details>
+   a. Why `time.monotonic` and not `datetime.now()`?
+   <details><summary>Answer key (tutor only)</summary>Wall-clock time can jump backwards (clock sync). A TTL needs a clock that only moves forward.</details>
+   b. Why does a cached `None` need a tuple wrapper?
+   <details><summary>Answer key (tutor only)</summary>`None` means "no value" in `dict.get`. Wrapping it lets "cached None" count as a hit. The pointer cache depends on this for "no approved version".</details>
 6. **Pseudocode:**
-   1. `__init__(ttl_seconds, clock)`: reject a non-positive TTL; keep a dict from key to (expires_at, value); start hits and misses at 0.
-   2. `_get_fresh(key)`: return None when missing. If the clock has reached expires_at, remove the entry and return None. Otherwise return a one-element tuple.
-   3. `get_or_load(key, loader)`: if `_get_fresh` finds a value, count a hit and return it.
-   4. On a miss: count a miss, `await loader()`. If it raises, let the exception pass and store nothing. On success store `(clock() + ttl, value)` and return the value.
-   5. `hit_ratio()`: hits divided by total reads, 0.0 when there are none.
-7. **Learner writes:** `ReadThroughCache(Generic[V])` with `__init__`, `_get_fresh`, `get_or_load` (no lock yet), and `hit_ratio`.
+   1. Store `(expires_at, value)` per key; the TTL comes from the constructor.
+   2. `_get_fresh`: if missing or expired, drop it and return None; otherwise return a one-element tuple.
+   3. `get_or_load`: on a fresh hit, count a hit and return; otherwise take the key's lock, re-check, count a miss, call the loader, and store only on success.
+7. **Learner writes:** the constructor, `_get_fresh`, and the first hit and miss path in `get_or_load`.
 8. **Review checklist (tutor):**
-   - Expiry uses `>=`, so the entry is gone at exactly the TTL (`test_cache.py:49-51`).
-   - A failed loader leaves the store unchanged (`test_cache.py:54-68`).
-   - A cached None returns without calling the loader.
-   - `hit_ratio()` returns 0.0 with no reads, not a ZeroDivisionError.
-   - The constructor rejects a TTL of zero or less.
-   - The clock is injected, so tests do not sleep.
+   - The expiry check uses `>=`, so the value expires exactly at the TTL (the test checks 10.0).
+   - A raising loader stores nothing.
+   - Hits and misses are counted, and `hit_ratio` handles zero lookups.
+   - The TTL must be positive, or the constructor raises.
 9. **Common mistakes:**
-   - `if not cached:` on the value. Spot: a cached 0 or empty string reloads every time.
-   - Using `>` for expiry. Spot: `test_ttl_expiry_forces_a_reload` fails at 10.0.
-   - Storing before the loader finishes. Spot: a failing loader still leaves an entry.
-10. **Verify:** from the learner folder run `pytest tests/test_cache.py -q -k "hit_and_miss or ttl or failed"`. Pass looks like `3 passed`.
-11. **Known reference issues:** none in this stage. The lock map that stage 2.2 adds is never pruned (ADR-001 consequence).
+   - Storing before the loader returns. Spot: a failed load is cached for the full TTL.
+   - Comparing with `>` instead of `>=`. Spot: the boundary test fails by one tick.
+10. **Verify:** `pytest tests/test_cache.py -k "hit or ttl or failed" -q`.
+11. **Known reference issues:** the lock map grows with the number of keys and is never pruned. That is bounded by the catalogue size, and DESIGN section 13 question 1 names it.
 12. **Recall questions after the stage:**
 <details><summary>Answer points (tutor only)</summary>
-1. Why an injected clock? Points: tests move time without sleeping.
-2. Why the tuple wrapper? Points: a cached None is a hit.
-3. What breaks if a failed load is cached? Points: an outage is served for the whole TTL.
+1. Why monotonic? Points: TTL must not run backwards.
+2. Why wrap None? Points: cached "no value" must count as a hit.
+3. Why not cache failures? Points: a transient error must not last for the TTL.
 </details>
-13. **Done when:** the three tests pass.
+13. **Done when:** the hit, TTL and failed-load tests pass.
 
 ### Stage 2.2: Per-key lock, single flight and epoch
-1. **Goal:** 20 concurrent misses on one key call the loader once, and a load that overlaps an `invalidate` is returned to its caller but not stored.
-2. **Files the learner creates or edits:** `app/cache.py` (extend stage 2.1).
-3. **Reference:** `code/app/cache.py:26-27` (locks and epoch dicts), `46-53` (per-key lock and second check), `55-58` (epoch check before store), `61-63` (`invalidate`); `code/tests/test_cache.py:71-84` (stampede), `87-99` (invalidation during load).
-4. **Concepts to look up:** `asyncio.Lock`, double-checked locking, `asyncio.gather`, `dict.get(key, 0)`, an epoch counter.
+1. **Goal:** concurrent misses on one key cause one load, and an invalidation during a load is not stored.
+2. **Files the learner creates or edits:** `app/cache.py` (the lock, `invalidate`, and `hit_ratio`).
+3. **Reference:** `code/app/cache.py:46-59` (lock and epoch inside `get_or_load`), `61-63` (`invalidate`), `65-67` (`hit_ratio`).
+4. **Concepts to look up:** `asyncio.Lock`, `async with`, the epoch counter pattern, `asyncio.gather`.
 5. **Concept questions before coding:**
-   a. Why check the cache again after taking the lock (`cache.py:50`)?
-   <details><summary>Answer key (tutor only)</summary>A waiter that queued behind a load finds the value already stored. Without the second check, each waiter calls the loader.</details>
-   b. What does the epoch protect against?
-   <details><summary>Answer key (tutor only)</summary>A pointer or body loaded before a review decision and stored after it. The old value would then be served for the whole TTL.</details>
-   c. Why one lock per key and not one global lock?
-   <details><summary>Answer key (tutor only)</summary>A global lock queues unrelated keys behind one load (DESIGN section 13, question 1).</details>
+   a. Why re-check the cache after taking the lock?
+   <details><summary>Answer key (tutor only)</summary>Another waiter may have loaded the value while this one waited. Re-checking turns 20 waiters into 1 load plus 19 hits.</details>
+   b. Why is a per-key lock better than one global lock?
+   <details><summary>Answer key (tutor only)</summary>A global lock serialises unrelated keys. The per-key lock keeps the catalogue parallel.</details>
+   c. What does the epoch protect against?
+   <details><summary>Answer key (tutor only)</summary>A load that started before a review decision must not store its stale value after the decision. The epoch changes on invalidation, so the store is skipped.</details>
 6. **Pseudocode:**
-   1. Keep a dict of locks and a dict of epochs. Create one lock per key on first use.
-   2. Run the fast path from stage 2.1.
-   3. Take the key's lock. Check the cache again; if fresh, count a hit and return.
-   4. Count a miss. Read the key's epoch. Await the loader.
-   5. Store only if the epoch is unchanged. Return the loaded value to this caller either way.
-   6. `invalidate(key)`: increase the epoch and remove the stored item.
-7. **Learner writes:** the two dicts in `__init__`; the locked branch in `get_or_load`; `invalidate(key)`.
+   1. Get or create the key's lock.
+   2. Inside the lock, re-check the cache; on a fresh value, count a hit and return.
+   3. Count a miss; remember the epoch; await the loader.
+   4. Store only if the epoch is unchanged.
+   5. `invalidate`: bump the epoch and drop the stored value.
+7. **Learner writes:** the lock creation, the re-check, the epoch check, `invalidate`, and `hit_ratio`.
 8. **Review checklist (tutor):**
-   - The lock is taken only on a miss, so hits never wait.
-   - The second check is inside the lock.
-   - The epoch is read before the loader and compared after it.
-   - The caller that loaded a stale value still gets it, but nothing is stored (`test_cache.py:94-99`).
-   - `invalidate` bumps the epoch even when nothing is stored yet.
-   - The docstring says the locks are per process (`cache.py:5-8`), and the code makes no cross-replica claim.
+   - The re-check happens inside `async with lock`.
+   - `invalidate` bumps the epoch before removing the value.
+   - The epoch is read before the loader runs, not after.
+   - `hit_ratio` returns 0.0 with no lookups.
 9. **Common mistakes:**
-   - Creating a new lock per call, so waiters never share one. Spot: the stampede test reports more than 1 load.
-   - Missing the second check. Spot: the stampede loads once per waiter.
-   - Storing before comparing the epoch. Spot: `test_invalidation_during_a_load_is_not_stored` fails.
-10. **Verify:** `pytest tests/test_cache.py -q`. Pass looks like `5 passed`.
-11. **Known reference issues:** the lock and the epoch live in one process. Other replicas are not invalidated and do not share the lock. Cross-replica behaviour is untested (DESIGN section 12, item 7; open items table, row P14).
+   - Reading the epoch after the loader. Spot: the invalidation test stores the stale value.
+   - No re-check after the lock. Spot: the stampede test calls the loader 20 times.
+10. **Verify:** `pytest tests/test_cache.py -q` (all five tests).
+11. **Known reference issues:** the lock and epoch live in one process. Two replicas do not share them (DESIGN section 12, item 7).
 12. **Recall questions after the stage:**
 <details><summary>Answer points (tutor only)</summary>
-1. Why a counter for the epoch and not a flag? Points: several invalidations during one load each change the count, and the comparison catches any change.
-2. What does the stampede test prove? Points: one load within one process. It does not prove anything across replicas.
-3. Why return a stale value to its own caller but not store it? Points: the caller asked before the change; the cache must not keep it.
+1. Why re-check after the lock? Points: single flight; a waiter must not load again.
+2. Why an epoch and not a flag? Points: a flag can be reset by a second invalidation during the load.
+3. What is the cross-replica limit? Points: each process has its own lock and epoch.
 </details>
-13. **Done when:** all five cache tests pass, and the learner can say why the lock is per key.
+13. **Done when:** `test_stampede_single_load` and `test_invalidation_during_a_load_is_not_stored` pass.
 
 **Phase 2 end**
-- **Evidence Ledger prompt:** *Ran & Passed* (`test_cache.py`, five tests), *Read statically* (the cross-replica limit), *Untested* (multiple processes).
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_cache.py`), *Read statically* (the epoch logic), *Untested* (cross-replica behaviour).
 - **Senior interview questions:**
-  1. Why a per-key lock and not a global one? <details><summary>Hint (tutor only)</summary>DESIGN section 13, question 1. Mention the lock map grows with keys and that the outcome cache (Phase 4) stops a retry storm.</details>
-  2. Why does an invalidation during a load not store the result? <details><summary>Hint (tutor only)</summary>The epoch check. A stale pointer would last the full 300 s TTL.</details>
-  3. Why does a failed content load retry, but a failed generation is cached for 30 s? <details><summary>Hint (tutor only)</summary>A read failure is cheap to retry. A generation failure costs money and the provider may be down (ADR-001 and ADR-002).</details>
-  4. Why 300 s for pointers and 3600 s for content? <details><summary>Hint (tutor only)</summary>Pointers change on approval; content is immutable per version, so its TTL can be long.</details>
+  1. Why a lock per key, not a queue? <details><summary>Hint (tutor only)</summary>Parallel unrelated keys; the lock map is bounded by the keys.</details>
+  2. What happens to a waiter when the loader raises? <details><summary>Hint (tutor only)</summary>Each waiter tries again; the failure is not cached. A retry storm needs the outcome cache in LessonService.</details>
+  3. Why is `hit_ratio` the metric and not the hit count? <details><summary>Hint (tutor only)</summary>The ratio compares across traffic levels; the count does not.</details>
+  4. Name one bug a process-local single flight cannot prevent. <details><summary>Hint (tutor only)</summary>Two replicas generating for the same key at the same moment.</details>
 
-## Phase 3: Serve approved content (core)
-Delivers: `GET /lessons/{lesson_id}` with the pointer and content caches and the 200, 202 and 503 mapping. Done when: `test_lessons_api.py::test_unapproved_variant_is_never_served` passes and 200 is returned only after approval. Note: that test calls the generator (Phase 4) and the review API (Phase 6). Read Stage 3.2's Known issues before you start.
+## Phase 3: Generation with cost cap (core)
+Delivers: `VariantGenerator.generate` with the gateway-ready `llm`, `DailyCostCap` reserve and settle, and the batch job. Done when: `test_generator.py` and `test_cost_cap.py` pass (except the API test, which is in Phase 5). Bad JSON writes no row but is charged; a failed call settles at worst case.
 
-### Stage 3.1: Approved-only queries and the pointer
-1. **Goal:** the repository returns the latest approved version only through SQL filters, and `LessonService.approved_version` reads it through the pointer cache.
-2. **Files the learner creates or edits:** `app/repository.py` (`get_lesson_brief`, `latest_approved_version`), `app/lesson_service.py` (`ServeResult`, `_pointer_or_404`, `LessonService.__init__`, `approved_version`).
-3. **Reference:** `code/app/repository.py:19-35` (brief and latest approved); `code/app/lesson_service.py:23` (scan limit, later), `26-29` (ServeResult), `32-35` (`_pointer_or_404`), `38-50` (init), `52-56` (`approved_version`).
-4. **Concepts to look up:** `select(func.max(...)).where(...)`, `session.scalar`, `session.get`, `asyncio.to_thread`, `ReadThroughCache[int | None]`, `dataclass(frozen=True)`, `LessonNotFound`.
+### Stage 3.1: Cost maths by hand, then the pure functions
+1. **Goal:** `cost_paise` rounds up with `Decimal`, and `estimate_tokens` gives a fallback token count.
+2. **Files the learner creates or edits:** `app/cost_cap.py` (`Pricing`, `estimate_tokens`, `cost_paise`).
+3. **Reference:** `code/app/cost_cap.py:17-19` (`DailyCapExceeded`), `21-35` (`Pricing`, `Reservation`, `estimate_tokens`), `38-43` (`cost_paise`).
+4. **Concepts to look up:** `Decimal`, `ROUND_CEILING`, `to_integral_value`, `dataclass(frozen=True)`.
 5. **Concept questions before coding:**
-   a. Why put `status == 'approved'` in the SQL of `latest_approved_version`?
-   <details><summary>Answer key (tutor only)</summary>The only path to a version number goes through approved rows. A cache bug cannot leak pending text.</details>
-   b. Why raise `LessonNotFound` instead of caching None for an unknown lesson?
-   <details><summary>Answer key (tutor only)</summary>A 404 cached as "no version" would hide a newly added lesson for 300 s.</details>
-   c. Why cache None (no approved version) at all?
-   <details><summary>Answer key (tutor only)</summary>A lesson still in review would hit PostgreSQL on every read otherwise.</details>
+   a. By hand: 900 input and 600 output tokens at 9 and 44 paise per 1,000. What is the cost in paise, before and after rounding?
+   <details><summary>Answer key (tutor only)</summary>(900 x 9 + 600 x 44) / 1000 = 34.5 paise. Rounded up it is 35 paise. The test asserts 35.</details>
+   b. Why round up and not to nearest?
+   <details><summary>Answer key (tutor only)</summary>The cap must never be exceeded by rounding. Up is the safe direction for spend.</details>
+   c. Why is the estimate `len(text) // 4`?
+   <details><summary>Answer key (tutor only)</summary>About four characters per token. It is a fallback for providers that report no usage, and it must never return zero.</details>
 6. **Pseudocode:**
-   1. `get_lesson_brief(sf, lesson_id)`: open a session, get the row by primary key, return a LessonBrief or None.
-   2. `latest_approved_version(sf, lesson_id, level)`: select the max version where lesson, level and status are approved; return the scalar (None when no row).
-   3. `_pointer_or_404(sf, lesson_id, level)`: if the brief is None raise LessonNotFound; otherwise return the latest approved version.
-   4. `LessonService.__init__(sf, generator, settings, clock)`: build three caches with the TTLs from settings: pointers, contents, outcomes.
-   5. `approved_version(lesson_id, level)`: `pointers.get_or_load((lesson_id, level), loader)` where the loader runs `_pointer_or_404` in `asyncio.to_thread`.
-7. **Learner writes:** the two repository functions; the `ServeResult` dataclass; `_pointer_or_404`; `LessonService` with its init and `approved_version`.
+   1. `estimate_tokens`: characters divided by 4, at least 1.
+   2. `cost_paise`: multiply each token count by its price per 1,000, add, divide by 1,000 as `Decimal`, round up to an integer.
+7. **Learner writes:** `Pricing`, `estimate_tokens`, `cost_paise`.
 8. **Review checklist (tutor):**
-   - `latest_approved_version` compares `status` to the approved constant in SQL.
-   - It uses `func.max(version)` and returns None when there is no row.
-   - `_pointer_or_404` raises before the cache stores anything.
-   - TTLs come from `Settings`, not literals.
-   - The sync query runs inside `asyncio.to_thread`. No sync DB call sits on the event loop.
-   - The cache key is the tuple `(lesson_id, level)`. Stage 6.2 invalidates with the same key.
+   - Arithmetic uses `Decimal` throughout (no float).
+   - `ROUND_CEILING` is used.
+   - `estimate_tokens` returns at least 1 for an empty string.
+   - The module has no LLM or network call.
 9. **Common mistakes:**
-   - `status != 'rejected'` in the filter. Spot: a pending variant can be served.
-   - A sync DB call in `approved_version` with no `to_thread`. Spot: the event loop blocks under load.
-   - Caching the 404 result. Spot: a lesson added later still returns 404 for 300 s.
-10. **Verify:** by hand, in a temp DB seeded in Phase 1, insert one `pending_review` variant for L-001 at beginner. Call `latest_approved_version` and expect None. Change that row to approved in SQL and expect 1.
-11. **Known reference issues:** `code/app/lesson_service.py:1-4` says a pending or rejected variant "produces a 'pending_review' state". That is wrong. A rejected variant triggers a new generation, and failures return `unavailable` (`lesson_service.py:68-83`). Fix the docstring in Phase 4.
+   - `int(total)` (truncates). Spot: `cost_paise(900, 600)` gives 34 and the test fails.
+   - Float arithmetic. Spot: 34.499999 rounds the wrong way.
+10. **Verify:** `pytest tests/test_cost_cap.py -k cost_paise -q`.
+11. **Known reference issues:** none.
 12. **Recall questions after the stage:**
 <details><summary>Answer points (tutor only)</summary>
-1. Why the SQL status filter? Points: it is the guard that does not depend on the cache.
-2. Why not cache 404s? Points: a new lesson must appear within the TTL, and the error must be re-checked.
-3. Why cache None? Points: a lesson in review would otherwise hit the database on every read.
+1. Why 35 and not 34? Points: 34.5 rounds up.
+2. Why Decimal? Points: exact decimal arithmetic.
+3. Why a fallback estimate? Points: providers without usage must still be charged.
+</details>
+13. **Done when:** `test_cost_paise_rounds_up` passes.
+
+### Stage 3.2: Reserve and settle, the daily cap
+1. **Goal:** `reserve` blocks a call that would pass the cap; `settle` releases the reservation and records the actual cost.
+2. **Files the learner creates or edits:** `app/cost_cap.py` (`DailyCostCap`).
+3. **Reference:** `code/app/cost_cap.py:46-52` (`_row_for_day`), `55-88` (`DailyCostCap`, with `reserve`, `settle`, `totals`).
+4. **Concepts to look up:** `session.get(..., with_for_update=True)`, `threading.Lock`, `session.begin()`, `max(0, ...)`.
+5. **Concept questions before coding:**
+   a. Why reserve before the call, not after?
+   <details><summary>Answer key (tutor only)</summary>Concurrent calls would all pass a check made after the call. Reserving first makes each call see the others' reservations.</details>
+   b. What does `settle` do when the call raised?
+   <details><summary>Answer key (tutor only)</summary>It charges the full reservation (the worst case), because the provider may have billed a call we did not see return.</details>
+   c. Why a threading lock as well as the row lock?
+   <details><summary>Answer key (tutor only)</summary>SQLite ignores row locks, so the tests need the threading lock. On PostgreSQL the row lock is the cross-process guard, and that is untested (DESIGN open item 7 area).</details>
+6. **Pseudocode:**
+   1. `reserve(estimate)`: take the lock; open a transaction; get or create today's row with a row lock; if spent plus reserved plus estimate exceeds the cap, raise `DailyCapExceeded`; otherwise add the estimate to reserved and return a `Reservation`.
+   2. `settle(reservation, actual)`: take the lock; reduce reserved by the reservation (not below zero); add the actual to spent.
+   3. `totals()`: return (spent, reserved) for today, or (0, 0).
+7. **Learner writes:** `_row_for_day`, `DailyCostCap.__init__`, `reserve`, `settle`, `totals`.
+8. **Review checklist (tutor):**
+   - The cap check and the add happen in one transaction.
+   - `settle` uses `max(0, ...)` on reserved.
+   - The day comes from `self._today()`, so tests can fix it.
+   - Concurrent reserves are serialised by the threading lock.
+9. **Common mistakes:**
+   - Checking the cap after adding. Spot: the cap is passed by one call.
+   - Settling without releasing the reservation. Spot: reserved grows until the cap blocks everything.
+10. **Verify:** `pytest tests/test_cost_cap.py -k "reserve or settle or cap" -q`. Then `test_concurrent_reserves_do_not_overshoot`.
+11. **Known reference issues:** the threading lock covers one process. The PostgreSQL row lock is the multi-process guard and is untested (README known limits).
+12. **Recall questions after the stage:**
+<details><summary>Answer points (tutor only)</summary>
+1. Why reserve first? Points: concurrent calls must see each other.
+2. What is charged on failure? Points: the worst case, since the provider may have billed.
+3. What is the multi-process guard? Points: the PostgreSQL row lock, untested here.
+</details>
+13. **Done when:** `test_reserve_blocks_past_the_cap`, `test_settle_releases_the_reservation`, `test_cap_resets_on_a_new_day` and `test_concurrent_reserves_do_not_overshoot` pass.
+
+### Stage 3.3: Generator, batch job and the on-miss path
+1. **Goal:** `generate` writes one pending variant or raises, and charges every path; the batch fills each lesson once.
+2. **Files the learner creates or edits:** `app/generator.py`, `app/batch.py`.
+3. **Reference:** `code/app/generator.py:27-35` (`build_prompt`), `46-48` (`parse_generated_lesson`), `65-122` (`VariantGenerator`, the reserve, the call, the failed-attempt charge, the settle); `code/app/batch.py:32-52` (`run_batch`), `55-67` (`main`, which builds the container lazily).
+4. **Concepts to look up:** `asyncio.to_thread`, `pydantic.BaseModel.model_validate_json`, `try/finally`, `AIMessage.usage_metadata`, `response_metadata`.
+5. **Concept questions before coding:**
+   a. Why does bad JSON raise after the call but before the insert?
+   <details><summary>Answer key (tutor only)</summary>Nothing unreviewed or malformed is stored. The spend is still real, so the `finally` still settles it.</details>
+   b. Why does `run_batch` take `sf` and `generator`, not the whole container?
+   <details><summary>Answer key (tutor only)</summary>So this phase's module does not import the container, which imports later phases. That keeps the Phase 3 test collecting.</details>
+   c. What is `failed_attempts` for?
+   <details><summary>Answer key (tutor only)</summary>The gateway retries. Each failed attempt may have been billed, so the generator adds one single-call estimate per failed attempt to the charge.</details>
+6. **Pseudocode:**
+   1. `generate(lesson, level, job_id=None)`: load the brief (404 if missing); build the prompt; reserve `single estimate x attempts`.
+   2. Call the model; read the text and usage; charge the actual cost plus failed attempts; parse the JSON (a bad reply raises here).
+   3. Insert the pending variant in a thread; in `finally`, settle the reservation.
+   4. `run_batch`: for each catalogue lesson with no approved and no open variant, generate; stop on the cap; count failures and continue.
+7. **Learner writes:** `build_prompt`, `parse_generated_lesson`, `VariantGenerator.__init__` and `generate`, `run_batch`, `main`.
+8. **Review checklist (tutor):**
+   - The reservation is made before the call, and the settle is in `finally`.
+   - A bad reply writes nothing and is still charged.
+   - `run_batch` stops on `DailyCapExceeded` and continues on other exceptions.
+   - `main` imports the container inside the function.
+9. **Common mistakes:**
+   - Settling only on success. Spot: a timeout leaves the reservation stuck until midnight.
+   - Inserting before parsing. Spot: a malformed variant is stored and reviewed.
+10. **Verify:** `pytest tests/test_generator.py tests/test_cost_cap.py -q` (skip the one API test marked for Phase 5 if your `test_cost_cap.py` still has it).
+11. **Known reference issues:** `generator.py` takes `llm: Any` because it is given the gateway in Phase 8. The reference tests pass a plain fake model, which has the same `ainvoke` shape.
+12. **Recall questions after the stage:**
+<details><summary>Answer points (tutor only)</summary>
+1. Why is the settle in finally? Points: every path must release the reservation.
+2. Why parse after the call, before the insert? Points: nothing malformed is stored.
+3. Why does the batch continue on a generic error? Points: one bad lesson must not stop the others.
+</details>
+13. **Done when:** `test_bad_json_writes_nothing_and_is_charged`, `test_batch_generates_each_lesson_once` and `test_generation_is_blocked_before_any_llm_call` pass.
+
+**Phase 3 end**
+- **Evidence Ledger prompt:** *Ran & Passed* (the Phase 3 tests), *Read statically* (the settle path), *Untested* (the PostgreSQL cap under concurrency).
+- **Senior interview questions:**
+  1. How does the cap stay correct when a provider times out after billing you? <details><summary>Hint (tutor only)</summary>Reserve the worst case; on exception settle the full reservation. Stuck reservations fail closed until the day rolls over.</details>
+  2. Why is the LLM output parsed into a Pydantic model and not used raw? <details><summary>Hint (tutor only)</summary>Schema checks before anything is stored; the failure is a `ValueError` the caller handles.</details>
+  3. Why does the batch skip lessons that already have a pending variant? <details><summary>Hint (tutor only)</summary>Idempotent reruns; no second paid call for the same lesson.</details>
+  4. What would you change first if a single generation cost 10 times more? <details><summary>Hint (tutor only)</summary>The estimate and the cap; then the batch size and the reviewer load. Expect the daily cap to bind.</details>
+
+## Phase 4: Human review (core)
+Delivers: decisions, batch decisions, detail, and edit into a new version, all behind the reviewer allow-list. Done when: `pytest tests/test_review.py` passes.
+
+### Stage 4.1: Decisions, idempotency and batches
+1. **Goal:** one decision commits per variant; a repeat is a no-op; a conflict is reported, not raised, in a batch.
+2. **Files the learner creates or edits:** `app/reviews.py` (`ReviewResult`, `BatchResult`, `decide_variant`, `decide_many`).
+3. **Reference:** `code/app/reviews.py:41-66` (`decide_variant`), `69-86` (`decide_many`).
+4. **Concepts to look up:** `session.get(..., with_for_update=True)`, `dataclass` with `field(default_factory=list)`, `ReviewConflict`.
+5. **Concept questions before coding:**
+   a. Why is a repeat of the same decision not an error?
+   <details><summary>Answer key (tutor only)</summary>A double click or a retry must be safe. The second call returns the same state and writes nothing.</details>
+   b. Why does a batch commit each variant separately?
+   <details><summary>Answer key (tutor only)</summary>One conflict must not undo 99 valid decisions. The batch reports the conflicts; it does not roll back.</details>
+6. **Pseudocode:**
+   1. `decide_variant`: lock the row; missing raises `LookupError`; same decision returns unchanged; a non-pending variant raises `ReviewConflict`; otherwise set the status and add an audit row.
+   2. `decide_many`: for each id, call `decide_variant`; sort the outcome into changed, unchanged, conflicts or missing.
+7. **Learner writes:** `ReviewResult`, `BatchResult`, `decide_variant`, `decide_many`.
+8. **Review checklist (tutor):**
+   - The idempotent branch returns before any write.
+   - Every decision writes a `ReviewDecision` row.
+   - `decide_many` catches `LookupError` and `ReviewConflict` separately.
+   - The batch lists are appended with `if/else`, not a clever conditional expression.
+9. **Common mistakes:**
+   - Raising on a repeat. Spot: the double-click test gets a 409.
+   - One transaction around the whole batch. Spot: one conflict rolls back everything.
+10. **Verify:** `pytest tests/test_review.py -k "idempotent or conflicting or batch" -q`.
+11. **Known reference issues:** `with_for_update` is ignored by SQLite, so the single-writer guarantee holds only on PostgreSQL.
+12. **Recall questions after the stage:**
+<details><summary>Answer points (tutor only)</summary>
+1. Why idempotent? Points: retries and double clicks.
+2. Why per-variant commits? Points: partial success is correct for a batch.
+3. Why a row lock? Points: two reviewers deciding one variant at the same moment.
+</details>
+13. **Done when:** the idempotent, conflict and batch tests pass.
+
+### Stage 4.2: Edit into a new version, and the routes
+1. **Goal:** a pending variant can be edited into a new pending version; the old one is rejected with an audit row; and the routes map errors to 403, 404 and 409.
+2. **Files the learner creates or edits:** `app/reviews.py` (`edit_variant`), `app/routes_review.py`, `app/deps.py` (`get_reviewer`).
+3. **Reference:** `code/app/reviews.py:89-127` (`edit_variant`); `code/app/routes_review.py:31-47` (`/batch`), `50-67` (`GET /{id}`), `70-86` (`POST /{id}`), `89-106` (`PATCH /{id}`); `code/app/deps.py:40-47` (`get_reviewer`).
+4. **Concepts to look up:** `APIRouter(prefix=...)`, path parameter types, route order, `Header(...)`, `HTTPException`.
+5. **Concept questions before coding:**
+   a. Why are approved variants immutable?
+   <details><summary>Answer key (tutor only)</summary>The cache holds approved text by version. An in-place edit would serve text no reviewer approved, and a cached copy would go stale.</details>
+   b. Why must `/batch` be registered before `/{variant_id}`?
+   <details><summary>Answer key (tutor only)</summary>FastAPI matches in order. Otherwise `batch` is read as an integer id and returns 422.</details>
+6. **Pseudocode:**
+   1. `edit_variant`: lock the old row; missing raises; a non-pending variant raises a conflict; take the next version number; reject the old row and add an audit row; insert the new pending row with the new body.
+   2. Routes: each route takes the reviewer dependency; map `LookupError` to 404 and `ReviewConflict` to 409; call `lesson_service.invalidate` after a decision.
+7. **Learner writes:** `edit_variant`; the four routes; `get_reviewer`.
+8. **Review checklist (tutor):**
+   - The old row's status changes, and the new row is pending.
+   - The edit does not invalidate the cache (pending text is never served).
+   - `get_reviewer` checks the allow-list and returns 403, not 401.
+   - Route order is `/pending`, `/batch`, `/{id}` GET, `/{id}` POST, `/{id}` PATCH.
+9. **Common mistakes:**
+   - Editing the row in place. Spot: `GET /reviews/{id}` shows the new text under the old version.
+   - An allow-list check that returns 401. Spot: the client cannot tell "not a reviewer" from "not logged in".
+10. **Verify:** `pytest tests/test_review.py -q` (all tests, including the edit test). The routes need `app/main.py` to include the review router; add that line in Stage 5.2 if you are still in Phase 4.
+11. **Known reference issues:** the allow-list is a stand-in for admin roles (DESIGN section 8).
+12. **Recall questions after the stage:**
+<details><summary>Answer points (tutor only)</summary>
+1. Why is an edit a new version? Points: immutability; the audit trail.
+2. Why route order matters? Points: path matching is in order.
+3. Why 403 for a non-reviewer? Points: the identity is known; the permission is not.
+</details>
+13. **Done when:** `test_detail_and_edit_create_a_new_pending_version` and `test_non_reviewer_is_forbidden` pass.
+
+**Phase 4 end**
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_review.py`), *Read statically* (route order), *Untested* (concurrent decisions on PostgreSQL).
+- **Senior interview questions:**
+  1. Why is "approved" a terminal state? <details><summary>Hint (tutor only)</summary>Approved text is cached by version; a change would need invalidation everywhere.</details>
+  2. How would you let a reviewer undo an approval? <details><summary>Hint (tutor only)</summary>A new decision row and a new version, never an update.</details>
+  3. What does the audit table let you answer in an incident? <details><summary>Hint (tutor only)</summary>Who approved what, when, and why. Without it you cannot explain a bad lesson.</details>
+  4. Why not auto-approve with a second LLM judge? <details><summary>Hint (tutor only)</summary>No offline evidence the judge is accurate (ADR-002, option 4).</details>
+
+## Phase 5: Serve approved content (core)
+Delivers: `GET /lessons/{id}` with the pointer and content caches, the 200, 202 and 503 mapping, and the health route. Done when: `pytest tests/test_lessons_api.py tests/test_app.py` passes, including `test_unapproved_variant_is_never_served`.
+
+### Stage 5.1: Approved-only queries and the pointer
+1. **Goal:** the latest approved version is read through SQL filters and a pointer cache; an unknown lesson is 404 and is never cached.
+2. **Files the learner creates or edits:** `app/repository.py` (`latest_approved_version`, `get_lesson_brief`), `app/lesson_service.py` (`ServeResult`, `_pointer_or_404`, `LessonService.__init__`, `approved_version`).
+3. **Reference:** `code/app/repository.py:27-35` (`latest_approved_version`); `code/app/lesson_service.py:29-37` (`ServeResult`, `_pointer_or_404`), `40-56` (`LessonService.__init__`, `approved_version`).
+4. **Concepts to look up:** `select(func.max(...)).where(...)`, `session.scalar`, `dataclass(frozen=True)`, `ReadThroughCache[int | None]`, `asyncio.to_thread`.
+5. **Concept questions before coding:**
+   a. Why put `status == 'approved'` in the SQL?
+   <details><summary>Answer key (tutor only)</summary>The only path to a version number goes through approved rows. A cache bug cannot leak pending text.</details>
+   b. Why raise `LessonNotFound` instead of caching None?
+   <details><summary>Answer key (tutor only)</summary>A cached "no version" would hide a newly added lesson for 300 s.</details>
+   c. Why cache None at all?
+   <details><summary>Answer key (tutor only)</summary>A lesson still in review would otherwise hit PostgreSQL on every read.</details>
+6. **Pseudocode:**
+   1. `latest_approved_version`: select the max version where lesson, level and status are approved; return the scalar.
+   2. `_pointer_or_404`: if the brief is missing, raise; otherwise return the latest approved version.
+   3. `LessonService.__init__`: build the pointer, content and outcome caches with the TTLs from settings.
+   4. `approved_version`: read the pointer cache with a loader that runs `_pointer_or_404` in a thread.
+7. **Learner writes:** the two repository functions, `ServeResult`, `_pointer_or_404`, `LessonService.__init__`, `approved_version`.
+8. **Review checklist (tutor):**
+   - The status filter is in SQL, not in Python.
+   - `_pointer_or_404` raises before the cache stores anything.
+   - TTLs come from `Settings`.
+   - The sync query runs in `asyncio.to_thread`.
+9. **Common mistakes:**
+   - `status != 'rejected'` in the filter. Spot: a pending variant is served.
+   - Caching the 404. Spot: a new lesson returns 404 for 300 s.
+10. **Verify:** by hand, in a temp DB from Phase 1: insert one `pending_review` variant for L-001 at beginner and call `latest_approved_version`, expecting None. Change that row to approved in SQL and expect 1.
+11. **Known reference issues:** none (the docstring was corrected in the fix pass).
+12. **Recall questions after the stage:**
+<details><summary>Answer points (tutor only)</summary>
+1. Why the SQL filter? Points: a guard that does not depend on the cache.
+2. Why not cache 404s? Points: a new lesson must appear within the TTL.
+3. Why cache None? Points: a lesson in review must not hit the database on every read.
 </details>
 13. **Done when:** the by-hand check returns None, then 1.
 
-### Stage 3.2: Content cache and the HTTP mapping
-1. **Goal:** `GET /lessons/{lesson_id}` returns 200 with the approved body, and 202 or 503 with no body text for the other states.
-2. **Files the learner creates or edits:** `app/repository.py` (`load_approved`), `app/lesson_service.py` (`get_lesson`), `app/routes_lessons.py` (`get_lesson` route), `app/main.py` (include the router).
-3. **Reference:** `code/app/repository.py:38-55` (load_approved); `code/app/lesson_service.py:58-66` (get_lesson); `code/app/routes_lessons.py:14-30` (route and status mapping, 24-25 for ready and 26-30 for the other states); `code/app/main.py:10` and `29` (router import and include).
-4. **Concepts to look up:** `select(...).join(...)`, `JSONResponse(status_code=..., content=...)`, `response_model=`, `Literal` (`schemas.py:7`), `HTTPException`, `APIRouter`.
+### Stage 5.2: Content cache, the HTTP mapping and the health route
+1. **Goal:** `GET /lessons/{id}` returns 200 with the approved body, and 202 or 503 with no body text for the other states; `GET /health` returns 200.
+2. **Files the learner creates or edits:** `app/lesson_service.py` (`get_lesson`, `_ensure_in_review`, `invalidate`), `app/routes_lessons.py` (`get_lesson`), `app/main.py` (`create_app`, the lesson router include, `/health`).
+3. **Reference:** `code/app/lesson_service.py:58-66` (`get_lesson`), `68-83` (`_ensure_in_review`, the single-flight outcome), `94-97` (`invalidate`); `code/app/routes_lessons.py:14-30` (`get_lesson`); `code/app/main.py:25-64` (`create_app`, which the reference also uses for the middleware; for this stage only the router include and `/health` matter).
+4. **Concepts to look up:** `JSONResponse(status_code=...)`, `response_model`, `httpx.ASGITransport`, `pytest-asyncio` auto mode.
 5. **Concept questions before coding:**
-   a. Why key the content cache by version and never invalidate it?
-   <details><summary>Answer key (tutor only)</summary>A version is immutable. An approval moves the pointer, not the body (DESIGN section 4).</details>
-   b. Why 202 for a version in review, and not 404?
-   <details><summary>Answer key (tutor only)</summary>The lesson exists; its content is not ready. A 404 would tell the client the lesson does not exist.</details>
-   c. What does 503 tell the client?
-   <details><summary>Answer key (tutor only)</summary>Generation failed or the cap is reached. The client may retry later. No unreviewed text is returned in either case.</details>
+   a. Why does a pending state return no body text?
+   <details><summary>Answer key (tutor only)</summary>The text is not approved, so it must not reach the client, even in a 202 body.</details>
+   b. Why does a generation failure return 503, not 500?
+   <details><summary>Answer key (tutor only)</summary>503 says "try later" and does not expose the failure. The learner app shows a retry message, not a stack trace.</details>
+   c. Why does `invalidate` also clear the outcome cache?
+   <details><summary>Answer key (tutor only)</summary>A cached "pending_review" outcome must not hide a newly approved version for 30 s.</details>
 6. **Pseudocode:**
-   1. `load_approved(sf, lesson_id, level, version)`: join the variant to the lesson title; filter on lesson, level, version and approved status; raise LookupError if no row; return LessonOut.
-   2. `get_lesson(lesson_id, level)`: call `approved_version`. If None, return a ServeResult with state `pending_review` for now (stage 4.3 replaces this with `_ensure_in_review`).
-   3. Otherwise load the body through `contents.get_or_load((lesson_id, level, version), loader)`, with the loader in `asyncio.to_thread`. Return ServeResult `ready`.
-   4. Route: call the service; map LessonNotFound to 404 with a fixed message; for `ready` return the model; for other states return JSON with status 202 for pending and 503 otherwise. The JSON carries state, lesson_id and level only.
-   5. `main.py`: include the lessons router in `create_app`.
-7. **Learner writes:** `load_approved`; `get_lesson`; `routes_lessons.py` with the `get_lesson` route; the router include line.
+   1. `get_lesson`: get the approved version; if none, return the outcome from `_ensure_in_review`; otherwise load the content through the content cache.
+   2. `_ensure_in_review`: inside the outcome cache, if an open variant exists return pending; otherwise generate once; map the cap to `unavailable`; map any other exception to `unavailable` and log it.
+   3. The route: map `LessonNotFound` to 404; 200 for ready; 202 for pending; 503 otherwise, with only the state and ids in the body.
+   4. `create_app`: include the lesson router and add `/health`.
+7. **Learner writes:** `get_lesson`, `_ensure_in_review`, `invalidate`, the route function, and the router include and `/health` in `main.py`.
 8. **Review checklist (tutor):**
-   - The route returns `body_md` only when the state is `ready` (`routes_lessons.py:24-25`).
-   - The 202 and 503 bodies contain no body text (`test_lessons_api.py:15`).
-   - `load_approved` raises when no approved row matches.
-   - The content cache key includes the version (`lesson_service.py:62-63`).
-   - LessonNotFound maps to 404 with a fixed message.
-   - `level` is a Literal, so a bad level is 422 (`test_lessons_api.py:64-66`).
+   - The body of a 202 or 503 has no `body_md`.
+   - The generation loader catches `DailyCapExceeded` and `Exception` separately.
+   - The outcome is cached for `outcome_ttl_seconds`.
+   - `invalidate` clears both the pointer and the outcome.
 9. **Common mistakes:**
-   - Putting `body_md` in the 202 JSON. Spot: `BODY not in first.text` fails.
-   - Keying content by `(lesson_id, level)` without the version. Spot: after a new approval the old body is served until the TTL ends.
-   - Forgetting the router include. Spot: every route returns 404.
-10. **Verify:** this stage's done-when test needs Phases 4 and 6. Before that, check by hand that a pending state returns 202 with no body text. After Phase 6, run `pytest tests/test_lessons_api.py::test_unapproved_variant_is_never_served tests/test_lessons_api.py::test_approved_variant_is_served_and_cached -q`. Pass looks like `2 passed`.
-11. **Known reference issues:** the phase order makes Phase 3's done-when test depend on Phase 4 (generation) and Phase 6 (review). Either build Phases 4 and 6 first, or write a Phase 3 check that inserts an approved row directly through the repository in a temp DB. Record which path you took.
+   - Returning the generation error text. Spot: an internal message reaches the learner.
+   - No outcome cache. Spot: the stampede test sees 20 LLM calls.
+10. **Verify:** `pytest tests/test_lessons_api.py tests/test_app.py -q`. The stampede test must show `fake_llm.calls == 1`.
+11. **Known reference issues:** `test_unapproved_variant_is_never_served` depends on the review API from Phase 4 and the generator from Phase 3. Both are complete at this point.
 12. **Recall questions after the stage:**
 <details><summary>Answer points (tutor only)</summary>
-1. Why a 202 and not a 404 for a lesson in review? Points: the lesson exists; the content is not ready.
-2. Why the version in the content key? Points: a new approval changes the pointer, and the old body must stop being served.
-3. What should a client do on 503? Points: retry later; never display a placeholder as content.
+1. Why no body on 202? Points: unapproved text never leaves the server.
+2. Why 503 and not 500? Points: a retry is the right client action; no internals exposed.
+3. Why clear the outcome on invalidate? Points: otherwise a fresh approval is hidden for 30 s.
 </details>
-13. **Done when:** a pending lesson returns 202 with no body text, and an approved lesson returns 200 with the body (after Phase 6).
-
-**Phase 3 end**
-- **Evidence Ledger prompt:** *Ran & Passed* (the Phase 3 tests, if run after Phase 6), *Read statically* (the SQL filter and the status mapping), *Untested* (the 503 path in this phase).
-- **Senior interview questions:**
-  1. Why is the SQL filter the real guard, and not the cache? <details><summary>Hint (tutor only)</summary>DESIGN section 9, "Pending text served". A bug in the cache alone cannot leak text.</details>
-  2. Why two caches with different TTLs? <details><summary>Hint (tutor only)</summary>Pointers change on approval (300 s). Content is immutable per version (3600 s).</details>
-  3. Which of 202, 404 and 503 can a client retry, and when? <details><summary>Hint (tutor only)</summary>202: poll later. 503: retry later. 404: do not retry; the lesson is unknown.</details>
-  4. After an approval, what can a learner on another replica see, and for how long? <details><summary>Hint (tutor only)</summary>The old version, for up to 300 s (DESIGN section 12, item 7). Push the learner to say what they would change.</details>
-
-## Phase 4: Generation with cost cap (core)
-Delivers: `VariantGenerator.generate` with `enquire_llm`, `DailyCostCap` reserve and settle, and `batch.py`. Done when: `test_cost_cap.py` and `test_generator.py` pass; bad JSON writes no row but is charged; a stampede of 20 causes 1 LLM call (`test_lessons_api.py::test_generation_stampede`); a failed call settles at the worst case.
-
-### Stage 4.1: Cost maths by hand, then the pure cost functions
-1. **Goal:** `cost_cap.py` has `Pricing`, `estimate_tokens` and `cost_paise`, and the learner has worked the per-variant cost by hand before coding.
-2. **Files the learner creates or edits:** `app/cost_cap.py` (first part).
-3. **Reference:** `code/app/cost_cap.py:17-18` (DailyCapExceeded), `21-24` (Pricing), `33-35` (estimate_tokens), `38-43` (cost_paise); `code/app/config.py:17-20` (defaults); `code/.env.example:13-20`.
-4. **Concepts to look up:** `decimal.Decimal`, `ROUND_CEILING`, `Decimal.to_integral_value`, `dataclass(frozen=True)`, `RuntimeError` subclass.
-5. **Concept questions before coding, with the hand maths first:**
-   a. Work out by hand: 900 input tokens at 9 paise per 1,000, plus 600 output tokens at 44 paise per 1,000.
-   <details><summary>Answer key (tutor only)</summary>900/1000 x 9 = 8.1. 600/1000 x 44 = 26.4. Total 34.5 paise. Rounded up: 35 paise.</details>
-   b. Why round up and not to nearest?
-   <details><summary>Answer key (tutor only)</summary>The recorded cost is a ceiling, so the cap is never under-counted. Rounding to nearest can under-charge.</details>
-   c. Why is `estimate_tokens` length divided by 4, with a minimum of 1?
-   <details><summary>Answer key (tutor only)</summary>A rough fallback when the provider reports no usage. An empty prompt still costs at least one token.</details>
-6. **Pseudocode:**
-   1. `estimate_tokens(text)`: character count divided by 4, never less than 1.
-   2. `cost_paise(input_tokens, output_tokens, pricing)`: build Decimals from the integers; multiply by the two prices; divide by 1000; round up to a whole number; return an int.
-   3. `Pricing` as a frozen dataclass with two Decimal fields. `DailyCapExceeded` as a RuntimeError subclass.
-7. **Learner writes:** `DailyCapExceeded`, `Pricing`, `estimate_tokens`, `cost_paise`.
-8. **Review checklist (tutor):**
-   - `cost_paise` builds Decimals from integers, never from floats.
-   - The rounding mode is ROUND_CEILING and the result is an int.
-   - `cost_paise(1, 0, ...)` returns 1.
-   - `cost_paise(900, 600, ...)` returns 35.
-   - `estimate_tokens("")` returns 1.
-   - No LLM output reaches this module.
-9. **Common mistakes:**
-   - Truncating with `int(total)`. Spot: 34.5 becomes 34.
-   - Dividing with `/` on int-based floats. Spot: a float result where the code needs an int.
-   - `Decimal(0.009)` from a float. Spot: a long unexact value in a test.
-10. **Verify:** hand-check first, then run `python -c "from decimal import Decimal; from app.cost_cap import cost_paise, Pricing; p = Pricing(Decimal('9'), Decimal('44')); print(cost_paise(900, 600, p), cost_paise(1, 0, p))"`. Pass prints `35 1`. The reference check `test_cost_paise_rounds_up` (`test_cost_cap.py:46-48`) runs once conftest is in place.
-11. **Known reference issues:** the prices in `code/app/config.py:18-19` and `code/.env.example:16-17` are assumptions (DESIGN section 11; open question 6). Do not quote a rupee figure until the price list is checked.
-12. **Recall questions after the stage:**
-<details><summary>Answer points (tutor only)</summary>
-1. Why Decimal? Points: exact decimal arithmetic; no float drift.
-2. Why ceiling? Points: never under-count the spend.
-3. What is `estimate_tokens` for? Points: a fallback when usage is not reported; roughly four characters per token.
-</details>
-13. **Done when:** the hand total and the code result both give 35.
-
-### Stage 4.2: Reserve and settle, the daily cap
-1. **Goal:** `DailyCostCap.reserve` refuses a call that would pass the day's cap, and `settle` replaces the reservation with the actual cost.
-2. **Files the learner creates or edits:** `app/cost_cap.py` (`Reservation`, `_row_for_day`, `DailyCostCap`).
-3. **Reference:** `code/app/cost_cap.py:27-30` (Reservation), `46-52` (`_row_for_day`), `55-67` (init, lock on line 67), `69-76` (reserve), `78-82` (settle), `84-88` (totals); `code/tests/test_cost_cap.py:23-43` (reserve blocks, settle releases, day reset) and `90-95` (concurrent reserves).
-4. **Concepts to look up:** `threading.Lock`, `sessionmaker`, `session.begin()`, `session.get(..., with_for_update=True)`, `session.flush()`, `datetime.now(timezone.utc).date()`.
-5. **Concept questions before coding:**
-   a. Why reserve before the call, not check after it?
-   <details><summary>Answer key (tutor only)</summary>Concurrent calls all pass a check made after the call and overshoot. Reserve first (ADR-003, option 1 and 3).</details>
-   b. What does `with_for_update` do, and what does SQLite ignore?
-   <details><summary>Answer key (tutor only)</summary>On PostgreSQL it locks the row across processes. SQLite ignores it. The threading lock covers one process only (`cost_cap.py:67`).</details>
-   c. Why settle using the reservation's day and not today?
-   <details><summary>Answer key (tutor only)</summary>A call that spans midnight UTC must settle on the day it was reserved on.</details>
-6. **Pseudocode:**
-   1. `reserve(estimate)`: take the process lock; open a transaction; get or create today's row with a row lock; if spent plus reserved plus estimate is over the cap, raise DailyCapExceeded; else add the estimate to reserved and return a Reservation with the day and the estimate.
-   2. `settle(reservation, actual)`: take the lock; open a transaction; get the row for the reservation's day; subtract the reserved amount, never below 0; add the actual to spent.
-   3. `totals()`: return spent and reserved for today, or (0, 0) when no row exists.
-7. **Learner writes:** `Reservation`, `_row_for_day`, `DailyCostCap.__init__`, `reserve`, `settle`, `totals`.
-8. **Review checklist (tutor):**
-   - The cap check counts reserved as well as spent.
-   - The check and the increment happen in one transaction, under the lock.
-   - `settle` uses `reservation.day`.
-   - `totals()` returns (0, 0) with no row.
-   - The constructor rejects a cap of zero or less.
-   - No LLM call happens in this class.
-9. **Common mistakes:**
-   - Checking spent only. Spot: `test_concurrent_reserves_do_not_overshoot` fails.
-   - Using today's date in `settle`. Spot: a call spanning midnight settles on the wrong day.
-   - Changing the row after the `begin()` block ends. Spot: the increment never commits.
-10. **Verify:** by hand, in a script you write: cap 100, reserve 60 (OK), reserve 60 again (raises), settle the first reservation with an actual of 10, then totals returns (10, 0). Once conftest is in place: `pytest tests/test_cost_cap.py -q -k "reserve or settle or resets or overshoot"`. Pass looks like `4 passed`.
-11. **Known reference issues:** `code/app/cost_cap.py:67` makes the lock per process; PostgreSQL row locking across processes is untested (ADR-003). A crash between reserve and settle is untested. The stuck reservation then counts against the day's cap until it rolls over, which fails closed (`cost_cap.py:69-82`; DESIGN section 9).
-12. **Recall questions after the stage:**
-<details><summary>Answer points (tutor only)</summary>
-1. Why reserve before the call? Points: concurrent calls cannot overshoot.
-2. What does the row lock buy on PostgreSQL? Points: correctness across processes; SQLite tests are single-process.
-3. What does a crash between reserve and settle cost? Points: the reservation stays until midnight UTC; the cap fails closed.
-</details>
-13. **Done when:** the by-hand check passes, and the four named tests pass after conftest is restored.
-
-### Stage 4.3: Generator, batch job and the on-miss path
-1. **Goal:** one `VariantGenerator.generate` writes a pending variant from the LLM, charges it, and is called by both the batch job and the API's on-miss path, behind the outcome cache.
-2. **Files the learner creates or edits:** `app/generator.py`, `app/batch.py`, `app/repository.py` (`has_open_variant`, `insert_pending_variant`), `app/lesson_service.py` (`_ensure_in_review` replaces the stage 3.2 stub; fix the docstring at lines 1-4).
-3. **Reference:** `code/app/generator.py:18-33` (LEVEL_GUIDE and prompt), `36-46` (strip_fences and parse), `49-60` (text_of and usage_of), `63-82` (init and estimate), `84-109` (generate; 91-107 try, 108-109 finally); `code/app/batch.py:28-47` (run_batch, cap break 41-43); `code/app/repository.py:58-69` (has_open_variant) and `72-103` (insert_pending_variant); `code/app/lesson_service.py:68-83` (`_ensure_in_review`); `code/tests/test_generator.py:19-46`; `code/tests/test_lessons_api.py:46-56`.
-4. **Concepts to look up:** `langchain_core.language_models.BaseChatModel`, `AIMessage.usage_metadata`, `asyncio.to_thread`, `try` and `finally`, `pydantic.BaseModel.model_validate_json`, `pydantic.ValidationError` (a ValueError subclass), `ReadThroughCache` as an outcome cache.
-5. **Concept questions before coding:**
-   a. Why is `settle` in a `finally` block (`generator.py:108-109`)?
-   <details><summary>Answer key (tutor only)</summary>A timeout or bad JSON must still settle the reservation, or the cap leaks.</details>
-   b. Why does bad JSON still cost money?
-   <details><summary>Answer key (tutor only)</summary>The provider billed the tokens. The stored row is absent, but the spend is real (`test_generator.py:29-39`).</details>
-   c. Why guard generation with the 30 s outcome cache and not only the lock?
-   <details><summary>Answer key (tutor only)</summary>The outcome cache stops a retry storm when the provider is down, and it shares one generation across waiters (ADR-001 and ADR-002).</details>
-6. **Pseudocode:**
-   1. Prompt builder: fixed instruction text, the lesson title, the objective, the level and its guide; ask for JSON with `body_md` only.
-   2. `strip_fences`: remove a leading code-fence line and a trailing fence, then strip whitespace.
-   3. `parse_generated_lesson(raw)`: run `GeneratedLesson.model_validate_json` on the cleaned text.
-   4. `generate(lesson_id, level)`: load the brief in a thread; raise LessonNotFound when missing; build the prompt; reserve the worst-case cost in a thread.
-   5. In `try`: call `enquire_llm`; take the text; take usage or estimate it; compute the actual cost; parse (this raises on bad output, so no row is written); insert the pending variant in a thread; return its id.
-   6. In `finally`: settle with the actual cost in a thread. If the call raised, the actual stays at the worst case.
-   7. `run_batch(container, level, limit)`: for each lesson id up to the limit, skip if it has an approved version or an open variant; otherwise generate; stop at DailyCapExceeded and give the reason; count failures and continue.
-   8. `_ensure_in_review`: outcome cache keyed by (lesson, level). Inner function: if an open variant exists, return pending_review; else generate. DailyCapExceeded returns unavailable. Any other exception is logged and returns unavailable. Success returns pending_review.
-7. **Learner writes:** the prompt builder; `strip_fences`; `parse_generated_lesson`; `text_of`; `usage_of`; `VariantGenerator` with init, `estimate_paise` and `generate`; `BatchReport` and `run_batch`; `has_open_variant`; `insert_pending_variant`; `_ensure_in_review`.
-8. **Review checklist (tutor):**
-   - `settle` is in `finally`. `actual` is the worst case unless usage came back (`generator.py:90, 95, 108-109`).
-   - Parsing runs before `insert_pending_variant`, so bad JSON writes no row.
-   - The prompt takes no ids, levels or costs from the LLM. Ids come from the function arguments.
-   - `insert_pending_variant` computes max plus one in one transaction and relies on the unique key for the race.
-   - `_ensure_in_review` returns unavailable on every exception and never returns text (`lesson_service.py:77-79`).
-   - `run_batch` stops at DailyCapExceeded and reports why.
-9. **Common mistakes:**
-   - Calling `enquire_llm` before `reserve`. Spot: `test_generation_is_blocked_before_any_llm_call` fails with calls above 0.
-   - Settling only on success. Spot: `test_failed_call_settles_at_worst_case...` leaves a reservation.
-   - Using `json.loads` and dict access. Spot: a body with the wrong type passes.
-10. **Verify:** `pytest tests/test_generator.py -q` (pass looks like `5 passed`); `pytest tests/test_lessons_api.py::test_generation_stampede -q` (`1 passed`); `pytest tests/test_cost_cap.py -q` (`9 passed`). All run from the learner folder with conftest in place.
-11. **Known reference issues:**
-   - `code/app/lesson_service.py:1-4` docstring is wrong (see Stage 3.1). Fix it here.
-   - Only the cap path to 503 is tested (`test_reads_return_503_when_the_cap_is_reached`). The LLM-exception path (`lesson_service.py:77-79`) has no test. DESIGN section 9 says to add a persistent-failure test in this phase.
-   - `run_batch` skips only approved or open lessons, so a re-run after rejections spends again (`batch.py:33-36`). This is intended: each rejection needs a new version.
-12. **Recall questions after the stage:**
-<details><summary>Answer points (tutor only)</summary>
-1. Why settle in finally? Points: a timeout or bad output still releases the reservation and records the charge.
-2. Why does bad JSON still charge? Points: the provider billed the tokens.
-3. Why an outcome cache of 30 s? Points: no retry storm during an outage; one generation shared across concurrent waiters.
-</details>
-13. **Done when:** the three commands in Verify give 5, 1 and 9 passes.
-
-**Phase 4 end**
-- **Evidence Ledger prompt:** *Ran & Passed* (the 15 tests above), *Read statically* (the cap and the outcome cache), *Untested* (the LLM-exception path, and PostgreSQL row locks).
-- **Senior interview questions:**
-  1. A provider call times out after billing you. How does the cap stay correct? <details><summary>Hint (tutor only)</summary>DESIGN section 13, question 3. Reserve the worst case, settle to actual on success, settle the worst case on exception. Stuck reservations fail closed.</details>
-  2. Single-flight stops duplicate generation in one process. What about two replicas? <details><summary>Hint (tutor only)</summary>DESIGN section 12, item 7. Two pending variants are possible; the shared cap still bounds spend.</details>
-  3. Why 30 s for the outcome cache and not 300 s? <details><summary>Hint (tutor only)</summary>A transient failure must not block a lesson for five minutes. A success is caught by the open-variant check anyway.</details>
-  4. Why parse LLM output with Pydantic and not trust the JSON? <details><summary>Hint (tutor only)</summary>Schema and length bounds (`schemas.py:61-64`). The LLM never chooses ids or costs (ADR-002).</details>
-
-## Phase 5: Learner APIs (core)
-Delivers: `GET /me/next-lesson` and `POST /progress`, both identified by `X-User-Id`. Done when: `test_progress_api.py` passes: isolation, header required (422), body `learner_id` rejected (422), unknown learner (401).
-
-### Stage 5.1: Identity dependency and the append-only progress write
-1. **Goal:** `POST /progress` appends one event for the header's learner, and a body with `learner_id` gets 422.
-2. **Files the learner creates or edits:** `app/deps.py` (`CurrentLearner`, `get_container`, `get_current_learner`), `app/schemas.py` (`ProgressIn`, `ProgressOut`), `app/progress.py` (`learner_level`, `record_progress`), `app/routes_learning.py` (`post_progress`), `app/main.py` (include the learning router).
-3. **Reference:** `code/app/deps.py:12-32`; `code/app/schemas.py:10-22`; `code/app/progress.py:13-32`; `code/app/routes_learning.py:16-25`; `code/app/main.py:11` and `30`; `code/tests/test_progress_api.py:37-59`.
-4. **Concepts to look up:** `fastapi.Header(...)`, `Depends`, `ConfigDict(extra="forbid")`, `Field(min_length, max_length, ge, le)`, `Literal`, `uuid.uuid4`, `status_code=201`.
-5. **Concept questions before coding, with hand maths:**
-   a. Work out by hand: 2,000,000 learners x 5 lessons x 3 events a day. Average events per second, and the peak at x3.
-   <details><summary>Answer key (tutor only)</summary>30,000,000 / 86,400 = 347.2 per second. Peak x3 = about 1,042 per second (DESIGN section 11).</details>
-   b. Storage per day at 120 bytes per event, and for two years.
-   <details><summary>Answer key (tutor only)</summary>30,000,000 x 120 bytes = 3.6 GB a day. For 730 days: about 2.6 TB raw. This is why the table is partitioned by month (ADR-003).</details>
-   c. Why does a body field named `learner_id` return 422, and not get ignored?
-   <details><summary>Answer key (tutor only)</summary>`extra="forbid"` makes a forged identity an error, so the bug shows in the test.</details>
-6. **Pseudocode:**
-   1. `get_current_learner`: read the `X-User-Id` header; strip it; reject empty or longer than 64 characters with 401; look up the learner's level in a thread; if None raise 401; return CurrentLearner.
-   2. `ProgressIn`: lesson_id length 1 to 64; event_type one of four literals; optional score from 0 to 100; extra fields forbidden.
-   3. `record_progress(sf, learner_id, body)`: in one transaction check the lesson exists (LessonNotFound if not); add one event with a new UUID string and the learner id from the header.
-   4. Route: depend on the learner; run `record_progress` in a thread; map LessonNotFound to 404; return 201.
-   5. Keep it append-only: no update or delete function.
-7. **Learner writes:** `CurrentLearner`; `get_container`; `get_current_learner`; `ProgressIn`; `ProgressOut`; `learner_level`; `record_progress`; the `post_progress` route.
-8. **Review checklist (tutor):**
-   - `record_progress` takes the learner id from its argument, which the route builds from the header, never from the body (`progress.py:25`).
-   - `ProgressIn` forbids extra fields (`schemas.py:12`).
-   - `progress.py` has no update or delete function.
-   - A missing header gives 422; an unknown learner gives 401 (`deps.py:28, 31`).
-   - The lesson check and the insert share one transaction.
-   - The route runs DB work through `asyncio.to_thread`.
-9. **Common mistakes:**
-   - Reading `body.learner_id`. Spot: removing `extra="forbid"` makes `test_body_cannot_name_the_learner` fail.
-   - An integer `event_id`. Spot: the column is `String(36)` (`models.py:63`).
-   - A sync DB call directly in the async route. Spot: no `to_thread`; the event loop blocks.
-10. **Verify:** `pytest tests/test_progress_api.py -q` runs after Stage 5.2 and after Phase 6, because conftest imports the review router through `app.main`. Pass looks like `5 passed`.
-11. **Known reference issues:** `progress.py` does not check that the learner exists. `deps.get_current_learner` does (`deps.py:29-31`), and SQLite does not enforce foreign keys, so the database does not guard this on SQLite. PostgreSQL does. The 100 ms progress-write target (N2) is not tested.
-12. **Recall questions after the stage:**
-<details><summary>Answer points (tutor only)</summary>
-1. Why the header and not the body? Points: identity is taken from the caller's header, and the body cannot name another learner.
-2. Why append-only? Points: no lost updates; history for audit and replay (ADR-003).
-3. What is 401 and what is 422? Points: 401 is an unknown identity; 422 is a malformed request, including a forbidden field or a missing header.
-</details>
-13. **Done when:** the two hand answers (347.2 a second and 3.6 GB a day) are given, and the tests pass after Stage 5.2.
-
-### Stage 5.2: Next-lesson scan
-1. **Goal:** `GET /me/next-lesson` returns the first lesson the learner has not completed that has approved content at their level, or 404.
-2. **Files the learner creates or edits:** `app/repository.py` (`next_candidates`), `app/lesson_service.py` (`NEXT_SCAN_LIMIT`, `next_lesson`), `app/routes_lessons.py` (`next_lesson` route).
-3. **Reference:** `code/app/repository.py:128-141`; `code/app/lesson_service.py:23` and `85-92`; `code/app/routes_lessons.py:33-41`; test `code/tests/test_progress_api.py:12-34`.
-4. **Concepts to look up:** `select(...).where(... .not_in(subquery))`, `order_by`, `limit`, `scalars().all()`.
-5. **Concept questions before coding:**
-   a. Why a NOT IN subquery, and not a join?
-   <details><summary>Answer key (tutor only)</summary>A learner's completed set is small. The subquery is clear, and phase 7 measures it (ADR-003).</details>
-   b. Why scan only 20 candidates?
-   <details><summary>Answer key (tutor only)</summary>Bounded work per request for the 150 ms target. The cost is that a learner far behind can get 404 (DESIGN section 12, item 3).</details>
-   c. Why check approval per candidate through the pointer cache, and not in SQL?
-   <details><summary>Answer key (tutor only)</summary>The pointer cache keeps the check cheap and keeps approval logic in one place (`lesson_service.py:89-90`).</details>
-6. **Pseudocode:**
-   1. `next_candidates(sf, learner_id, limit)`: build a subquery of lesson ids this learner completed; select lessons not in that set, ordered by position, limited.
-   2. `next_lesson(learner_id, level)`: fetch candidates in a thread. For each in order, check `approved_version`. The first one with a version returns a NextLessonOut.
-   3. Return None when no candidate has approved content.
-   4. Route: depend on the learner; call `next_lesson`; raise 404 when None.
-7. **Learner writes:** `next_candidates`; `LessonService.next_lesson`; the `next_lesson` route.
-8. **Review checklist (tutor):**
-   - The completed subquery filters on `learner_id` and on `event_type == 'completed'`.
-   - Ordering uses catalogue `position`.
-   - Approval is checked per candidate through `approved_version`, not with raw SQL on variants.
-   - The route returns 404 with a message when None.
-   - `NEXT_SCAN_LIMIT` is a named constant (`lesson_service.py:23`).
-   - The level comes from the dependency, not a query parameter.
-9. **Common mistakes:**
-   - No `learner_id` filter on the completed subquery. Spot: test_progress_api.py:24-28 fails, because one learner's completions hide lessons from others.
-   - No `order_by`. Spot: the next lesson changes between calls.
-   - Returning the first candidate without the approval check. Spot: a learner is sent to a lesson with only pending content.
-10. **Verify:** `pytest tests/test_progress_api.py -q` after Phase 6 (see Stage 5.1). Pass looks like `5 passed`. Then write one extra test: 25 lessons, the first 20 unapproved, the 21st approved. Expect the current code to return 404. That exposes the scan limit.
-11. **Known reference issues:** the next-lesson scan looks at 20 candidates only (`lesson_service.py:23`; `repository.py:128-141`). If the first 20 uncompleted lessons have no approved content, the reply is 404 even when a later lesson is approved. That breaks F2 for learners far behind (DESIGN section 12, item 3). No test covers it.
-12. **Recall questions after the stage:**
-<details><summary>Answer points (tutor only)</summary>
-1. Why filter completions by learner? Points: isolation; the test proves it.
-2. Why bound the scan? Points: bounded latency; the trade-off is a 404 that is wrong for far-behind learners.
-3. Why use the pointer cache inside the loop? Points: each check is a cache hit most of the time.
-</details>
-13. **Done when:** the five progress tests pass, and the extra 25-lesson case has been run and its result recorded.
+13. **Done when:** `test_unapproved_variant_is_never_served`, `test_generation_stampede` and `test_health_is_200` pass.
 
 **Phase 5 end**
-- **Evidence Ledger prompt:** *Ran & Passed* (progress tests, after Phase 6), *Read statically* (the scan limit), *Untested* (the 100 ms write target).
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_lessons_api.py`, `test_app.py`), *Read statically* (the 202 and 503 bodies), *Untested* (a live provider).
 - **Senior interview questions:**
-  1. How do you compute "completed" at 347 writes a second? <details><summary>Hint (tutor only)</summary>DESIGN section 13, question 4. Indexed query, NOT IN versus a materialised view, partitioning by month.</details>
-  2. Why must learner identity never be a client-chosen body field? <details><summary>Hint (tutor only)</summary>Architecture invariant: user_id comes from the request only. `extra="forbid"` enforces it.</details>
-  3. Why is the 20-candidate cap a correctness problem and not only a performance problem? <details><summary>Hint (tutor only)</summary>A 404 tells the client that nothing is approved, which is false. It is a wrong answer.</details>
-  4. How would you partition `progress_events` by month without breaking the queries? <details><summary>Hint (tutor only)</summary>Partition on `created_at`; keep the learner filter on every query; each query prunes to the months it needs; the subquery runs across partitions.</details>
+  1. Why are there two caches with different TTLs? <details><summary>Hint (tutor only)</summary>Pointers change on approval (300 s). Content is immutable per version (3600 s).</details>
+  2. Which of 202, 404 and 503 can a client retry, and when? <details><summary>Hint (tutor only)</summary>202: poll later. 503: retry later. 404: do not retry.</details>
+  3. After an approval, what can another replica serve, and for how long? <details><summary>Hint (tutor only)</summary>The old version for up to 300 s (DESIGN section 12, item 7).</details>
+  4. What happens to a learner when the cap is reached at noon? <details><summary>Hint (tutor only)</summary>Approved reads still work; misses get 503 until midnight UTC.</details>
 
-## Phase 6: Human review (core)
-Delivers: `GET /reviews/pending`, `POST /reviews/{variant_id}` and the reviewer allow-list. Done when: `test_review.py` passes: 403 for a non-reviewer, idempotent repeat, 409 on a conflict, 404 for an unknown variant.
+## Phase 6: Learner progress and next lesson (core)
+Delivers: the identity dependency, the append-only progress write, and the next-lesson scan. Done when: `pytest tests/test_progress_api.py` passes.
 
-### Stage 6.1: Decision state machine and audit row
-1. **Goal:** `decide_variant` moves a pending variant to approved or rejected once, writes one audit row for that change, and returns `changed: false` for a repeat of the same decision.
-2. **Files the learner creates or edits:** `app/reviews.py`.
-3. **Reference:** `code/app/reviews.py:11-16` (ReviewResult), `20-45` (decide_variant: lookup 27-30, repeat 31-32, conflict 33-34, change and audit 35-45); `code/tests/test_review.py:11-29` (repeat and conflict).
-4. **Concepts to look up:** `session.get(..., with_for_update=True)`, `dataclass(frozen=True)`, `ReviewConflict`, `LookupError`, `session.begin()`, `ReviewDecision`.
+### Stage 6.1: Identity and the append-only progress write
+1. **Goal:** the learner comes from `X-User-Id`; a body cannot name a learner; each event is one insert.
+2. **Files the learner creates or edits:** `app/deps.py` (`CurrentLearner`, `get_current_learner`), `app/progress.py` (`learner_level`, `record_progress`), `app/routes_learning.py` (`post_progress`), `app/schemas.py` (`ProgressIn`, `ProgressOut`).
+3. **Reference:** `code/app/deps.py:25-37` (`get_current_learner`, with the local import of `learner_level`); `code/app/progress.py:13-32`; `code/app/routes_learning.py:21-33` (the route, including the completed-event refill hook from Stage 9.3); `code/app/schemas.py:10-22` (`ProgressIn`, `ProgressOut`).
+4. **Concepts to look up:** `Header(...)`, `ConfigDict(extra="forbid")`, `BackgroundTasks`, `asyncio.to_thread`, `uuid.uuid4`.
 5. **Concept questions before coding:**
-   a. Why read the variant with a row lock before deciding?
-   <details><summary>Answer key (tutor only)</summary>Two reviewers, or a double click, race on the same row. The second must see the first one's status.</details>
-   b. Why is a repeat of the same decision not an error?
-   <details><summary>Answer key (tutor only)</summary>Double clicks and retries must be safe. `changed: false` tells the caller that nothing changed.</details>
-   c. Why 409 for a conflicting decision and not last-write-wins?
-   <details><summary>Answer key (tutor only)</summary>Approved text must not flip silently. The first decision stands, and the caller sees the conflict.</details>
+   a. Why does `extra="forbid"` turn a body `learner_id` into a 422?
+   <details><summary>Answer key (tutor only)</summary>Pydantic rejects unknown fields, so a forged id in the body cannot be silently ignored or trusted.</details>
+   b. Why does `get_current_learner` check the learner exists?
+   <details><summary>Answer key (tutor only)</summary>A header that names no learner must not write progress. It gets 401.</details>
+   c. Why is `record_progress` insert-only?
+   <details><summary>Answer key (tutor only)</summary>Append-only progress keeps history and avoids lost updates (ADR-003).</details>
 6. **Pseudocode:**
-   1. In one transaction, load the variant with a row lock. If it does not exist, raise LookupError.
-   2. If its status already equals the requested decision, return a result with `changed` false and write nothing.
-   3. If its status is not pending, raise ReviewConflict naming the current status.
-   4. Otherwise set the status to the decision, add one ReviewDecision row (reviewer, decision, reason, time), and return `changed` true.
-7. **Learner writes:** `ReviewResult` dataclass; `decide_variant(sf, variant_id, reviewer_id, decision, reason)`.
+   1. `get_current_learner`: strip and check the header length; look up the learner's level in a thread; 401 if missing.
+   2. `record_progress`: in one transaction, check the lesson exists (raise otherwise); add one event with a new UUID and the learner from the header.
+   3. The route: call `record_progress`; map `LessonNotFound` to 404.
+7. **Learner writes:** `CurrentLearner`, `get_current_learner`, `learner_level`, `record_progress`, `ProgressIn`, `ProgressOut`, the route (without the refill hook yet).
 8. **Review checklist (tutor):**
-   - The variant row is read with `with_for_update=True` inside `begin()`.
-   - The same-decision check runs before the pending check (`reviews.py:31-34`).
-   - An audit row is written only when the status changes.
-   - `changed` is false for a repeat (`test_review.py:19`).
-   - An unknown variant raises LookupError.
-   - The function does not touch the cache. The route does (`routes_review.py:41`).
+   - `learner_id` comes only from the header.
+   - `ProgressIn` forbids extra fields.
+   - `record_progress` has no update or delete.
+   - The header is length-checked (64 characters).
 9. **Common mistakes:**
-   - Writing an audit row on every call. Spot: a double click creates two rows, which breaks the one-row-per-variant assumption that the Phase 8 first-pass metric relies on.
-   - Checking pending before the same-decision check. Spot: a repeat approval returns 409, and `test_repeat_decision_is_idempotent` fails.
-   - No row lock. Spot: two reviewers both see pending and both succeed on PostgreSQL.
-10. **Verify:** after Stage 6.2, `pytest tests/test_review.py -q`. Pass looks like `4 passed`.
-11. **Known reference issues:**
-   - A reviewer can approve an older pending version after a newer one is approved. The pointer uses the highest approved version (`repository.py:27-35`), so the older approval is recorded but never served. Ask the learner to decide: reject it as stale, or accept it.
-   - Two replicas approving at once: untested (DESIGN section 9).
+   - Reading `learner_id` from the body. Spot: the isolation test fails.
+   - Updating an existing event. Spot: the history is lost.
+10. **Verify:** `pytest tests/test_progress_api.py -k "header or body or unknown" -q`.
+11. **Known reference issues:** the local import in `get_current_learner` exists because `progress.py` is a Phase 6 module. A Phase 4 route imports `deps.py`, so the local import keeps Phase 4 collecting.
 12. **Recall questions after the stage:**
 <details><summary>Answer points (tutor only)</summary>
-1. Why the row lock? Points: a race between reviewers and double clicks.
-2. Why changed false for a repeat? Points: idempotency; a safe retry.
-3. Why 409 for a conflict? Points: the first decision stands; the caller must see the conflict.
+1. Why extra forbid? Points: a forged field is rejected, not ignored.
+2. Why 401 for an unknown learner? Points: the caller is not authenticated as anyone in our records.
+3. Why insert-only? Points: history and no lost updates.
 </details>
-13. **Done when:** after Stage 6.2, the four review tests pass.
+13. **Done when:** the isolation, header-required and body-rejected tests pass.
 
-### Stage 6.2: Reviewer allow-list, pending list and the routes
-1. **Goal:** only allow-listed reviewers can list pending variants and decide; a decision clears the pointer and outcome caches in this process.
-2. **Files the learner creates or edits:** `app/deps.py` (`get_reviewer`), `app/schemas.py` (`ReviewIn`, `ReviewOut`, `PendingReviewOut`), `app/repository.py` (`pending_variants`), `app/routes_review.py`, `app/lesson_service.py` (`invalidate`), `app/main.py` (include the review router).
-3. **Reference:** `code/app/deps.py:35-42`; `code/app/config.py:70` (reviewer parse, from Phase 0); `code/app/schemas.py:39-58`; `code/app/repository.py:106-125`; `code/app/routes_review.py:17-23` (list), `26-42` (decide), `41` (invalidate call); `code/app/lesson_service.py:94-97`.
-4. **Concepts to look up:** `Header(...)`, `Query(20, ge=1, le=100)`, `HTTPException`, `response_model=list[...]`, `Literal["approved", "rejected"]`.
+### Stage 6.2: Next-lesson scan
+1. **Goal:** `GET /me/next-lesson` returns the first uncompleted lesson with approved content at the learner's level.
+2. **Files the learner creates or edits:** `app/repository.py` (`next_candidates`), `app/lesson_service.py` (`next_lesson`, `NEXT_SCAN_LIMIT`), `app/routes_lessons.py` (`next_lesson`).
+3. **Reference:** `code/app/repository.py:130-143` (`next_candidates`); `code/app/lesson_service.py:25` (`NEXT_SCAN_LIMIT`), `LessonService.next_lesson` inside `40-99`; `code/app/routes_lessons.py:34-41`.
+4. **Concepts to look up:** `select(...).where(col.not_in(subquery))`, `order_by`, `limit`.
 5. **Concept questions before coding:**
-   a. Why is the allow-list a setting and not a database table in this build?
-   <details><summary>Answer key (tutor only)</summary>It is a placeholder for real roles. ADR and DESIGN section 8 say to replace it with Entra ID app roles later.</details>
-   b. Why invalidate after the decision and not before?
-   <details><summary>Answer key (tutor only)</summary>Invalidating first lets a read in between reload the old pointer and cache it for 300 s.</details>
-   c. What does `Query(ge=1, le=100)` protect against?
-   <details><summary>Answer key (tutor only)</summary>A reviewer pulling the whole table in one request.</details>
+   a. Why scan at most 20 candidates?
+   <details><summary>Answer key (tutor only)</summary>The scan runs on the request path; an unbounded scan is a latency risk. Learners far behind need a precomputed queue (DESIGN open item 3).</details>
+   b. Why does the scan check approval after the SQL query, not in it?
+   <details><summary>Answer key (tutor only)</summary>The pointer cache already answers approval cheaply. The SQL returns lessons; the cache decides which one is approved at this level.</details>
 6. **Pseudocode:**
-   1. `get_reviewer`: read `X-Reviewer-Id`, strip it; if it is not in `settings.reviewer_ids`, raise 403.
-   2. `list_pending(limit)`: query pending variants with lesson titles, ordered by variant id, in a thread.
-   3. `decide(variant_id, body)`: call `decide_variant` in a thread; LookupError gives 404; ReviewConflict gives 409 with its message; on success call `lesson_service.invalidate(lesson_id, level)`; return ReviewOut.
-   4. `invalidate(lesson_id, level)`: invalidate the pointer key and the outcome key.
-7. **Learner writes:** `get_reviewer`; `ReviewIn`, `ReviewOut`, `PendingReviewOut`; `pending_variants`; `routes_review.py` with both routes; `LessonService.invalidate`.
+   1. `next_candidates`: build the subquery of completed lesson ids for the learner; select lessons not in it, by position, limited.
+   2. `next_lesson`: for each candidate, check the pointer for this level; return the first approved one; else None.
+   3. The route: 404 when None.
+7. **Learner writes:** `next_candidates`, `next_lesson`, the route.
 8. **Review checklist (tutor):**
-   - `get_reviewer` checks exact membership in `settings.reviewer_ids`, not a prefix or a substring.
-   - `ReviewIn` forbids extra fields, and `reason` is at most 500 characters (`schemas.py:43`).
-   - `pending_variants` filters on the pending status in SQL.
-   - The 409 body names the current status; the 404 message is fixed.
-   - `invalidate` runs only after a successful `decide_variant` (`routes_review.py:41`), and clears both pointer and outcome keys (`lesson_service.py:96-97`).
-   - The decision route returns `changed`.
+   - The subquery filters on `learner_id` and `event_type == "completed"`.
+   - The scan is bounded by `NEXT_SCAN_LIMIT`.
+   - The route depends on `get_current_learner`, not a body field.
 9. **Common mistakes:**
-   - No `get_reviewer` on the pending list. Spot: a non-reviewer gets `body_md`.
-   - Invalidating before the decision. Spot: a read between the two calls caches the old pointer.
-   - A default on the reviewer header. Spot: a missing header passes.
-10. **Verify:** `pytest tests/test_review.py -q` (`4 passed`), then `pytest -q` from the learner folder. The reference suite has 41 tests by count (not run): 1 app, 5 cache, 7 config, 9 cost cap, 5 generator, 5 lessons API, 5 progress, 4 review.
-11. **Known reference issues:** `code/app/routes_review.py:41` clears only this process. Other replicas keep the old pointer for up to 300 s (DESIGN section 9, "Two replicas approve"; section 12, item 7). The pending list has a limit but no cursor for paging.
+   - Counting `started` as completed. Spot: the next lesson skips one the learner has not finished.
+   - Unbounded candidate list. Spot: latency grows with the catalogue.
+10. **Verify:** `pytest tests/test_progress_api.py -q` (the whole file, including the isolation test that completes L-001 for Asha and leaves Ravi unchanged).
+11. **Known reference issues:** the scan does not look past 20 lessons. A learner whose next approved lesson is 21st gets 404 (DESIGN open item 3).
 12. **Recall questions after the stage:**
 <details><summary>Answer points (tutor only)</summary>
-1. Why exact membership for reviewers? Points: a prefix match lets a similar name approve.
-2. Why invalidate after the commit? Points: a read between invalidate and commit reloads the old state.
-3. What does the cross-replica limit mean for a reviewer? Points: an approval can take up to 300 s to be served on another replica.
+1. Why a NOT IN subquery? Points: the filter stays in SQL and in one round trip.
+2. Why cap the scan? Points: latency on the request path.
+3. What would break with `started` counted? Points: learners skip lessons.
 </details>
-13. **Done when:** the four review tests pass and the full suite is green.
+13. **Done when:** `test_progress_is_isolated_between_learners` passes.
 
 **Phase 6 end**
-- **Evidence Ledger prompt:** *Ran & Passed* (review tests and full suite), *Read statically* (the cache invalidation), *Untested* (two replicas approving the same variant).
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_progress_api.py`), *Read statically* (the event filter), *Untested* (the scan beyond 20 lessons).
 - **Senior interview questions:**
-  1. Why is a repeat decision safe and an opposite decision a 409? <details><summary>Hint (tutor only)</summary>DESIGN section 9, "Double-click approve".</details>
-  2. Why an allow-list and not roles in this build? <details><summary>Hint (tutor only)</summary>DESIGN section 8. Name what roles would add: per-tenant scope, audit by identity provider.</details>
-  3. Why keep an audit row per change, and who reads it? <details><summary>Hint (tutor only)</summary>Phase 8 uses it for the first-pass approval rate.</details>
-  4. What breaks when two replicas approve the same variant at once? <details><summary>Hint (tutor only)</summary>DESIGN section 9. The database row lock works across processes. The pointer invalidation does not reach the other replica for up to 300 s.</details>
+  1. Why is identity a header and not a field the client can edit? <details><summary>Hint (tutor only)</summary>Identity must come from something the server verified. Production replaces the header with a validated token.</details>
+  2. Why is "completed" derived from events and not stored as a flag? <details><summary>Hint (tutor only)</summary>No lost updates; the history explains the state.</details>
+  3. What does the scan cost at 350,000 RPS? <details><summary>Hint (tutor only)</summary>A NOT IN per request is too much at that scale; the playlist in Phase 9 removes it from the request path.</details>
+  4. How would you serve this to 50 million learners? <details><summary>Hint (tutor only)</summary>Sharded progress store, precomputed queues per learner (DESIGN section 11).</details>
 
-## Phase 7: Load and cache evidence (extra)
-Delivers: a load script for `GET /lessons` at 350 requests per second, and cache counters exposed at `/health`. Done when: a staging report shows p95 under 30 ms on cache hits, a content-cache hit ratio of at least 95%, and the pointer-miss path measured too (DESIGN section 12, item 8). Live, not offline.
+## Phase 7: Async generation jobs (extra, site scope)
+Delivers: the sync route for 5 or fewer, and async jobs that return 202, with batches on a queue. Done when: `pytest tests/test_jobs.py` passes.
 
-### Stage 7.1: Counters at /health and the hit-ratio arithmetic
-1. **Goal:** `/health` reports the content and pointer hit ratios separately, and the learner has the expected numbers by hand before the load test.
-2. **Files the learner creates or edits:** `app/main.py` (the health route), `app/lesson_service.py` (a small accessor if needed).
-3. **Reference:** `code/app/cache.py:28-29` (counters) and `65-67` (`hit_ratio`); `code/app/lesson_service.py:48-50` (three caches); `code/app/main.py:33-35` (health returns status only). The reference does not expose counters at `/health`; this is new code. Hit-ratio design: `docs/DESIGN.md:181-188`.
-4. **Concepts to look up:** `ReadThroughCache.hit_ratio()`, `hits`, `misses`, `request.app.state`, p95 and mean, Locust `HttpUser` or k6.
-5. **Concept questions before coding, with hand maths:**
-   a. Work out by hand: 10,000,000 lesson reads a day, average and peak (x3). Why does the test target 350?
-   <details><summary>Answer key (tutor only)</summary>10,000,000 / 86,400 = 115.7 per second; peak x3 = 347. The test rounds up to 350 for headroom (DESIGN section 11).</details>
-   b. Work out the floor on the content hit ratio: 6,000 keys, at most 24 misses a day per key per replica, 4 replicas.
-   <details><summary>Answer key (tutor only)</summary>6,000 x 24 x 4 = 576,000 misses. 1 - 576,000 / 10,000,000 = 94.24%. That is below the 95% target, so the target has to be measured, not assumed.</details>
-   c. Pointer loads a day: 6,000 keys x 4 replicas x 288 loads each (300 s TTL). Why does the hit ratio not count them?
-   <details><summary>Answer key (tutor only)</summary>6,000 x 4 x 288 = 6.9 million, about 80 a second. The content ratio counts content lookups only. Pointer misses still reach PostgreSQL (DESIGN section 12, item 8).</details>
-6. **Pseudocode:**
-   1. Expose hits, misses and hit ratio for both the pointer cache and the content cache in the health payload.
-   2. Read the counters from `request.app.state.container.lesson_service` inside the health route.
-   3. Keep `status: ok` as the first key so the existing contract holds.
-   4. Make no DB call in the health route.
-7. **Learner writes:** the health route with `status`, `content_hit_ratio` and `pointer_hit_ratio`, plus hit and miss counts; the accessor in `lesson_service.py` if the route needs it.
-8. **Review checklist (tutor):**
-   - `/health` still returns `status: ok` and makes no DB call.
-   - Both ratios are reported separately, from `hit_ratio()`.
-   - The payload says the counters are per process (or includes a process id).
-   - `hit_ratio()` returns 0.0 before any reads.
-   - The 94.24% floor is written next to the measured numbers in the report.
-9. **Common mistakes:**
-   - Reporting only the content ratio and calling it the 30 ms path. Spot: the pointer ratio is missing from the report.
-   - Averaging the ratios across replicas. Spot: the average of ratios is not the ratio of sums. Add the counts first.
-   - Resetting the counters on each health call. Spot: values drop between calls.
-10. **Verify:** offline, `pytest tests/test_cache.py::test_hit_and_miss_are_counted -q` (`1 passed`). Live: after 1,000 GETs of one approved lesson, `curl -s localhost:8000/health` should show one content miss and 999 content hits (0.999), and one pointer miss.
-11. **Known reference issues:** `code/app/main.py:33-35` returns status only, so counters at `/health` are new work. The hit ratio counts content-cache lookups only. The pointer cache has its own counters (`lesson_service.py:48`), and DESIGN section 12, item 8 requires both to be reported.
-12. **Recall questions after the stage:**
-<details><summary>Answer points (tutor only)</summary>
-1. Why measure the pointer-miss path? Points: a pointer miss still hits PostgreSQL, and that path can be up to 69% of reads (DESIGN section 11).
-2. Why not average the ratios? Points: the weights differ; sum the counts, then divide.
-3. What does 94.24% mean? Points: the worst case from the stated assumptions, not a measured result.
-</details>
-13. **Done when:** `/health` shows both ratios, and the counters match the hand maths on a known run.
-
-### Stage 7.2: Load script and the staging run
-1. **Goal:** a load test runs `GET /lessons` at 350 requests per second on staging and records p95 on hits, p95 on misses, and both hit ratios.
-2. **Files the learner creates or edits:** `load/lessons_load.py` (Locust) or `load/lessons.js` (k6), outside `app/`.
-3. **Reference:** no load script exists in `code/`. Use `docs/PHASES.md` row 7, and `docs/DESIGN.md:158-163` (evals and load target) with `docs/DESIGN.md:166-200` (budget).
-4. **Concepts to look up:** Locust `HttpUser`, `@task`, `constant_throughput` or k6 `constant-arrival-rate`, p95, coordinated omission, warm-up.
+### Stage 7.1: Job rows, batch claims and the queue
+1. **Goal:** a job is written as one job row and its batch rows; a batch is claimed by a conditional update, so a duplicate message does nothing.
+2. **Files the learner creates or edits:** `app/models_jobs.py`, `app/job_queue.py`, `app/repository_admin.py` (`lessons_needing_variant`, `already_covered`, `create_job_rows`, `claim_batch`, `finish_batch`).
+3. **Reference:** `code/app/models_jobs.py:16-35` (`GenerationJob`, `GenerationBatch`); `code/app/job_queue.py:11-26` (`JobQueue`); `code/app/repository_admin.py:38-52` (`lessons_needing_variant`), `55-67` (`already_covered`), `70-91` (`create_job_rows`), `109-127` (`claim_batch`), `130-136` (`finish_batch`).
+4. **Concepts to look up:** `update(...).where(...).values(status=..., attempts=Model.attempts + 1)`, `result.rowcount`, `threading.Lock`, `collections.deque`, `str.split(",")`.
 5. **Concept questions before coding:**
-   a. Why an open model (arrival rate) and not a fixed number of users?
-   <details><summary>Answer key (tutor only)</summary>A fixed-user model slows down when the server slows, so the measured latency looks better than users would see. This is coordinated omission. An arrival rate keeps sending requests.</details>
-   b. Why warm the cache before measuring hits?
-   <details><summary>Answer key (tutor only)</summary>A cold cache measures the miss path, not the hit path.</details>
-   c. Why measure misses separately?
-   <details><summary>Answer key (tutor only)</summary>DESIGN section 12, item 8: the 30 ms target covers only reads where both caches hit.</details>
+   a. Why is a claim a conditional UPDATE and not a read followed by a write?
+   <details><summary>Answer key (tutor only)</summary>Two workers read "queued" and both write "running". A conditional update lets exactly one see rowcount 1.</details>
+   b. Why does a queue message carry only the batch id?
+   <details><summary>Answer key (tutor only)</summary>The batch row is the truth. A duplicate or stale message is harmless because the claim refuses a batch that is not queued.</details>
+   c. Why no status column on the job?
+   <details><summary>Answer key (tutor only)</summary>Two copies of a status drift apart. The job status is derived from the batch rows (Stage 7.2).</details>
 6. **Pseudocode:**
-   1. Build a list of approved lesson ids and levels from the staging catalogue.
-   2. Warm-up: request each key once. Exclude these from the reported numbers.
-   3. Hit phase: run at a constant arrival rate of 350 per second for a fixed duration.
-   4. Miss phase: after a restart or after the TTLs expire, run the same rate and record latency separately.
-   5. Read `/health` before and after each phase. Record p95 per phase and both hit ratios.
-   6. Write the numbers with their source: the command, the date, and the replica count.
-7. **Learner writes:** the load script with two phases and the `/health` reads.
+   1. `lessons_needing_variant`: select lessons not in the set of lessons with an approved or pending variant at this level, by position, limited.
+   2. `create_job_rows`: split the lesson ids into chunks of the batch size; in one transaction add the job and its batches; return the batch ids.
+   3. `claim_batch`: in one transaction, run the conditional update from queued to running and add one attempt; if rowcount is not 1 return None; otherwise load the batch and job and return a claim.
+   4. `finish_batch`: update the status and the last error (truncated).
+7. **Learner writes:** the two models; `JobQueue` with put, get and depth; the five repository functions.
 8. **Review checklist (tutor):**
-   - The rate is requests per second, not users.
-   - Warm-up is excluded from the reported percentiles.
-   - The report shows p95, not only the mean.
-   - Both ratios come from `/health` before and after each phase.
-   - The run uses staging PostgreSQL, not SQLite.
-   - The replica count is stated. The 4 in DESIGN is an assumption.
+   - `claim_batch` checks rowcount, not a prior read.
+   - `create_job_rows` writes the job and batches in one transaction.
+   - `JobQueue` locks around every access.
+   - `lessons_needing_variant` excludes both approved and pending.
 9. **Common mistakes:**
-   - Running against SQLite. Spot: latency far below anything PostgreSQL would show.
-   - Including warm-up requests. Spot: p95 looks better than it is.
-   - Sampling `/health` from one replica and reporting it for all. Spot: the counters are per process.
-10. **Verify:** live only. Pass means p95 under 30 ms on the hit phase, content hit ratio at least 0.95, and a pointer-miss p95 recorded. Until the run, mark it Untested.
-11. **Known reference issues:** no load script in the reference. The 30 ms target covers only reads where both caches hit (DESIGN section 12, item 8).
+   - Reading the status then updating it. Spot: two workers both process one batch.
+   - Storing the job status in a column. Spot: the status and the batches disagree after a crash.
+10. **Verify:** by hand, create a job for 3 lessons with batch size 10 in a temp DB and check there is one batch row with 3 lesson ids; call `claim_batch` twice and expect a claim then None.
+11. **Known reference issues:** `repository_admin.py` is 171 lines, over the 150-line guide. Splitting the review views into their own module is a valid learner exercise.
 12. **Recall questions after the stage:**
 <details><summary>Answer points (tutor only)</summary>
-1. Why p95? Points: the tail is what learners feel; the mean hides it.
-2. What is coordinated omission? Points: a closed load model slows its own arrivals when the server is slow, so latency looks better.
-3. Why keep the miss phase separate? Points: the miss path has its own latency and reaches PostgreSQL.
+1. Why a conditional update? Points: exactly one claimer.
+2. Why a thin queue message? Points: the row is the truth; duplicates are harmless.
+3. Why no status column? Points: a single source of truth.
 </details>
-13. **Done when:** a staging report exists with p95 for hits and misses, and both hit ratios, with the command and date.
+13. **Done when:** the by-hand claim check passes.
+
+### Stage 7.2: The worker, derived status and the routes
+1. **Goal:** the worker generates each lesson in a claimed batch, requeues on error up to 3 attempts, marks the batch dead after that, and the job status is a query.
+2. **Files the learner creates or edits:** `app/jobs.py` (`job_status`, `JobService`, `worker_loop`), `app/routes_jobs.py`, `app/main.py` (the jobs router include).
+3. **Reference:** `code/app/jobs.py:42-52` (`job_status`), `55-137` (`JobService`: `create`, `run_claimed`, `drain`, `status`), `140-144` (`worker_loop`); `code/app/routes_jobs.py:23-33` (`_job_out`), `36-57` (`generate_now`, the sync route), `60-71` (`start_job`), `74-95` (job status and variants).
+4. **Concepts to look up:** `asyncio.create_task`, `asyncio.sleep(0)`, `HTTPException`, `status_code=202`, `DailyCapExceeded`.
+5. **Concept questions before coding:**
+   a. What does a batch become when the daily cap stops it?
+   <details><summary>Answer key (tutor only)</summary>Dead, with a reason. Retrying would only hit the cap again, so the cap is not a retryable error.</details>
+   b. Why does the job status come from the batches?
+   <details><summary>Answer key (tutor only)</summary>No shared counter to race on; two workers finishing at once each write their own batch row.</details>
+   c. Why does a retried batch skip lessons that already have a variant?
+   <details><summary>Answer key (tutor only)</summary>A crash after some lessons were generated must not write a second paid variant for them.</details>
+6. **Pseudocode:**
+   1. `job_status(counts)`: if every batch is done or dead, COMPLETED (no dead), FAILED (no done), or PARTIAL; if any batch is running, done or dead, PROCESSING; else PENDING.
+   2. `run_claimed(batch_id)`: claim (skip if None); for each lesson without coverage, generate with the job id; on cap, mark dead; on other errors requeue below 3 attempts or mark dead; on success mark done.
+   3. `drain`: pop batch ids until empty or the limit.
+   4. `worker_loop`: drain forever, sleeping only when the queue was empty.
+   5. Routes: the sync route checks the count against the setting, then generates each lesson; the job route returns 202 with the status URL; the status route returns 404 for unknown jobs.
+7. **Learner writes:** `job_status`, `JobService` (all four methods), `worker_loop`, the four routes, and the router include in `main.py`.
+8. **Review checklist (tutor):**
+   - `run_claimed` returns after the claim check for a duplicate.
+   - The retry branch puts the batch id back on the queue.
+   - `drain` has a limit.
+   - `job_status` handles the empty counts case.
+   - The job route returns 202, not 200.
+9. **Common mistakes:**
+   - Retrying a cap error. Spot: the batch loops until the attempts run out, wasting queue time.
+   - Forgetting to requeue. Spot: a transient error leaves the batch queued forever with no message.
+10. **Verify:** `pytest tests/test_jobs.py -q`. The poison-batch test expects `batches_requeued == 2` and `batches_dead == 1`.
+11. **Known reference issues:** a worker that crashes during `running` leaves the batch running and the job PROCESSING (DESIGN open item 11). The in-process queue is lost on restart. Batch rows survive, so a sweeper could requeue them (ADR-004).
+12. **Recall questions after the stage:**
+<details><summary>Answer points (tutor only)</summary>
+1. Why is the cap dead, not requeued? Points: a retry hits the same cap.
+2. Why derive the status? Points: no drift, no race.
+3. What is the stuck-batch risk? Points: a crashed worker leaves `running` forever.
+</details>
+13. **Done when:** `test_async_job_returns_202_then_completes_after_the_worker_drains` and `test_poison_batch_is_retried_then_marked_dead_and_the_job_is_partial` pass.
 
 **Phase 7 end**
-- **Evidence Ledger prompt:** *Ran & Passed* (the offline counter test), *Read statically* (the counter wiring), *Untested* (the staging load run until it is done).
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_jobs.py`), *Read statically* (the claim and the status), *Untested* (a crashed worker, and two real processes).
 - **Senior interview questions:**
-  1. Why report p95 and not the average? <details><summary>Hint (tutor only)</summary>Tail latency is what the learner feels.</details>
-  2. Why is 94.24% the floor, and what would move it? <details><summary>Hint (tutor only)</summary>A longer content TTL is safe because versions are immutable (DESIGN section 11). A shared cache removes the per-replica misses.</details>
-  3. What is coordinated omission, and how does an open-model load avoid it? <details><summary>Hint (tutor only)</summary>Closed-model load slows its own arrivals when the server is slow. An arrival rate keeps sending.</details>
-  4. How do you combine hit ratios across four replicas? <details><summary>Hint (tutor only)</summary>Sum the hits and the misses, then divide. Do not average the ratios.</details>
+  1. Why is a queue message at-least-once safe here? <details><summary>Hint (tutor only)</summary>The claim is conditional, and a retry skips covered lessons.</details>
+  2. What does a PARTIAL job tell the admin? <details><summary>Hint (tutor only)</summary>Some lessons generated; the dead batches need a human look (the last error is stored).</details>
+  3. Why is a sync route for 5 lessons still useful? <details><summary>Hint (tutor only)</summary>Instant feedback for small tests; no queue overhead.</details>
+  4. What replaces the in-process queue at scale? <details><summary>Hint (tutor only)</summary>SQS with the same message shape (ADR-004).</details>
 
-## Phase 8: Live evals and reviewer loop (extra)
-Delivers: a 50-objective schema eval per level, a first-pass approval rate, and a factual spot check of 30 lessons. Done when: schema-valid output is at least 99%, and first-pass approval is at least 80%, or the prompt is reworked before more spend.
+## Phase 8: LLM resilience and model router (extra, site scope)
+Delivers: retry, breaker, reroute, and the three model-router rules. Done when: `pytest tests/test_resilience.py tests/test_model_router.py` passes.
 
-### Stage 8.1: Schema-valid eval and its cost
-1. **Goal:** an eval script calls the real LLM on 50 objectives per level, counts schema-valid JSON using the production parser, and computes the cost from usage in plain Python.
-2. **Files the learner creates or edits:** `evals/schema_eval.py` (outside `app/`), and a list of 50 objectives per level that the learner or the product lead writes.
-3. **Reference:** no eval file in `code/`. Reuse `code/app/schemas.py:61-64` (GeneratedLesson), `code/app/generator.py:36-46` (strip_fences and parse), `code/app/generator.py:49-60` (text_of and usage_of), and `code/app/cost_cap.py:38-43` (cost_paise). Spec: `docs/DESIGN.md:158-159`.
-4. **Concepts to look up:** `pydantic.ValidationError`, `GeneratedLesson.model_validate_json`, `get_llm` (`app/core/llminfo.py`), `enquire_llm`, `asyncio.run`, `collections.Counter`.
-5. **Concept questions before coding, with hand maths:**
-   a. Work out by hand: 50 objectives x 3 levels = 150 calls at 35 paise each. What does one run cost?
-   <details><summary>Answer key (tutor only)</summary>150 x 35 = 5,250 paise = 52.50 INR (at the assumed prices).</details>
-   b. Why is the schema rate an LLM eval but the cost a Python sum?
-   <details><summary>Answer key (tutor only)</summary>Architecture invariant: money is plain Python, never LLM output. The LLM only produces the text.</details>
-   c. Why use the production parser in the eval?
-   <details><summary>Answer key (tutor only)</summary>The eval must measure the production path. A copied check can pass while production fails.</details>
+### Stage 8.1: Retry classification, backoff and the breaker
+1. **Goal:** only transient errors are retried; the breaker opens after 5 failures in a row, waits 30 s, then lets one probe through.
+2. **Files the learner creates or edits:** `app/resilience.py`, `app/counters.py`.
+3. **Reference:** `code/app/resilience.py:12-25` (`TRANSIENT_STATUS`, `is_transient`, `backoff_delays`), `28-92` (`CircuitBreaker`: `_advance`, `state`, `allow`, `record_success`, `record_failure`, `_open`); `code/app/counters.py:6-21`.
+4. **Concepts to look up:** `threading.Lock`, `time.monotonic`, `getattr(exc, "status_code", None)`, the half-open state.
+5. **Concept questions before coding:**
+   a. Why retry only transient errors?
+   <details><summary>Answer key (tutor only)</summary>A bad request fails the same way every time. Retrying it wastes money and time, and a 400 says nothing about the provider's health.</details>
+   b. Why does a probe that fails reopen the breaker?
+   <details><summary>Answer key (tutor only)</summary>The provider is still failing. Reopening restarts the cooldown instead of flooding it.</details>
+   c. Why is `record_success` allowed when the breaker is open?
+   <details><summary>Answer key (tutor only)</summary>An in-flight call that succeeds shows the provider is healthy. It closes the breaker.</details>
 6. **Pseudocode:**
-   1. Load 50 objectives per level from the learner's own list (not the test fixtures).
-   2. For each objective and level, build the prompt with the same builder the generator uses.
-   3. Call `enquire_llm`. Read usage. Compute the cost with `cost_paise`.
-   4. Run `parse_generated_lesson` on the text. Count valid and invalid per level. Keep the first failing raw text per level for review.
-   5. Print the rate per level, the total paise, and the average cost per call.
-7. **Learner writes:** `evals/schema_eval.py` with `run_eval(level, objectives)` returning counts and the sum of paise.
+   1. `is_transient`: timeouts and connection errors, or an HTTP status in the transient set.
+   2. `backoff_delays`: base, then double, one fewer than the attempts.
+   3. `CircuitBreaker.allow`: advance open to half-open after the cooldown; closed allows; half-open allows one probe.
+   4. `record_failure`: in half-open, reopen; otherwise count and open at the threshold.
+   5. `record_success`: close and reset the count.
+7. **Learner writes:** `is_transient`, `backoff_delays`, `CircuitBreaker`, `Counters`.
 8. **Review checklist (tutor):**
-   - The eval uses `parse_generated_lesson`, not its own JSON check.
-   - Cost comes from `cost_paise` and the usage returned by the call, not from a price the model reports.
-   - The objectives are written by a person, not generated by the LLM under test.
-   - The rate is valid divided by total, per level.
-   - Failing raw text is saved for review, not only counted.
-   - The key is read through `get_llm` from the environment, and the script prints no secret.
+   - Every state change happens under the lock.
+   - `state` advances the half-open transition before reporting.
+   - A failed probe clears the probe flag and reopens.
+   - Constructor values are validated.
 9. **Common mistakes:**
-   - Counting an empty body as valid. Spot: `min_length=40` in `schemas.py:64` must hold.
-   - One count for all levels. Spot: the levels are not reported separately.
-   - Running against the fake LLM and calling it a live result. Spot: the output names the model as "fake-model".
-10. **Verify:** `python evals/schema_eval.py --level beginner` (the learner's CLI) prints the rate and the paise. Target: at least 99% valid across 50 calls, per level. This is live, and it needs a real key in the environment.
-11. **Known reference issues:** no eval code exists in the reference, and PHASES row 8 is the only spec. `schemas.py:64` allows up to 8,000 characters, while the prompt asks for under 400 words (`generator.py:32`). Check both limits in the eval.
+   - Calling `state` inside a locked section. Spot: a deadlock, because the lock is not reentrant.
+   - Retrying a 400. Spot: double charges for a bad request.
+10. **Verify:** `pytest tests/test_resilience.py -q`.
+11. **Known reference issues:** a cancelled task (CancelledError is a `BaseException`) can leave the half-open probe flag set, so the breaker waits forever for a probe. Handle it in the gateway with a `finally` before a live run.
 12. **Recall questions after the stage:**
 <details><summary>Answer points (tutor only)</summary>
-1. Why 99% and not 100%? Points: the target allows for rare malformed output; the failures are kept for review.
-2. Why use the production parser? Points: the eval measures what production does.
-3. Why is cost not from the model? Points: money is computed in Python from usage and config.
+1. Why only transient? Points: retries should not repeat a bad request.
+2. Why reopen on a failed probe? Points: the provider is still down.
+3. What is the lock rule? Points: no nested locking; the lock is not reentrant.
 </details>
-13. **Done when:** the per-level rate and total cost print, and either the 99% target is met or the prompt is reworked (Evidence Ledger).
+13. **Done when:** the resilience tests pass.
 
-### Stage 8.2: First-pass approval and cost per approved variant
-1. **Goal:** from the database, compute the first-pass approval rate and the cost per approved variant, and check both against the budget by hand.
-2. **Files the learner creates or edits:** `evals/review_metrics.py`.
-3. **Reference:** `code/app/models.py:39-56` (variant status and `cost_paise`), `code/app/models.py:71-79` (review decisions), `code/app/reviews.py:31-45` (one audit row per status change). Budget: `docs/DESIGN.md:190-199`.
-4. **Concepts to look up:** `func.count`, `func.sum`, `group_by`, `filter`, integer paise divided to INR (÷100), `Decimal`.
-5. **Concept questions before coding, with hand maths:**
-   a. At 35 paise per generated variant and 80% approval, what does an approved variant cost?
-   <details><summary>Answer key (tutor only)</summary>Total spend includes rejected generations. 35 / 0.8 = 43.75 paise = 0.4375 INR, shown as 0.44 INR. That is under N4's 0.45 INR, if the assumptions hold.</details>
-   b. How many generations does the default 500 INR daily cap allow?
-   <details><summary>Answer key (tutor only)</summary>500 INR = 50,000 paise. 50,000 / 35 = 1,428.6, so 1,428 full generations.</details>
-   c. One full pass over 6,000 approved variants: total cost and days at the cap.
-   <details><summary>Answer key (tutor only)</summary>6,000 / 0.8 = 7,500 generations x 35 = 262,500 paise = 2,625 INR. At 500 INR a day that is 5.25 days.</details>
-   d. Why does counting decision rows give the first-pass rate?
-   <details><summary>Answer key (tutor only)</summary>Only an actual change writes a row (`reviews.py:31-45`). Each variant has at most one row, so approved rows divided by all rows is the first-pass rate. Nothing in the schema enforces this, so the code is the guarantee.</details>
+### Stage 8.2: The gateway, the router and the provider list
+1. **Goal:** `ainvoke` tries the task's provider chain: retry transient errors, reroute when attempts run out or a breaker is open, raise `AllProvidersDown` when none answers, and copy `failed_attempts` into the reply.
+2. **Files the learner creates or edits:** `app/model_router.py`, `app/llm_gateway.py`, `app/container.py` (`_providers`, the gateway and the generator's `attempts`).
+3. **Reference:** `code/app/model_router.py:10-21` (`TASK_TIER`, `TIER_PROVIDERS`), `24-32` (`tier_for`, `providers_for`); `code/app/llm_gateway.py:22-30` (`AllProvidersDown`, `Provider`), `33-93` (`LlmGateway.ainvoke`); `code/app/container.py:44-57` (`_providers`), `60-108` (`build_container`, the gateway and the `attempts=retries x providers`).
+4. **Concepts to look up:** `dict.get`, `BaseMessage`, `AIMessage.model_copy(update=...)`, `bind_tools`, `try/except/else` order.
+5. **Concept questions before coding:**
+   a. Why does the cap reserve for `retries x providers`?
+   <details><summary>Answer key (tutor only)</summary>That is the worst case the gateway can bill. A reservation below it can be overspent by retries.</details>
+   b. Why is a non-transient error raised, not rerouted?
+   <details><summary>Answer key (tutor only)</summary>Another provider would reject the same bad request. Rerouting only hides our bug.</details>
+   c. Why copy `failed_attempts` into `response_metadata`?
+   <details><summary>Answer key (tutor only)</summary>The generator needs to charge the failed calls, and the metadata is the only place that survives the return value.</details>
 6. **Pseudocode:**
-   1. First-pass rate: count decision rows with decision approved; divide by the total count of decision rows.
-   2. Cost per approved variant: sum `cost_paise` over all variants, including rejected ones; divide by the count of approved variants; convert paise to INR by dividing by 100.
-   3. Compare the cost to N4 (0.45 INR) and the daily cap. Print the numbers with two decimals for INR.
-7. **Learner writes:** `evals/review_metrics.py` with one function per metric.
+   1. `providers_for(task)`: tier from the task, then the provider names in order.
+   2. For each name: skip if missing; skip if the breaker refuses; for each attempt call the model; on a non-transient error record success and raise; on a transient error record failure, break if out of attempts or the breaker opened, else sleep the backoff and retry.
+   3. On success: record success; count a reroute if this is not the first provider tried; return a copy with the failure count and provider name in the metadata.
+   4. After the loop: raise `AllProvidersDown`.
+   5. `_providers`: primary always; small if `LLM_SMALL_MODEL` is set; backup if `LLM_BACKUP_PROVIDER` is set; the test path passes one provider.
+7. **Learner writes:** `TASK_TIER`, `TIER_PROVIDERS`, `tier_for`, `providers_for`; `Provider`, `AllProvidersDown`, `LlmGateway.__init__` and `ainvoke`; `_providers` and the gateway and attempts wiring in `build_container`.
 8. **Review checklist (tutor):**
-   - The cost numerator covers all variants, including rejected ones. The denominator is approved variants only.
-   - The first-pass rate uses decision rows, not the variant status.
-   - Money stays in integer paise until the final division.
-   - The database URL comes from environment names, never a literal.
-   - The printed numbers match the hand maths within rounding.
+   - A non-transient error calls `record_success` before raising.
+   - `failed_attempts` counts every failed call, across providers.
+   - The loop does not call `allow()` twice for one probe.
+   - `attempts` for the generator is `retry_attempts x len(providers)`.
+   - The unknown task raises `ValueError` from `tier_for`.
 9. **Common mistakes:**
-   - Summing only approved costs. Spot: the cost per approved variant comes out too low.
-   - Counting repeat decisions as extra rows. Spot: the first-pass rate drops below the true value.
-   - Mixing paise and INR. Spot: a value 100 times off.
-10. **Verify:** run the metrics against the staging database. Check the printed cost against 0.44 INR and the first-pass rate against the reviewer's own count. Hand check: 1,428 generations per cap day and 2,625 INR per full pass.
-11. **Known reference issues:** prices are assumptions (`code/app/config.py:18-19`; DESIGN section 11; open question 6). `code/app/models.py:71-79` has an index on `variant_id` but no unique constraint, so the one-row-per-variant rule rests only on `reviews.py:31-45`. A future change could break the metric without any error.
+   - Calling `allow()` in the break check. Spot: it consumes the half-open probe.
+   - Not copying the message. Spot: the reply's metadata is mutated in place.
+10. **Verify:** `pytest tests/test_model_router.py -q`. Expect `failed_attempts == 3` on the reroute test.
+11. **Known reference issues:** premium tasks use the same providers as standard tasks (ADR-005). The small model is only used for `feedback`.
 12. **Recall questions after the stage:**
 <details><summary>Answer points (tutor only)</summary>
-1. Why include rejected generations in the cost? Points: they were paid for; excluding them understates the real cost per approved variant.
-2. Why is the first-pass rate a proxy? Points: it measures reviewer agreement on first sight, not accuracy.
-3. Why keep money in paise until the last step? Points: exact integer arithmetic, then one conversion.
+1. Why reserve for the worst case? Points: retries bill.
+2. Why not reroute a bad request? Points: the same answer from every provider.
+3. Why count failures across providers? Points: every failed call may have been billed.
 </details>
-13. **Done when:** both metrics print, and the cost figure is checked against the hand maths.
+13. **Done when:** `test_all_attempts_failing_reroutes_to_the_backup` and `test_every_provider_down_raises_all_providers_down` pass.
 
 **Phase 8 end**
-- **Evidence Ledger prompt:** *Ran & Passed* (only the metrics that were run against a real database), *Read statically* (the formulas), *Untested* (live eval results until they are run).
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_resilience.py`, `test_model_router.py`), *Read statically* (the breaker lock rules), *Untested* (a real provider outage and the per-call timeout, which the build does not set).
 - **Senior interview questions:**
-  1. Why can an LLM judge not replace the first-version human review? <details><summary>Hint (tutor only)</summary>ADR-002, option 4. There is no offline evidence the judge is accurate. Use it later as a live check.</details>
-  2. What does a high first-pass approval rate prove, and what does it not prove? <details><summary>Hint (tutor only)</summary>It shows reviewer agreement on first sight. It does not prove factual accuracy, which needs the spot check.</details>
-  3. First-pass approval is 65%. What do you do before spending more? <details><summary>Hint (tutor only)</summary>DESIGN section 10: rework the prompt and rerun the schema eval before more generation.</details>
-  4. Why compute cost from the database and not from the provider's price? <details><summary>Hint (tutor only)</summary>Prices change and the provider's reported price may not match your contract. The cost is computed from config and usage, as an architecture invariant.</details>
+  1. Why retry three times and not ten? <details><summary>Hint (tutor only)</summary>Retry storms amplify an outage; the breaker is the real protection.</details>
+  2. Why a breaker per provider? <details><summary>Hint (tutor only)</summary>One provider's outage must not block the others.</details>
+  3. What does a reroute cost in quality? <details><summary>Hint (tutor only)</summary>The backup may write differently; the review step still catches it.</details>
+  4. Why does the cap, not the breaker, bound your worst-case spend? <details><summary>Hint (tutor only)</summary>The breaker reacts after failures; the cap is checked before every call.</details>
 
-## Phase 9: Ship and retro
-Delivers: a Dockerfile, env names in the deploy config, an ADR review, and a retro with measured numbers. Done when: the app is deployed behind a health check, and the retro records the measured p95, the hit ratio and the cost per approved variant.
+## Phase 9: Adaptive playlists: warm and cold paths (extra, site scope)
+Delivers: per-learner playlists, the validated sequencer, the adaptive service, and the sessions route. Done when: `pytest tests/test_playlist.py tests/test_adaptive.py tests/test_sessions_api.py` passes.
 
-### Stage 9.1: Container, env names and the health check
-1. **Goal:** the API runs in a container, takes its settings only from environment names, and the platform health check calls `/health`.
-2. **Files the learner creates or edits:** `Dockerfile`, `.dockerignore`, and a deploy file that lists env names only (the host is the learner's choice).
-3. **Reference:** no Dockerfile in `code/`. Use `code/.env.example:1-24` (names only), `code/app/main.py:33-35` (health), `code/app/main.py:16-24` (lifespan builds and disposes the container), and `code/requirements.txt:1-12`.
-4. **Concepts to look up:** Docker `FROM`, `COPY`, `RUN pip install -r`, `CMD`, `EXPOSE`, `.dockerignore`, runtime env injection, health probe, lifespan shutdown.
+### Stage 9.1: The playlist store and the refill lock
+1. **Goal:** an atomic pop under concurrency; a playlist per learner and level; expiry as a whole; one refill at a time per learner and level.
+2. **Files the learner creates or edits:** `app/playlist.py`.
+3. **Reference:** `code/app/playlist.py:17-19` (`_Playlist`), `22-63` (`PlaylistStore`: `_fresh`, `push`, `pop`, `length`), `66-83` (`RefillLocks`).
+4. **Concepts to look up:** `collections.deque.popleft`, `threading.Lock`, `dataclasses.field(default_factory=deque)`, the Redis LPOP and RPUSH contract.
 5. **Concept questions before coding:**
-   a. Why must `.env` be excluded from the image?
-   <details><summary>Answer key (tutor only)</summary>A secret baked into an image sits in every layer and every registry copy. Inject secrets at run time.</details>
-   b. Why should the health probe not check the database?
-   <details><summary>Answer key (tutor only)</summary>A liveness probe that fails on a DB outage makes the platform restart a healthy process. A readiness check is a separate choice.</details>
-   c. Why one worker per container when the caches are per process?
-   <details><summary>Answer key (tutor only)</summary>Scale by replicas knowing the cross-replica limit (DESIGN section 12, item 7). Multiple workers inside one container have the same per-process limit with less visibility.</details>
+   a. Why is the pop under a lock, when `deque.popleft` is already atomic in CPython?
+   <details><summary>Answer key (tutor only)</summary>Check-then-pop is two steps: the emptiness check and the pop. The lock makes them one step, which is also what Redis LPOP gives us in one command.</details>
+   b. Why does expiry drop the whole playlist?
+   <details><summary>Answer key (tutor only)</summary>An old playlist may come from a previous level or a stale skill. Dropping it as a whole is safer than serving a partial stale list.</details>
+   c. What does `RefillLocks` protect against?
+   <details><summary>Answer key (tutor only)</summary>Two refills for one learner: double LLM spend and two competing playlists.</details>
 6. **Pseudocode:**
-   1. Base image: Python 3.11 or newer. Set the working directory. Copy the requirements file and install it.
-   2. Copy the app code. In `.dockerignore`, exclude `.env` and its variants, `tests/`, and the learner's `load/` and `evals/` folders.
-   3. Start uvicorn on the app object, binding to all interfaces, on a port set by the platform.
-   4. Point the platform health probe at `/health`.
-   5. In the deploy file, list the names from `.env.example` with placeholder values. Put the real values in the platform's secret store.
-7. **Learner writes:** `Dockerfile`, `.dockerignore`, the deploy file with names only.
+   1. `_fresh(learner, level)`: return the playlist, or drop it and return None if expired.
+   2. `push`: get or create the playlist with an expiry; extend it; return the length.
+   3. `pop`: under the lock, get the fresh playlist; return None if missing or empty; else pop the left item.
+   4. `RefillLocks.try_acquire`: add the key to a set unless present; `release` discards it.
+7. **Learner writes:** `_Playlist`, `PlaylistStore` (all four methods), `RefillLocks`.
 8. **Review checklist (tutor):**
-   - `.dockerignore` excludes `.env` and its variants.
-   - No secret is set in the Dockerfile (`ENV LLM_API_KEY=...` is a failure).
-   - The base image is Python 3.11 or newer, as the code README says.
-   - CMD runs `uvicorn app.main:app` on all interfaces.
-   - The probe path is `/health`, which returns 200 (`main.py:33-35`).
-   - The deploy file lists only the names in `.env.example`.
+   - Every method takes the lock once.
+   - Expired playlists are deleted, not just ignored.
+   - The key is `(learner_id, level)`.
+   - `release` is safe to call twice.
 9. **Common mistakes:**
-   - `COPY . .` with no `.dockerignore`. Spot: `.env` is in the image.
-   - `DATABASE_URL` pointing at localhost. Spot: connection refused inside the container.
-   - A missing setting. Spot: the container crash-loops, and the log names the missing variables (the lifespan builds the container at startup, `main.py:19`). That is the intended fail-fast behaviour.
-10. **Verify:** `docker build -t p14-api .`, then `docker run --env-file <an env file outside the repo> -p 8000:8000 p14-api`, then `curl -s localhost:8000/health`. Pass returns `{"status":"ok"}`.
-11. **Known reference issues:** no Dockerfile exists in the reference. `code/app/main.py:40` builds the app object at import, but the container is built only in the lifespan (`main.py:16-19`), so a missing setting shows up as a crash at start-up. The reference `DATABASE_URL` example uses the psycopg driver, and `psycopg[binary]` is in `code/requirements.txt:9`.
+   - Checking emptiness outside the lock. Spot: the concurrency test serves one lesson twice.
+   - Refreshing the expiry on every pop. Spot: playlists never expire for an active learner.
+10. **Verify:** `pytest tests/test_playlist.py -q`. The concurrency test pops 200 items with 400 threads and expects each once.
+11. **Known reference issues:** the playlist lives in process. A restart empties it, and the cold path serves until refill (ADR-004, ADR-006).
 12. **Recall questions after the stage:**
 <details><summary>Answer points (tutor only)</summary>
-1. Why keep `.env` out of the image? Points: secrets in layers are copied everywhere.
-2. Why a health probe without a DB check? Points: liveness versus readiness.
-3. Why replicas and not workers? Points: per-process caches; the cross-replica limit must be stated.
+1. Why a lock around check and pop? Points: one step, no double serve.
+2. Why expire the whole list? Points: no partial stale list.
+3. Why a refill lock? Points: one paid call per learner at a time.
 </details>
-13. **Done when:** the container returns `{"status":"ok"}` on `/health` locally, and the deploy file contains names only.
+13. **Done when:** `test_concurrent_pops_never_return_the_same_lesson_twice` passes.
 
-### Stage 9.2: ADR review and the retro with measured numbers
-1. **Goal:** a short retro that quotes only measured numbers, each with its source, and checks each ADR against what the code does.
-2. **Files the learner creates or edits:** one retro file in the learner folder, only if the learner wants one. Do not create it unless asked.
-3. **Reference:** `excersices/AWS-Capstone-Projects/p14-adaptive-learning-design/docs/adr/ADR-001-read-through-cache-single-flight.md:16-31`, `docs/adr/ADR-002-pregenerate-with-human-review.md:16-29`, `docs/adr/ADR-003-append-only-progress-and-capped-generation.md:21-32`; `docs/DESIGN.md:166-221` (budget, assumptions, open questions 1 to 8).
-4. **Concepts to look up:** ADR structure (context, options, decision, consequences); percentiles; "measured versus assumed"; evidence ledger.
+### Stage 9.2: The sequencer, its checks and the rule-based order
+1. **Goal:** the LLM reply is accepted only if it is JSON with valid ids from the pool, in range, with no duplicates; otherwise the rule-based order is used.
+2. **Files the learner creates or edits:** `app/sequencer.py`, `app/repository_learning.py` (`refill_candidates`, `recent_lesson_ids`, `cold_candidates`, `quiz_item` for later).
+3. **Reference:** `code/app/sequencer.py:12-13` (`PlaylistRejected`), `16-25` (`build_sequence_prompt`), `28-47` (`validate_playlist`), `50-55` (`rule_based_order`); `code/app/repository_learning.py:39-64` (`cold_candidates`), `67-79` (`refill_candidates`).
+4. **Concepts to look up:** `json.loads`, `set` membership, `str.removeprefix`, `func.random()`, `Lesson.lesson_id.in_(...)`.
 5. **Concept questions before coding:**
-   a. Which ADR claim is arithmetic, not a measurement?
-   <details><summary>Answer key (tutor only)</summary>The 94.2% hit-ratio floor in ADR-001 and DESIGN section 11 is arithmetic from assumptions (6,000 keys, 4 replicas, 24 misses a day). Label it that way.</details>
-   b. What is the difference between a measured number and an assumption?
-   <details><summary>Answer key (tutor only)</summary>An assumption (prices, tokens, 4 replicas, 80% approval) needs replacing with the measured value. Until then, it stays labelled as assumed.</details>
-   c. Which DESIGN number would you distrust most?
-   <details><summary>Answer key (tutor only)</summary>The 300 reviewer hours and 80% approval rest on assumptions, and reviewer capacity is the real bottleneck (ADR-002).</details>
+   a. Why reject an invented id instead of dropping it?
+   <details><summary>Answer key (tutor only)</summary>A reply that invents one lesson may be wrong elsewhere. Rejecting it sends the whole refill to the rule-based fallback, which is safer than a partial repair.</details>
+   b. Why does the cold query use `ORDER BY random()`?
+   <details><summary>Answer key (tutor only)</summary>Two new learners should not get the same first lesson. It is fine here because the cold path scans only a bounded set.</details>
+   c. Why is the sequencer prompt given only candidates, not the whole catalogue?
+   <details><summary>Answer key (tutor only)</summary>The model can only pick from what we offer. A small, approved pool is the first safety layer.</details>
 6. **Pseudocode:**
-   1. For each ADR, read the decision and the consequences. Check each claim against the code in one line.
-   2. Collect the measured numbers: p95 and hit ratios (Stage 7.2), schema-valid rate (8.1), first-pass rate and cost per approved variant (8.2).
-   3. For each DESIGN value marked assumption, write the measured value or "still assumed".
-   4. Write the retro: what held, what broke, and which DESIGN open questions the run answered.
-7. **Learner writes:** the retro notes, with a table of measured versus assumed values and a source for each measured value.
+   1. `build_sequence_prompt`: state the rules (only listed ids, no repeats, JSON shape); add the level, the recent ids and the candidate lines.
+   2. `validate_playlist`: strip a code fence; parse JSON; require a dict with a list of strings; check the size range; reject duplicates; reject any id outside the candidate set.
+   3. `rule_based_order`: unseen lessons first, then recent ones, both in catalogue order.
+   4. `cold_candidates`: approved at the level, not completed, not among the last events, random order, limited.
+7. **Learner writes:** `PlaylistRejected`, `build_sequence_prompt`, `validate_playlist`, `rule_based_order`, `refill_candidates`, `cold_candidates`.
 8. **Review checklist (tutor):**
-   - Every measured number has a source: a command, a report, or a query.
-   - Assumed values are labelled as assumed.
-   - The 94.2% floor is labelled as arithmetic and checked against the measured hit ratio.
-   - Untested consequences (cross-replica invalidation, crash between reserve and settle) are stated as untested.
-   - The retro names at least one point where the design breaks as traffic grows, as the project brief asks.
-   - No `.env` value appears in any file (AGENTS.md session-end rule).
+   - The error for an invented id names only the first three ids.
+   - The size check uses the min and max from settings.
+   - `rule_based_order` never drops a candidate.
+   - `cold_candidates` filters on approved at the level in SQL.
 9. **Common mistakes:**
-   - Quoting the 0.44 INR figure as measured. Spot: the retro has no source line for it.
-   - Averaging p95 across runs. Spot: p95 needs the raw samples of each run.
-   - Writing "tested across replicas". Spot: the open items table says this is untested.
-10. **Verify:** `grep -rn "LLM_API_KEY=" <learner folder>` should show placeholder names only, never a real value. The learner runs it.
-11. **Known reference issues:** DESIGN section 12 items 1 to 8 remain open. The code README "Review pass" lists the untested items: cross-replica invalidation and duplicate generation, the pointer-miss path not in the hit ratio, the crash between reserve and settle, and assumed prices. The P14 row of the open items table says cross-replica invalidation is untested.
+   - Repairing an invented id by dropping it. Spot: the test "rejects invented ids" passes only because it expected a rejection.
+   - Forgetting to filter on approval in the cold query. Spot: a cold session serves an unapproved lesson.
+10. **Verify:** `pytest tests/test_adaptive.py -k "validator or rule_based" -q`.
+11. **Known reference issues:** the sequencer accepts a fenced reply by stripping backticks. A reply that is a fenced non-JSON block still raises `PlaylistRejected`, which is correct.
 12. **Recall questions after the stage:**
 <details><summary>Answer points (tutor only)</summary>
-1. Which consequence is most likely to surprise in production? Points: the cross-replica pointer delay, up to 300 s, and duplicate pending variants.
-2. What changes between one replica and four? Points: invalidation, duplicate generation, and the shared cap still bounding spend.
-3. Which open question would you answer first, and why? Points: reviewer capacity (item 1), because it decides the operating model.
+1. Why reject, not repair? Points: a partial repair hides a bad reply.
+2. Why only offer candidates? Points: the first safety layer.
+3. Why approval in the cold SQL? Points: unapproved text never leaves the server.
 </details>
-13. **Done when:** the retro lists every measured number with its source, and labels the rest as assumed or untested.
+13. **Done when:** the four validator cases and the rule-based order test pass.
+
+### Stage 9.3: The adaptive service, the sessions route and the refill hook
+1. **Goal:** a session pops a still-approved lesson (warm) or runs one cold query; a refill runs in the background after a completed lesson or a low playlist; the sequencer falls back on any failure.
+2. **Files the learner creates or edits:** `app/adaptive.py`, `app/routes_sessions.py`, `app/routes_learning.py` (the refill hook), `app/main.py` (the sessions router include).
+3. **Reference:** `code/app/adaptive.py:25-34` (constants and `SessionPick`), `37-122` (`AdaptiveService`: `pick_session`, `needs_refill`, `refill_if_low`, `refill`, `_sequence`, `scan`); `code/app/routes_sessions.py:16-33` (`start_session`); `code/app/routes_learning.py:21-33` (the `completed` branch).
+4. **Concepts to look up:** `BackgroundTasks.add_task`, `asyncio.to_thread`, `try/finally` for the lock, `logger.exception`, `uuid.uuid4`.
+5. **Concept questions before coding:**
+   a. Why does the session route never call the LLM?
+   <details><summary>Answer key (tutor only)</summary>The LLM adds seconds of latency and a failure mode to a request a learner is waiting on. The refill runs after the response.</details>
+   b. Why does `refill` release the lock in `finally`?
+   <details><summary>Answer key (tutor only)</summary>A failed refill must not leave the learner locked out of refills forever.</details>
+   c. Why does `_sequence` catch a generic `Exception` as well as the named ones?
+   <details><summary>Answer key (tutor only)</summary>The refill is background work. An unexpected error must still produce a playlist (the rule-based one), and the stack is logged.</details>
+6. **Pseudocode:**
+   1. `pick_session`: loop: pop; if None, stop; if the lesson is still approved at the level, return a warm pick; else count a stale drop and loop.
+   2. After the loop: run the cold query with limit 1; return None if nothing; else a cold pick.
+   3. `refill`: try to take the lock (busy if held); in `try`, load the pool and the history; `_sequence`; push; count the source; in `finally`, release.
+   4. `_sequence`: call the gateway with the sequencing task; validate; on the named errors or any other, log and use the rule-based order, truncated to the max.
+   5. Route: pick; 404 if none; if the playlist is low, add the refill task; return the session with the title from the brief.
+   6. Progress route: after a `completed` event, add the refill task.
+7. **Learner writes:** `SessionPick`, `AdaptiveService` (all methods), `start_session`, the `completed` branch in `post_progress`, the router include in `main.py`.
+8. **Review checklist (tutor):**
+   - `pick_session` returns None when nothing is approved, and the route maps that to 404.
+   - The refill releases the lock in `finally`.
+   - The sequencer call uses `task="sequencing"`.
+   - The route response contains no answer and no body text.
+   - `scan` counts only llm and rule_based outcomes.
+9. **Common mistakes:**
+   - Awaiting the refill inside the request. Spot: the session latency jumps to the LLM's.
+   - Not releasing the lock on error. Spot: refills stop for that learner.
+10. **Verify:** `pytest tests/test_adaptive.py tests/test_sessions_api.py -q`. The background refill test expects the playlist to hold L-002 after L-001 completes.
+11. **Known reference issues:** the test settings use playlists of 1 to 3 lessons, so the production 20-to-30 rule is not exercised. The five-minute scan has no scheduler in this build.
+12. **Recall questions after the stage:**
+<details><summary>Answer points (tutor only)</summary>
+1. Why no LLM on the session path? Points: latency and failure isolation.
+2. Why release in finally? Points: no permanent lock-out.
+3. Why catch generic errors in the sequencer? Points: background work must still produce a playlist.
+</details>
+13. **Done when:** `test_warm_path_serves_from_the_playlist_and_cold_path_without_one`, `test_a_completed_lesson_schedules_a_refill_in_the_background` and `test_session_response_has_no_answer_fields` pass.
 
 **Phase 9 end**
-- **Evidence Ledger prompt:** *Ran & Passed* (the container health check, the metrics that were run), *Read statically* (ADR claims), *Untested* (cross-replica behaviour and the crash path).
+- **Evidence Ledger prompt:** *Ran & Passed* (the three Phase 9 test files), *Read statically* (the refill lock release), *Untested* (the 20-to-30 playlist size and the scan scheduler).
 - **Senior interview questions:**
-  1. A crash lands between reserve and settle. What does it cost, and is that acceptable? <details><summary>Hint (tutor only)</summary>The reservation stays until the UTC day rolls over. It fails closed, which is the safe direction (ADR-003; DESIGN section 9).</details>
-  2. What changes when you go from one replica to four? <details><summary>Hint (tutor only)</summary>Invalidation, duplicate generation, and the pointer delay. The shared cap still bounds spend (DESIGN section 12, item 7).</details>
-  3. Which DESIGN open question would you answer first? <details><summary>Hint (tutor only)</summary>Reviewer capacity (item 1), because it sets the operating model and the cost of review.</details>
-  4. What did this project teach that Trip Buddy did not? <details><summary>Hint (tutor only)</summary>Per-key single flight, reserve and settle for money, and the append-only log. Ask for a concrete example from the learner's code.</details>
+  1. Why is LPOP the right primitive for a playlist? <details><summary>Hint (tutor only)</summary>One atomic step: the item leaves the list and cannot be served twice.</details>
+  2. What does a cold start cost a new learner? <details><summary>Hint (tutor only)</summary>A less personalised first lesson; the rule-based query is in milliseconds.</details>
+  3. Why are LLM sequencing costs the open question? <details><summary>Hint (tutor only)</summary>DESIGN section 11: about 2.5 million INR a day at site scale if every refill calls the LLM.</details>
+  4. How would you prove the LLM order beats the rule order? <details><summary>Hint (tutor only)</summary>A human rubric on sampled playlists, against the rule-based baseline (DESIGN section 10).</details>
+
+## Phase 10: Server-side grading (extra, site scope)
+Delivers: deterministic grading, the tool-call feedback path with fallbacks, and the quiz routes. Done when: `pytest tests/test_grading.py` passes.
+
+### Stage 10.1: The deterministic check
+1. **Goal:** `is_correct` compares normalised text; case, spacing and edge punctuation do not count.
+2. **Files the learner creates or edits:** `app/grading.py`.
+3. **Reference:** `code/app/grading.py:8-10` (`normalise`), `13-16` (`is_correct`).
+4. **Concepts to look up:** `str.casefold`, `str.split`, `str.strip` with a character set.
+5. **Concept questions before coding:**
+   a. Why `casefold` and not `lower`?
+   <details><summary>Answer key (tutor only)</summary>`casefold` handles more languages correctly (for example German sharp s), which matters for a language app.</details>
+   b. Why is an empty answer always wrong?
+   <details><summary>Answer key (tutor only)</summary>An empty submission is not an answer. Marking it right would be a bug.</details>
+6. **Pseudocode:**
+   1. `normalise`: casefold; collapse runs of whitespace; strip edge punctuation.
+   2. `is_correct`: return False for a blank answer; else compare the normalised answer with the normalised key.
+7. **Learner writes:** `normalise`, `is_correct`.
+8. **Review checklist (tutor):**
+   - The blank check runs before the comparison.
+   - Both sides are normalised.
+   - No LLM or network call exists in this module.
+9. **Common mistakes:**
+   - Comparing without normalising. Spot: "Went." is marked wrong.
+   - Stripping inner punctuation. Spot: "e.g." becomes "eg".
+10. **Verify:** `pytest tests/test_grading.py -k normalise -q` and `-k is_correct` if you split them.
+11. **Known reference issues:** grading is exact only for choices and fill-in-the-blank. Free text needs a rubric (DESIGN open item 13).
+12. **Recall questions after the stage:**
+<details><summary>Answer points (tutor only)</summary>
+1. Why casefold? Points: correct comparison across scripts.
+2. Why a blank check? Points: an empty answer is not an answer.
+3. What is the limit of exact grading? Points: open answers.
+</details>
+13. **Done when:** the normalise and is-correct cases pass.
+
+### Stage 10.2: The feedback tool path, the fallbacks and the quiz routes
+1. **Goal:** the model may call `check_answer` (no arguments) to read the server's verdict and then writes one line; a skipped tool, an error, or a line that reveals the key falls back to a fixed line; quiz answers are graded and recorded.
+2. **Files the learner creates or edits:** `app/feedback.py`, `app/quiz.py`, `app/routes_quiz.py`, `app/repository_learning.py` (`quiz_for_lesson`, `quiz_item`), `app/main.py` (the quiz router include), `tests/helpers.py` (`seed_quiz`).
+3. **Reference:** `code/app/feedback.py:21-34` (`CHECK_TOOL`, `SYSTEM`, `FALLBACK`), `37-58` (`Feedback`, `write_feedback`); `code/app/quiz.py:28-49` (`grade_answer`); `code/app/routes_quiz.py:17-24` (`_require_approved`), `27-34` (`list_quiz`), `38-56` (`answer`); `code/app/repository_learning.py:95-108` (`quiz_for_lesson`, `quiz_item`).
+4. **Concepts to look up:** `ToolMessage(content=..., tool_call_id=...)`, `AIMessage.tool_calls`, `SystemMessage`, `HumanMessage`, `model.bind_tools`, `ScriptedToolLLM` in the fakes.
+5. **Concept questions before coding:**
+   a. Why does the tool take no arguments?
+   <details><summary>Answer key (tutor only)</summary>If the model passed a question id, it could grade a different question. The server binds the question and answer; the model only asks for the verdict.</details>
+   b. Why does the fallback check the answer key in the text?
+   <details><summary>Answer key (tutor only)</summary>A line like "the answer is went" gives the answer away. The check catches the leak and uses the fixed line.</details>
+   c. Why is the verdict recorded even when the feedback is a fallback?
+   <details><summary>Answer key (tutor only)</summary>The learner's progress must not depend on whether the model answered. The verdict and the wording are independent.</details>
+6. **Pseudocode:**
+   1. `write_feedback`: send the system and question messages with the tool; if no tool call, use the fallback; otherwise send the verdict back as a tool message and ask for the line.
+   2. Empty text or a text containing the normalised key: fallback. Any exception: log and fallback.
+   3. `grade_answer`: load the item; 404 if the lesson does not match; compute the verdict; get the feedback; record the progress event (score 100 or 0); return the result.
+   4. Routes: check the lesson is approved for the learner's level (404 otherwise); list choices without answers; grade and return.
+7. **Learner writes:** `CHECK_TOOL`, `FALLBACK`, `write_feedback`, `grade_answer`, `_require_approved`, `list_quiz`, `answer`, `quiz_for_lesson`, `quiz_item`, `seed_quiz`, and the router include.
+8. **Review checklist (tutor):**
+   - The list response has no answer field.
+   - `grade_answer` checks the lesson matches before grading.
+   - The fallback runs on every failure path.
+   - The progress write happens whether or not the feedback is from the model.
+   - The answer key is only read on the server.
+9. **Common mistakes:**
+   - Letting the model's text decide `is_correct`. Spot: the verdict flips with the model's mood.
+   - Returning the answer in a 404 detail. Spot: a wrong-lesson probe reveals the key.
+10. **Verify:** `pytest tests/test_grading.py -q` (all). The `test_quiz_list_has_no_answer_key` test asserts `"5/6"` is absent from the response text.
+11. **Known reference issues:** the feedback prompt contains the learner's answer, which is data. The verdict does not depend on it, so a prompt injection changes wording only (DESIGN section 8). The quiz does not check the learner's level against the item's level beyond the route filter.
+12. **Recall questions after the stage:**
+<details><summary>Answer points (tutor only)</summary>
+1. Why no tool arguments? Points: the server binds the question.
+2. Why a leak check? Points: the key must never reach the learner.
+3. Why record the verdict regardless? Points: progress must not depend on the model.
+</details>
+13. **Done when:** `test_no_tool_call_uses_the_fallback_line`, `test_a_line_that_reveals_the_answer_is_replaced`, `test_answer_is_graded_on_the_server_and_recorded_as_progress` and `test_quiz_is_hidden_until_the_lesson_is_approved` pass.
+
+**Phase 10 end**
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_grading.py`), *Read statically* (the list and the leak check), *Untested* (a real tool-calling model).
+- **Senior interview questions:**
+  1. Why is "the LLM writes, the code decides" the rule here? <details><summary>Hint (tutor only)</summary>A closed question has one right answer. A model guessing on it is a bad experience.</details>
+  2. How would you grade a free-text translation? <details><summary>Hint (tutor only)</summary>A rubric and an LLM judge with a stated error rate; exact match is no longer enough (DESIGN open item 13).</details>
+  3. What can a prompt injection in the learner's answer do? <details><summary>Hint (tutor only)</summary>Change the wording of the feedback line. It cannot change the verdict or leak the key past the check.</details>
+  4. Why keep the answer key out of every response, even the error ones? <details><summary>Hint (tutor only)</summary>Errors are a common leak path: a detail string, a log, or a probe.</details>
+
+## Phase 11: Monitoring and alerts (extra, site scope)
+Delivers: the P99 rule, the telemetry, the snapshot, six alert rules, the metrics route and the latency middleware. Done when: `pytest tests/test_metrics.py` passes.
+
+### Stage 11.1: The metric maths and the alert rules
+1. **Goal:** P99 uses the nearest rank; each alert fires on its own threshold, and small samples never alert.
+2. **Files the learner creates or edits:** `app/metrics.py`.
+3. **Reference:** `code/app/metrics.py:16-21` (thresholds), `24-29` (`p99`), `32-43` (`LatencyWindow`), `46-49` (`Telemetry`), `52-70` (`build_snapshot`), `73-74` (`_error_rate`), `ALERT_RULES` (module-level tuple after `_error_rate`), `112-119` (`evaluate`).
+4. **Concepts to look up:** `math.ceil`, `collections.deque(maxlen=...)`, `threading.Lock`, `tuple[tuple[str, str, Callable, str], ...]`, `sorted(key=...)`.
+5. **Concept questions before coding:**
+   a. Why nearest rank for P99 and not an average?
+   <details><summary>Answer key (tutor only)</summary>An average hides the slow tail. The 99th percentile is the number the learner feels.</details>
+   b. Why does every rule check a minimum sample size?
+   <details><summary>Answer key (tutor only)</summary>Ten requests with one error is a 10% error rate and a false alarm. The floor keeps alerts for real trends.</details>
+6. **Pseudocode:**
+   1. `p99`: sort; take the element at the ceiling of 0.99 times the count, minus one; return 0 for no samples.
+   2. `LatencyWindow`: a bounded deque under a lock.
+   3. `build_snapshot`: read the caches, queue depth, latency, breakers, the cap totals and the counters off the container.
+   4. Each rule: a name, a severity, a predicate on the snapshot, and a message.
+   5. `evaluate`: keep the rules that fire; list critical first.
+7. **Learner writes:** `p99`, `LatencyWindow`, `Telemetry`, `build_snapshot`, `_error_rate`, `ALERT_RULES`, `evaluate`.
+8. **Review checklist (tutor):**
+   - `p99` returns 0.0 for an empty list.
+   - Each rule checks `MIN_SAMPLES` where a rate is involved.
+   - `evaluate` does not call the live system; it only reads the snapshot.
+   - Critical alerts sort first.
+9. **Common mistakes:**
+   - Off-by-one in the nearest rank. Spot: P99 of 1 to 100 gives 100, not 99.
+   - Alerting on a rate with no sample floor. Spot: a quiet start-up fires alarms.
+10. **Verify:** `pytest tests/test_metrics.py -k "p99 or threshold or small" -q`.
+11. **Known reference issues:** the queue-depth threshold (500) is an assumption to tune in a live run.
+12. **Recall questions after the stage:**
+<details><summary>Answer points (tutor only)</summary>
+1. Why nearest rank? Points: the tail, not the mean.
+2. Why a sample floor? Points: no false alarms on small counts.
+3. Why evaluate a snapshot, not the system? Points: testable offline.
+</details>
+13. **Done when:** the P99, threshold and small-sample tests pass.
+
+### Stage 11.2: The metrics route and the latency middleware
+1. **Goal:** `GET /metrics` returns the snapshot and the alerts to a reviewer only; every request updates the latency window and the request and 5xx counters.
+2. **Files the learner creates or edits:** `app/routes_metrics.py`, `app/main.py` (the middleware and the router include).
+3. **Reference:** `code/app/routes_metrics.py:12-19` (`metrics`); `code/app/main.py:25-64` (`create_app`, with the `record_telemetry` middleware and the router loop).
+4. **Concepts to look up:** `@app.middleware("http")`, `time.perf_counter`, `Depends(get_reviewer)`.
+5. **Concept questions before coding:**
+   a. Why reviewer-only for `/metrics`?
+   <details><summary>Answer key (tutor only)</summary>The snapshot shows spend, breakers and queue state, which is operational detail. Keep it off the public surface.</details>
+   b. Why does the middleware count 5xx responses rather than exceptions?
+   <details><summary>Answer key (tutor only)</summary>An unhandled exception becomes a 500 response, and the response is what the client and the rate are about.</details>
+6. **Pseudocode:**
+   1. The route: build the snapshot; add the evaluated alerts; return it.
+   2. The middleware: time the call; observe the latency; count one request; count a 5xx if the status is 500 or more.
+   3. `create_app`: register the routers in one loop; add the middleware; keep `/health`.
+7. **Learner writes:** the route, the middleware, the metrics router include.
+8. **Review checklist (tutor):**
+   - The metrics route takes `get_reviewer`.
+   - The middleware counts every request once.
+   - The router loop includes all seven routers.
+9. **Common mistakes:**
+   - Timing with `time.time`. Spot: the latency goes negative after a clock sync.
+   - Forgetting the reviewer dependency. Spot: the snapshot leaks to anyone.
+10. **Verify:** `pytest tests/test_metrics.py -k metrics_route -q`.
+11. **Known reference issues:** `BaseHTTPMiddleware` (what `@app.middleware("http")` uses) changes how background tasks are awaited in some Starlette versions. Recheck the refill test after a Starlette upgrade.
+12. **Recall questions after the stage:**
+<details><summary>Answer points (tutor only)</summary>
+1. Why reviewer-only? Points: operational detail.
+2. Why perf_counter? Points: monotonic timing.
+3. What could break the refill test? Points: background task timing in middleware.
+</details>
+13. **Done when:** `test_metrics_route_needs_a_reviewer_and_reports_alerts` passes.
+
+**Phase 11 end**
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_metrics.py`), *Read statically* (the middleware), *Untested* (the alert thresholds on live traffic).
+- **Senior interview questions:**
+  1. Why is P99 under 500 ms the target and not the mean? <details><summary>Hint (tutor only)</summary>The tail is what learners feel; the site's target is end to end.</details>
+  2. Which alert would you page on first? <details><summary>Hint (tutor only)</summary>The content hit ratio and P99: they protect the learner path. The queue depth is a worker problem.</details>
+  3. What does the cap warning at 90% protect? <details><summary>Hint (tutor only)</summary>A surprise stop at noon. Operators can raise the cap or slow generation before readers see 503s.</details>
+  4. Where would you add a per-route latency breakdown? <details><summary>Hint (tutor only)</summary>Tracing spans per dependency (cache, DB, LLM) rather than more counters.</details>
+
+## Phase 12: Load, chaos and live evals (extra, live)
+Delivers: the load and chaos evidence in staging. Done when: the Phase 12 report in PHASES.md is filled with measured numbers. **Reference code not written.** This stage is run by the learner against a staging cluster.
+
+### Stage 12.1: Load and chaos runs
+1. **Goal:** measured P99, hit ratios and the chaos results against the expected table in PHASES.md.
+2. **Files the learner creates or edits:** a load script in the learner's `load/` folder (k6 or Locust), and a short report file. None in the reference.
+3. **Reference:** `../docs/DESIGN.md` section 10 (live evals) and section 11 (cache sizing); `../docs/PHASES.md` phase 12 chaos table. No code reference exists.
+4. **Concepts to look up:** k6 `stages`, `check`, `thresholds`; Locust `HttpUser`; `/metrics` for the hit ratio.
+5. **Concept questions before coding:**
+   a. Why ramp the load instead of starting at the peak?
+   <details><summary>Answer key (tutor only)</summary>A ramp finds the knee: the point where P99 breaks. A jump only tells you it failed.</details>
+   b. Which number tells you the cache is failing before the latency does?
+   <details><summary>Answer key (tutor only)</summary>The content-cache hit ratio, and the pointer-miss ratio beside it (DESIGN section 12, item 8).</details>
+6. **Pseudocode:**
+   1. Script the learner journey: start a session, read a lesson, post progress.
+   2. Ramp to 10K, 50K, 100K virtual users, then the site's peak in stages.
+   3. After each stage, read `/metrics` and record the ratios and the alerts.
+   4. Run each chaos experiment from the PHASES table and record the observed result.
+7. **Learner writes:** the load script and the report.
+8. **Review checklist (tutor):**
+   - Thresholds in the script match the targets (P99 500 ms, hit ratio 95%).
+   - The report has the pointer-miss ratio as well as the content ratio.
+   - Every chaos row has an observed result, not an expected one.
+9. **Common mistakes:**
+   - Load from the same machine as the service. Spot: the client is the bottleneck.
+   - Reporting only the mean latency. Spot: the P99 breach is hidden.
+10. **Verify:** the staging report shows the thresholds and the ratios, and every chaos row is filled.
+11. **Known reference issues:** the in-process caches, playlists and queue cannot meet the site's peak with more than 8 replicas (DESIGN section 11). Expect the hit-ratio result to fail unless a shared cache or CDN is in place.
+12. **Recall questions after the stage:**
+<details><summary>Answer points (tutor only)</summary>
+1. Why ramp? Points: find the knee.
+2. Which ratio first? Points: the content and pointer hit ratios.
+3. Why does the replica count matter for the hit ratio? Points: each replica has its own cache; the floor drops with more replicas.
+</details>
+13. **Done when:** the report exists with measured numbers and the chaos table is filled in.
+
+**Phase 12 end**
+- **Evidence Ledger prompt:** *Ran & Passed* (the staging runs, with their numbers), *Read statically* (the script), *Untested* (anything not run in staging).
+- **Senior interview questions:**
+  1. What does the hit-ratio floor say about the number of replicas? <details><summary>Hint (tutor only)</summary>DESIGN section 11: R at most 8 for 95% with in-process caches.</details>
+  2. How would you know a chaos test passed? <details><summary>Hint (tutor only)</summary>The observed result matches the expected row, and the alerts fired as predicted.</details>
+  3. Why measure the pointer-miss path? <details><summary>Hint (tutor only)</summary>It is the dominant read cost once the content cache is warm.</details>
+  4. What would make you stop a ramp early? <details><summary>Hint (tutor only)</summary>An error rate over 1%, or P99 over 500 ms for a sustained window.</details>
+
+## Phase 13: Ship and retro (extra)
+Delivers: a deployable container, deploy configuration with env names only, ADR review, and a retro with measured numbers. Done when: the retro records measured P99, hit ratios, cost per approved variant, and the refill source mix. **Reference code not written.**
+
+### Stage 13.1: Container, env names and the retro
+1. **Goal:** the service runs in a container behind a health check, and the retro states the measured numbers.
+2. **Files the learner creates or edits:** a `Dockerfile` and a deploy file in the learner's folder. Nothing in the reference.
+3. **Reference:** `code/.env.example` (names only); `code/app/main.py` (`/health`); `../docs/adr/` (ADR review list); `../docs/DESIGN.md` section 11 (cost).
+4. **Concepts to look up:** multi-stage Docker builds, health checks, environment variables from a secret store, `uvicorn --workers`.
+5. **Concept questions before coding:**
+   a. Why is `.env` never copied into the image?
+   <details><summary>Answer key (tutor only)</summary>Secrets baked into an image leak to every registry that holds it. The container gets its config at run time.</details>
+   b. Why more than one worker means more than one queue and playlist store?
+   <details><summary>Answer key (tutor only)</summary>Each worker process has its own in-process structures (ADR-004, ADR-006). Multiple workers need the shared stores first.</details>
+6. **Pseudocode:**
+   1. Build from a slim Python image; install the pinned requirements; copy the app and not `.env`.
+   2. Run `uvicorn app.main:app` with one worker.
+   3. Health check on `/health`.
+   4. Retro: list the measured numbers, the chaos results, the cost per approved variant, and the refill source mix (llm vs rule_based).
+7. **Learner writes:** the Dockerfile, the deploy file, the retro in the learner's folder.
+8. **Review checklist (tutor):**
+   - `.env` is in `.dockerignore`.
+   - The health check targets `/health`.
+   - The retro states measured numbers and labels assumptions.
+9. **Common mistakes:**
+   - Running more than one worker with in-process state. Spot: duplicate playlists and queue loss.
+   - Quoting the assumed price as a measured cost. Spot: the retro has no evidence.
+10. **Verify:** `docker build` and a `curl` to `/health` in staging (the learner runs these, not the tutor).
+11. **Known reference issues:** no migrations exist; the first deploy needs `create_all` or a migration tool (README verify step 6).
+12. **Recall questions after the stage:**
+<details><summary>Answer points (tutor only)</summary>
+1. Why keep `.env` out of the image? Points: secrets in an image leak.
+2. Why one worker? Points: in-process state.
+3. What must the retro label as assumption? Points: prices and per-instance capacity.
+</details>
+13. **Done when:** the container answers `/health` in staging and the retro is written with measured numbers.
+
+**Phase 13 end**
+- **Evidence Ledger prompt:** *Ran & Passed* (the health check in staging), *Read statically* (the Dockerfile), *Untested* (the retro numbers until measured).
+- **Senior interview questions:**
+  1. What is the first thing you change to run two replicas? <details><summary>Hint (tutor only)</summary>Move the caches, playlists and queue to Redis or a shared store (ADR-004).</details>
+  2. How do you roll back a bad lesson already served? <details><summary>Hint (tutor only)</summary>Reject or supersede the variant; the pointer moves within 300 s; the content cache expires within an hour.</details>
+  3. What would you put on the first on-call dashboard? <details><summary>Hint (tutor only)</summary>The six alert rules in metrics.py, with P99 and the content hit ratio first.</details>
+  4. What did this build not prove? <details><summary>Hint (tutor only)</summary>Scale, multi-process correctness, and any live provider behaviour. Name them in the retro.</details>

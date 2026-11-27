@@ -24,7 +24,23 @@ export IMAGE_TAG="REPLACE-ME-image-tag"              # for example v1
 # Paths are computed from this file's location, so the scripts work from any folder.
 DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export DOCKER_DIR="$DEPLOY_DIR/docker"
-export APP_CODE_DIR="$(cd "$DEPLOY_DIR/../../../p15-inventory-start-here/code" && pwd)"
+
+# APP_CODE_DIR is p15's code/ folder: the build context for script 05.
+# To use another copy, export APP_CODE_DIR in your shell before you run the scripts.
+# Otherwise the first match wins: p15 beside this project (your Capstone-Practice copy), then the reference copy.
+if [[ -z "${APP_CODE_DIR:-}" ]]; then
+  for candidate in "$DEPLOY_DIR/../../../p15-inventory-start-here/code" \
+                   "$DEPLOY_DIR/../../../../AWS-Capstone-Projects/p15-inventory-start-here/code"; do
+    if [[ -d "$candidate" ]]; then
+      APP_CODE_DIR="$candidate"
+      break
+    fi
+  done
+fi
+if [[ -n "${APP_CODE_DIR:-}" && -d "$APP_CODE_DIR" ]]; then
+  APP_CODE_DIR="$(cd "$APP_CODE_DIR" && pwd)"
+fi
+export APP_CODE_DIR="${APP_CODE_DIR:-}"   # empty when no p15 folder was found; script 05 stops with a message
 
 require_set() {
   local name value bad=0

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from app.adapters.payments import StripeStylePayments
 from app.core.config import load_settings
 from app.core.money import minimum_next_bid, require_positive_minor
 
@@ -42,5 +41,7 @@ def test_load_settings_defaults_and_rejects_bad_increment():
 
 
 def test_payment_stub_requires_key():
+    from app.adapters.payments import StripeStylePayments  # Phase 6 module, imported here
+
     with pytest.raises(ValueError, match="PAYMENT_API_KEY"):
         StripeStylePayments(None)

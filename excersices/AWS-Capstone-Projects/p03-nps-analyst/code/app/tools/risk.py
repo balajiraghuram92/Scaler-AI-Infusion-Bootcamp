@@ -63,8 +63,10 @@ def get_revenue_at_risk(churn_rates: dict[str, float] | None = None, group_by: s
     rate = {group: Decimal(str(value)) for group, value in rates.items()}
     total = sum((Decimal(int(inr)) * rate[group]
                  for inr, group in zip(df["annual_revenue_inr"], df["group"])), Decimal(0))
+    revenue = sum((Decimal(int(inr)) for inr in df["annual_revenue_inr"]), Decimal(0))
     return {
         "total_at_risk_lakh": to_lakh(total),
+        "total_revenue_lakh": to_lakh(revenue),
         "by_segment": _breakdown(df, group_by, rate),
         "by_group": _breakdown(df, "group", rate),
         "assumptions": rates,

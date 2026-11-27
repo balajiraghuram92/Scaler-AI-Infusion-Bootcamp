@@ -36,21 +36,28 @@ class OutboxRelay:
         self._batch_size = batch_size
 
     def run_once(self, now: datetime) -> int:
-        """Publish one batch of unpublished rows. Returns how many were published."""
+        """Publish one batch. Rows are marked published only after the broker confirms the batch.
+
+        Order: publish each row, wait for confirms, then mark. A failure before the mark leaves the
+        rows pending, so the next run sends them again. Consumers dedupe on message_id.
+        """
         with self._tracer.span("outbox.relay", batch_size=self._batch_size):
-            published = 0
-            for envelope in self._load_batch():
-                event_id = envelope["event_id"]
+            batch = self._load_batch()
+            for envelope in batch:
+                headers = {"traceparent": envelope["traceparent"]} if envelope["traceparent"] else {}
                 self._broker.publish(
                     routing_key=envelope["event_type"],
-                    message_id=str(event_id),
+                    message_id=str(envelope["event_id"]),
                     body=envelope,
+                    headers=headers,
                 )
                 channel = f"{envelope['aggregate_type']}.{envelope['aggregate_id']}"
                 self._pubsub.publish(channel=channel, body=envelope)
-                self._mark_published(event_id, now)
-                published += 1
-            return published
+            if batch:
+                self._broker.wait_for_confirms()
+            for envelope in batch:
+                self._mark_published(envelope["event_id"], now)
+            return len(batch)
 
     def _load_batch(self) -> list[dict[str, Any]]:
         with self._session_factory() as session:
@@ -79,4 +86,5 @@ def _envelope(row: OutboxEvent) -> dict[str, Any]:
         "aggregate_type": row.aggregate_type,
         "aggregate_id": row.aggregate_id,
         "data": json.loads(row.payload),
+        "traceparent": row.traceparent,
     }

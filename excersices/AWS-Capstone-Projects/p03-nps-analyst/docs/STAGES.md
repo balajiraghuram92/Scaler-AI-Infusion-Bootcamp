@@ -137,13 +137,13 @@ Delivers: an `app` package, a `create_app` factory, `GET /health`, and a one-nod
 
 Delivers: `load_survey`, `nps_stats`, and `get_nps_overview` on the fixture. Done when: overall +7.5 from 17 / 9 / 14, monthly +40.0, +8.3, -30.8, MOE 27.5 (`tests/test_nps_maths.py::test_overall_counts_and_nps_match_hand_count` and `test_monthly_nps_matches_hand_values`).
 
-**Reference gap for this phase:** `code/tests/test_nps_maths.py:9-12` imports functions from modules written in P2 (`risk`, `survey.get_nps_by_segment`, `themes`, `whatif`). Until those exist, the whole module fails to import, so no P1 test can run from it. In Stage 1.2 the learner uses a temporary file with the P1 tests copied in.
+**Reference note (fix pass, 27 Nov):** `code/tests/test_nps_maths.py` now holds only the P1 tests and imports only `app.tools.survey`. The P2 tests moved to `code/tests/test_hands.py`, so no temporary file is needed. In Stage 1.2 the learner writes `tests/test_nps_maths.py` with the P1 tests.
 
 ### Stage 1.1: Guard decorator and survey loader
 
 1. **Goal:** `load_survey()` returns a cached frame of 40 rows with a `group` column. A bad file raises `ValueError` with a message that names the problem.
 2. **Files the learner creates or edits:** `app/tools/__init__.py`, `app/tools/guard.py` (the `never_raise` decorator only), `app/tools/survey.py` (loader part), `app/config.py` (add `survey_path` if not there from 0.1).
-3. **Reference:** `code/app/tools/survey.py:1-13` (imports and `REQUIRED_COLUMNS`), `:16-30` (`_bucket`, `_signed`), `:33-51` (`_read` with `@lru_cache` at `:33`, `load_survey`); `code/app/tools/guard.py:17-27` (`never_raise`); `code/app/config.py:45-50` (`survey_path`); `code/tests/conftest.py:13-19` (env fixture and cache clear).
+3. **Reference:** `code/app/tools/survey.py:1-13` (imports and `REQUIRED_COLUMNS`), `:16-30` (`_bucket`, `_signed`), `:33-51` (`_read` with `@lru_cache` at `:33`, `load_survey`); `code/app/tools/guard.py:17-27` (`never_raise`); `code/app/config.py:45-50` (`survey_path`); `code/tests/conftest.py:16-22` (env fixture and cache clear).
 4. **Concepts to look up:** `pandas.read_csv`, `pd.to_numeric(..., errors="raise")`, `Series.between`, `Series.map`, `Series.fillna`, `functools.lru_cache`, `functools.wraps`, `typing.Any`, `Callable`.
 5. **Concept questions before coding:**
    - Q: Why does `_read` use `lru_cache`, and what must callers avoid?
@@ -171,7 +171,7 @@ Delivers: `load_survey`, `nps_stats`, and `get_nps_overview` on the fixture. Don
    - A `between(0, 10)` mask negated the wrong way. Spot it at the `bad_scores` line.
    - Forgetting `functools.wraps`, so every error reports as `wrapper failed`. Spot it on the decorator.
 10. **Verify:** from the learner folder, run `python -c "from app.tools.survey import load_survey; print(len(load_survey('tests/fixtures/nps_survey_fictional.csv')))"`. Pass: prints `40`. (The learner copies the fixture from the reference `code/tests/fixtures/` into the learner `tests/fixtures/` folder first.)
-11. **Known reference issues:** `code/app/tools/survey.py` imports `never_raise` in P1, but PHASES lists `guard.py` under P2. Write the decorator now. Note also the `test_nps_maths.py` import issue above.
+11. **Known reference issues:** `code/app/tools/survey.py` imports `never_raise` in P1, but PHASES lists `guard.py` under P2. Write the decorator now. The P1 test file imports only `survey` (fixed 27 Nov).
 12. **Recall questions after the stage:**
     <details><summary>Answer key (tutor only)</summary>
     1. What does `lru_cache` key on, and what is the risk? Points: the path string; a replaced file is not re-read until the cache clears (the conftest clears it).
@@ -183,14 +183,14 @@ Delivers: `load_survey`, `nps_stats`, and `get_nps_overview` on the fixture. Don
 ### Stage 1.2: NPS stats, overview, and the P1 hand-count tests
 
 1. **Goal:** `nps_stats(scores)` and `get_nps_overview(path)` return counts, NPS, MOE, the monthly list and the first-to-last change, matching the hand counts.
-2. **Files the learner creates or edits:** `app/tools/survey.py` (add `nps_stats`, `get_nps_overview`), `tests/test_p1_only.py` (learner's temporary copy of three P1 tests).
-3. **Reference:** `code/app/tools/survey.py:24-30` (`_signed`), `:54-72` (`nps_stats`), `:75-85` (`get_nps_overview`, decorator at `:75`); `code/tests/test_nps_maths.py:15-41` (hand counts and MOE working in comments at `:26-28`).
+2. **Files the learner creates or edits:** `app/tools/survey.py` (add `nps_stats`, `get_nps_overview`), `tests/test_nps_maths.py` (the four P1 tests from the reference).
+3. **Reference:** `code/app/tools/survey.py:24-30` (`_signed`), `:54-72` (`nps_stats`), `:75-85` (`get_nps_overview`, decorator at `:75`); `code/tests/test_nps_maths.py:14-41` (hand counts, MOE working in comments at `:25-27`, monthly values) and `:43-57` (error dicts).
 4. **Concepts to look up:** `Series.map`, `Series.mean`, `Series.std(ddof=1)`, `math.sqrt`, boolean masks such as `(values == 1).sum()`, `groupby`, `round`, `str()` on a month value.
 5. **Concept questions before coding:**
    - Q: How is NPS computed from the signed values?
      <details><summary>Answer key (tutor only)</summary>Promoter +1, passive 0, detractor -1. NPS is the mean of those times 100. For 17, 9, 14 out of 40 that is (17 - 14) / 40 x 100 = +7.5.</details>
    - Q: Why `ddof=1`?
-     <details><summary>Answer key (tutor only)</summary>It gives the sample standard deviation. The survey is a sample of customers, so the MOE uses n - 1 (`code/tests/test_nps_maths.py:26-28`).</details>
+     <details><summary>Answer key (tutor only)</summary>It gives the sample standard deviation. The survey is a sample of customers, so the MOE uses n - 1 (`code/tests/test_nps_maths.py:25-27`).</details>
 6. **Pseudocode:**
    1. `_signed(score)` returns +1, 0 or -1 using the thresholds.
    2. `nps_stats(scores)`: if the series is empty, return `nps` None, `moe_95` None, `low_sample` True.
@@ -201,7 +201,7 @@ Delivers: `load_survey`, `nps_stats`, and `get_nps_overview` on the fixture. Don
    7. `get_nps_overview(path)`: stats for all scores; group by `month` in order; build the monthly list with `str(month)`; `change_first_to_last` = last nps minus first nps, rounded to 1 decimal, only when both exist.
 7. **Learner writes:**
    - `_signed`, `nps_stats`, and `get_nps_overview` in `app/tools/survey.py`.
-   - `tests/test_p1_only.py`: copy the three tests named in Verify from the reference test file, with the imports changed to `from app.tools.survey import get_nps_overview`.
+   - `tests/test_nps_maths.py`: the four P1 tests from the reference (`test_overall_counts_and_nps_match_hand_count`, `test_overall_margin_of_error_matches_hand_calculation`, `test_monthly_nps_matches_hand_values`, `test_missing_env_and_bad_scores_return_error_dicts`). Its only app import is `from app.tools.survey import get_nps_overview`.
 8. **Review checklist (tutor):**
    - Rounding happens only in the returned values, not inside the MOE calculation.
    - MOE is skipped when n is 1 or less.
@@ -213,18 +213,18 @@ Delivers: `load_survey`, `nps_stats`, and `get_nps_overview` on the fixture. Don
    - Population std (`ddof=0`). Spot it in the `std` call; the MOE then comes out near 27.2, not 27.5.
    - Dividing by `len(df)` instead of the group size in monthly stats. Spot it when the monthly NPS is not -30.8 for September.
    - Returning NPS as a string with `%`. The writer then copies it with the wrong format. Spot it in the return dict.
-10. **Verify:** from the learner folder, run `python -m pytest -q tests/test_p1_only.py`. Pass: three tests pass. Expected values: n 40; 17 / 9 / 14; nps 7.5; MOE 27.5 within 0.05; monthly [40.0, 8.3, -30.8]; counts [15, 12, 13]; change -70.8.
-11. **Known reference issues:** `code/tests/test_nps_maths.py:9-12` imports P2 names, so the reference module cannot be collected in P1. Use the temporary file. Delete it at P2 end, when the real module imports.
+10. **Verify:** from the learner folder, run `python -m pytest -q tests/test_nps_maths.py`. Pass: four tests pass. Expected values: n 40; 17 / 9 / 14; nps 7.5; MOE 27.5 within 0.05; monthly [40.0, 8.3, -30.8]; counts [15, 12, 13]; change -70.8.
+11. **Known reference issues:** none for P1 (fixed 27 Nov: the module imports only `app.tools.survey`). Do not copy the P2 tests into this file; they belong in `tests/test_hands.py` (Stages 2.1 to 2.3).
 12. **Recall questions after the stage:**
     <details><summary>Answer key (tutor only)</summary>
     1. Why is NPS the mean of signed values and not promoter % minus detractor %? Points: they are equal; the signed form is a single mean that the MOE can use.
     2. Why is a monthly NPS of -30.8 on 13 answers not enough to call a month "worst"? Points: low_sample flag; DESIGN F4 forbids calling it best or worst.
     3. Why round at the return? Points: intermediate rounding moves the last digit of the MOE and the fact check.
     </details>
-13. **Done when:** `python -m pytest -q tests/test_p1_only.py` passes all three tests.
+13. **Done when:** `python -m pytest -q tests/test_nps_maths.py` passes all four tests.
 
 **Phase 1 end**
-- **Evidence Ledger prompt:** ask for *Ran & Passed* (the three P1 tests), *Read statically* (`_read` and the cache), and *Untested* (the full reference test module, which cannot import until P2).
+- **Evidence Ledger prompt:** ask for *Ran & Passed* (the four P1 tests), *Read statically* (`_read` and the cache), and *Untested* (the P2 tests in `test_hands.py`, which come in Stages 2.1 to 2.3).
 <details><summary>Senior interview questions (tutor only; ask four)</summary>
 
 1. Why compute an MOE on a 40-row survey, and what does a reviewer conclude from it? Hint: +7.5 with MOE 27.5 means the overall sign is not settled; say so in the brief.
@@ -237,7 +237,7 @@ Delivers: `load_survey`, `nps_stats`, and `get_nps_overview` on the fixture. Don
 
 ## Phase 2: Hands (tools that never raise, extra)
 
-Delivers: segments, themes, revenue at risk, mismatches, the callback list, what-if ranking, and the error contract. Done when: Sept worst channel Mobile App at -57.1, house at risk 29.25 lakh, login fix +15.0 points, top 10 callbacks 84.9 lakh, bad inputs return error dicts (`tests/test_nps_maths.py`, all of it).
+Delivers: segments, themes, revenue at risk, mismatches, the callback list, what-if ranking, and the error contract. Done when: Sept worst channel Mobile App at -57.1, house at risk 29.25 lakh, login fix +15.0 points, top 10 callbacks 84.9 lakh, bad inputs return error dicts (`tests/test_hands.py`, all of it).
 
 ### Stage 2.1: Segments and keyword themes
 
@@ -272,27 +272,27 @@ Delivers: segments, themes, revenue at risk, mismatches, the callback list, what
    - Counting each keyword hit instead of each comment. Spot it in the inner loop: the count must increment once per theme per comment.
    - Missing `.lower()`, so "Login" does not match. Spot it in `tag_themes`.
    - Using all answers as the share denominator. Spot it in the `share_pct` line.
-10. **Verify:** `python -m pytest -q tests/test_p1_only.py` still passes (from Stage 1.2). Then write `tests/test_p2a.py` with the two tests `test_september_worst_channel_is_mobile_app` and `test_detractor_theme_counts_match_hand_count` copied from the reference, with imports pointing at `app.tools.survey` and `app.tools.themes`. Run `python -m pytest -q tests/test_p2a.py`. Pass: Mobile App first with n 7 and nps -57.1; themes in order login_otp, fees, queue_wait, callback with login_otp count 6 and share 42.9.
-11. **Known reference issues:** the import issue in `code/tests/test_nps_maths.py:9-12` still applies until Stage 2.3 finishes.
+10. **Verify:** `python -m pytest -q tests/test_nps_maths.py` still passes (from Stage 1.2). Then write `tests/test_hands.py` with the two tests `test_september_worst_channel_is_mobile_app` (reference `code/tests/test_hands.py:14-21`) and `test_detractor_theme_counts_match_hand_count` (`:59-64`), with imports from `app.tools.survey` and `app.tools.themes`. Run `python -m pytest -q tests/test_hands.py -k "september or detractor"`. Pass: Mobile App first with n 7 and nps -57.1; themes in order login_otp, fees, queue_wait, callback with login_otp count 6 and share 42.9.
+11. **Known reference issues:** none. The P2 tests are in `code/tests/test_hands.py`, which imports only P1 and P2 modules (fix pass, 27 Nov).
 12. **Recall questions after the stage:**
     <details><summary>Answer key (tutor only)</summary>
     1. Why is the theme count per comment and not per keyword? Points: one complaint mentioning two keywords is one complaint.
     2. Why sort themes by (-count, theme)? Points: deterministic order for ties, so tests and the brief do not change run to run.
     3. What does a low-sample segment mean for the brief? Points: report it with the flag; never rank it best or worst.
     </details>
-13. **Done when:** `python -m pytest -q tests/test_p2a.py` passes both tests.
+13. **Done when:** `python -m pytest -q tests/test_hands.py -k "september or detractor"` passes both tests.
 
 ### Stage 2.2: Money in Decimal and the risk tools
 
 1. **Goal:** `get_revenue_at_risk`, `find_score_comment_mismatches` and `get_callback_list` return lakh figures. All rupee sums are `Decimal`, and floats appear only at the return.
 2. **Files the learner creates or edits:** `app/tools/risk.py`.
-3. **Reference:** `code/app/tools/risk.py:14-20` (`LAKH`, `CENT`, `to_lakh`), `:23-33` (`_breakdown`), `:36-51` (`validate_rates`, `resolve_rates`), `:54-71` (`get_revenue_at_risk`), `:74-98` (`find_score_comment_mismatches`; the rescore line is `:92`), `:101-121` (`get_callback_list`; the total is `:119-121`).
+3. **Reference:** `code/app/tools/risk.py:14-20` (`LAKH`, `CENT`, `to_lakh`), `:23-33` (`_breakdown`), `:36-51` (`validate_rates`, `resolve_rates`), `:55-73` (`get_revenue_at_risk`; the revenue line is `:66`), `:76-100` (`find_score_comment_mismatches`; the rescore line is `:94`), `:103-123` (`get_callback_list`; the total is `:121-123`).
 4. **Concepts to look up:** `decimal.Decimal`, `Decimal(str(x))` versus `Decimal(x)`, `Decimal.quantize`, `decimal.ROUND_HALF_UP`, `DataFrame.itertuples`, `sum(..., Decimal(0))`, `re.findall`, set intersection `&`, `Series.where`.
 5. **Concept questions before coding:**
    - Q: Why `Decimal(str(0.03))` and not `Decimal(0.03)`?
      <details><summary>Answer key (tutor only)</summary>A float such as 0.03 is stored in binary and carries a long tail of digits. `str` gives the decimal text "0.03", which `Decimal` keeps exactly.</details>
    - Q: In `find_score_comment_mismatches`, what does `df["score"].where(~mask, 10)` keep and replace?
-     <details><summary>Answer key (tutor only)</summary>It keeps values where the condition is True and replaces where False with 10. The condition is `~isin(fixed_ids)`, so the fixed rows are replaced with 10 (`code/app/tools/risk.py:92`). The learner must see that the sign of the mask decides which rows change.</details>
+     <details><summary>Answer key (tutor only)</summary>It keeps values where the condition is True and replaces where False with 10. The condition is `~isin(fixed_ids)`, so the fixed rows are replaced with 10 (`code/app/tools/risk.py:94`). The learner must see that the sign of the mask decides which rows change.</details>
 6. **Pseudocode:**
    1. `to_lakh(inr)`: divide the Decimal by 100000, quantize to 0.01 with half-up rounding, return a float.
    2. `validate_rates(rates)`: each of promoter, passive, detractor must be present and a number between 0 and 1; return a message or None.
@@ -312,21 +312,21 @@ Delivers: segments, themes, revenue at risk, mismatches, the callback list, what
    - `Decimal(0.03)`, which gives long digits and can move the total in the last place. Spot it in `resolve_rates` or the rate conversion.
    - Sorting the callback list ascending by revenue, which picks the smallest customers. Spot it in the `sort_values` call.
    - Inverting the `where` mask, which rescores the wrong rows and changes the what-if NPS. Spot it at the `where` line.
-10. **Verify:** write `tests/test_p2b.py` with the reference tests `test_revenue_at_risk_house_and_pessimistic_match_hand_sums`, `test_zero_churn_means_zero_money_at_risk`, `test_wealth_is_the_largest_product_at_risk`, `test_callback_list_is_top_ten_detractors_by_revenue`, `test_mismatch_finds_the_one_positive_comment_with_score_two` (reference `code/tests/test_nps_maths.py:53-70` and `:90-105`). Run `python -m pytest -q tests/test_p2b.py`. Pass: house 29.25, pessimistic 42.08, zero 0.0, Wealth 13.4, callback total 84.9 with first ids R034, R035, R038, mismatch R040 with NPS 12.5.
-11. **Known reference issues:** the what-if NPS (`nps_if_low_scores_meant_10`) is printed in the churn facts. The fact check (P5) does not cover it, so the writer can print it unchecked. Keep that in mind when you reach P5. Also see the import note at the top of Phase 1.
+10. **Verify:** add to `tests/test_hands.py` the reference tests `test_revenue_at_risk_house_and_pessimistic_match_hand_sums`, `test_zero_churn_means_zero_money_at_risk` and `test_wealth_is_the_largest_product_at_risk` (reference `code/tests/test_hands.py:23-41`), `test_callback_list_is_top_ten_detractors_by_revenue` (`:66-74`) and `test_mismatch_finds_the_one_positive_comment_with_score_two` (`:76-82`). Run `python -m pytest -q tests/test_hands.py -k "revenue or zero or wealth or callback or mismatch"`. Pass: house 29.25, pessimistic 42.08, zero 0.0, Wealth 13.4, callback total 84.9 with first ids R034, R035, R038, mismatch R040 with NPS 12.5.
+11. **Known reference issues:** the what-if NPS (`nps_if_low_scores_meant_10`) is printed in the churn facts. The fact check (P5) does not cover it, so the writer can print it unchecked. Keep that in mind when you reach P5. The import note at the top of Phase 1 is resolved (fix pass, 27 Nov).
 12. **Recall questions after the stage:**
     <details><summary>Answer key (tutor only)</summary>
     1. Where does the float appear in the money path, and why there? Points: `to_lakh` return only; floats are fine at the boundary for display, never inside sums.
     2. Why is the callback list a read in P2 but an approval in P6? Points: P2 only lists candidates; nothing is queued until a human approves (F5).
     3. What is a mismatch, and why is it flagged rather than corrected? Points: DESIGN F4; the data may be wrong or the customer may be sarcastic; the human decides.
     </details>
-13. **Done when:** `python -m pytest -q tests/test_p2b.py` passes all five tests.
+13. **Done when:** `python -m pytest -q tests/test_hands.py -k "revenue or zero or wealth or callback or mismatch"` passes all five tests.
 
 ### Stage 2.3: What-if ranking, the error contract, and the full P2 module
 
-1. **Goal:** `estimate_fix_impact` and `rank_fixes` rank themes by NPS points and by lakh saved. `require_ok` raises on error results. The whole `test_nps_maths.py` module imports and passes.
+1. **Goal:** `estimate_fix_impact` and `rank_fixes` rank themes by NPS points and by lakh saved. `require_ok` raises on error results. The whole `test_hands.py` module imports and passes.
 2. **Files the learner creates or edits:** `app/tools/whatif.py`, `app/tools/guard.py` (add `require_ok`).
-3. **Reference:** `code/app/tools/whatif.py:13-32` (`estimate_fix_impact`), `:35-45` (`rank_fixes`); `code/app/tools/guard.py:10-14` (`require_ok`); `code/tests/test_nps_maths.py:73-80` (login fix), `:108-117` (error dicts).
+3. **Reference:** `code/app/tools/whatif.py:13-32` (`estimate_fix_impact`), `:35-45` (`rank_fixes`); `code/app/tools/guard.py:10-14` (`require_ok`); `code/tests/test_hands.py:43-50` (login fix), `:84-92` (error dicts).
 4. **Concepts to look up:** `sorted(..., key=lambda r: (-r[...], r["theme"]))`, `Decimal` subtraction, `round`, `functools` (already used), `RuntimeError`.
 5. **Concept questions before coding:**
    - Q: What does the NPS gain for a theme assume?
@@ -352,7 +352,7 @@ Delivers: segments, themes, revenue at risk, mismatches, the callback list, what
    - n counts detractors only, which makes NPS points far too large. Spot it in the `n` line.
    - Passive minus detractor, which gives a negative saving. Spot it in `churn_gap`.
    - Appending errors to a list and continuing. Spot it in the loop in `rank_fixes`.
-10. **Verify:** `python -m pytest -q tests/test_nps_maths.py`. Pass: the whole module passes, including the login fix (k 6, n 40, NPS +15.0, lakh 8.33 or within 0.01 of 8.325) and the error dicts at `:108-117`. This is the P2 done-when check. Then delete `tests/test_p1_only.py`, `tests/test_p2a.py` and `tests/test_p2b.py`, because the real module now covers them.
+10. **Verify:** `python -m pytest -q tests/test_hands.py`. Pass: the whole file passes, including the login fix (k 6, n 40, NPS +15.0, lakh 8.33 or within 0.01 of 8.325), the error dicts (`test_invalid_inputs_return_error_dicts_and_never_raise`) and `test_rank_fixes_puts_login_first_by_nps_points`. This is the P2 done-when check. Then run `python -m pytest -q tests/test_nps_maths.py tests/test_hands.py` together.
 11. **Known reference issues:** `code/README.md` "Review pass" says the login fix's lakh saved is now 8.33 for 8.325 (half-up rounding). The test tolerance accepts either. The learner should use half-up and say so.
 12. **Recall questions after the stage:**
     <details><summary>Answer key (tutor only)</summary>
@@ -360,10 +360,10 @@ Delivers: segments, themes, revenue at risk, mismatches, the callback list, what
     2. Why do both rankings tie-break by theme? Points: a stable order for tests and for the brief.
     3. What is the difference between a tool error and a node error? Points: tool returns a dict; node raises through `require_ok`; the graph ends the run or fails.
     </details>
-13. **Done when:** `python -m pytest -q tests/test_nps_maths.py` passes all tests.
+13. **Done when:** `python -m pytest -q tests/test_hands.py` passes all tests.
 
 **Phase 2 end**
-- **Evidence Ledger prompt:** ask for *Ran & Passed* (`test_nps_maths.py`), *Read statically* (the rates and the error contract), and *Untested* (live CSV, which is not in the repo).
+- **Evidence Ledger prompt:** ask for *Ran & Passed* (`test_hands.py`), *Read statically* (the rates and the error contract), and *Untested* (live CSV, which is not in the repo).
 <details><summary>Senior interview questions (tutor only; ask four)</summary>
 
 1. Why do tools return error dicts instead of raising, and where does the graph turn them back into failures? Hint: F7; `require_ok` in the node.
@@ -376,7 +376,7 @@ Delivers: segments, themes, revenue at risk, mismatches, the callback list, what
 
 ## Phase 3: One analyst (facts in code, words from the LLM, extra)
 
-Delivers: schemas, `core/llminfo.py` (`get_llm`, `enquire_text`, `enquire_llm`, `parse_model`), `prompts.py`, and the `score_analyst` node. Done when: the node output equals the tool output, and a non-JSON reply raises `ValueError`. **Reference gap:** PHASES P3 points at `test_graph_flow.py::test_unusable_model_output_raises_and_saves_nothing`, but that test runs the whole graph (P4 to P6). In P3 the learner tests the node directly (Stage 3.2).
+Delivers: schemas, `core/llminfo.py` (`get_llm`, `enquire_text`, `enquire_llm`, `parse_model`), `prompts.py`, and the `score_analyst` node. Done when: the node output equals the tool output, and a non-JSON reply raises `ValueError`. **Reference note (fix pass, 27 Nov):** `code/tests/test_analysts.py` has the node-level tests. The whole-graph test `test_graph_flow.py::test_unusable_model_output_raises_and_saves_nothing` runs P4 to P6, so in P3 the learner tests the node directly (Stage 3.2).
 
 ### Stage 3.1: Schemas and the LLM helpers
 
@@ -422,7 +422,7 @@ Delivers: schemas, `core/llminfo.py` (`get_llm`, `enquire_text`, `enquire_llm`, 
 
 1. **Goal:** `score_analyst(state)` builds its facts from code, calls the LLM with a ROLE-marked prompt, and returns `score_report`. A fake model drives the test.
 2. **Files the learner creates or edits:** `app/prompts.py` (`GROUNDING`, `SCORE_SYSTEM`, `facts_block`), `app/nodes/__init__.py`, `app/nodes/analysts.py` (class `AnalystNodes` with `score_analyst` only), `tests/fakes.py` (`RoutedFakeChat` and `SCORE_JSON`), `tests/test_p3.py` (learner's own).
-3. **Reference:** `code/app/prompts.py:6-10` (`GROUNDING`, `SCORE_SYSTEM`), `:27-28` (`facts_block`); `code/app/nodes/analysts.py:44-46` (class init), `:60-81` (`score_analyst`); `code/tests/fakes.py:10` (`SCORE_JSON`), `:28-43` (`RoutedFakeChat`); `code/docs/adr/ADR-002-json-text-into-pydantic-and-routed-fake.md` (why markers).
+3. **Reference:** `code/app/prompts.py:6-10` (`GROUNDING`, `SCORE_SYSTEM`), `:28-29` (`facts_block`); `code/app/nodes/analysts.py:45-47` (class init), `:61-82` (`score_analyst`); `code/tests/fakes.py:10` (`SCORE_JSON`), `:28-43` (`RoutedFakeChat`); `code/tests/test_analysts.py:15-31` (the two node tests this stage asks for); `code/docs/adr/ADR-002-json-text-into-pydantic-and-routed-fake.md` (why markers).
 4. **Concepts to look up:** `langchain_core.language_models.chat_models.BaseChatModel`, `_generate`, `ChatResult`, `ChatGeneration`, `AIMessage`, `pydantic.Field(default_factory=list)`, `json.dumps(..., ensure_ascii=False, indent=2, default=str)`.
 5. **Concept questions before coding:**
    - Q: Why does every system prompt start with `ROLE:<node>`?
@@ -449,7 +449,7 @@ Delivers: schemas, `core/llminfo.py` (`get_llm`, `enquire_text`, `enquire_llm`, 
    - Calling `min` over months that include None. Spot it in the worst-month line.
    - Letting the narrative set a number. Spot it in the `ScoreReport(...)` call.
 10. **Verify:** `python -m pytest -q tests/test_p3.py`. Pass: `overall_nps == 7.5`, `worst_month == "2026-09"`, last monthly nps -30.8. Second test: a reply `not json at all` raises `ValueError` with "no JSON object for ScoreNarrative".
-11. **Known reference issues:** PHASES P3 points at a whole-graph test. Use the node test here (see the phase note).
+11. **Known reference issues:** none. `code/tests/test_analysts.py:15-31` holds the node tests (fix pass, 27 Nov); the whole-graph test belongs to P4 to P6.
 12. **Recall questions after the stage:**
     <details><summary>Answer key (tutor only)</summary>
     1. Why does the test prove more than the production path shows? Points: it proves routing and parsing offline; it does not prove the model's prose quality.
@@ -480,7 +480,7 @@ Delivers: `ask_settings` input interrupt with preflight, three analysts in paral
 
 1. **Goal:** `ask_settings` pauses on an input card and parses the answer. `voice_of_customer` and `churn_risk` run, and the three analysts fan out from one router.
 2. **Files the learner creates or edits:** `app/nodes/analysts.py` (add `settings_card`, `parse_settings`, `settings`, `voice_of_customer`, `churn_risk`), `app/prompts.py` (add `VOC_SYSTEM`, `CHURN_SYSTEM`), `app/schemas.py` (add `RunSettings`, `VocNarrative`, `ChurnNarrative`, `VocReport`, `ChurnReport`), `app/graph.py` (start the graph).
-3. **Reference:** `code/app/schemas.py:8-10` (`RunSettings`), `:19-26` (`VocNarrative`, `ChurnNarrative`), `:47-63` (`VocReport`, `ChurnReport`); `code/app/nodes/analysts.py:19-41` (`settings_card`, `parse_settings`), `:48-58` (`settings`), `:83-108` (`voice_of_customer`, `churn_risk`); `code/app/graph.py:16-23` (`ANALYSTS`, `route_after_settings`), `:26-30`, `:34-36`, `:46-48`; `code/app/prompts.py:12-16`.
+3. **Reference:** `code/app/schemas.py:8-10` (`RunSettings`), `:19-26` (`VocNarrative`, `ChurnNarrative`), `:47-65` (`VocReport`, `ChurnReport`; `nps_by_product` and `risk_verdict` at `:62-63`); `code/app/nodes/analysts.py:20-42` (`settings_card`, `parse_settings`), `:49-59` (`settings`), `:84-112` (`voice_of_customer`, `churn_risk`); `code/app/graph.py:16-23` (`ANALYSTS`, `route_after_settings`), `:26-30`, `:34-36`, `:46-48`; `code/app/prompts.py:12-17`.
 4. **Concepts to look up:** `langgraph.types.interrupt`, `langgraph.types.Command(resume=...)`, `StateGraph.add_conditional_edges(source, router, path_map)`, a router that returns a list of nodes for parallel fan-out, `add_edge(list, node)`, `typing.Literal`, `pydantic.ValidationError.errors()`.
 5. **Concept questions before coding:**
    - Q: What does `interrupt()` return on resume, and why does the node re-run?
@@ -492,7 +492,7 @@ Delivers: `ask_settings` input interrupt with preflight, three analysts in paral
    2. `parse_settings(answer)`: if the answer is not a dict or its action is "skip", return default `RunSettings` and no warning. Else `RunSettings.model_validate`; on `ValidationError` return defaults and a warning starting "invalid settings, house defaults used:" plus the first error message.
    3. `settings(state)`: run `get_nps_overview()` as preflight; if it has an error, return `run_error` and a `reply` that starts "I cannot run the NPS analysis:". Else `answer = interrupt(settings_card())`; parse; return `settings` with scenario, focus, rates copied from `CHURN_SCENARIOS`, and warning.
    4. `voice_of_customer(state)`: `get_comment_themes(group="detractor", top_n=5)` through `require_ok`; `enquire_llm` with `VOC_SYSTEM`; build `VocReport`; return `voc_report`.
-   5. `churn_risk(state)`: read rates from `state["settings"]["rates"]`; `get_revenue_at_risk(rates)` and `find_score_comment_mismatches()` through `require_ok`; `enquire_llm` with `CHURN_SYSTEM`; build `ChurnReport`; return `churn_report`.
+   5. `churn_risk(state)`: read rates from `state["settings"]["rates"]`; `get_revenue_at_risk(rates)`, `find_score_comment_mismatches()` and `get_nps_by_segment("product")` through `require_ok`; the verdict is `churn_verdict(total_at_risk_lakh, total_revenue_lakh)` from `app/alert.py` (written in Stage 4.2; until then pass `risk_verdict` as an empty string); `enquire_llm` with `CHURN_SYSTEM`; build `ChurnReport` with `nps_by_product` and `risk_verdict`; return `churn_report`.
    6. `graph.py`: `ANALYSTS = [score, voc, churn]`; `route_after_settings` returns END if `run_error`, else the list. Add the three analyst nodes and `ask_settings`; add edge START to `ask_settings`; add the conditional edge with path map `[*ANALYSTS, END]`. Until Stage 4.2, point the join `add_edge(ANALYSTS, ...)` at END.
 7. **Learner writes:** the settings and analyst functions in `analysts.py`; the two prompts; the schemas listed in the reference; the router and node wiring in `graph.py`.
 8. **Review checklist (tutor):**
@@ -521,7 +521,7 @@ Delivers: `ask_settings` input interrupt with preflight, three analysts in paral
 
 1. **Goal:** `action_planner` ranks fixes and writes the `why` line, `alert_level` computes RED, AMBER or GREEN in Python, and `report_writer` writes Markdown with the figures copied.
 2. **Files the learner creates or edits:** `app/alert.py`, `app/nodes/team.py` (class `TeamNodes` with `action_planner`, `alert_level`, `report_writer`), `app/prompts.py` (add `PLAN_SYSTEM`, `WRITER_SYSTEM`, `writer_user`), `app/schemas.py` (add `PlanNarrative`, `ActionPlan`, `Alert`), `app/graph.py` (planner, alert and writer edges).
-3. **Reference:** `code/app/schemas.py:29-30` (`PlanNarrative`), `:66-76` (`ActionPlan`, `Alert`); `code/app/nodes/team.py:59-64` (`TeamNodes` init), `:66-79` (`action_planner`; `first_fix` at `:75`), `:81-86` (`alert_level`), `:88-96` (`report_writer`); `code/app/alert.py:7-29` (`compute_alert`); `code/app/prompts.py:18-24` (`PLAN_SYSTEM`, `WRITER_SYSTEM`), `:31-42` (`writer_user`); `code/app/graph.py:39-41`, `:49-50`.
+3. **Reference:** `code/app/schemas.py:29-30` (`PlanNarrative`), `:68-78` (`ActionPlan`, `Alert`); `code/app/nodes/team.py:59-64` (`TeamNodes` init), `:66-79` (`action_planner`; `first_fix` at `:75`), `:81-86` (`alert_level`), `:88-96` (`report_writer`); `code/app/alert.py:7-29` (`compute_alert`) and `:32-41` (`churn_verdict`, used by Stage 4.1); `code/app/prompts.py:19-20` (`PLAN_SYSTEM`), `:22-25` (`WRITER_SYSTEM`), `:32-43` (`writer_user`); `code/app/graph.py:39-41`, `:49-50`.
 4. **Concepts to look up:** `list` comprehensions with `is not None`, `model_dump()`, `Literal["RED", "AMBER", "GREEN"]`, f-string format `:+.1f`, `enquire_text` (plain Markdown, not JSON).
 5. **Concept questions before coding:**
    - Q: Why is `first_fix` taken from the ranking, not from the LLM?
@@ -533,7 +533,8 @@ Delivers: `ask_settings` input interrupt with preflight, three analysts in paral
    2. `alert_level(state)`: latest month = last scored monthly nps; `compute_alert(overall, change, latest)`; return `alert`.
    3. `compute_alert`: if overall or latest is None, return RED with "no survey answers to score". Else change defaults to 0. Red list: latest below 0; change at or below -20. Amber list: change above -20 and at or below -10; overall below 20. Return RED with reds plus ambers if any red; AMBER if any amber; else GREEN with "no alert rule fired".
    4. `report_writer(state)`: attempts = previous + 1; failures from `fact_check` (empty for now); reports dict; user prompt from `writer_user(...)` with `expected_numbers(state)`; `enquire_text` with `writer_model`; return `brief` and `writer_attempts`.
-7. **Learner writes:** `alert.py`; the three schemas; the three prompt pieces; the `TeamNodes` class with the three nodes; the planner, alert and writer edges in `graph.py`.
+   5. `churn_verdict(at_risk_lakh, revenue_lakh)` in `alert.py`: if revenue is 0 or less, return LOW; else share = at risk divided by revenue; HIGH when share is at or above `config.RISK_SHARE_HIGH`, MEDIUM when at or above `config.RISK_SHARE_MEDIUM`, otherwise LOW.
+7. **Learner writes:** `alert.py` (`compute_alert` and `churn_verdict`); the three schemas; the three prompt pieces; the `TeamNodes` class with the three nodes; the planner, alert and writer edges in `graph.py`.
 8. **Review checklist (tutor):**
    - Thresholds: latest below 0 is RED (exactly 0 is not); change at or below -20 is RED; at or below -10 is AMBER; overall below 20 is AMBER.
    - Missing data gives RED with the exact reason string.
@@ -542,10 +543,10 @@ Delivers: `ask_settings` input interrupt with preflight, three analysts in paral
    - `writer_attempts` increments on every writer call.
    - `PLAN_SYSTEM` and `WRITER_SYSTEM` start with their ROLE markers.
 9. **Common mistakes:**
-   - `<` where the rule says "at or below". Spot it at the -10 and -20 lines (the tests at `code/tests/test_alert_and_fact_check.py:27-34` check the boundary).
+   - `<` where the rule says "at or below". Spot it at the -10 and -20 lines (the tests at `code/tests/test_alert.py:16-27` check the boundary).
    - Writer and analyst swapped on `max_tokens` (C6). Spot it in `main.py` later.
    - Attempts not incremented, so the retry loop never stops. Spot it in `report_writer`.
-10. **Verify:** `alert.py` is pure, so test it in a temporary file with the reference boundary cases (`code/tests/test_alert_and_fact_check.py:18-49`) and the missing-data case. Expected: `compute_alert(30, -5, -1)` is RED; `(30, -5, 0)` is GREEN; `(30, -20, 10)` is RED; `(30, -10, 20)` is AMBER; `(19.9, 0, 19.9)` is AMBER; `(20, 0, 20)` is GREEN; `(None, None, None)` is RED. Run `python -m pytest -q tests/test_p4b.py`. Note: `team.py` imports `fact_check` at the top (reference `code/app/nodes/team.py:16`), so `team.py` cannot be imported until Stage 5.1 exists.
+10. **Verify:** `alert.py` is pure, so the learner's `tests/test_p4b.py` copies the boundary cases from the reference (`code/tests/test_alert.py:7-46`, which also covers the missing-data case) and adds the churn verdict checks at `code/tests/test_alert.py:49-54` (10% is HIGH, 5% is MEDIUM, 4.99% is LOW, zero revenue is LOW). Expected: `compute_alert(30, -5, -1)` is RED; `(30, -5, 0)` is GREEN; `(30, -20, 10)` is RED; `(30, -10, 20)` is AMBER; `(19.9, 0, 19.9)` is AMBER; `(20, 0, 20)` is GREEN; `(None, None, None)` is RED. Run `python -m pytest -q tests/test_p4b.py`. Note: `team.py` imports `fact_check` at the top (reference `code/app/nodes/team.py:16`), so `team.py` cannot be imported until Stage 5.1 exists.
 11. **Known reference issues:** `code/app/nodes/team.py:16` imports `expected_numbers` and `route_after_fact_check` from `fact_check.py`, which is built in P5. Either write Stage 5.1 before importing `team.py`, or write `team.py` without `report_writer` until then. The reference's `⚠️` banner (`code/app/nodes/team.py:105`) is a P5 item.
 12. **Recall questions after the stage:**
     <details><summary>Answer key (tutor only)</summary>
@@ -553,7 +554,7 @@ Delivers: `ask_settings` input interrupt with preflight, three analysts in paral
     2. What does the writer receive as FIGURES and why? Points: a fixed list it must copy; the fact check (P5) compares against the same strings.
     3. Why is a missing-data state RED and not GREEN? Points: no answers means the run cannot vouch for the numbers.
     </details>
-13. **Done when:** the alert boundary cases pass in the temporary file.
+13. **Done when:** the alert boundary cases and the churn verdict checks pass in `tests/test_p4b.py`.
 
 ### Stage 4.3: Wire the team and check the pause
 
@@ -606,17 +607,17 @@ Delivers: `ask_settings` input interrupt with preflight, three analysts in paral
 
 ## Phase 5: Trust (fact check and retry, extra)
 
-Delivers: `fact_check.py` (`expected_numbers`, `fact_check`, `route_after_fact_check`), the `check_facts` node, the retry edge (at most 2 writer attempts), the banner, and the assumptions line above every brief. Done when: a brief with `+7.5` changed to `7.5` fails with `overall NPS: expected +7.5`, a retry fixes it, and two failures ship with the banner (`tests/test_alert_and_fact_check.py` and the retry tests in `tests/test_graph_flow.py`).
+Delivers: `fact_check.py` (`expected_numbers`, `fact_check`, `route_after_fact_check`), the `check_facts` node, the retry edge (at most 2 writer attempts), the banner, and the assumptions line above every brief. Done when: a brief with `+7.5` changed to `7.5` fails with `overall NPS: expected +7.5`, a retry fixes it, and two failures ship with the banner (`tests/test_fact_check.py`, `tests/test_alert.py` and the retry tests in `tests/test_graph_flow.py`). Stage 5.3 adds the label-aware check: a right figure on another line does not pass.
 
 ### Stage 5.1: Expected figures and the pure fact check
 
 1. **Goal:** `expected_numbers(state)` returns the strings the writer must print. `fact_check(brief, expected)` returns a `FactCheckResult`. `route_after_fact_check` chooses retry or ok.
 2. **Files the learner creates or edits:** `app/fact_check.py`, `app/schemas.py` (add `FactCheckResult`).
-3. **Reference:** `code/app/fact_check.py:9` (`_NUM`), `:12-28` (`expected_numbers`), `:31-35` (`fact_check`; the Unicode minus is `:32`), `:38-44` (`route_after_fact_check`); `code/app/schemas.py:79-82` (`FactCheckResult`); `code/app/config.py:16` (`MAX_WRITER_ATTEMPTS`).
+3. **Reference:** `code/app/fact_check.py:13` (`_NUM`), `:25-41` (`expected_numbers`), `:44-53` (`fact_check`; the Unicode minus is `:45`; the labelled-line loop at `:48-52` is the Stage 5.3 version), `:56-62` (`route_after_fact_check`); `code/app/schemas.py:81-84` (`FactCheckResult`); `code/app/config.py:16` (`MAX_WRITER_ATTEMPTS`). In this stage write the whole-brief check from pseudocode step 2; Stage 5.3 replaces it.
 4. **Concepts to look up:** `re.compile`, `re.findall`, `str.replace` with the Unicode minus `"−"`, format spec `:+.1f` and `:.2f`, `set` membership, `Literal["retry", "ok"]`.
 5. **Concept questions before coding:**
    - Q: Why must the sign be part of the expected string?
-     <details><summary>Answer key (tutor only)</summary>A brief that says "7.5" for a signed NPS is wrong. The check must fail it (`code/tests/test_alert_and_fact_check.py:69-73`).</details>
+     <details><summary>Answer key (tutor only)</summary>A brief that says "7.5" for a signed NPS is wrong. The check must fail it (`code/tests/test_fact_check.py:21-25`).</details>
    - Q: Why is the check set membership and not a substring search?
      <details><summary>Answer key (tutor only)</summary>A substring "7.5" matches inside "17.5", which would pass a wrong number. The regex tokenizes the numbers first, then the check tests whole tokens.</details>
 6. **Pseudocode:**
@@ -632,24 +633,24 @@ Delivers: `fact_check.py` (`expected_numbers`, `fact_check`, `route_after_fact_c
    - The route reads `config.MAX_WRITER_ATTEMPTS`, not a literal 2.
    - The failure string is `label: expected value` exactly (the test compares the string).
 9. **Common mistakes:**
-   - Missing the Unicode minus, so a brief with "−30.8" fails when it should pass. Spot it at the replace line (`test_alert_and_fact_check.py:83-85`).
+   - Missing the Unicode minus, so a brief with "−30.8" fails when it should pass. Spot it at the replace line (`code/tests/test_fact_check.py:35-37`).
    - Formatting the total with a sign, so the check looks for "+29.25". Spot it in `expected_numbers`.
    - Hard-coding 2 in the route. Spot it in the `if`.
-10. **Verify:** `python -m pytest -q tests/test_alert_and_fact_check.py`. Pass: all tests pass, including the wrong-sign failure message, the Unicode minus acceptance, and the retry route. This file imports `get_nps_overview` (P1) and `alert` (P4), so it runs now.
-11. **Known reference issues:** the regex does not accept "+7.50" or "29.250". The writer prompt must ask for the exact figure, and the learner should say so in the brief rules. The what-if NPS in the churn facts is not in `expected_numbers`, so the writer can print it unchecked (Stage 2.2).
+10. **Verify:** `python -m pytest -q tests/test_fact_check.py`, with the seven tests that do not use the labelled-line rule copied from the reference (`code/tests/test_fact_check.py:14-37` and `:56-72`). Pass: all seven pass, including the wrong-sign failure message, the Unicode minus acceptance and the retry route. The file imports only P5 modules and `tests/fakes.py`, so it runs now.
+11. **Known reference issues:** the regex does not accept "+7.50" or "29.250". The writer prompt must ask for the exact figure, and the learner should say so in the brief rules. The what-if NPS in the churn facts is not in `expected_numbers`, so the writer can print it unchecked (Stage 2.2). The reference's `fact_check` is the Stage 5.3 version.
 12. **Recall questions after the stage:**
     <details><summary>Answer key (tutor only)</summary>
     1. Why does the check run on text the writer produced, not on the analysts' output? Points: the writer copies the figures; that copy is the risk (ADR-001).
-    2. What does a pass prove? Points: each expected string appears as a whole number token; it does not prove the sentence is correct.
+    2. What does a pass prove? Points: each expected string appears as a whole number token in the brief (Stage 5.3 makes the line the label's line); it does not prove the sentence is correct.
     3. Why does the route ship at the limit? Points: the brief still goes out with a visible warning; the banner is in Stage 5.2.
     </details>
-13. **Done when:** `python -m pytest -q tests/test_alert_and_fact_check.py` passes all tests.
+13. **Done when:** `python -m pytest -q tests/test_fact_check.py` passes the seven tests of this stage.
 
 ### Stage 5.2: Check node, retry edge, banner and assumptions line
 
 1. **Goal:** `check_facts` runs the check after each writer draft. A failing draft goes back to the writer once with the failures in the prompt. After two failures the brief goes out with a banner. Every final reply starts with the assumptions line.
 2. **Files the learner creates or edits:** `app/nodes/team.py` (add `_assumptions_note` and `fact_check_node`; check `report_writer` passes failures), `app/graph.py` (add the `check_facts` node and the conditional edge).
-3. **Reference:** `code/app/nodes/team.py:49-56` (`_assumptions_note`), `:88-96` (`report_writer`, attempts and failures), `:98-107` (`fact_check_node`); `code/app/graph.py:42` (node), `:51-53` (conditional edge and path map); `code/app/prompts.py:40-41` (failures block); `code/tests/test_graph_flow.py:78-95` and `:135-138`.
+3. **Reference:** `code/app/nodes/team.py:49-56` (`_assumptions_note`), `:88-96` (`report_writer`, attempts and failures), `:98-107` (`fact_check_node`); `code/app/graph.py:42` (node), `:51-53` (conditional edge and path map); `code/app/prompts.py:41-42` (failures block); `code/tests/test_graph_flow.py:78-95` and `:135-138`.
 4. **Concepts to look up:** `StateGraph.add_conditional_edges(source, router, {"retry": ..., "ok": ...})`, `dict.get`, `"; ".join`, f-strings with `:.0%`.
 5. **Concept questions before coding:**
    - Q: Why must `reply` stay unset on a retry?
@@ -671,7 +672,7 @@ Delivers: `fact_check.py` (`expected_numbers`, `fact_check`, `route_after_fact_c
    - `writer_attempts` stops at 2 on the fixture.
 9. **Common mistakes:**
    - Setting `reply` on the retry branch, which shows a draft twice. Spot it in the update dict.
-   - Not passing `failures` into the writer prompt, so the retry repeats the error. Spot it in `writer_user`'s failures block (`code/app/prompts.py:40-41`).
+   - Not passing `failures` into the writer prompt, so the retry repeats the error. Spot it in `writer_user`'s failures block (`code/app/prompts.py:41-42`).
    - A route name that does not match a path-map key, which fails at build time. Spot it in the mapping.
 10. **Verify:** write `tests/test_p5.py` (learner's own). Build the graph with `standard_rules(first=BAD_BRIEF, retry=GOOD_BRIEF)` from `tests/fakes.py`, invoke to END (not the approval card, which P6 adds), and assert `writer_attempts == 2`, `fact_check.passed` is True and the reply does not start with the warning. Then with `retry=BAD_BRIEF` assert `passed` is False and the reply starts "⚠️ Fact check failed: overall NPS: expected +7.5". Run `python -m pytest -q tests/test_p5.py`.
 11. **Known reference issues:** the reference routes "ok" to `callback_approval` (`code/app/graph.py:53`). The reference tests `test_graph_flow.py:78-95` call `start_to_approval` and cannot pass until Phase 6.
@@ -683,8 +684,47 @@ Delivers: `fact_check.py` (`expected_numbers`, `fact_check`, `route_after_fact_c
     </details>
 13. **Done when:** `python -m pytest -q tests/test_p5.py` passes both cases.
 
+### Stage 5.3: Label-aware fact check (fix pass, 27 Nov)
+
+1. **Goal:** a figure counts only on the line that carries its label. A right figure on another line no longer rescues a wrong labelled figure. This is the site's stretch "label-aware fact check" (one of the two picks) and the audit's P3 bug.
+2. **Files the learner creates or edits:** `app/fact_check.py` (`LABEL_ANCHORS`, the loop in `fact_check`), `tests/test_fact_check.py` (two new tests).
+3. **Reference:** `code/app/fact_check.py:15-22` (`LABEL_ANCHORS`), `:44-53` (`fact_check`; the labelled-line loop is `:48-52`); `code/tests/test_fact_check.py:40-53` (the two new tests). Before the fix, the check was a set test over every number in the brief: `value not in found`, so a right figure on any line passed.
+4. **Concepts to look up:** `str.splitlines`, list comprehension with a condition, `dict.get(key, default)`, `str.lower`, a substring test on a line combined with a token test (`in _NUM.findall(line)`).
+5. **Concept questions before coding:**
+   - Q: Why is a set of numbers from the whole brief not enough?
+     <details><summary>Answer key (tutor only)</summary>A set forgets where a number appeared. A wrong overall figure passes when the right figure appears on any other line. That is the audit's P3 bug. The fix keeps the line, so a figure is checked where the reader finds its label.</details>
+   - Q: What is the weakness of an anchor word such as "fix" or "at risk"?
+     <details><summary>Answer key (tutor only)</summary>An anchor is a heuristic. Any line with the word counts, so a wrong figure on one anchored line passes if another anchored line holds the right figure. Keep anchors specific, and name this limit in review.</details>
+6. **Pseudocode:**
+   1. `LABEL_ANCHORS`: a dict from each label to a lower-case word the labelled line must contain. The four labels are "overall nps", "latest month nps", "at risk" and "fix".
+   2. In `fact_check`, replace the Unicode minus, then split the brief into lines.
+   3. For each (label, value): anchor = `LABEL_ANCHORS.get(label, label.lower())`; collect the lines whose lower-case text contains the anchor.
+   4. The label passes if any collected line has the value among its `_NUM` tokens. Otherwise add `"label: expected value"` to failures.
+   5. Return `FactCheckResult` as before.
+7. **Learner writes:** the `LABEL_ANCHORS` dict and the replacement loop in `fact_check.py`; the two tests in `tests/test_fact_check.py`.
+8. **Review checklist (tutor):**
+   - The anchor is compared on lower-case text (`line.lower()`), and the dict keys are the exact labels from `expected_numbers`.
+   - The value is tested with `in _NUM.findall(line)`, a token test, not a substring test.
+   - A label with no anchor falls back to `label.lower()` and does not crash.
+   - The failure string is still `label: expected value`.
+   - The loop never returns early, so every failure is listed.
+   - `expected_numbers` is unchanged.
+9. **Common mistakes:**
+   - Searching the whole brief again (`value in text`). Spot it in the loop: `labelled` must be a list of lines.
+   - Testing `value in line` as a substring, so "7.5" passes on "17.5". Spot it in the `any(...)` line.
+   - Forgetting the Unicode minus replacement before splitting lines. Spot it in the first line of `fact_check`.
+10. **Verify:** `python -m pytest -q tests/test_fact_check.py`. Pass: all nine tests pass, including `test_same_figure_on_another_line_does_not_rescue_a_wrong_overall_nps` (failures list only the overall line) and `test_a_missing_labelled_line_fails_even_if_the_number_is_in_the_brief`. To see the bug, change the loop back to a whole-brief set test and run it again: the first new test should fail.
+11. **Known reference issues:** the anchor words are a heuristic (see the second concept question). The two stretch picks are this stage and the guardrail in Stage 5.2. DESIGN section 9, row "Right figure on the wrong line", names the tests.
+12. **Recall questions after the stage:**
+    <details><summary>Answer key (tutor only)</summary>
+    1. Why keep the line when you check a figure? Points: the label says what the figure means; a figure on the wrong line is a wrong claim even when the number exists in the brief.
+    2. What does a label-aware check still miss? Points: a sentence can be wrong with the right number; a label with no anchor falls back to its own text, so it can match on another line.
+    3. Why is this a stretch pick and not a rule for every label? Points: the anchors are chosen by hand; each new figure needs an anchor, which is a review item.
+    </details>
+13. **Done when:** `python -m pytest -q tests/test_fact_check.py` passes all nine tests, and the learner has seen the first new test fail on the old whole-brief loop.
+
 **Phase 5 end**
-- **Evidence Ledger prompt:** ask for *Ran & Passed* (`test_alert_and_fact_check.py`, `test_p5.py`), *Read statically* (the retry route and the banner), and *Untested* (live writer behaviour, which needs a real model).
+- **Evidence Ledger prompt:** ask for *Ran & Passed* (`test_alert.py`, `test_fact_check.py`, `test_p5.py`), *Read statically* (the retry route and the banner), and *Untested* (live writer behaviour, which needs a real model).
 <details><summary>Senior interview questions (tutor only; ask four)</summary>
 
 1. If the LLM writes "+7.5" but the code computed "7.5", what catches it and what happens next? Hint: DESIGN section 13 Q2. The check compares expected strings with the sign; one retry with the failures listed; then a banner. A banner is a warning, not a fix.
@@ -839,7 +879,7 @@ Delivers: `api.py` (`X-User-Id` dependency, thread key namespaced by user, 502 o
 
 1. **Goal:** `create_app()` builds the production models with fail-fast config, or uses injected test doubles. `python -m pytest` passes offline.
 2. **Files the learner creates or edits:** `app/main.py`, `tests/__init__.py`, `tests/conftest.py`, `tests/fakes.py` (complete), `tests/test_api.py`, `pytest.ini`, `requirements.txt`, `tests/fixtures/nps_survey_fictional.csv` (copied).
-3. **Reference:** `code/app/main.py:1-11` (imports), `:13-19` (model branch and DB), `:21-23` (app, graph, router), `:25-27` (health), `:29`; `code/pytest.ini:1-3`; `code/tests/conftest.py:13-31` (env fixture and sessions); `code/tests/fakes.py:1-55`; `code/tests/test_api.py:10-59`.
+3. **Reference:** `code/app/main.py:1-11` (imports), `:13-19` (model branch and DB), `:21-23` (app, graph, router), `:25-27` (health), `:29`; `code/pytest.ini:1-3`; `code/tests/conftest.py:16-36` (env fixture, `sqlite_url` and `sessions`); `code/tests/fakes.py:1-55`; `code/tests/test_api.py:10-59`.
 4. **Concepts to look up:** `fastapi.testclient.TestClient`, `monkeypatch.setenv` and `delenv`, `tmp_path`, `pytest.ini` `pythonpath`, `make_engine`, `create_schema`.
 5. **Concept questions before coding:**
    - Q: Why does `create_app` accept a fake model?
@@ -887,15 +927,111 @@ Delivers: `api.py` (`X-User-Id` dependency, thread key namespaced by user, 502 o
 
 ---
 
-## Phase 8: Ship and retro (extra)
+## Phase 8: Scripts and terminal run (extra, new 27 Nov)
+
+Delivers: `nps_by_hand.py` (site M0), `try_tools.py` (site M1), `app/trace.py` (CALL and OUTPUT lines from a LangChain callback), and `app/cli.py` (the terminal run with `--question`, `--survey`, `--trace`, `--verbose`, `--log-dir`, `--user`; answers both cards on stdin). Site M3 asks for the trace. Done when: `tests/test_scripts.py` and `tests/test_cli.py` pass offline, and the trace shows the three analyst CALL lines before the planner CALL. **Reference note:** these files are built last here because they import the tools and the graph; the site builds M0 first.
+
+### Stage 8.1: Milestone scripts M0 and M1
+
+1. **Goal:** `nps_by_hand.py` prints the overall NPS and each month with plain pandas and no app code. `try_tools.py` calls every tool and prints each result, marking any error dict as `[ERROR]`.
+2. **Files the learner creates or edits:** `nps_by_hand.py` and `try_tools.py` at the learner's project root, next to `app/`; `tests/test_scripts.py` (the reference tests, copied or rewritten).
+3. **Reference:** `code/nps_by_hand.py:14-17` (`nps`), `:20-27` (`main`); `code/try_tools.py:15-17` (`show`), `:20-28` (`main`); `code/tests/test_scripts.py:10-23` (two tests).
+4. **Concepts to look up:** `pandas.read_csv`, boolean masks with `.mean()`, `groupby`, `round`, `os.getenv` with a default, `SystemExit` with a message, pytest `capsys`.
+5. **Concept questions before coding:**
+   - Q: Why must `nps_by_hand.py` not import from `app`?
+     <details><summary>Answer key (tutor only)</summary>M0 is the check that the numbers are right without the app. If it shares code with the app, a bug in that shared code gives the same wrong number twice, and the check proves nothing.</details>
+   - Q: Why does `nps` take shares, not counts?
+     <details><summary>Answer key (tutor only)</summary>A share works for any group size. Promoter share minus detractor share, times 100, is the NPS on the -100 to +100 scale. Counts would need the group size as a second input.</details>
+6. **Pseudocode:**
+   1. `nps(scores)`: promoter share = share of scores 9 or more; detractor share = share of scores 6 or less; return `round((promoter - detractor) * 100, 1)`.
+   2. `main(argv)`: take the path from the first argument, or from `NPS_SURVEY_PATH`; if neither is set, exit with a message.
+   3. Read the CSV with pandas; print the overall line with the sign format and the answer count.
+   4. For each month group, print the month, its NPS and its count.
+   5. `try_tools.py`: a helper `show(name, result)` prints `[ok]` or `[ERROR]` with the name and the result; `main()` calls each tool with the arguments written in the file and shows the result.
+7. **Learner writes:** `nps_by_hand.py` with `nps` and `main`; `try_tools.py` with `show` and `main`; `tests/test_scripts.py` with the two tests.
+8. **Review checklist (tutor):**
+   - `nps_by_hand.py` imports only pandas and the standard library.
+   - Scores 9 and 10 count as promoters; 0 to 6 count as detractors; 7 and 8 count for nothing.
+   - The printed NPS carries a sign (`+.1f`).
+   - Months print in the order `groupby` gives them.
+   - `try_tools.py` prints `[ERROR]` for any result that has an `error` key.
+   - `try_tools.py` calls `find_score_comment_mismatches` and `rank_fixes` at the end, after the revenue and callback calls.
+9. **Common mistakes:**
+   - `> 9` instead of `>= 9`, which drops every customer who scored 9. Spot it in the promoter line.
+   - Dividing by the total of all answers inside the monthly loop. Spot it: the share must come from `group`, not the whole frame.
+   - Reading `os.getenv(...)` with no default, so an unset variable crashes with a `TypeError`. Spot it where the path is read.
+10. **Verify:** from the learner folder, run `NPS_SURVEY_PATH=tests/fixtures/nps_survey_fictional.csv python nps_by_hand.py`. Pass: it prints `Overall NPS +7.5 on 40 answers` and `2026-07 NPS +40.0 on 15 answers`. Then `python try_tools.py` prints no `[ERROR]` line. Then `python -m pytest -q tests/test_scripts.py`. Pass: both tests pass.
+11. **Known reference issues:** the course file should give +18.5 with counts 268, 175 and 157 (DESIGN section 10). Check that with `nps_by_hand.py` before you trust any live number.
+12. **Recall questions after the stage:**
+    <details><summary>Answer key (tutor only)</summary>
+    1. Why does M0 come before the agents? Points: a number a reviewer can reproduce in twenty lines is the baseline the agents must match.
+    2. What does `try_tools.py` show that the tests do not? Points: each tool's output in one run on the chosen CSV path; the tests use the fixture only.
+    3. Why round after multiplying by 100? Points: rounding a share first moves the last digit of the NPS (Stage 1.2, recall 3).
+    </details>
+13. **Done when:** the three verify commands pass, and the M0 numbers match the fixture.
+
+### Stage 8.2: Trace and terminal run (site M3)
+
+1. **Goal:** `python -m app.cli --trace` runs the team in a terminal. Each model call prints `CALL <node>` when it starts and `OUTPUT <node>` when it returns. The settings card and the approval card are answered on stdin.
+2. **Files the learner creates or edits:** `app/trace.py` (`TraceHandler`), `app/cli.py` (`parse_args`, `answer_card`, `run_cli`, `main`), `tests/test_cli.py` (the reference tests, copied or rewritten).
+3. **Reference:** `code/app/trace.py:17-36` (`TraceHandler`; `_node` at `:23-24`, `on_chat_model_start` at `:26-32`, `on_chat_model_end` at `:34-36`); `code/app/cli.py:27-36` (`parse_args`), `:38-55` (`answer_card`), `:58-104` (`run_cli`), `:106-109` (`main`); `code/tests/test_cli.py:14-21` (`run_with`), `:33-41` (trace order test).
+4. **Concepts to look up:** `langchain_core.callbacks.BaseCallbackHandler`, `on_chat_model_start`, `on_chat_model_end`, the `metadata` argument, the `langgraph_node` metadata key, `config["callbacks"]`, `argparse.ArgumentParser` with `action="store_true"`, `Command(resume=...)` in a loop, `result["__interrupt__"]`.
+5. **Concept questions before coding:**
+   - Q: Where does the node name come from inside a callback?
+     <details><summary>Answer key (tutor only)</summary>LangGraph puts it in the callback's metadata under `langgraph_node`. The handler reads it there. If it is missing, the line says `?`, which means the installed LangGraph uses another key. Check the version first (code README, "Verify on first install").</details>
+   - Q: Why is `input_fn` a parameter of `run_cli`?
+     <details><summary>Answer key (tutor only)</summary>The offline test passes scripted answers, so the test never waits on a keyboard. The terminal uses the built-in `input`, and the same function serves both.</details>
+6. **Pseudocode:**
+   1. `TraceHandler(sink)`: keep the sink and an empty dict from run id to node name.
+   2. `on_chat_model_start(...)`: read `langgraph_node` from `metadata` with `?` as the default; store it under `run_id`; call the sink with `CALL <node>`.
+   3. `on_chat_model_end(response, run_id)`: pop the node name for `run_id`; call the sink with `OUTPUT <node>`.
+   4. `parse_args(argv)`: flags `--question`, `--survey`, `--trace`, `--verbose`, `--log-dir`, `--user`, with the defaults the tests expect.
+   5. `answer_card(card, input_fn, out)`: for `kind == "input"`, ask the scenario and the focus and return both; for `kind == "approval"`, print the details and the total, ask `[y/N]`, and return approve with the card's `payload_hash` or reject; any other kind raises `ValueError`.
+   6. `run_cli(args, ...)`: set `NPS_SURVEY_PATH` when `--survey` is given; use `get_llm` only when no model is passed; build the engine and schema from `DATABASE_URL`; add the trace handler when `--trace` or `--log-dir` is given; `graph.invoke({"message": ...}, run_config)`; while `__interrupt__` is in the result, answer the card and invoke with `Command(resume=...)`; close the log file in a `finally`; print the reply.
+   7. `main(argv)`: call `parse_args` and `run_cli`; return 0.
+7. **Learner writes:** `TraceHandler` in `trace.py`; `parse_args`, `answer_card`, `run_cli` and `main` in `cli.py`; `tests/test_cli.py` with the trace-order test and the approve and reject tests.
+8. **Review checklist (tutor):**
+   - `TraceHandler` pops the run id on output, so the dict does not grow.
+   - The resume passes the same `run_config` object as the first call (it carries the thread id and the handlers).
+   - The approval answer echoes `payload_hash` from the card; the CLI never computes the hash itself.
+   - The default for `[y/N]` is no.
+   - `run_cli` closes the log file in a `finally`.
+   - `main` does not build a model; `run_cli` does, only when no model is passed in.
+9. **Common mistakes:**
+   - Passing the handler to the first `invoke` only, so the resume prints no CALL lines. Spot it in the loop: the same `run_config` must go into both calls.
+   - Answering the approval card with `decision: approve` and no hash, so the graph returns `stale`. Spot it in `answer_card`.
+   - Calling `input()` inside `answer_card` instead of `input_fn`, so the tests block on the keyboard. Spot it in the function body.
+10. **Verify:** `python -m pytest -q tests/test_cli.py`. Pass: all tests pass, including the trace test (the three analyst CALL lines come first, and the planner CALL comes after every analyst OUTPUT). Then, with the fixture as `NPS_SURVEY_PATH` and the Azure values in `.env`, run `python -m app.cli --trace --log-dir logs`. Pass: every CALL line names a node, not `?`. The timing of the three parallel CALL lines is a live check.
+11. **Known reference issues:** the `langgraph_node` metadata key is the one used by LangGraph 0.2.x. If the trace prints `?`, check the installed version (`code/README.md`, "Verify on first install"). The test checks the fan-in order, not timing; the site's rubric asks for the live trace file in the submission.
+12. **Recall questions after the stage:**
+    <details><summary>Answer key (tutor only)</summary>
+    1. Why does the trace use a callback and not prints inside each node? Points: a callback sees every model call, including the ones inside nodes, and the node code and prompts stay clean.
+    2. Why do the three analyst CALL lines come before the planner CALL? Points: fan-in; the planner starts only after all three analysts return.
+    3. Why is the trace file part of the submission? Points: it is evidence of the parallel phase from a real run (the site's 10-point rubric item).
+    </details>
+13. **Done when:** `python -m pytest -q tests/test_cli.py` passes, and a live `--trace` run prints node names on every CALL line (the live run is the learner's).
+
+**Phase 8 end**
+- **Evidence Ledger prompt:** ask for *Ran & Passed* (`test_scripts.py`, `test_cli.py`), *Read statically* (the trace handler and the resume loop), and *Untested* (the live trace, which needs real values).
+<details><summary>Senior interview questions (tutor only; ask four)</summary>
+
+1. Why keep an M0 script with no app imports in the repo? Hint: a baseline a reviewer can reproduce; it cannot share a bug with the app.
+2. A reviewer asks whether the three analysts really run in parallel. What do you show? Hint: the trace file from a live run, the CALL and OUTPUT order, and the timing. Say that the offline test checks only the fan-in order.
+3. The CLI and the API run the same graph. What differs between them, and what must stay the same? Hint: the card answers and the thread key differ; the user id, the approval hash and the saved rows must match.
+4. Why is `--stream` not built, and what would it need? Hint: the writer is one call; streaming needs a streaming model call, a fact check that waits for the whole brief, and a UI.
+</details>
+
+---
+
+## Phase 9: Ship and retro (extra)
 
 Delivers: `README.md` (learner's own), `docs/` (ADRs for real trade-offs), a live run on the course CSV, and a live eval table (3 runs) in the README. **The live part was not run in this build.** Done when: someone can run the offline suite from the README in 10 minutes, and the live numbers are either recorded or marked "not run".
 
-### Stage 8.1: README and the offline run from scratch
+### Stage 9.1: README and the offline run from scratch
 
 1. **Goal:** a README that a reviewer can follow. It sets up the venv, runs the offline suite with the network off, and lists what is not built and what was not run.
 2. **Files the learner creates or edits:** `README.md` (learner folder), `.env.example` (names only), `docs/adr/` (one ADR if a trade-off is worth recording).
-3. **Reference:** `code/README.md:1-89` (layout, setup, offline tests, live run, not built, verify on first install, review pass, open issues). `code/.env.example` exists; open it to see the names (it is an example file, not `.env`). The ADR format is `code/docs/adr/ADR-001-numbers-from-code-llm-writes-words.md`.
+3. **Reference:** `code/README.md:1-136` (layout, setup, offline tests and the test map, terminal run, live run, not built, verify on first install, review pass, fix pass, open items). `code/.env.example` exists; open it to see the names (it is an example file, not `.env`). The ADR format is `code/docs/adr/ADR-001-numbers-from-code-llm-writes-words.md`.
 4. **Concepts to look up:** `python -m venv`, `pip install -r requirements.txt`, `python -m pytest`, `cp .env.example .env`, the difference between "built" and "run" in a README.
 5. **Concept questions before coding:**
    - Q: What is the difference between an offline test and a live run?
@@ -931,11 +1067,11 @@ Delivers: `README.md` (learner's own), `docs/` (ADRs for real trade-offs), a liv
     </details>
 13. **Done when:** the fresh-venv offline run passes with the network off, and the README matches what was run.
 
-### Stage 8.2: Live run and eval table (the learner runs it; the tutor does not)
+### Stage 9.2: Live run and eval table (the learner runs it; the tutor does not)
 
 1. **Goal:** the learner records a live run on the course CSV: overall NPS, three runs with the same settings, fact check results, hidden-story keyword checks, latency and approximate cost. If the learner has not run it, the README says "not run" with a date.
 2. **Files the learner creates or edits:** `README.md` (eval section). No code change is expected.
-3. **Reference:** `code/README.md:46-54` (live run command), `:56-61` (not built and not run); `code/docs/DESIGN.md` section 10 (live targets) and section 11 (cost and latency budget); `code/docs/PHASES.md` P8 live row.
+3. **Reference:** `code/README.md:70-79` (live run command), `:80-88` (not built and not run); `code/docs/DESIGN.md` section 10 (live targets) and section 11 (cost and latency budget); `code/docs/PHASES.md` P9 live row.
 4. **Concepts to look up:** `time.perf_counter`, LangChain response `usage_metadata` (if the provider returns it), keyword rubric, mean versus p95 latency.
 5. **Concept questions before coding:**
    - Q: What is the difference between a rubric check and a fact check?
@@ -961,7 +1097,7 @@ Delivers: `README.md` (learner's own), `docs/` (ADRs for real trade-offs), a liv
    - Changing settings between runs. Spot it by the settings column.
    - Printing env values in logs. Spot it in terminal output pasted into the README.
 10. **Verify:** with `NPS_SURVEY_PATH` set to the course file, run `python -c "from app.tools.survey import get_nps_overview; print(get_nps_overview()['nps'])"`. Expect 18.5 (DESIGN section 10 target). If it differs, stop and check the file before any live brief. Then the three runs.
-11. **Known reference issues:** the live half was not run in this build (PHASES P8; `code/README.md` "Not built and not tested here"). The 60 s and ₹5 figures are design targets, not measurements. Do not treat +18.5 as verified until the learner's tool check prints it.
+11. **Known reference issues:** the live half was not run in this build (PHASES P9; `code/README.md` "Not built and not tested here"). The 60 s and ₹5 figures are design targets, not measurements. Do not treat +18.5 as verified until the learner's tool check prints it.
 12. **Recall questions after the stage:**
     <details><summary>Answer key (tutor only)</summary>
     1. Which result would you trust less, a pass of one run or three passes of three? Points: three runs with the same settings; stability matters.
@@ -970,7 +1106,7 @@ Delivers: `README.md` (learner's own), `docs/` (ADRs for real trade-offs), a liv
     </details>
 13. **Done when:** the README has either a three-run table with the learner's own numbers, or a dated "not run" line.
 
-**Phase 8 end**
+**Phase 9 end**
 - **Evidence Ledger prompt:** ask for *Ran & Passed* (the offline suite, the overview check), *Read statically* (the rates and the approval path), and *Untested* (the live runs, unless the learner has run them).
 <details><summary>Senior interview questions (tutor only; ask four)</summary>
 

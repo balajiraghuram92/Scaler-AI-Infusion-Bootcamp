@@ -1,4 +1,4 @@
-"""run_tests: the only way the agent runs code. Fixed argv, no shell, a timeout, and a cleared environment."""
+"""pytest runs: the only way the agent runs project code. Human approval first, fixed argv, no shell, a timeout, a cleared environment."""
 
 from __future__ import annotations
 
@@ -10,23 +10,23 @@ from app.config import PYTEST_ARGV
 from app.state import TestRun, ToolContext
 from app.tools.common import cap
 
-# Only these variables reach the test process, so API keys loaded from .env stay out of it.
+# Only these variables reach child processes, so API keys loaded from .env stay out of them.
 KEEP_ENV = ("PATH", "SYSTEMROOT", "HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP", "LANG")
 
 
-def _clean_env() -> dict[str, str]:
+def clean_env() -> dict[str, str]:
     env = {name: os.environ[name] for name in KEEP_ENV if name in os.environ}
     env["PYTHONDONTWRITEBYTECODE"] = "1"  # no __pycache__ written into the workspace
     return env
 
 
-def _run_pytest(ctx: ToolContext) -> TestRun:
-    argv = [sys.executable, *PYTEST_ARGV]  # no model output reaches this list
+def _run_pytest(ctx: ToolContext, extra: tuple[str, ...]) -> TestRun:
+    argv = [sys.executable, *PYTEST_ARGV, *extra]  # extra was checked by run_command; the model adds nothing else
     try:
         proc = subprocess.run(
             argv,
             cwd=ctx.ws.root,
-            env=_clean_env(),
+            env=clean_env(),
             shell=False,
             capture_output=True,
             encoding="utf-8",
@@ -48,9 +48,12 @@ def _run_pytest(ctx: ToolContext) -> TestRun:
     return TestRun(status, proc.returncode, output)
 
 
-def run_tests(ctx: ToolContext) -> str:
-    """Run pytest, record the result, and return the observation the model sees."""
-    run = _run_pytest(ctx)
+def run_tests(ctx: ToolContext, extra: tuple[str, ...] = ()) -> str:
+    """Ask the human, run pytest, record the result, and return the observation the model sees."""
+    shown = " ".join(["pytest", *extra])
+    if not ctx.approve(f"run `{shown}`"):
+        return f"The user REJECTED running `{shown}`. Ask what they want instead."
+    run = _run_pytest(ctx, extra)
     ctx.log.test_runs.append(run)
     ctx.log.tests_stale = False
     header = f"tests {run.status} (exit code {run.exit_code})"

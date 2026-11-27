@@ -1,0 +1,8 @@
+[
+  {"id": "s1", "brief": "FICTIONAL brief 1: tide gauges", "research": "FICTIONAL research 1", "reference": "FICTIONAL reference 1"},
+  {"id": "s2", "brief": "FICTIONAL brief 2: library hours", "research": "FICTIONAL research 2", "reference": "FICTIONAL reference 2"},
+  {"id": "s3", "brief": "FICTIONAL brief 3: bridge repairs", "research": "FICTIONAL research 3", "reference": "FICTIONAL reference 3"},
+  {"id": "s4", "brief": "FICTIONAL brief 4: bus routes", "research": "FICTIONAL research 4", "reference": "FICTIONAL reference 4"},
+  {"id": "s5", "brief": "FICTIONAL brief 5: park budgets", "research": "FICTIONAL research 5", "reference": "FICTIONAL reference 5"},
+  {"id": "s6", "brief": "FICTIONAL brief 6: water meters", "research": "FICTIONAL research 6", "reference": "FICTIONAL reference 6"}
+]

@@ -8,6 +8,7 @@ from decimal import ROUND_HALF_EVEN, Decimal
 RATIO_PLACES = Decimal("0.0001")  # 0.0001 = 0.01 percentage points
 MULTIPLE_PLACES = Decimal("0.01")  # P/E of 18.18x
 MONEY_PLACES = Decimal("0.01")  # USD millions, 2 dp
+PERCENT_PLACES = Decimal("0.1")  # upside and premium percentages, 1 dp (added in P8)
 CAP_INTEREST_COVER = Decimal("10")  # no interest expense means no burden: use the 10x cap
 
 

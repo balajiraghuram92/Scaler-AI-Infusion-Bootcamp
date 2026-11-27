@@ -2,13 +2,78 @@
 
 Project 3 of the AWS AI Capstone set, rebuilt as a standalone work assignment. Decisions D1 to D8 come from the learner's own design in [../../../Lab-project/Practice/docs/nps-agent/DESIGN.md](../../../Lab-project/Practice/docs/nps-agent/DESIGN.md). This doc keeps them and records where this standalone build differs (section 4, rows marked **changed** or **new**).
 
+## 0. Scope from the site page
+
+Source: the project page on the learner's site (AWS-Capstone/finance-nps-project/index.html, read in full on 27 Nov 2026). Every deliverable, lab, test, metric, milestone and rubric item on that page has one row. Status: **Covered** (in code or offline tests), **Added** (new in the 27 Nov fix pass), **Swap** (a different tool, with an ADR), **Out of scope** (UI work, or the learner's own pick).
+
+Count: 54 rows. Covered 37 (of which 1 names changed, 1 swapped in mechanism), Added 8, Swap 4, Out of scope 5.
+
+| # | Site deliverable | Where we cover it | Status |
+|---|---|---|---|
+| S1 | The ask: five CEO questions and their hand-backs (how bad, why, how much, what we do, one page) | `app/nodes/analysts.py` (score, voice of customer, churn), `app/nodes/team.py` (planner, writer); brief sections in `app/prompts.py` `WRITER_SYSTEM` | Covered |
+| S2 | How bad: NPS with margin of error, monthly trend, best and worst segments, health verdict | `app/tools/survey.py` (`nps_stats`, `get_nps_overview`, `get_nps_by_segment`); verdict in `app/alert.py` (`compute_alert`) | Covered |
+| S3 | Why: top themes, real quotes, root-cause hypotheses | `app/tools/themes.py` (`get_comment_themes`, two quotes of 120 characters); `VocNarrative.root_causes` | Covered |
+| S4 | How much: revenue at risk in lakh, data-quality warnings | `app/tools/risk.py` (`get_revenue_at_risk`, `find_score_comment_mismatches`) | Covered |
+| S5 | How much: a risk verdict from the churn agent | `app/alert.py::churn_verdict`: HIGH, MEDIUM or LOW from the share of revenue at risk; thresholds `RISK_SHARE_HIGH` and `RISK_SHARE_MEDIUM` in `config.py` | Added |
+| S6 | What we do: fix list ranked two ways (NPS points and rupees) | `app/tools/whatif.py` (`estimate_fix_impact`, `rank_fixes`); `ActionPlan` in `app/schemas.py` | Covered |
+| S7 | What we do: who to call back this week | `app/tools/risk.py::get_callback_list`; approval gate `app/nodes/team.py::callback_approval` (F5) | Covered |
+| S8 | One page: the NPS brief with a RED, AMBER or GREEN alert | `app/alert.py::compute_alert`; `app/nodes/team.py::report_writer` | Covered |
+| S9 | Just-enough NPS: buckets 9-10, 7-8, 0-6; NPS = % promoters minus % detractors | `app/tools/survey.py::_bucket`, `nps_stats`; `config.PROMOTER_MIN`, `config.PASSIVE_MIN` | Covered |
+| S10 | Small groups wobble: 95% margin of error; under 30 answers is low sample, never best or worst | `nps_stats` (`moe_95`, `low_sample`); `config.LOW_SAMPLE`; the "never best or worst" rule is a prompt rule (`prompts.py`), not a code guard | Covered |
+| S11 | Money is a number: revenue at risk = revenue times chance of leaving (3%, 10%, 25% as assumptions) | `config.CHURN_SCENARIOS`; `risk.py::get_revenue_at_risk` in `Decimal` | Covered |
+| S12 | Assumptions written down and listed under DATA CAVEATS | Assumptions line on every brief (`team.py::_assumptions_note`); DATA CAVEATS section in `WRITER_SYSTEM` | Covered |
+| S13 | Loud is not expensive: rank by complaints and by money, show both | `whatif.py::rank_fixes` (two sorted lists); churn prompt compares `nps_by_product` with `by_product` | Covered |
+| S14 | Lakh, not zeros: money reported in lakh so the LLM never counts zeros | `risk.py::to_lakh` (half-up, two places) | Covered |
+| S15 | Code computes, agents reason: every number, verdict and alert comes from Python or a table | ADR-001; `fact_check.py`; `alert.py` (including `churn_verdict`) | Covered |
+| S16 | Architecture: five specialist agents, each with its tools | Five LLM nodes: `score_analyst`, `voice_of_customer`, `churn_risk`, `action_planner`, `report_writer` | Covered |
+| S17 | Architecture: a director calls each specialist with `.as_tool()` (OpenAI Agents SDK) | Fixed-edge `StateGraph` in `app/graph.py` (D1); ADR-004 | Swap |
+| S18 | Architecture: three phases, parallel, then dependent, then synthesis | `app/graph.py`: fan-out from `route_after_settings`; fan-in `add_edge(ANALYSTS, "action_planner")`; writer last | Covered |
+| S19 | Architecture: a fact check re-computes the headline numbers after the writer | `app/fact_check.py`; `team.py::fact_check_node`; retry edge with at most 2 writer attempts | Covered |
+| S20 | Tool list: get_nps_overview, get_nps_by_segment, get_comment_themes, get_revenue_at_risk, find_score_comment_mismatches, estimate_fix_impact, get_callback_list | All seven in `app/tools/` | Covered |
+| S21 | Tool list: the churn agent also calls get_nps_by_segment (shared with the score agent) | `nodes/analysts.py::churn_risk` reads `get_nps_by_segment("product")` into `nps_by_product` | Added |
+| S22 | Architecture rule: tools return JSON and never crash | `app/tools/guard.py` (`never_raise`, `require_ok`); F7 | Covered |
+| S23 | Hidden story 1: the drop cause (login and OTP failures) | `themes.py` keyword theme `login_otp`; offline `test_detractor_theme_counts_match_hand_count`; live check in §10 | Covered |
+| S24 | Hidden story 2: where the money sits (Wealth) | `risk.py` `by_segment`; offline `test_wealth_is_the_largest_product_at_risk`; live check in §10 | Covered |
+| S25 | Hidden story 3: a data-quality problem in the scores | `risk.py::find_score_comment_mismatches`; offline `test_mismatch_finds_the_one_positive_comment_with_score_two`; live check in §10 | Covered |
+| S26 | Data: the course CSV, read from a path; not in the repo | `config.survey_path()` reads `NPS_SURVEY_PATH`; `.env.example` names it | Covered |
+| S27 | Layout: `data/`, `nps_by_hand.py`, `try_tools.py`, `nps_insights_agent/` (tools, agents, fact_check, main), `stretch/` | Same parts with other names: package `app/` (`tools/`, `nodes/`, `fact_check.py`, `cli.py`; `main.py` keeps the API factory). `nps_by_hand.py` and `try_tools.py` at `code/` root (S36, S37). `stretch/` is not needed: the stretch picks are S42 | Covered (names changed) |
+| S28 | Setup: `requirements.txt` with openai-agents, pandas, python-dotenv | `code/requirements.txt` (FastAPI, LangChain, LangGraph, SQLAlchemy, pandas); openai-agents is not used | Swap (ADR-004) |
+| S29 | Model: gpt-4o through `OPENAI_API_KEY`, optional `NPS_MODEL` | `app/core/llminfo.py::get_llm` with `AZURE_HAIKU_*` variables | Swap (ADR-005) |
+| S30 | Cost: about $0.20 per full run on gpt-4o | Budget in rupees on Haiku (§11); not measured in this build; the learner measures it live | Swap (ADR-005) |
+| S31 | CLI: `--trace` shows three CALLs before any OUTPUT | `app/trace.py`; `app/cli.py --trace`; offline test of the fan-in order (`tests/test_cli.py`); the timing check is live | Added |
+| S32 | CLI: `--verbose` | `cli.py --verbose` prints the final alert, fact check and writer attempts (not per-node updates) | Added |
+| S33 | CLI: `--log-dir` | `cli.py --log-dir` writes the trace to a new file in that folder | Added |
+| S34 | CLI: `--survey` | `cli.py --survey` sets `NPS_SURVEY_PATH` for the run | Added |
+| S35 | CLI: `--stream` (tokens as they arrive) | Out of scope (UI work): the writer returns in one call and the API returns the final reply (C7) | Out of scope |
+| S36 | M0: NPS in plain pandas, prints Overall NPS and the three months | `code/nps_by_hand.py`; checked on the fixture (`tests/test_scripts.py`: +7.5, +40.0) | Added |
+| S37 | M1: every tool's numbers agree with M0 | `code/try_tools.py`; hand values in `tests/test_hands.py` and `tests/test_nps_maths.py` | Added |
+| S38 | M2: ScoreAnalystAgent alone, its scorecard copies every number exactly | `AnalystNodes.score_analyst` run alone (`tests/test_analysts.py`); the SDK's `Runner.run` is replaced by a node call (ADR-004) | Covered (swap) |
+| S39 | M3: the team, and `--trace` shows the three CALLs before any OUTPUT | Team graph (P5 and P6 phases) and trace (P8); live timing check in §10 | Covered |
+| S40 | M4: the fact check passes in three runs out of three, wording differs | Fact check offline (P5 phase); three live runs are the learner's (§10) | Covered |
+| S41 | M5: the brief plus one slide the learner can defend (which fix goes first, both rankings) | The brief's WHAT WE FIX FIRST section has both rankings and the planner's first fix. The slide is presentation (UI work), not code | Out of scope |
+| S42 | Stretch goals: pick two | Picked: (a) a guardrail that blocks bad briefs (failures go back to the writer, at most two attempts; P5); (b) a label-aware fact check (P5, Stage 5.3) | Covered |
+| S43 | Stretch: LLM theme tagger with a fixed list, cached to CSV | Not one of the two picks (learner's choice); DESIGN open question 7 | Out of scope |
+| S44 | Stretch: close-the-loop callback drafts | Not one of the two picks (learner's choice) | Out of scope |
+| S45 | Stretch: your own data with the same columns; edit `SEGMENT_COLUMNS` | `--survey` (S34) and `config.SEGMENT_COLUMNS` | Covered |
+| S46 | Stretch: month-on-month view | Not one of the two picks (learner's choice) | Out of scope |
+| S47 | Rubric, correct numbers (25): fact check passes; signs and units right; no number the tools did not produce | `fact_check.py` (label-aware); `Decimal` money; `test_fact_check.py` | Covered |
+| S48 | Rubric, finds the three hidden stories (25) | S23 to S25 offline; live rubric check in §10 | Covered |
+| S49 | Rubric, agent design (20): numbered steps, fixed sections and labels, grounding rules, exact keys in hand-offs | `prompts.py` (GROUNDING; WRITER_SYSTEM sections in fixed order); exact keys in `schemas.py` | Covered |
+| S50 | Rubric, parallel phase verified, `--trace` output in the submission (10) | `app/cli.py --trace`; offline order test; the trace file is the learner's submission from a live run | Covered |
+| S51 | Rubric, honest caveats: low samples, assumptions, alternative NPS numbers (10) | `low_sample` flags; `_assumptions_note`; `nps_if_low_scores_meant_10` in the churn report and brief | Covered |
+| S52 | Rubric, code quality (10): commented, testable plain functions, no crash on bad input | Pure tools; `never_raise`; offline suite; modules under about 150 lines | Covered |
+| S53 | Live expectations on the course file: overall +18.5 from 268, 175 and 157; the problem statement's July +32 and September -6.5 | §10 live checks; offline numbers are the fixture's, not the course file's | Covered (live, not run) |
+| S54 | Fictional bank, survey and churn rates | Fixture labelled FICTIONAL in `tests/fixtures/`; churn rates in `config.py` are house assumptions | Covered |
+
+Wrap-up bullets on the page restate these rows and get no separate row. Time estimates for each milestone are the page's; `docs/PHASES.md` gives ours.
+
 ## 1. Problem framing
 
 > Head of CX, Monday: "Quarterly NPS dropped. On Thursday the CEO will ask how bad it is, why, how much money is at risk, and what we are doing. Two analysts took three days in Excel last quarter. Can the agents do the first draft before lunch?"
 
 - **Who asks:** a CX lead at a fictional bank, chatting with the analyst in one thread.
 - **Input:** a survey CSV with columns `response_id, date, month, product, tenure, channel, score, comment, annual_revenue_inr`. The course file (about 600 answers, Jul to Sep 2026) is not in the repo; the code reads its path from `NPS_SURVEY_PATH`. Tests use a 40-row fictional fixture.
-- **Output:** a one-page brief with a RED, AMBER or GREEN alert, two fix rankings (NPS points and rupees), a callback list that a human approves, and data caveats.
+- **Output:** a one-page brief with a RED, AMBER or GREEN alert, a churn verdict (HIGH, MEDIUM or LOW, F9), two fix rankings (NPS points and rupees), a callback list that a human approves, and data caveats.
 - **Good looks like:** every number in the brief comes from code and passes a fact check. The brief names the three hidden stories: the drop cause (login and OTP failures), where the money sits (Wealth detractors), and a data-quality problem in the scores (positive comments on very low scores).
 
 ## 2. Requirements
@@ -21,6 +86,8 @@ Project 3 of the AWS AI Capstone set, rebuilt as a standalone work assignment. D
 - F5. Nothing is queued for the RM team until a human approves the callback list (approval card with a payload hash).
 - F6. Approved callbacks and the run are saved to `nps_runs` and `nps_callbacks`. A rejected or stale approval saves nothing.
 - F7. Tools never raise. Bad input returns an error dict. A survey that cannot be scored ends the run with a plain message.
+- F8. The CLI (`python -m app.cli`) runs the same graph and answers both cards on the terminal. `--trace` prints one CALL line when each model call starts and one OUTPUT line when it returns (S31).
+- F9. The churn section carries a risk verdict, HIGH, MEDIUM or LOW, from the share of revenue at risk (`config.RISK_SHARE_HIGH` 10%, `RISK_SHARE_MEDIUM` 5%). Python sets it; the writer copies it (S5).
 
 **Non-functional (numbers)**
 - Correctness first: NPS, counts, margins and rupee figures come from pandas. The LLM does no arithmetic. Offline tests match hand counts exactly on the fixture (overall +7.5, monthly +40.0, +8.3, -30.8).
@@ -30,7 +97,7 @@ Project 3 of the AWS AI Capstone set, rebuilt as a standalone work assignment. D
 - Data retention: runs and callbacks are kept for audit. Callback rows store the theme reason and no comment text; the 60-character snippet is shown on the approval card only. The saved brief may quote short comment fragments (open question 9). No automatic deletion in v1 (open question 4).
 - Testable without an LLM: every tool is a pure function; the graph runs offline with a routed fake model.
 
-**Out of scope (v1):** CSV upload from the UI, real email or CRM sending, dashboards, follow-up Q&A on a finished brief, LLM theme tagging, per-user memory.
+**Out of scope (v1):** CSV upload from the UI, real email or CRM sending, dashboards, follow-up Q&A on a finished brief, LLM theme tagging, per-user memory, token streaming (`--stream`, S35), the presentation slide (S41). See section 0 for every row.
 
 ## 3. What we reuse from Trip Buddy
 
@@ -59,11 +126,12 @@ Trip Buddy is the learner's shared app. This project is standalone, so it copies
 | D7 | Data storage | Pandas only, or SQL aggregation | **Pandas over CSV**, results saved with SQLAlchemy | 600 rows do not need SQL aggregation. Saved runs make results auditable. |
 | D8 | Assumptions | Hard-coded in code | **`config.py` defaults plus a scenario picker**, echoed above every brief with any settings warning | An assumption a person can see is one they can challenge. |
 | C1 | **Changed from learner N3:** the analysts call no tools | Learner N3: each analyst is a tool-calling agent (`bind_tools`, `response_format`) that chooses its own drill-downs | **Code computes every number; the LLM writes a short JSON narrative** (ADR-001). The analysts do not call tools, and the LLM never sets a number, rate or rank. | Stops the LLM copying numbers, which cannot be tested offline. Trade-off: the analysts are less agentic and the drill-downs are fixed (worst month by channel and product). The learner can bring back `bind_tools` for the score analyst (open question 6). |
-| C2 | Churn analyst tools | Learner: revenue, mismatches and segment NPS | Revenue and mismatches only | Segment NPS already comes from the score analyst; fewer moving parts. |
+| C2 | Churn analyst tools | Learner: revenue, mismatches and segment NPS | **Changed (27 Nov):** revenue, mismatches and segment NPS by product (`get_nps_by_segment("product")`, S21), so the brief can compare complaints with money. | The site's tool list gives the churn agent segment NPS too. Cost: one more tool call, no LLM. |
 | C3 | Follow-up Q&A (learner N7) | Build now | **Not built** | Out of this build. Needs a `route_start` and reads of checkpoint state. |
 | C4 | Checkpointer | Postgres (Trip Buddy) | **`MemorySaver` in v1** | A local demo does not need durable state. A restart loses open approvals (section 9). |
 | C5 | Thread key | Client thread id as given | **Namespaced by user id** (`user:thread`) | One user cannot resume another user's run by guessing a thread id. |
 | C6 | Writer model | Same model as analysts | **Separate instance with `max_tokens=1500`** | Learner's S4 advice: the brief is longer than the analyst JSON. |
+| C7 | Token streaming (`--stream`) | Stream the brief to the terminal | **Not built** | The writer is one call and the API returns the final reply. Streaming is UI work (S35). |
 
 ## 5. Architecture
 
@@ -92,7 +160,7 @@ flowchart LR
 - **Auditor:** `fact_check.py` (expected figures, regex check, retry route) and `alert.py` (thresholds).
 - **Manager:** the edges in `graph.py` (D1).
 - **Gate and store:** `nodes/team.py` (approval, save) and `store.py` (models, persist, list).
-- **Edge:** `api.py` (`/nps/chat`, `/nps/resume`) and `main.py` (`create_app`, a factory).
+- **Edge:** `api.py` (`/nps/chat`, `/nps/resume`) and `main.py` (`create_app`, a factory). `cli.py` runs the same graph in a terminal; `trace.py` writes the CALL and OUTPUT lines (F8).
 
 ## 6. State and contracts
 
@@ -165,6 +233,7 @@ The three analysts write different keys, so no reducer is needed.
 | Bad LLM output (not JSON, wrong shape) | `parse_model` raises `ValueError`. API returns 502. Nothing saved. | `test_unusable_model_output_raises_and_saves_nothing` (graph), `test_unusable_model_output_is_a_502_and_saves_nothing` (API) |
 | Provider timeout or outage | Exception propagates. No canned fallback text (repo rule). `max_tokens` bounds the response. | Untested. Open question 2 (timeouts and retry policy). |
 | Wrong figure in the brief | Fact check fails, writer retries once with the failures listed. At the limit, the brief ships behind a warning banner. | `test_wrong_figure_is_caught_and_the_writer_retries_once`, `test_two_failed_fact_checks_ship_with_a_warning_banner` |
+| Right figure on the wrong line (27 Nov) | The check is label-aware: a figure counts only on a line that holds its label. A correct figure elsewhere does not rescue the labelled line. | `test_same_figure_on_another_line_does_not_rescue_a_wrong_overall_nps`, `test_a_missing_labelled_line_fails_even_if_the_number_is_in_the_brief` |
 | Sign dropped (`+7.5` written as `7.5`) | The sign is part of the expected string, so it fails. | `test_deliberately_wrong_sign_is_caught` |
 | Cross-user access | Runs filtered by `user_id`. Thread keys namespaced. | `test_round_trip_saves_only_after_approve_and_lists_per_user` |
 | Stale or tampered approval | Hash mismatch gives `stale`. Nothing saved. | `test_approval_with_a_different_payload_hash_is_not_saved` |
@@ -182,7 +251,8 @@ The three analysts write different keys, so no reducer is needed.
 |---|---|---|
 | NPS, counts, monthly, MOE | Hand counts from the fixture | Exact match |
 | Alert thresholds | Boundary cases (0, -10, -20, 20) | Exact match |
-| Fact check | Wrong sign, wrong value, Unicode minus | Catches wrong, accepts right |
+| Fact check | Wrong sign, wrong value, Unicode minus, right figure on another line, missing labelled line | Catches wrong, accepts right |
+| Churn verdict | Boundaries at 10% and 5% of revenue, and zero revenue | Exact match (`test_alert.py`) |
 | Save after approve | Row counts before and after decision | 0 before, equal to card after |
 | Invalid input | Bad column, month, rates, limit, CSV | Error dict, never an exception |
 
@@ -203,7 +273,7 @@ The three analysts write different keys, so no reducer is needed.
 
 - Cost per run = calls × tokens × price per token. Fill the price from the current Azure sheet when measured; this build does not quote a price.
 - Latency ≈ slowest analyst + planner + writer (+ one writer retry). Parallel analysts save two analyst waits.
-- Measured baseline goes into the README at P8 (phases file).
+- Measured baseline goes into the README at P9 (phases file).
 
 ## 12. Open questions
 
@@ -216,6 +286,7 @@ The three analysts write different keys, so no reducer is needed.
 7. **Themes:** keyword themes miss synonyms. An LLM tagger with fixed labels, cached to CSV, could be compared with keywords (stretch).
 8. **Follow-ups:** the learner's N7 (questions about a finished brief) needs a router and checkpoint reads.
 9. **Quotes in the saved brief:** the voc quotes carry up to 120 characters of a comment, and the writer may copy them into the brief. `nps_runs.brief` then stores that fragment. Decide whether to strip quotes before saving, or accept it and widen the retention note.
+10. **Churn thresholds:** the 10% and 5% share-of-revenue cut-offs for HIGH and MEDIUM are house assumptions (S5). Who sets them, and should they be per product?
 
 ## 13. Senior interview questions (grounded in this design)
 

@@ -1,6 +1,6 @@
 # p16: Understand the system, build phases
 
-Course build text: "A code tour of every file, and one request followed end to end." Phases 1 to 6 are **(extra)**: Trip Buddy has no reorder maths and no code tour. Every phase ends with offline tests or a checked document.
+Course build text: "A code tour of every file, and one request followed end to end." Phases 1 to 7 are **(extra)**: Trip Buddy has no reorder maths and no code tour. Phase 5 builds the site's own decision numbers (reorder or not, quantity, days left). The scope table that maps every site item to a phase is in [DESIGN.md section 0](DESIGN.md). Every phase ends with offline tests or a checked document.
 
 | Phase | Build | Done when (testable) | Concepts | Time |
 |---|---|---|---|---|
@@ -9,10 +9,11 @@ Course build text: "A code tour of every file, and one request followed end to e
 | 2. Safety stock **(extra)** | `safety_stock(z, sigma, L)` using `Decimal.sqrt()` | `test_safety_stock_worked_example` and `test_zero_sigma_gives_zero_safety_stock` pass | Service level and z-scores, square roots on `Decimal`, why lead time is in the formula | 2 h |
 | 3. EOQ **(extra)** | `economic_order_quantity(D, S, H)` | `test_eoq_worked_example` passes (142). Zero demand gives 0 | Trade-off between ordering and holding cost, derivation of the square root | 2 h |
 | 4. Input rules **(extra)** | `_prepare`: refuse floats, NaN and negatives as `Result` errors | The 7 error tests pass. `grep -n "raise" code/reorder/maths.py` shows no raised exceptions | Result-value pattern, why floats are refused for money-like values | 1.5 h |
-| 5. Code tour **(extra)** | Fill `docs/TOUR.md` (one line per p15 file, one traced request) | Every file in `p15 .../code/app/` appears once in TOUR.md. Every link resolves when you open it in your editor | Reading a codebase by its contracts, tracing one request across layers | 2 h |
-| 6. Ship and retro **(extra: wire-in plan)** | Write a one-page plan (in your own notes, not in the repo) for calling this maths from p15's `draft_reorder`. Write a retro | The plan names the exact p15 lines that would change, and why nothing in p15 was edited here. The retro answers the questions below | Change planning, trade-offs, tests as the contract | 1.5 h |
+| 5. Site decision **(extra)** | `Decision` dataclass and `reorder_decision(current_stock, d, L, SS)`: reorder now or not, reorder point, quantity, days left, with the site's formulas | `pytest tests/test_site_decision.py -q` gives 9 passed. SKU001 gives 1.0 day left, SKU002 gives quantity 55, SKU003 gives 28.0 days left, and the inline example gives 1.25 days | Composite result type, ceiling on a quantity, exact `Decimal` division, a site table used as the test fixture | 2.5 h |
+| 6. Code tour **(extra)** | Fill `docs/TOUR.md`: Part 1 (one line per p15 file), Part 2 (one traced request), Part 3 (each site AWS service to its Azure equivalent), Part 4 (the site's 8 check questions, answers hidden) | Every file in `p15 .../code/app/` appears once in TOUR.md. Every link resolves when you open it in your editor. Part 3 has a row for each AWS service the site names. Part 4 has 8 questions, each answer inside `<details>` | Reading a codebase by its contracts, tracing one request across layers, mapping one cloud to another | 3 h |
+| 7. Ship and retro **(extra: wire-in plan)** | Write a one-page plan (in your own notes, not in the repo) for calling this maths from p15's `draft_reorder`. Write a retro | The plan names the exact p15 lines that would change, and why nothing in p15 was edited here. The retro answers the questions below | Change planning, trade-offs, tests as the contract | 1.5 h |
 
-**Total:** about 12 hours.
+**Total:** about 15 hours (1 + 1.5 + 2 + 2 + 1.5 + 2.5 + 3 + 1.5).
 
 ## Retro questions (answer in your own words, then critique)
 

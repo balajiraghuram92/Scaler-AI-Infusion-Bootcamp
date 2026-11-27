@@ -6,7 +6,7 @@ Setup (once, before Stage 0.1): create `excersices/Capstone-Practice/p12-agentic
 
 Learner folder: `excersices/Capstone-Practice/p12-agentic-rag-finance/`. Reference: `excersices/AWS-Capstone-Projects/p12-agentic-rag-finance/code/`. Paths in "Files" are relative to the learner folder. Paths in "Reference" are relative to the project folder.
 
-Offline tests need no keys and no network. Live runs belong to Phase 8 only. Run every verify command from the learner folder.
+Offline tests need no keys and no network. Live runs belong to Phase 10 only. Run every verify command from the learner folder.
 
 ## Module warm-up (once, before Phase 1)
 
@@ -37,7 +37,7 @@ Done when (PHASES.md): `test_ingest.py::test_eight_policies_with_distinct_domain
 
 **Files the learner creates or edits:** `app/__init__.py` (one-line docstring), `app/config.py`, `app/schemas.py`.
 
-**Reference:** `code/app/config.py:1-15` (constants), `code/app/schemas.py:6-10` (Document), `:13-18` (Chunk), `:21-23` (RetrievedChunk), `:26-42` (Result, with `citations_valid` at `:39-42`), `:45-50` (QuestionCase).
+**Reference:** `code/app/config.py:1-25` (constants; the Phase 0 names are on lines 5 to 18, and the later ones are described in the note under step 1), `code/app/schemas.py:6-10` (Document), `:13-18` (Chunk), `:21-23` (RetrievedChunk), `:26-42` (Result, with `citations_valid` at `:39-42`), `:45-50` (QuestionCase).
 
 **Concepts to look up:** `pydantic.BaseModel`, `pydantic.Field`, `Field(default_factory=list)`, `@property`.
 
@@ -55,7 +55,7 @@ Done when (PHASES.md): `test_ingest.py::test_eight_policies_with_distinct_domain
 </details>
 
 **Pseudocode:**
-1. In `config.py`, write one constant per cap and threshold: `ABSTAIN_TOKEN`, `CHUNK_MAX_CHARS`, `RETRIEVAL_K`, `CANDIDATE_POOL`, `RRF_K`, `MAX_QUERIES`, `MAX_HOPS`, `MAX_ATTEMPTS`, `MIN_RELEVANT`, `WEB_K`, `MAX_REVISIONS`.
+1. In `config.py`, write one constant per cap and threshold: `ABSTAIN_TOKEN`, `CHUNK_MAX_CHARS`, `RETRIEVAL_K`, `CANDIDATE_POOL`, `RRF_K`, `MAX_QUERIES`, `MAX_HOPS`, `MAX_ATTEMPTS`, `MIN_RELEVANT`, `WEB_K`, `MAX_REVISIONS`. Note (fix pass): the shipped file also has `HOP_K`, `AGENT_MAX_STEPS`, `RERANK_POOL`, `RERANK_TOP_N`, `RERANK_BATCH`, `TOKEN_CHARS` and `COST_CAP_INR`. Stage 4.1 adds `HOP_K`, and Stages 8.2, 8.3 and 9.2 add the rest. Do not write them in Phase 0.
 2. In `schemas.py`, define `Document`, `Chunk`, `RetrievedChunk`, `Result` and `QuestionCase` as `BaseModel` subclasses with the reference field names.
 3. Give every list field `Field(default_factory=list)`, and every counter and flag a default.
 4. Make `citations_valid` a `@property` that returns `not self.unknown_citations`.
@@ -88,7 +88,7 @@ Done when (PHASES.md): `test_ingest.py::test_eight_policies_with_distinct_domain
 <details><summary>Answer key (tutor only)</summary>
 
 1. Why does `Result` carry `contexts` as well as `citations`? Points: the judges score the contexts, and the gate checks citations against them.
-2. What does `QuestionCase.expected_doc_ids` drive later? Points: Recall@k in Phase 8.
+2. What does `QuestionCase.expected_doc_ids` drive later? Points: Recall@k in Phase 10.
 3. Why is a Pydantic model a better boundary than a dict? Points: validation at the edge, so a bad fixture or model reply fails at once.
 
 </details>
@@ -155,7 +155,7 @@ Done when (PHASES.md): `test_ingest.py::test_eight_policies_with_distinct_domain
 <details><summary>Answer key (tutor only)</summary>
 
 1. What happens with `domain:` left empty? Points: `ValueError` naming the file; nothing is loaded.
-2. Why keep `expected_doc_ids` in the question file? Points: it is the labelled truth for Recall@k in Phase 8.
+2. Why keep `expected_doc_ids` in the question file? Points: it is the labelled truth for Recall@k in Phase 10.
 3. Why strip the body before chunking? Points: blank edges would make an empty first chunk or a chunk with only a newline.
 
 </details>
@@ -168,7 +168,7 @@ Done when (PHASES.md): `test_ingest.py::test_eight_policies_with_distinct_domain
 
 **Files the learner creates or edits:** `app/llm/__init__.py` (one-line docstring), `app/llm/prompts.py` (only `TASK_TAG`, `TASK_PATTERN` and `tagged` for now), `tests/fakes.py` (`ScriptedChatModel` and `DEFAULT_RESPONSES` now; `HashingEmbeddings` in Stage 1.3; `FakeWebSearch` in Stage 5.2), `tests/conftest.py` (fixtures `docs`, `case`, `model` now; `retriever` in Stage 1.3; `web` in Stage 5.2), `pytest.ini`, `requirements.txt`.
 
-**Reference:** `code/app/llm/prompts.py:8-13` (tag, pattern and `tagged`). `code/tests/fakes.py:1-18` (imports and `UNSUPPORTED` at line 17), `:20-51` (`ScriptedChatModel`), `:96-115` (`DEFAULT_RESPONSES`). `code/tests/conftest.py:1-38`. `code/pytest.ini:1-3`. `code/requirements.txt:1-7`.
+**Reference:** `code/app/llm/prompts.py:8-13` (tag, pattern and `tagged`). `code/tests/fakes.py:1-19` (imports and `UNSUPPORTED` at line 18), `:21-55` (`ScriptedChatModel`, whose callable branch comes in Stage 8.2), `:105-130` (`DEFAULT_RESPONSES`). `code/tests/conftest.py:1-51`. `code/pytest.ini:1-3`. `code/requirements.txt:1-7`.
 
 **Concepts to look up:** `langchain_core.language_models.BaseChatModel` (subclass, `_llm_type`, `_generate`), `langchain_core.outputs.ChatResult`, `ChatGeneration`, `langchain_core.messages.AIMessage`, `pydantic.Field`, `re` search, `pytest.fixture`, the `pythonpath` option in `pytest.ini`.
 
@@ -220,7 +220,7 @@ Done when (PHASES.md): `test_ingest.py::test_eight_policies_with_distinct_domain
 **Verify:** from the learner folder, `python -c "from tests.fakes import ScriptedChatModel, DEFAULT_RESPONSES; print(ScriptedChatModel(responses=DEFAULT_RESPONSES).invoke('[[TASK: route]] hi').content)"` prints the route JSON that starts with `{"domains": ["surveillance"`. Full `python -m pytest -q` is expected to fail at collection until Phase 1. That is not a bug in this stage.
 
 **Known reference issues:**
-- `code/tests/conftest.py:9-10` imports `build_retriever` and `FakeWebSearch` at the top. Copying that file as it is breaks every test until Stages 1.3 and 5.2 add those names. The staged `conftest.py` above avoids this.
+- The shipped `code/tests/conftest.py` imports `build_retriever` inside the `retriever` fixture (`conftest.py:27`), so it loads in Phase 0. The `web` fixture uses `FakeWebSearch` from `fakes.py`, which is already in the file. Copying the file unchanged is safe from Phase 0 on. (The fix pass moved the import; earlier copies had it at the top, which broke collection.)
 - `code/tests/fakes.py:14` imports `TASK_PATTERN` from `app.llm.prompts`, so `prompts.py` must exist first. That is why this stage writes the tag helpers.
 - `langchain_core.language_models.BaseChatModel` is on the "Verify on first install" list in `code/README.md`. Check the import on the installed version.
 
@@ -327,7 +327,7 @@ Done when (PHASES.md): `test_retrieval.py` passes, including the BM25 top hit fo
 
 **Files the learner creates or edits:** `app/retrieval/__init__.py` (docstring), `app/retrieval/base.py`, `app/retrieval/bm25.py`, `app/retrieval/store.py`.
 
-**Reference:** `code/app/retrieval/base.py:9-20` (`ChunkStore`), `:23-28` (`Retriever`). `code/app/retrieval/bm25.py:6` (`_TOKEN`), `:9-10` (`tokenize`), `:13-28` (`BM25Index.__init__`), `:30-45` (`scores`). `code/app/retrieval/store.py:10-13` (`_cosine`), `:16-18` (`_top_k`), `:21-25` (init), `:27-39` (`add`), `:41-44` (`_allowed`), `:46-53` (`keyword_search`), `:55-59` (`vector_search`), `:61-62` (`domains`).
+**Reference:** `code/app/retrieval/base.py:9-20` (`ChunkStore`), `:23-28` (`Retriever`). `code/app/retrieval/bm25.py:7` (`_TOKEN`, which keeps decimals whole, as in "1.18"), `:10-11` (`tokenize`), `:14-29` (`BM25Index.__init__`), `:31-46` (`scores`). `code/app/retrieval/store.py:10-13` (`_cosine`), `:16-18` (`_top_k`), `:21-25` (init), `:27-39` (`add`), `:41-44` (`_allowed`), `:46-53` (`keyword_search`), `:55-59` (`vector_search`), `:61-62` (`domains`).
 
 **Concepts to look up:** `typing.Protocol`, `re.compile`, `re.findall`, `math.log`, `math.sqrt`, `zip`, `sorted(key=lambda ...)`, `ValueError`.
 
@@ -368,7 +368,7 @@ Done when (PHASES.md): `test_retrieval.py` passes, including the BM25 top hit fo
 - An empty domain set raises `empty domain filter` (`:43`). `None` means all domains.
 - The filter runs before ranking (`_allowed` at `:44` feeds the ranking). It does not run after top-k.
 - `keyword_search` returns `[]` before the first add (`:49-50`) and drops zero scores (`:52`).
-- `scores` skips zero term frequencies (`bm25.py:37-38`).
+- `scores` skips zero term frequencies (`bm25.py:39-40`).
 
 **Common mistakes:**
 - Filtering after top-k. A domain then returns fewer than k, or none, even when matching chunks exist.
@@ -417,7 +417,7 @@ Done when (PHASES.md): `test_retrieval.py` passes, including the BM25 top hit fo
 </details>
 
 **Pseudocode:**
-1. `rrf_fuse(rankings, k)`: for each ranking, enumerate from rank 1. Add `1 / (k + rank)` to each item's score.
+1. `rrf_fuse(rankings, k)`: for each ranking, enumerate from rank 0 (`enumerate(ranking)`). Add `1 / (k + rank)` to each item's score.
 2. `HybridRetriever.__init__`: keep the store, the embeddings and the pool size.
 3. `retrieve`: reject `k < 1`. Set `pool = max(self._pool, k)`. Get keyword hits from the store. Embed the query once. Get vector hits from the store. Build a `by_id` map from both lists. Fuse the two id rankings. Sort by `(-score, chunk_id)`, cut to k, and wrap each as `RetrievedChunk`.
 4. `build_retriever`: chunk the documents. Raise if there are no chunks. Embed all chunk texts in one call. Create a store, add the chunks and vectors, and return a `HybridRetriever`.
@@ -429,7 +429,7 @@ Done when (PHASES.md): `test_retrieval.py` passes, including the BM25 top hit fo
 4. `HashingEmbeddings` in `tests/fakes.py`. The `retriever` fixture in `tests/conftest.py`.
 
 **Review checklist (tutor):**
-- Rank starts at 1 (`enumerate(..., start=1)`, `hybrid.py:14`). Starting at 0 gives the top item `1/60`.
+- Rank starts at 0 (`enumerate(ranking)`, `hybrid.py:14`). The top item adds `1/60`, as the site's numbers say. (An earlier draft started at 1; the fix pass changed it.)
 - `pool = max(self._pool, k)` (`:33`).
 - The query is embedded once (`:35`).
 - The sort key is `(-score, chunk_id)` (`:43`).
@@ -437,12 +437,12 @@ Done when (PHASES.md): `test_retrieval.py` passes, including the BM25 top hit fo
 - Embeddings get the chunk text, not the title (`build.py:18`).
 
 **Common mistakes:**
-- Zero-based rank. Spot it by `enumerate(ranking)` with no start value.
+- Starting the rank at 1 instead of 0. Spot it by `enumerate(ranking, start=1)`. The top item then adds 1/61, not the site's 1/60, and `test_rank_starts_at_zero_so_the_first_place_adds_one_over_k` fails.
 - The domain filter passed to one signal only. Spot it by a vector search call with no `domains` argument.
 - Returning plain `Chunk`s and dropping the scores.
 - Embedding the query once per signal. That doubles the embedding calls.
 
-**Verify:** `python -m pytest tests/test_retrieval.py tests/test_ingest.py -q` prints `14 passed` (7 in each file).
+**Verify:** `python -m pytest tests/test_retrieval.py tests/test_ingest.py -q` prints `16 passed` (9 in `test_retrieval.py`, 7 in `test_ingest.py`). The two extra retrieval tests come from Stage 1.4.
 
 **Known reference issues:**
 - `code/tests/test_retrieval.py:27-30`: the first assertion compares two items that tie by construction, so it does not show that agreement wins. The second assertion does the real check. The test name claims more than the test does.
@@ -459,18 +459,87 @@ Done when (PHASES.md): `test_retrieval.py` passes, including the BM25 top hit fo
 
 </details>
 
-**Done when:** `test_retrieval.py` and `test_ingest.py` pass, 14 tests in all.
+**Done when:** `test_retrieval.py` and `test_ingest.py` pass, 16 tests in all.
+
+### Stage 1.4: Site corpus, decimal tokens and RRF from rank 0 (changed in the fix pass)
+
+**Goal:** BM25 keeps "1.18" as one token, the first place in RRF adds 1/60 (the site's numbers), and the site's Acme corpus loads with its three domains.
+
+**Files the learner creates or edits:** `app/retrieval/bm25.py` (the `_TOKEN` regex), `app/retrieval/hybrid.py` (the `enumerate` call in `rrf_fuse`), `tests/fixtures/acme/` (the three Markdown files with their front matter, and `question.json`, copied from the reference), `tests/test_retrieval.py` (two new tests), `tests/test_site_corpus.py` (the first three tests only; the routing test needs Phase 3).
+
+**Reference:** `code/app/retrieval/bm25.py:7` (`_TOKEN`), `:10-11` (`tokenize`). `code/app/retrieval/hybrid.py:10-16` (`rrf_fuse`, with `enumerate(ranking)` at `:14`). `code/tests/test_retrieval.py:1-75` (the two new tests are the last two). `code/tests/test_site_corpus.py:1-46`. `code/tests/fixtures/acme/` (all four files).
+
+**Concepts to look up:** a regex with an optional decimal group `(?:\.[0-9]+)?`, `re.findall`, `enumerate` and its default start, `pytest.approx`, YAML-style front matter read by `_split_front_matter`.
+
+**Concept questions before coding:**
+1. Why keep "1.18" whole for keyword search?
+2. Why does RRF rank start at 0 here?
+3. Why is the domain in each Acme file's front matter?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. Split numbers match unrelated text, and a figure is one word to a reader.
+2. The site uses 0 for the first rank, so the first place adds 1/60, as the page shows. The order of results is the same either way.
+3. The loader requires a `domain` line and raises when it is missing. The domain names are used by routing and by the agent's search action.
+
+</details>
+
+**Pseudocode:**
+1. Change the token regex to letters or digits, followed by an optional group of a dot and digits.
+2. In `rrf_fuse`, call `enumerate(ranking)` with no start value, so the first item has rank 0.
+3. Copy the three Acme files and `question.json`. Check that each Markdown file starts with a `---` block that has a `domain:` line.
+4. Add the two retrieval tests: the rank-zero sum (1/60, and 1/61 + 1/62), and the decimal token.
+5. Copy the first three tests from `test_site_corpus.py`. Leave out the routing test until Phase 3.
+
+**Learner writes:**
+- The new `_TOKEN` pattern and the `enumerate` change.
+- The Acme fixture files with their front matter.
+- `test_rank_starts_at_zero_so_the_first_place_adds_one_over_k` and `test_decimal_numbers_stay_one_token`.
+- The site-corpus tests that need no routing.
+
+**Review checklist (tutor):**
+- The regex keeps "2.1" and "1.18" whole, and still splits words and punctuation.
+- `rrf_fuse` ordering tests from Stage 1.3 still pass after the change.
+- Each Acme Markdown file has a `domain:` line, or `load_policies` raises.
+- `expected_doc_ids` in `question.json` uses file stems, not domain names.
+- The keyword test uses `keyword_search`, not the hybrid retriever, so its result does not depend on the fake embeddings.
+
+**Common mistakes:**
+- Dropping the optional decimal group, so "1.18" splits again. Spot it by the token test failing on `"1.18"`.
+- Putting `start=1` back into `enumerate`. Spot it by the 1/61 value in the rank test.
+- Putting `question.json` in a folder the loader reads as Markdown. The loader reads only `*.md`, so this is safe, but keep the question with the fixtures.
+
+**Verify:** `python -m pytest tests/test_retrieval.py tests/test_site_corpus.py -q -k "not routing"` prints `12 passed` (9 retrieval tests and 3 site-corpus tests).
+
+**Known reference issues:**
+- The keyword test assumes that clause 2.1 is in one chunk. Paragraphs are kept whole when they fit in 500 characters, so it is. If you change `CHUNK_MAX_CHARS`, rerun it.
+- The routing test in `test_site_corpus.py` runs in Phase 3, when the routing pattern exists.
+
+**Recall questions after the stage:**
+1. What does the decimal group change in the token list for "Q3 quick ratio was 1.18"?
+2. What is the rank-zero score of the first place in one list?
+3. Which file does the loader read, and what must it contain?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. `1.18` is one token, and `Q3` is one token (letters and digits together).
+2. 1/60, about 0.0167.
+3. Only `*.md` files. Each must start with a `---` block with a `domain:` line, or `load_policies` raises.
+
+</details>
+
+**Done when:** the 12 offline tests pass, and the learner can state why the rank starts at 0.
 
 ### Phase 1 end
 
-**Evidence Ledger prompt:** ask for *Ran & Passed* (14 tests in `test_ingest.py` and `test_retrieval.py`), *Read statically* (the RRF and hybrid code), and *Untested* (live embeddings, `DeterministicFakeEmbedding` on the installed version, and pgvector, which is out of scope).
+**Evidence Ledger prompt:** ask for *Ran & Passed* (16 tests in `test_ingest.py` and `test_retrieval.py`, plus the three Acme keyword and figure tests from Stage 1.4), *Read statically* (the RRF and hybrid code), and *Untested* (live embeddings, `DeterministicFakeEmbedding` on the installed version, and pgvector, which is out of scope).
 
 <details><summary>Senior interview questions (answer hints)</summary>
 
 1. Why RRF instead of a weighted sum? Hint: DESIGN section 13.1. Ranks only, so no per-corpus tuning; you give up score magnitude.
 2. How would you swap the in-memory store for pgvector without touching the patterns? Hint: the `ChunkStore` Protocol keeps the same methods; the domain filter becomes a SQL `WHERE`.
 3. Why does the domain filter run before ranking? Hint: a post-filter returns fewer than k and can drop the correct policy.
-4. What would you measure to choose between BM25, vectors and hybrid? Hint: Recall@k per signal on a labelled set (Phase 8). Trip Buddy's `eval_rag.py` ran the same idea.
+4. What would you measure to choose between BM25, vectors and hybrid? Hint: Recall@k per signal on a labelled set (Phase 10). Trip Buddy's `eval_rag.py` ran the same idea.
 
 </details>
 
@@ -550,7 +619,7 @@ Done when (PHASES.md): `test_patterns.py::test_pattern_returns_a_result_on_the_f
 
 **Files the learner creates or edits:** `app/patterns/__init__.py` (one-line docstring for now, then a registry with only `1-naive`; see Known issues), `app/patterns/common.py`, `app/patterns/naive.py`.
 
-**Reference:** `code/app/patterns/common.py:15` (`_CITATION`), `:18-19` (`is_abstention`), `:22-27` (`extract_citations`), `:30-33` (`find_unknown_citations`), `:36-43` (`dedupe`), `:46-48` (`usable_queries`), `:51-98` (`Run`: `:52-60` init, `:62-63` note, `:65-67` ask, `:69-73` ask_json, `:75-82` search, `:84-98` finish). `code/app/patterns/naive.py:13-17`.
+**Reference:** `code/app/patterns/common.py:17` (`_CITATION`, with `calc:` added in Phase 7), `:20-21` (`is_abstention`), `:24-30` (`extract_citations`), `:32-35` (`find_unknown_citations`), `:38-45` (`dedupe`), `:48-50` (`usable_queries`), `:53-55` (`estimate_tokens`, Phase 9), `:58-116` (`Run`: `:59-69` init, `:71-72` note, `:74-79` ask, `:81-85` ask_json, `:87-94` search, `:96-116` finish). Line numbers are for the final file. `code/app/patterns/naive.py:13-17`.
 
 **Concepts to look up:** `re.compile`, `re.findall`, `str.upper`, `str.startswith`, instance counters, `list(self.steps)` as a copy, the `Result(...)` constructor.
 
@@ -584,15 +653,15 @@ Done when (PHASES.md): `test_patterns.py::test_pattern_returns_a_result_on_the_f
 1. `is_abstention`, `extract_citations`, `find_unknown_citations`, `dedupe`, `usable_queries`.
 2. `class Run` with `note`, `ask`, `ask_json`, `search` and `finish`.
 3. `naive.answer(question, retriever, model) -> Result` with `PATTERN = "1-naive"`.
-4. `app/patterns/__init__.py`: a registry holding only `"1-naive": naive.answer`, and a `run_pattern` that calls it. Each later phase adds one entry and one import.
+4. `app/patterns/__init__.py`: a registry `PATTERNS` holding only `"1-naive": "app.patterns.naive"` (a module path, loaded by `importlib` inside `run_pattern`), and a `run_pattern` that calls it. Each later phase adds one string. No import is needed.
 
 **Review checklist (tutor):**
-- `ask` increments `llm_calls` before the call (`common.py:66`).
-- `search` adds the note `search[<scope>] <query> -> [ids]` (`common.py:80-81`). The Phase 3 test looks for `search[all]`.
-- `finish` checks unknown citations against the `chunks` it was given (`common.py:91`).
-- `abstained` comes from `is_abstention` (`common.py:97`).
+- `ask` increments `llm_calls` before the call (`common.py:75`).
+- `search` adds the note `search[<scope>] <query> -> [ids]` in `Run.search`. The Phase 3 test looks for `search[all]`.
+- `finish` checks unknown citations against the `chunks` it was given (`common.py:106`).
+- `abstained` comes from `is_abstention` (`common.py:115`).
 - `naive.py` has no loop.
-- `_CITATION` matches `doc#n` and `web:\d+` (`common.py:15`).
+- `_CITATION` matches `doc#n`, `web:\d+` and, from Phase 7, `calc:\d+` (`common.py:17`).
 
 **Common mistakes:**
 - Checking unknown citations against every retrieved chunk, not the context. Spot it by the list `finish` receives.
@@ -603,7 +672,7 @@ Done when (PHASES.md): `test_patterns.py::test_pattern_returns_a_result_on_the_f
 **Verify:** `python -m pytest tests/test_json_and_citations.py "tests/test_patterns.py::test_pattern_returns_a_result_on_the_fixture[1-naive]" -q` prints `5 passed` (4 JSON and citation tests, plus the naive case).
 
 **Known reference issues:**
-- `code/app/patterns/__init__.py:7` imports all eight pattern modules, and every `from app.patterns.common import ...` runs that file first. Until every module exists, the learner's `__init__.py` must import only the modules it has. Add one import and one registry entry per pattern as each phase lands. The test `test_patterns.py:7` imports `PATTERNS` and will show only the registered patterns until Phase 6. This is an import-order trap, not a logic bug.
+- The fix pass made the registry lazy. `code/app/patterns/__init__.py:17` holds module paths, and `run_pattern` loads a module with `importlib` only when it is asked for. So `from app.patterns.common import ...` loads no other pattern, and a phase can run with only its own modules present. Add one string to `PATTERNS` per pattern as each phase lands. The shipped `test_patterns.py` lists all ten names, so before Stage 8.3 it fails on the two names not built yet. Until then, cut its list to the patterns built so far.
 - Citations are presence-checked only (DESIGN section 8; `code/README.md` Open issues).
 
 **Recall questions after the stage:**
@@ -788,7 +857,7 @@ Done when (PHASES.md): `test_multihop_stops_at_the_hop_limit` passes, and both p
 
 **Files the learner creates or edits:** `app/llm/prompts.py` (add `decompose_prompt`), `app/patterns/multihop.py`, `app/patterns/__init__.py` (add `4-multihop` and its import).
 
-**Reference:** `code/app/patterns/multihop.py:12-13` (`PATTERN`, `HOP_K`), `:16-31` (`answer`). `code/app/llm/prompts.py:58-64` (`decompose_prompt`). Acceptance test: `code/tests/test_patterns.py:49-53`.
+**Reference:** `code/app/patterns/multihop.py:5` (`HOP_K` imported from `config.py`), `:12` (`PATTERN`), `:15-30` (`answer`). `code/app/llm/prompts.py:58-64` (`decompose_prompt`). Acceptance test: `code/tests/test_patterns.py:49-53`.
 
 **Concepts to look up:** `answer_prompt(question, chunks, notes)`, `dedupe`, `usable_queries`, a bounded `for` loop.
 
@@ -814,7 +883,7 @@ Done when (PHASES.md): `test_multihop_stops_at_the_hop_limit` passes, and both p
 
 **Learner writes:**
 1. `decompose_prompt(question, max_hops)`, tagged `decompose`.
-2. `multihop.answer(question, retriever, model) -> Result` with `PATTERN = "4-multihop"` and `HOP_K = 2`.
+2. `multihop.answer(question, retriever, model) -> Result` with `PATTERN = "4-multihop"`, importing `HOP_K` (2) from `config.py`.
 3. The registry entry `"4-multihop"` and its import.
 
 **Review checklist (tutor):**
@@ -831,7 +900,7 @@ Done when (PHASES.md): `test_multihop_stops_at_the_hop_limit` passes, and both p
 
 **Verify:** `python -m pytest "tests/test_patterns.py::test_multihop_stops_at_the_hop_limit" -q` prints `1 passed`, with `retrieval_calls == 3`.
 
-**Known reference issues:** `code/app/patterns/multihop.py:13` sets `HOP_K = 2` locally, not in `config.py`. ADR-004 says caps live in `config.py`. `HOP_K` is a retrieval size, not a loop cap, so this is a minor inconsistency to raise with the learner.
+**Known reference issues:** resolved in the fix pass. `HOP_K` moved to `config.py` and `multihop.py` imports it, so the caps live in one place as ADR-004 says. Check the learner's version does the same.
 
 **Recall questions after the stage:**
 
@@ -1126,7 +1195,7 @@ Done when (PHASES.md): `test_checker_sends_the_draft_back_once_then_abstains` pa
 - The check runs `MAX_REVISIONS + 1` times (`:30`). Revise runs `MAX_REVISIONS` times.
 - The loop breaks before the last revision (`:36-37`).
 - The abstain text starts with `ABSTAIN_TOKEN` (`:40`).
-- The registry key order matches `test_registry_holds_the_eight_patterns_in_order`.
+- The registry key order matches the test. At this stage the learner's registry has eight names, so the shipped ten-name list fails until Stages 8.2 and 8.3 add `10-rerank` and `9-tool-agent`. Cut the test's list to eight here.
 
 **Common mistakes:**
 - One check and no revision. The test asserts two checks and one revise.
@@ -1157,7 +1226,7 @@ Done when (PHASES.md): `test_checker_sends_the_draft_back_once_then_abstains` pa
 
 1. Are plain functions better than an agent framework for these roles? Hint: fewer moving parts, one `Run` for the trace, and the calls are easy to count.
 2. What does a checker add over a single draft, and what does it cost? Hint: an independent pass over the claims, at a cost of two extra calls per attempt (DESIGN section 11).
-3. How would you tell the checker is too strict? Hint: the abstention rate on answerable questions in Phase 8.
+3. How would you tell the checker is too strict? Hint: the abstention rate on answerable questions in Phase 10.
 4. What does pattern 8 cost compared with naive? Hint: five calls against one, plus up to three searches (DESIGN section 11).
 
 </details>
@@ -1231,94 +1300,563 @@ Done when (PHASES.md): `test_triad.py` passes, and `test_citation_gate.py` rejec
 
 **Done when:** `test_triad.py` shows `6 passed`.
 
-### Stage 7.2: Citation gate, model helpers and the CLI
+### Stage 7.2: Figure gate and the verdict
 
-**Goal:** a failed citation gate fails the verdict even when the judges pass. The model helpers fail fast on missing settings. The CLI runs all eight patterns and prints the table.
+**Goal:** `unsupported_figures` lists every number in a non-abstaining answer that no context text contains. `Run.finish` stores the list, and `verdict` names `figures` when it is not empty.
 
-**Files the learner creates or edits:** `app/evaluation/triad.py` (add `verdict`), `app/core/__init__.py` (docstring), `app/core/llminfo.py`, `app/cli.py`, `tests/test_citation_gate.py` (copy the reference as the acceptance spec, or write equivalents first and compare).
+**Files the learner creates or edits:** `app/evaluation/figures.py` (new), `app/schemas.py` (add `unsupported_figures` to `Result`), `app/patterns/common.py` (the `_CITATION` regex gains `calc:\d+`, and `finish` fills the list), `app/evaluation/triad.py` (`verdict`), `tests/test_figures.py` (new), `tests/test_citation_gate.py` (add the figure test and change the verdict expectation).
 
-**Reference:** `code/app/evaluation/triad.py:77-79` (`verdict`). `code/app/core/llminfo.py:9` (`load_dotenv`), `:12-13` (`_env`), `:16-28` (`get_llm`), `:31-32` (`enquire_llm`), `:35-47` (`get_embeddings`). `code/app/cli.py:14` (`FIXTURES`), `:17-45` (`main`), `:24-28` (wiring), `:31-44` (loop), `:33` (`aggregate`). Acceptance tests: `code/tests/test_citation_gate.py:12-81`.
+**Reference:** `code/app/evaluation/figures.py:7` (`_CITATION`), `:9` (`_NUMBER`), `:12-13` (`_numbers`), `:16-24` (`unsupported_figures`). `code/app/schemas.py:32` (`unsupported_figures` field). `code/app/patterns/common.py:17` (`_CITATION` with `calc:`), `:96-116` (`finish`, which skips the check when abstaining). `code/app/evaluation/triad.py:77-83` (`verdict`). `code/tests/test_figures.py:1-24`. The two gate tests at the end of `code/tests/test_citation_gate.py` (`test_failed_gate_fails_the_verdict_even_when_the_judges_pass` and `test_a_number_in_no_retrieved_context_fails_the_figure_gate`).
 
-**Concepts to look up:** `argparse.ArgumentParser`, `Path(__file__).resolve()`, tuple concatenation, `langchain_anthropic.ChatAnthropic`, `langchain_openai.AzureOpenAIEmbeddings`, `python-dotenv` `load_dotenv`, `str.removesuffix`, `raise SystemExit`.
+**Concepts to look up:** `re.compile` with a negative lookbehind `(?<![A-Za-z0-9.])`, `re.sub`, `decimal.Decimal` (comparison and hashing by value), a list that keeps its first-seen order, `tuple` concatenation, `Field(default_factory=list)`.
 
 **Concept questions before coding:**
-1. Why does the citation gate check presence, and what does it not prove?
-2. Why build the web tool before any model call in the CLI?
-3. The judge uses the same deployment as the answerer (`cli.py:28`). What is the fix?
+1. Why compare the numbers as `Decimal`, not as text?
+2. Why is the check skipped when the answer abstains?
+3. What does the gate not prove?
 
 <details><summary>Answer key (tutor only)</summary>
 
-1. It proves the cited id is in the context. It does not prove the chunk supports the claim. The groundedness judge scores support (DESIGN section 8).
-2. A missing `TAVILY_API_KEY` then stops the run before any model call is spent (ADR-003, consequence 5).
-3. Use a second deployment for the judge, or record the bias in the retro (DESIGN section 12.1).
+1. Decimal compares by value and hashes by value, so `Decimal("1.0") == Decimal("1.00")`. Text does not.
+2. Abstention text such as "within 3 attempts" uses the loop cap, not a figure from a source.
+3. It proves presence only. Whether the figure answers the question is the judges' job and the labelled set's (DESIGN section 8).
 
 </details>
 
 **Pseudocode:**
-1. `verdict(result, report)`: the failed judge names, then `"citations"` if `result.citations_valid` is false.
-2. `llminfo._env`: read and strip the variable. `get_llm`: raise `ValueError` if the endpoint, model name or key is missing. The error names the variables and never their values. Strip any `/v1/messages` suffix from the endpoint. Return `ChatAnthropic` with `max_tokens` and `temperature=0`. `get_embeddings` follows the same pattern with `AzureOpenAIEmbeddings`, and passes `dimensions=dim`.
-3. `cli.main(argv)`: parse `--policies`, `--question` and `--dim`. Load the question. Build the retriever. Create `TavilyWebSearch.from_env()` first, then the chat model and the judge model.
-4. For each pattern name: `run_pattern`. Score with `evaluate_triad` and `aggregate`. Count the key facts with a lowercase substring check. Print one line with the llm, search, web and abstain counts, the key facts and the triad result. Print unknown citations if there are any. Print the answer.
-5. Return `0`. Guard the script entry with `if __name__ == "__main__"`.
+1. Remove every bracketed citation from the answer before reading numbers, so `#1` and `web:1` are not read as figures.
+2. Read every number in the answer with a regex that refuses letters or digits on either side (so `FY2024` is not read).
+3. Read every number in every context text into one set of `Decimal` values.
+4. Walk the answer's numbers in order, keep the ones not in the set, and skip repeats.
+5. In `Run.finish`, set the list to empty when the answer is an abstention, otherwise call step 1 to 4.
+6. In `verdict`, after the citation name, append `"figures"` when the list is not empty.
 
 **Learner writes:**
-1. `verdict(result, report) -> tuple[str, ...]`.
-2. `app/core/llminfo.py` with `_env`, `get_llm`, `enquire_llm` and `get_embeddings`. The environment names are in the reference code (`AZURE_HAIKU_ENDPOINT`, `AZURE_HAIKU_MODEL_NAME`, `AZURE_API_KEY`, `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_EMBED_DEPLOYMENT`, `AZURE_OPENAI_API_VERSION`, `TAVILY_API_KEY`). The learner sets the values in `.env`. The tutor does not open `.env`.
-3. `app/cli.py` with `main(argv)` and the `__main__` guard.
+- A `_numbers(text)` helper and an `unsupported_figures(answer, contexts)` function in `app/evaluation/figures.py`.
+- The `unsupported_figures` field on `Result`.
+- The `calc:` alternative in `_CITATION` in `common.py`, and the `finish` change.
+- The `verdict` change in `triad.py`.
+- `tests/test_figures.py` with five tests: citations not read, a missing number reported, decimals equal by value, a year inside a word not read, repeats reported once.
 
 **Review checklist (tutor):**
-- `verdict` appends `"citations"` last, and only when `citations_valid` is false (`triad.py:79`).
-- `llminfo` error messages name variables and never print values (`llminfo.py:21` and `:40`).
-- The CLI builds `TavilyWebSearch` before `get_llm` (`cli.py:26-27`).
-- `FIXTURES` resolves from the file location (`cli.py:14`).
-- The key-fact check is case-insensitive (`cli.py:34`).
-- No `try` or `except` hides a failing pattern. A provider error should exit non-zero (DESIGN section 9).
+- Citations are removed before any number is read (`figures.py:16-24`).
+- The context set is built from every context text, not only the cited ones.
+- The number regex has lookbehind and lookahead guards, so `FY2024` is not matched.
+- `Decimal(token)` is used for membership, so `1.0` and `1.00` match.
+- `finish` skips the check when `abstained` is true.
+- `verdict` returns the judge names first, then `citations`, then `figures`.
 
 **Common mistakes:**
-- Printing an environment value in an error or in the table. Spot it in f-strings that include `os.getenv` output.
-- `verdict` returning a list where the test compares to a tuple (`test_citation_gate.py:80-81`).
-- Creating the chat model before the web tool, so a missing Tavily key spends model calls first.
-- Passing the judge the answer but not the contexts. `evaluate_triad` needs both (`triad.py:62-67`).
+- Comparing strings, so "1.0" fails against "1.00". Fix: convert to `Decimal` first.
+- Forgetting to strip citations, so `[trade-surveillance-policy#1]` adds the number 1. Fix: strip before the number regex runs.
+- Checking the answer against the question text instead of the contexts.
 
-**Verify:** offline only: `python -m pytest tests/test_citation_gate.py tests/test_triad.py -q` prints `15 passed` (9 gate tests and 6 triad tests). Do not run `python -m app.cli` yet. It needs the learner's own `.env` and live services, which belong to Phase 8.
+**Verify:** from the learner folder, `python -m pytest tests/test_figures.py -q` prints `5 passed`. Then `python -m pytest tests/test_citation_gate.py -q` prints `10 passed`.
 
 **Known reference issues:**
-- `code/app/cli.py:28` uses the same chat model to judge as to answer. DESIGN section 12.1 flags this. Fix it in the learner's version with a second deployment, or record it in the retro.
-- `code/app/core/llminfo.py:17` strips `/v1/messages` and passes the result as `base_url` to `ChatAnthropic` (`llminfo.py:22-25`). Whether Azure AI Foundry accepts that base URL for `ChatAnthropic` is untested, and it is not on the README verify list. Add it to the first live check.
-- `code/app/core/llminfo.py:46` passes `dimensions=dim` to `AzureOpenAIEmbeddings`. That parameter fits text-embedding-3 style deployments. Check it against the learner's deployment.
-- The live CLI has never run (`code/README.md` "Not tested").
+- The gate reads digits only. A "two business days" answer fails when the source says "2" (DESIGN open question 7). Retro item.
+- The verdict expectation in `test_failed_gate_fails_the_verdict_even_when_the_judges_pass` changed from `("citations",)` to `("citations", "figures")`, because the number 2 has no context. The test comment says so.
 
 **Recall questions after the stage:**
+1. Which number formats does the regex read, and which does it skip?
+2. Why does `finish` need the contexts and not the question?
+3. Why is the figure gate deterministic?
 
 <details><summary>Answer key (tutor only)</summary>
 
-1. What does `verdict` return for a pattern whose judges fail and whose citation is invented? Points: the failed judge names in `JUDGES` order, then `"citations"` last.
-2. Why count key facts by substring and not with a model? Points: it is deterministic and cheap. The known limit is wording: a correct answer phrased differently scores zero.
-3. What must never appear in the printed table? Points: secret values, and anything from `.env`.
+1. Plain integers and decimals are read. Digits glued to a letter (FY2024) or to another digit are not.
+2. A figure is only supported by evidence the model was given. The question has no evidence.
+3. It is a set lookup in code. There is no model call, so the result is repeatable and names the number that failed.
 
 </details>
 
-**Done when:** the 15 offline tests pass, and the learner can explain why the CLI waits for Phase 8.
+**Done when:** `test_figures.py` shows `5 passed`, and the two figure gate tests in `test_citation_gate.py` pass.
+
+### Stage 7.3: Model helpers and the CLI
+
+**Goal:** the model helpers fail fast on missing settings. The CLI runs the patterns and prints the triad and the figure gate. Claim and cost columns come later, in Stage 9.2.
+
+**Files the learner creates or edits:** `app/core/__init__.py` (docstring), `app/core/llminfo.py`, `app/cli.py`, and `app/evaluation/triad.py` (no change here, `verdict` is in Stage 7.2).
+
+**Reference:** `code/app/core/llminfo.py:9` (`load_dotenv`), `:12-13` (`_env`), `:16-28` (`get_llm`), `:31-32` (`enquire_llm`), `:35-47` (`get_embeddings`). `code/app/cli.py:16` (`FIXTURES`), `:19-58` (`main`, including the `--only` option at its argument list).
+
+**Concepts to look up:** `argparse.ArgumentParser`, `nargs="+"` with `choices=`, `Path(__file__).resolve()`, `langchain_anthropic.ChatAnthropic`, `langchain_openai.AzureOpenAIEmbeddings`, `os.getenv`, `str.removesuffix`.
+
+**Concept questions before coding:**
+1. Why fail in `get_llm` and not return a fallback reply?
+2. Why does the CLI build the web client before the model?
+3. Which model should judge the answers?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. A fallback is indistinguishable from a real answer in the table. The raise makes the missing setting visible.
+2. Missing keys stop the run before any model call.
+3. A different deployment is better. Until one exists, record the bias in the retro.
+
+</details>
+
+**Pseudocode:**
+1. `get_llm(max_tokens)`: read endpoint, model name and key with `_env`; strip the trailing `/v1/messages` from the endpoint; if any value is empty, `raise ValueError` naming the variables; return `ChatAnthropic` with `temperature=0`.
+2. `get_embeddings(dim)`: same pattern with the Azure OpenAI endpoint, deployment and key; return `AzureOpenAIEmbeddings`.
+3. `main(argv)`: parse `--policies`, `--question`, `--dim` and `--only`; load the question; build the retriever; build `TavilyWebSearch.from_env()`; get the model and the judge.
+4. For each pattern name in `--only` or all patterns: run it, run `evaluate_triad` and `aggregate`, compute `verdict`, and print one line with the counts and the triad result.
+
+**Learner writes:**
+- `get_llm`, `get_embeddings`, and `enquire_llm` in `llminfo.py`.
+- `main` in `cli.py`, with the four arguments.
+- Print the figure names when `unsupported_figures` is not empty.
+
+**Review checklist (tutor):**
+- Each `ValueError` names the variables and never prints a value (`llminfo.py:21` and `:40`).
+- `get_llm` removes the `/v1/messages` suffix before it is used as `base_url`.
+- The web client is built before the model (`cli.py:30`).
+- `FIXTURES` resolves from the file location, not the working directory (`cli.py:16`).
+- `--only` accepts only names in `PATTERNS` (`choices=`).
+
+**Common mistakes:**
+- Returning a default string when a setting is missing. Spot it by a `return` before the `raise`.
+- Reading `.env` values into a printed error. Spot it by a `print` or an f-string that includes the value.
+
+**Verify:** offline only: `python -m pytest tests/test_citation_gate.py tests/test_triad.py tests/test_figures.py -q` prints `21 passed`. Do not run `python -m app.cli` yet. It needs your own `.env` and live services, which belong to Phase 10.
+
+**Known reference issues:**
+- `code/app/cli.py:32` uses the same chat deployment to judge as to answer (`judge = get_llm(max_tokens=200)`). DESIGN section 12.1 flags this. Fix it with a second deployment, or record it in the retro.
+- `code/app/core/llminfo.py:17` strips `/v1/messages` and passes the result as `base_url` to `ChatAnthropic`. Whether Azure AI Foundry accepts that base URL is untested. Add it to the README verify list.
+- `code/app/core/llminfo.py:46` passes `dimensions=dim` to `AzureOpenAIEmbeddings`. Check it against the deployment.
+
+**Recall questions after the stage:**
+1. What happens when `AZURE_API_KEY` is missing?
+2. Why is `--only` restricted with `choices`?
+3. Who judges the answers, and what is the risk?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. `get_llm` or `get_embeddings` raises `ValueError` that names the missing variables. No call is made.
+2. A typo fails at argument parsing. The choices come from `PATTERNS`, so the list cannot drift.
+3. The same deployment judges its own answers, which can flatter them. Use a second deployment or record it.
+
+</details>
+
+**Done when:** the three offline files pass (21 tests), and the learner can say which line stops a missing key from becoming a fake answer.
 
 ### Phase 7 end
 
-**Evidence Ledger prompt:** ask for *Ran & Passed* (15 offline tests), *Read statically* (the CLI and the model helpers), and *Untested* (the live CLI, Azure, and the judge's bias).
+**Evidence Ledger prompt:** ask for *Ran & Passed* (the 21 offline tests in Stages 7.1 to 7.3), *Read statically* (the CLI, the model helpers and the figure gate's regex), and *Untested* (the live CLI, Azure, and whether the judges agree with a human).
 
 <details><summary>Senior interview questions (answer hints)</summary>
 
-1. Why both a triad and a citation gate? Hint: the judges score support, the gate scores presence. Both fail closed.
-2. How do you calibrate the judges? Hint: hand-score 20 answers and record agreement (Phase 8; DESIGN section 10).
-3. What does three judge calls per answer cost? Hint: DESIGN section 11. Price the tokens on the day, and never hard-code a price.
-4. Why print every pattern instead of the best one? Hint: DESIGN section 1. Comparing cost and behaviour per pattern is the point of the project.
+1. **Why is a number that appears in no context a stronger signal than a low judge score?**
+   Hint: the figure gate is a set lookup, so it always gives the same answer and names the number. A judge score is a model's opinion and does not say where the problem is.
+2. **Why does the figure gate not prove the answer is right?**
+   Hint: it proves the number is in the evidence, not that it answers the question. The 1.25 covenant is in the 10-K, so a quick-ratio answer that quotes it passes the gate. The judges and the labelled set cover the rest.
+3. **Why does the CLI print a failure instead of blocking the answer?**
+   Hint: this is a measurement harness. Blocking hides the failure rate that Phase 10 needs to see.
+4. **What would you change first if the judges and the figure gate disagreed on a run?**
+   Hint: check the figure gate first, because it is deterministic. A judge disagreement is a calibration question (Phase 10, judge calibration).
 
 </details>
 
-## Phase 8: Live measurement, ship and retro (extra)
+## Phase 8: Reranker and tool-using agent (extra)
+
+This phase adds the finance maths, the LLM reranker with pattern 10, and the JSON action agent with pattern 9. Done when `test_finance_math.py`, `test_rerank.py` and `test_tool_agent.py` pass.
+
+### Stage 8.1: Finance maths and policy checks
+
+**Goal:** quick and current ratios in `Decimal`, the liquidity rules of policy 2.1 to 2.3, and the 40 percent concentration rule of policy 3.2. All use the site's worked figures.
+
+**Files the learner creates or edits:** `app/tools/__init__.py` (docstring), `app/tools/finance_math.py`, `tests/test_finance_math.py` (or copy the reference as the acceptance spec).
+
+**Reference:** `code/app/tools/finance_math.py:6-11` (constants, each with its policy section), `:14-18` (`quick_ratio`), `:21-24` (`current_ratio`), `:27-38` (`liquidity_findings`), `:41-45` (`concentration_finding`). `code/tests/test_finance_math.py:1-46`.
+
+**Concepts to look up:** `decimal.Decimal` (construct from strings), `Decimal.quantize`, `decimal.ROUND_HALF_UP`, comparison operators on `Decimal`, `pytest.raises(match=...)`.
+
+**Concept questions before coding:**
+1. Why `Decimal("0.1")` and not `Decimal(0.1)`?
+2. What does `quantize(Decimal("0.01"))` do?
+3. Why is a current ratio of exactly 1.25 a Risk Committee exception and not a prohibition?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. The float is already rounded in binary, so `Decimal(0.1)` carries the error into the result. Strings are exact.
+2. It rounds to two places with the rounding rule given. The site shows 1.23 and 1.62.
+3. "Below 1.25" is strict. 1.25 is in the band "between 1.25 and 1.50", which needs an exception.
+
+</details>
+
+**Pseudocode:**
+1. Store the policy thresholds as `Decimal` strings, one constant per clause, with the clause number in a comment.
+2. `quick_ratio(assets, inventories, liabilities)`: refuse liabilities at or below zero with a `ValueError`; return (assets minus inventories) divided by liabilities, quantized to two places.
+3. `current_ratio(assets, liabilities)`: the same guard, then assets divided by liabilities, quantized.
+4. `liquidity_findings(quick, current, leverage)`: add a finding for quick below the minimum (2.1); for current below 1.25 add "prohibited" (2.2); for current below 1.50 but not below 1.25 add "exception" (2.2); for leverage above the maximum add a 2.3 finding. Return the list.
+5. `concentration_finding(percent)`: return a message when the percent is strictly above 40, otherwise `None`.
+
+**Learner writes:**
+- The constants in `finance_math.py`.
+- `quick_ratio` and `current_ratio`.
+- `liquidity_findings` and `concentration_finding`.
+- `tests/test_finance_math.py` with eight tests (the reference has them).
+
+**Review checklist (tutor):**
+- Every constant is built from a string, not a float.
+- Both ratio functions reject zero or negative liabilities before dividing.
+- The current ratio boundary uses `<` at 1.25 and at 1.50, so 1.25 is an exception and not a prohibition.
+- The concentration rule uses `>`, so exactly 40 passes.
+- Each finding names its policy section.
+
+**Common mistakes:**
+- `Decimal(0.1)` from a float. Spot it by a float literal in the constants.
+- `<=` at the 1.25 boundary, which turns an exception into a prohibition.
+- Rounding before comparing. Spot it by a `quantize` call inside `liquidity_findings`.
+
+**Verify:** `python -m pytest tests/test_finance_math.py -q` prints `8 passed`.
+
+**Known reference issues:**
+- The calculator in Stage 8.3 handles only the two ratios. The site's quick ratio of 1.18 is a transcript figure, so it is not computed here.
+
+**Recall questions after the stage:**
+1. Why does `liquidity_findings` return a list and not raise?
+2. Which policy rule is the site's router mistake about?
+3. Why keep thresholds as module constants?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. Several rules can fail at once, and the analyst needs all of them.
+2. The 10-K covenant of 1.25 is a different rule from the policy's quick-ratio minimum of 1.00. The router answered with the covenant.
+3. A policy version change touches one place, and the tests refer to the names.
+
+</details>
+
+**Done when:** `test_finance_math.py` shows `8 passed`.
+
+### Stage 8.2: Listwise reranker and pattern 10
+
+**Goal:** `rerank` returns the top `top_n` chunks by relevance from batched JSON scores. Pattern 10 takes a hybrid pool of `RERANK_POOL` chunks and answers from the best `RERANK_TOP_N`.
+
+**Files the learner creates or edits:** `app/llm/outputs.py` (`RelevanceScore`, `RerankScores`), `app/llm/prompts_agent.py` (`rerank_prompt`, and the module docstring), `app/retrieval/rerank.py`, `app/patterns/rerank_answer.py`, `app/patterns/__init__.py` (add `"10-rerank"`), `tests/fakes.py` (callable replies and `rerank_reply`), `tests/test_rerank.py`.
+
+**Reference:** `code/app/llm/outputs.py:37-40` (`RelevanceScore`), `:42-43` (`RerankScores`). `code/app/llm/prompts_agent.py:7-14` (`rerank_prompt`). `code/app/retrieval/rerank.py:11` (`AskJson`), `:14-20` (`_score_batch`), `:23-40` (`rerank`). `code/app/patterns/rerank_answer.py:12` (`PATTERN`), `:15-23` (`answer`). `code/tests/fakes.py:57-61` (`rerank_reply`), and the callable branch in `ScriptedChatModel._generate`. `code/tests/test_rerank.py:1-77`.
+
+**Concepts to look up:** `collections.abc.Callable`, a type alias, `sorted` with a tuple key, a stable sort, `enumerate` with an offset (`start + offset`), a dict comprehension with a filter, `range(0, n, step)` slicing.
+
+**Concept questions before coding:**
+1. Why sort by `(-relevance, original position)`?
+2. Why drop a candidate the model did not score?
+3. Why score in batches of 10?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. Ties then keep the order the hybrid search gave, so reruns match.
+2. A chunk the model did not score has no evidence of relevance. Dropping it is the safe choice.
+3. A batch has to fit in one prompt. The batch size is a cost and context trade-off.
+
+</details>
+
+**Pseudocode:**
+1. `rerank(question, chunks, ask_json, top_n, batch_size)`: refuse `top_n` or `batch_size` below 1.
+2. Split the chunks into consecutive batches of `batch_size`.
+3. For each batch, ask the model for `RerankScores`. If the reply is unreadable, add a note and score nothing for that batch.
+4. Keep only scores whose `chunk_id` is in this batch. Store each chunk with its score and its original position.
+5. Sort by the score descending, then by the position ascending. Keep the first `top_n`. Add a note naming the kept ids.
+6. Pattern 10: take `RERANK_POOL` candidates with `run.search`, call `rerank`, copy the notes into the run's trace, abstain if nothing was kept, otherwise answer from the kept chunks only.
+
+**Learner writes:**
+- The two Pydantic models in `outputs.py`.
+- `rerank_prompt`, listing the candidates with `format_context`.
+- `rerank` with its helper.
+- `answer` in `rerank_answer.py`.
+- The callable branch in `ScriptedChatModel` and `rerank_reply` in `fakes.py`.
+- `tests/test_rerank.py` with seven tests.
+
+**Review checklist (tutor):**
+- `top_n` and `batch_size` are checked before any model call.
+- Scores are kept only when their id is in the batch (`rerank.py:19-20`).
+- An unreadable batch adds a note and does not raise (`rerank.py:16-17`).
+- The sort key is `(-relevance, position)`.
+- Pattern 10 searches with `k=RERANK_POOL`, not `RETRIEVAL_K`.
+- The answer receives `kept`, never the whole pool.
+
+**Common mistakes:**
+- Sorting by relevance alone, which makes ties unstable. Spot it by a `sort(key=...)` with one element.
+- Keeping ids the model invented. Spot it by a missing `if chunk_id in wanted` check.
+- Answering from the pool instead of `kept`. Spot it by `run.ask(answer_prompt(question, pool))`.
+
+**Verify:** `python -m pytest tests/test_rerank.py -q` prints `7 passed`. Then `python -m pytest tests/test_patterns.py -q -k 10-rerank` passes the fixture case.
+
+**Known reference issues:**
+- The reranker uses JSON, not the site's "Doc: n, Relevance: s" text (ADR-006). Retro item.
+- No cross-encoder. It needs a local model download, which the offline suite cannot run.
+- Pool 6 and keep 2 follow the site's single-document rerank step. The site's hybrid_rerank uses 5 and 3.
+
+**Recall questions after the stage:**
+1. Where does the reranker sit in the pipeline?
+2. What does a failed batch cost the answer?
+3. Why does the reranker only score and not answer?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. After the hybrid retrieval (the wide net) and before the answer (the precise pick).
+2. Those chunks are not kept. If all batches fail, the pattern abstains.
+3. The scoring step cannot invent an answer, and the answer step sees only the chosen chunks.
+
+</details>
+
+**Done when:** `test_rerank.py` shows `7 passed`, and the pattern 10 case passes.
+
+### Stage 8.3: Tool-using agent and pattern 9
+
+**Goal:** a JSON action loop. Each step searches one corpus domain, runs a calculation, or answers. Unknown domains are rejected. The loop stops after `AGENT_MAX_STEPS` and abstains at the cap. Calculator results are citable as `calc:n`.
+
+**Files the learner creates or edits:** `app/llm/outputs.py` (`AgentAction`), `app/llm/prompts_agent.py` (`agent_step_prompt`), `app/patterns/agent_tools.py` (new), `app/patterns/tool_agent.py` (new), `app/patterns/__init__.py` (add `"9-tool-agent"`), `tests/fakes.py` (the `agent_step` default), `tests/test_tool_agent.py`, and the Acme fixtures in `tests/fixtures/acme/` (copy the reference files).
+
+**Reference:** `code/app/llm/outputs.py:46-56` (`AgentAction`). `code/app/llm/prompts_agent.py:17-30` (`agent_step_prompt`). `code/app/patterns/agent_tools.py:8` (`CALC_NAMES`), `:11-38` (`calculation_chunk`). `code/app/patterns/tool_agent.py:15` (`PATTERN`), `:18-55` (`answer`, with the `for ... else` cap). `code/tests/test_tool_agent.py:1-105`. ADR-004, ADR-006.
+
+**Concepts to look up:** `typing.Literal`, Pydantic `Decimal | None` fields, `for ... else`, `continue` and `break` inside a loop, `Chunk` construction, `dedupe`.
+
+**Concept questions before coding:**
+1. What does the `else` on the `for` loop do here?
+2. Why check the domain in code when the prompt lists the domains?
+3. Why abstain at the cap instead of answering?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. It is the cap branch. A `break` (answer or unreadable step) skips it.
+2. The model may name a domain that is not in the corpus. The check keeps the search inside the corpus.
+3. The site writes a best answer labelled incomplete. A compliance reader may still act on it, so the design abstains.
+
+</details>
+
+**Pseudocode:**
+1. `answer(question, retriever, model, max_steps)`: refuse `max_steps` below 1. Read the known domains from the retriever.
+2. For each step from 1 to `max_steps`: ask for an `AgentAction`. If it is unreadable, note it and stop the loop.
+3. On `answer`, stop the loop.
+4. On `search`, reject an unknown domain or an empty query with a note, and go on to the next step. Otherwise run the search with that one domain and merge the chunks with `dedupe`.
+5. On `calculate`, count it, build a calculation chunk with `calculation_chunk`. Add the chunk to the evidence, or note the reason it was rejected.
+6. If the loop ends without a `break`, note the cap and finish with an abstention, making no further model call.
+7. If there is no evidence, finish with an abstention. Otherwise ask for the final answer from the evidence and finish.
+
+**Learner writes:**
+- `AgentAction` with the `Literal` action and the optional decimal fields.
+- `agent_step_prompt`, listing the domains and the evidence.
+- `calculation_chunk`, returning `(chunk, "")` or `(None, reason)`.
+- `answer` in `tool_agent.py`, with the `for ... else`.
+- The `agent_step` default in `fakes.py`, a list of a search and an answer.
+- `tests/test_tool_agent.py` with eight tests.
+
+**Review checklist (tutor):**
+- The domain check runs before `run.search` (`tool_agent.py:38-41` in the reference).
+- A rejected step still counts as a step, because the loop variable advances (no infinite loop).
+- An unreadable step breaks the loop and skips the `else`.
+- The cap branch returns an abstention with no extra model call.
+- The calculation counter gives unique ids `calc:1`, `calc:2`.
+- The final answer call happens only when there is evidence.
+
+**Common mistakes:**
+- Making a rejected step free, which can loop forever. Spot it by `continue` before the counter advances.
+- Calling the model after the cap. Spot it by a model call inside the `else` branch.
+- Forgetting `dedupe`, so the same chunk appears twice. Spot it by a duplicate id in `result.contexts`.
+
+**Verify:** `python -m pytest tests/test_tool_agent.py -q` prints `8 passed`. The step cap test should show `llm_calls == 8` and no final answer call.
+
+**Known reference issues:**
+- The agent sees domain names only, not descriptions. The routing lesson (Stage 3.1) says descriptions are the signal. Retro item.
+- The calculator handles two ratios only. Other figures are found by search.
+- At the cap the reference abstains. The site answers and labels the answer incomplete (DESIGN D15).
+
+**Recall questions after the stage:**
+1. Which tool result can be cited, and why?
+2. Why does a calculation not need a model call?
+3. What bounds the cost of a run?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. `calc:n`. The calculation is evidence, and the citation gate checks it like a chunk.
+2. `finance_math.py` does the arithmetic in Decimal. The model names the inputs and nothing else.
+3. The step cap plus one answer call, so at most nine model calls.
+
+</details>
+
+**Done when:** `test_tool_agent.py` shows `8 passed`, and the learner can point at the line where the cap is enforced.
+
+### Phase 8 end
+
+**Evidence Ledger prompt:** ask for *Ran & Passed* (the 8 finance tests, 7 rerank tests and 8 tool agent tests), *Read statically* (the cap branch and the domain check), and *Untested* (live model behaviour on JSON actions, and the real reranker quality).
+
+<details><summary>Senior interview questions (answer hints)</summary>
+
+1. **Why give an agent a step cap when it can already stop?**
+   Hint: a confused model can loop forever and cost money. The cap bounds cost and latency. The abstention at the cap is the fail-safe.
+2. **Why is the reranker a second model call and not a better embedding?**
+   Hint: the embedding is fast and wide. The reranker reads the question with each chunk, so it is more precise on a small pool. The trade is cost and latency.
+3. **Why does the agent use JSON actions instead of provider tool calling?**
+   Hint: the same parser runs offline and live, so the tests cover the live path's parsing. The cost is that prose replies must be detected.
+4. **What would make you distrust a finance figure from the calculator?**
+   Hint: a wrong input. The calculator is correct arithmetic on whatever figures the model names, so the check is that each input appears in the cited evidence.
+
+</details>
+
+## Phase 9: Claim faithfulness and cost (extra)
+
+This phase adds claim-level faithfulness and the Decimal cost of a question, then wires both into the CLI. Done when `test_claims.py` and `test_cost.py` pass.
+
+### Stage 9.1: Claim-level faithfulness
+
+**Goal:** a judge splits the answer into claims and marks each supported or not. The score is supported over total. An unreadable reply scores 0.0.
+
+**Files the learner creates or edits:** `app/llm/outputs.py` (`ClaimCheck`, `ClaimList`), `app/llm/prompts_agent.py` (`claims_prompt`), `app/evaluation/claims.py` (new), `tests/fakes.py` (the `claims` default), `tests/test_claims.py`.
+
+**Reference:** `code/app/llm/outputs.py:58-60` (`ClaimCheck`), `:63-64` (`ClaimList`). `code/app/llm/prompts_agent.py:33-40` (`claims_prompt`). `code/app/evaluation/claims.py:11-16` (`score_claims`), `:18-20` (`claim_faithfulness`). `code/tests/test_claims.py:1-29`.
+
+**Concepts to look up:** `sum` with a generator, a guard against division by zero, reuse of `parse_json_output`, `float` return values.
+
+**Concept questions before coding:**
+1. Why is an unreadable claim list 0.0 and not 1.0?
+2. Why is this score not a gate yet?
+3. What does a 0.9 score mean on an answer with ten claims?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. An unreadable reply is no check at all. 0.0 makes it visible.
+2. The judge's claim split has not been measured against a human. Gating on it would fail answers for the judge's errors.
+3. One of ten claims is unsupported, but the score cannot tell you which. That is why the figure gate names the number.
+
+</details>
+
+**Pseudocode:**
+1. `score_claims(parsed)`: if the parsed list is missing or empty, return 0.0.
+2. Count the claims marked supported. Return that count divided by the total number of claims, as a float.
+3. `claim_faithfulness(contexts, answer, model)`: ask the model with `claims_prompt`, parse it with `ClaimList`, and return `score_claims` of the result.
+
+**Learner writes:**
+- The two Pydantic models and `claims_prompt`.
+- `score_claims` and `claim_faithfulness`.
+- The `claims` default in `fakes.py` (one supported claim).
+- `tests/test_claims.py` with four tests.
+
+**Review checklist (tutor):**
+- An empty claim list returns 0.0 and does not divide by zero.
+- The supported count uses the model's `supported` boolean, not the text.
+- `claim_faithfulness` uses the same `parse_json_output` path as the other judges.
+- Nothing here changes the triad or the verdict.
+
+**Common mistakes:**
+- Dividing without the empty-list guard. Spot it by a `len(...)` in the denominator with no `if`.
+- Counting unsupported claims as supported. Spot it by `if not claim.supported`.
+
+**Verify:** `python -m pytest tests/test_claims.py -q` prints `4 passed`.
+
+**Known reference issues:**
+- The judge may split the same answer into different claims on different runs. P10 measures it.
+- The claim score is printed by the CLI and does not gate (ADR-007).
+
+**Recall questions after the stage:**
+1. What does the claim score not capture?
+2. Why is the claim score a float and not a Decimal?
+3. What must P10 measure before the claim score can gate?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. The identity of the unsupported claim.
+2. It is a ratio of judgments, not money, so a float is fine here.
+3. Agreement with a human-marked sample, with the judge's error rate recorded.
+
+</details>
+
+**Done when:** `test_claims.py` shows `4 passed`.
+
+### Stage 9.2: Cost in Decimal and the CLI
+
+**Goal:** the cost of a question in INR, in `Decimal`, from estimated tokens and two prices read from the environment. The cap check is `cost <= COST_CAP_INR`. The CLI prints the claim score, the cost and whether it is within the cap.
+
+**Files the learner creates or edits:** `app/config.py` (`TOKEN_CHARS`, `COST_CAP_INR`), `app/patterns/common.py` (`estimate_tokens`, the `in_chars` and `out_chars` counters, the estimate fields in `finish`), `app/schemas.py` (`est_input_tokens`, `est_output_tokens`), `app/evaluation/cost.py` (new), `app/cli.py` (the claim and cost columns), `.env.example` (the two price names), `tests/test_cost.py`.
+
+**Reference:** `code/app/config.py:24-25` (`TOKEN_CHARS`, `COST_CAP_INR`). `code/app/patterns/common.py:53-55` (`estimate_tokens`), `:68-69` (counters), `:74-79` (`ask` counts characters), `:113-114` (estimate fields). `code/app/schemas.py:38-39`. `code/app/evaluation/cost.py:10-12` (constants), `:15-21` (`cost_inr`), `:23-24` (`result_cost_inr`), `:27-28` (`within_cap`), `:31-39` (`price_from_env`). `code/app/cli.py:19-58` (`main`). `code/tests/test_cost.py:1-52`.
+
+**Concepts to look up:** `decimal.Decimal`, `Decimal.quantize`, `ROUND_HALF_UP`, `os.getenv`, `math.ceil`, `pytest` `monkeypatch.setenv` and `monkeypatch.delenv`.
+
+**Concept questions before coding:**
+1. Why divide by a million only at the end?
+2. Why label the token count as an estimate?
+3. Why does the cap print instead of block?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. Dividing per call would round at each step. One division at the end keeps the total exact.
+2. It is a stand-in until real usage is recorded. It must not be quoted as a bill.
+3. Blocking hides the cost of a run from the person who needs to see it. The printed "over cap" is the measurement.
+
+</details>
+
+**Pseudocode:**
+1. `estimate_tokens(chars)`: characters divided by `TOKEN_CHARS`, rounded up.
+2. In `Run.ask`, add the prompt length to the input counter and the reply length to the output counter.
+3. In `finish`, put the two estimates on the `Result`.
+4. `cost_inr(in_tokens, out_tokens, price_in, price_out)`: refuse negatives; compute (in times price in plus out times price out) divided by one million, in `Decimal`, quantized to four places with half-up rounding.
+5. `price_from_env()`: read both names; if either is empty, raise `ValueError` naming it; return both as `Decimal`.
+6. In `main`, call `price_from_env()` before building any model. Print the claim score, the cost, and whether it is within the cap for each pattern.
+
+**Learner writes:**
+- The two constants in `config.py` and `estimate_tokens`.
+- The counters in `Run` and the estimate fields in `finish`.
+- `cost_inr`, `result_cost_inr`, `within_cap` and `price_from_env`.
+- The claim and cost columns in the CLI, and the two price names in `.env.example`.
+- `tests/test_cost.py` with seven tests.
+
+**Review checklist (tutor):**
+- The prices are read from the environment, and the code has no price literal.
+- `price_from_env` runs before any model call in `main`.
+- `cost_inr` refuses negative tokens and prices.
+- Rounding is `ROUND_HALF_UP` at four places.
+- The CLI prints "over cap" and does not stop the run.
+
+**Common mistakes:**
+- Floats for prices, which make the cost drift. Spot it by `float(` in `cost.py`.
+- Counting only the answer call, not the step calls. Spot it by estimates that are much lower than the call count suggests.
+- Reading prices after the model is built, so a missing price wastes a call. Spot it by the order in `main`.
+
+**Verify:** `python -m pytest tests/test_cost.py -q` prints `7 passed`.
+
+**Known reference issues:**
+- The claim judge's calls are not in the pattern's cost. The CLI prints the pattern cost only, so the judge calls must be added in Phase 10.
+- Token counts are characters divided by four. Replace them with provider usage in Phase 10.
+
+**Recall questions after the stage:**
+1. Which two numbers does the cost depend on?
+2. Where do the prices come from, and what happens if one is missing?
+3. What is the difference between the cap and the budget?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. Input tokens times the input price, and output tokens times the output price, summed and divided by a million.
+2. From `PRICE_INR_PER_MTOK_INPUT` and `PRICE_INR_PER_MTOK_OUTPUT`. A missing name raises `ValueError`.
+3. The cap is a limit on one question. A budget is a team decision that this project does not make.
+
+</details>
+
+**Done when:** `test_cost.py` shows `7 passed`, and the CLI reads both prices before any model call.
+
+### Phase 9 end
+
+**Evidence Ledger prompt:** ask for *Ran & Passed* (the four claim tests and the seven cost tests), *Read statically* (the cost order in `main` and the token counters), and *Untested* (live cost against the real price sheet, and the judge's claim calls, which the pattern cost does not include).
+
+<details><summary>Senior interview questions (answer hints)</summary>
+
+1. **Why do you keep money in Decimal when the model's answer is text anyway?**
+   Hint: a float turns 0.1 into a value that is almost 0.1. A cost check on a rounded float can pass when the real cost is over the cap.
+2. **Why is a per-question cap useful when the provider bills per token?**
+   Hint: it turns a per-token price into a per-answer limit that a reviewer can check against the step cap.
+3. **What does a claim score tell you that a judge score does not?**
+   Hint: it counts supported claims, so it shows how much of the answer has evidence behind it. It still does not name the unsupported claim.
+4. **Your estimate says the run is under the cap, and the bill says it is over. What do you check first?**
+   Hint: the estimate counts characters divided by four, so the first check is whether the real token counts and the judge calls were left out.
+
+</details>
+
+## Phase 10: Live measurement, ship and retro (extra)
 
 Delivers: a labelled set of 20 answerable and 5 unanswerable questions, per-pattern metrics (Recall@4, triad pass rate, abstention accuracy, key-fact hits, calls, latency), judge calibration on 20 hand-scored answers, README run steps, and a retro with measured numbers.
 Done when (PHASES.md): the metrics table holds measured values, not targets. Judge agreement is recorded. The retro lists what changed in the design.
 
-### Stage 8.1: Labelled set and offline metric functions
+### Stage 10.1: Labelled set and offline metric functions
 
 **Goal:** a labelled set of 25 questions (20 answerable, 5 unanswerable) and pure-Python metric functions with offline tests.
 
@@ -1381,7 +1919,7 @@ Done when (PHASES.md): the metrics table holds measured values, not targets. Jud
 
 **Done when:** `test_metrics.py` passes.
 
-### Stage 8.2: Live run, judge calibration, ADR and retro
+### Stage 10.2: Live run, judge calibration, ADR and retro
 
 **Goal:** measured numbers for all eight patterns on the labelled set, judge agreement on 20 hand-scored answers, and a retro that says what changed.
 
@@ -1406,7 +1944,7 @@ Done when (PHASES.md): the metrics table holds measured values, not targets. Jud
 
 **Pseudocode:**
 1. From the learner folder, run the labelled set through each pattern. Save per-question results to a JSON file: answer, citations, calls, searches, latency and triad result.
-2. Compute the Stage 8.1 metrics per pattern. Fill the table with measured values only.
+2. Compute the Stage 10.1 metrics per pattern. Fill the table with measured values only.
 3. Hand-score 20 answers as support or no support. Compare them with the judges' verdicts. Record the agreement.
 4. Quote cost per question as the measured token counts times the current price, for the most expensive pattern.
 5. Write the retro: the measured table against the DESIGN section 2 targets, the design changes, and the ADRs that changed.
@@ -1451,7 +1989,7 @@ Done when (PHASES.md): the metrics table holds measured values, not targets. Jud
 
 **Done when:** the metrics table, the calibration file and the retro all hold measured values, and the learner has named the open items that are still untested.
 
-### Phase 8 end
+### Phase 10 end
 
 **Evidence Ledger prompt:** ask for *Ran & Passed* (the offline suite, the metrics tests and the live CLI run), *Read statically* (the code the live run did not exercise), and *Untested* (anything the live run did not cover, such as latency tails and judge bias beyond the calibration set).
 
@@ -1461,5 +1999,73 @@ Done when (PHASES.md): the metrics table holds measured values, not targets. Jud
 2. What would make you distrust a 90 percent triad pass rate? Hint: DESIGN section 13.2. A same-family judge, and no calibration against hand scores.
 3. What can the labelled set not test? Hint: DESIGN section 13.4. It does not test prompt injection through web text, or whether a supported claim is actually right.
 4. Your p95 for the slowest pattern is 12 s, against a 15 s target. What do you do next? Hint: count the calls on that path (pattern 8 makes five), then cut calls or run the chunk grades in parallel (DESIGN section 11, extra).
+
+</details>
+
+## Appendix: the site's quiz and interview questions
+
+These come from the site page (Section 10). Use them as recall after the stage named in each row. Ask the question first, then reveal the answer.
+
+### Quiz (ten questions)
+
+| # | Question (from the site) | Stage |
+|---|---|---|
+| 1 | Naive top-3 returns three policy chunks for the compliance question. Best fix? | 3.1, 8.3 |
+| 2 | What does a router's selector read when it chooses a tool? | 3.1 |
+| 3 | Which question does a sub-question engine handle worst? | 4.1, 8.3 |
+| 4 | Why give the agent a max-iterations cap? | 8.3 |
+| 5 | Chunk X is rank 0 in dense search only. Chunk Y is rank 1 in both lists. With k = 60, which wins under RRF? | 1.3 |
+| 6 | Why does RRF ignore raw scores? | 1.3 |
+| 7 | Which search finds "ACME 4.25% notes due 2031" most reliably? | 1.2 |
+| 8 | Context relevancy 0.9, faithfulness 0.5, answer relevancy 0.9. What is broken? | 7.1, 9.1 |
+| 9 | Where does an LLM reranker plug into a query engine? | 8.2 |
+| 10 | The 10-K says 1.23, the Q3 call says 1.18. What should the system do? | 7.2, 10.1 |
+
+<details><summary>Answers and why (tutor only)</summary>
+
+1. **Route per source or decompose the question.** The problem is which documents are searched, not how many chunks. Raising k adds noise and competing figures.
+2. **The tools' names and descriptions.** Only the descriptions. Vague or overlapping ones break routing.
+3. **"Find Acme's largest customer, then that customer's credit rating".** The second step needs the first answer, but all sub-questions are written before any retrieval. Use an agent.
+4. **To stop a confused agent looping forever.** A hard step cap, and an explicit abstention at the cap (this design; the site writes a labelled best answer).
+5. **Y.** Two places at rank 1 give 1/61 + 1/61 ≈ 0.033. X alone gives 1/60 ≈ 0.017. Agreement between the two lists beats topping one.
+6. **Cosine similarity and BM25 are on different scales.** Adding them lets BM25 dominate. Ranks are scale-free.
+7. **BM25 keyword search.** Exact identifiers and numbers are its strength and the dense search's blind spot.
+8. **The generator.** Good context with unsupported claims means the generation step is hallucinating. Fix generation, then gate on faithfulness.
+9. **As a node postprocessor, between retrieval and the answer.** In this project the equivalent is `rerank()` called by pattern 10.
+10. **Apply the written source hierarchy, show both values with their periods, flag the decline.** Never choose silently. Policy 2.4 names the 10-K as controlling.
+
+</details>
+
+### Interview questions (twelve)
+
+| # | Question (from the site) | Stage |
+|---|---|---|
+| 1 | What is agentic RAG, and how is it different from naive RAG? | Phase 8 end |
+| 2 | Router, sub-question decomposition, or agent: how do you choose? | 3.1, 4.1, 8.3 |
+| 3 | Why do tool descriptions matter so much, and how do you validate routing? | 3.1 |
+| 4 | What can't a sub-question engine do? | 4.1 |
+| 5 | How do you stop an agentic loop from running forever or making things up? | 8.3 |
+| 6 | Dense versus sparse retrieval: why use both in finance? | 1.2 |
+| 7 | Explain reciprocal rank fusion. Why ranks and not scores? | 1.3 |
+| 8 | Bi-encoder, cross-encoder, LLM reranker: what is the difference? | 8.2 |
+| 9 | Explain the RAG triad and how you would use it to debug. | 7.1 |
+| 10 | Faithfulness is 0.9. Is that good enough for a compliance answer? | 9.1, 7.2 |
+| 11 | Two documents give different numbers for the same metric. What should the system do? | 10.1 |
+| 12 | How would you cut the cost and latency of an agentic RAG system? | 9.2, 8.2 |
+
+<details><summary>Hints (tutor only)</summary>
+
+1. Naive RAG is a fixed retrieve-then-generate step. Agentic RAG puts a model in charge of retrieval: it picks sources, rewrites, checks the evidence and retrieves again if needed. The cost is more calls and less predictable latency.
+2. Use the least autonomy that answers. One source: router. Independent parts: decomposition. Dependent steps, or answers that must be checked: agent with a cap and citation rules.
+3. The selector sees only names and descriptions. Each description should say what is unique about its source. Validate with a labelled set and log the choice.
+4. It writes all sub-questions before retrieving, so it cannot handle a second step that needs the first answer.
+5. A step cap, a citation for every figure, an explicit "insufficient evidence", a cost budget and a logged trajectory. The figure gate adds a second line of defence.
+6. Dense search matches meaning and misses exact identifiers. Sparse search matches exact words and misses synonyms. Finance text has both, so hybrid improves recall.
+7. Each chunk gets the sum of 1/(k + rank) over the lists it appears in, with rank from 0 and k = 60. Raw scores are not comparable, so ranks are used.
+8. A bi-encoder embeds query and chunk separately. A cross-encoder reads both together and gives one score. An LLM reranker ranks a batch in one prompt. A typical stack uses hybrid search for 20 to 50 candidates, then a reranker down to 3 to 5.
+9. Context relevancy judges the retriever. Faithfulness judges the generator against the context. Answer relevancy judges whether the question was answered. Fix the part the low score points at.
+10. No. A score of 0.9 means about one claim in ten has no support, and you do not know which. Require every figure to be supported (the figure gate), and block or escalate otherwise. Pin and calibrate the judge.
+11. Never pick one silently. Apply a written source hierarchy, report both values with their periods, apply the rule to the controlling figure, flag the change, and escalate if a limit is breached. Keep a regression test where the sources disagree.
+12. Route easy questions to plain RAG. Cap agent steps. Use a cheap listwise reranker on a small pool. Keep query rewriting off unless recall needs it. Use metadata filters. Cache. Use a smaller model for selection and reranking.
 
 </details>

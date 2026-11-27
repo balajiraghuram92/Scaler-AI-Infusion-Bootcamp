@@ -1,11 +1,9 @@
-"""Masking: identifiers never reach logs or trace attributes in readable form."""
+"""Masking: identifiers never reach logs or trace attributes in readable form.
+Tracer and runner imports sit inside the tracer test (Phase 3 runner, Phase 7 tracer)."""
 import json
 import logging
 
-from app.eval.resilience import RetryPolicy
-from app.eval.runner import run_cases
 from app.observability.masking import MaskingFilter, mask_applicant_id, mask_text
-from app.observability.tracer import AppInsightsTracer
 from tests.helpers import CLEAN_RATIONALE, build_test_graph, fake_llm, load_fixture_cases, make_meter
 
 
@@ -31,6 +29,10 @@ def test_log_masks_identifiers_before_they_are_written(caplog):
 
 
 def test_tracer_receives_only_the_masked_reference():
+    from app.eval.resilience import RetryPolicy  # Phase 4 module
+    from app.eval.runner import run_cases  # Phase 3 module
+    from app.observability.tracer import AppInsightsTracer  # Phase 7 module
+
     tracer = AppInsightsTracer("test-only-connection-string")
     run_cases(
         load_fixture_cases()[:2], build_test_graph(fake_llm(CLEAN_RATIONALE)),

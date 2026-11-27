@@ -6,6 +6,11 @@ set -euo pipefail
 source "$(dirname "$0")/01-env.sh"
 require_set
 
+if [[ ! -d "${APP_CODE_DIR:-}/app" ]]; then
+  echo "ERROR: APP_CODE_DIR does not point at p15's code/ folder (no app/ folder found). Set it in 01-env.sh or export it." >&2
+  exit 1
+fi
+
 LOGIN_SERVER="$(az acr show --name "$ACR_NAME" --query loginServer -o tsv)"
 az acr login --name "$ACR_NAME"
 

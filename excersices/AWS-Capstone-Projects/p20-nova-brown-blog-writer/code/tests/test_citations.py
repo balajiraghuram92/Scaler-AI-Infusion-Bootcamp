@@ -1,4 +1,4 @@
-"""Citation check: uncited paragraphs fail, unknown ids fail, headings are not body paragraphs."""
+"""Citation check: uncited paragraphs fail, unknown ids fail, headings and diagrams are not body paragraphs. Phase 5."""
 
 from __future__ import annotations
 
@@ -41,6 +41,12 @@ def test_unknown_source_id_fails():
 def test_headings_are_not_body_paragraphs_and_empty_draft_fails():
     assert split_body_paragraphs("# Title\n\nBody [S1].") == ["Body [S1]."]
     assert check_citations("# Title only", IDS).ok is False
+
+
+def test_fenced_diagram_with_blank_lines_is_not_a_body_paragraph():
+    draft = "Claim [S1].\n\n```mermaid\ngraph TD\n\nA-->B\n```\n\nSecond claim [S2]."
+    assert len(split_body_paragraphs(draft)) == 2
+    assert check_citations(draft, IDS).ok is True
 
 
 def test_graph_marks_citation_failed_when_a_paragraph_is_uncited():

@@ -1,0 +1,22 @@
+{
+  "illustrative": true,
+  "label": "Illustrative numbers copied from the site's worked examples (the Coca-Cola briefing in 6.5 and the tech trim in 6.8). The site calls them sample outputs. They are not live market data and not investment advice.",
+  "critic_briefing": {
+    "draft": {"open_price": "78.29", "ttm_revenue_bn": "45.0", "dividend_ps": "1.80"},
+    "sources": {"open_price": "78.37", "ttm_revenue_bn": "46.0", "dividend_ps": "1.84"}
+  },
+  "lats_replay": [
+    "```json\n[{\"positions\": [\"NVDA\", \"MSFT\"], \"percent_each\": 8.0, \"rationale\": \"two largest tech names\"}, {\"positions\": [\"NVDA\", \"AMD\"], \"percent_each\": 5.0, \"rationale\": \"smaller slice, semis only\"}]\n```",
+    "Slippage is 21 bps and exposure falls to 33.6 percent. The pace is fine but the names are concentrated.\nSCORE: 4",
+    "A smaller slice means lower slippage, but the exposure drop is only 4 points.\nSCORE: 5",
+    "The two-name trim fell short of the target.\nLESSON: When a two-name trim falls short of the target exposure reduction, increase the per-name trim or add a third name.",
+    "```json\n[{\"positions\": [\"AAPL\", \"MSFT\"], \"percent_each\": 3.0, \"rationale\": \"mega-cap shave\"}, {\"positions\": [\"AAPL\", \"GOOGL\"], \"percent_each\": 3.0, \"rationale\": \"different pair, same size\"}]\n```",
+    "SCORE: 4",
+    "SCORE: 2",
+    "LESSON: When a trim leaves exposure above target, add a slippage buffer before sizing the next child order.",
+    "```json\n[{\"positions\": [\"NVDA\", \"MSFT\"], \"percent_each\": 1.75, \"rationale\": \"finish the gap with a smaller slice\"}, {\"positions\": [\"AMD\", \"INTC\"], \"percent_each\": 1.75, \"rationale\": \"second semis pair\"}]\n```",
+    "SCORE: 5",
+    "SCORE: 4",
+    "LESSON: When the gap to target is small, split the last trim across two names to limit slippage."
+  ]
+}

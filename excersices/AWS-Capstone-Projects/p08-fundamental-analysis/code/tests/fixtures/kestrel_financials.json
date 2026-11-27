@@ -16,7 +16,12 @@
       "total_equity": "1000.00",
       "total_debt": "400.00",
       "cash": "150.00",
-      "free_cash_flow": "90.00"
+      "free_cash_flow": "90.00",
+      "total_assets": "1800.00",
+      "current_assets": "560.00",
+      "current_liabilities": "320.00",
+      "inventory": "140.00",
+      "dividends_paid": "30.00"
     },
     {
       "fiscal_year": 2024,
@@ -30,7 +35,12 @@
       "total_equity": "1050.00",
       "total_debt": "380.00",
       "cash": "170.00",
-      "free_cash_flow": "110.00"
+      "free_cash_flow": "110.00",
+      "total_assets": "1900.00",
+      "current_assets": "580.00",
+      "current_liabilities": "310.00",
+      "inventory": "145.00",
+      "dividends_paid": "35.00"
     },
     {
       "fiscal_year": 2025,
@@ -44,12 +54,64 @@
       "total_equity": "1100.00",
       "total_debt": "360.00",
       "cash": "190.00",
-      "free_cash_flow": "130.00"
+      "free_cash_flow": "130.00",
+      "total_assets": "2000.00",
+      "current_assets": "600.00",
+      "current_liabilities": "300.00",
+      "inventory": "150.00",
+      "dividends_paid": "40.00"
     }
   ],
   "market": {
     "as_of": "2025-12-31",
     "share_price": "30.00",
-    "shares_outstanding": "100.00"
-  }
+    "shares_outstanding": "100.00",
+    "eps_forward": "1.80"
+  },
+  "peers": {
+    "name": "Peer average (FICTIONAL)",
+    "pe": "15.00",
+    "forward_pe": "16.00",
+    "ev_ebitda": "9.00",
+    "pb": "2.00",
+    "ps": "2.00"
+  },
+  "news": [
+    {
+      "title": "Kestrel beats estimates as record orders surge",
+      "publisher": "Fictional Wire",
+      "published_at": "2025-12-20",
+      "url": "https://example.invalid/kcmp/1"
+    },
+    {
+      "title": "Analysts upgrade Kestrel on strong margins",
+      "publisher": "Fictional Wire",
+      "published_at": "2025-12-18",
+      "url": "https://example.invalid/kcmp/2"
+    },
+    {
+      "title": "Kestrel plant faces probe over supply delays",
+      "publisher": "Fictional Daily",
+      "published_at": "2025-12-15",
+      "url": "https://example.invalid/kcmp/3"
+    },
+    {
+      "title": "Kestrel redefines the premium components market",
+      "publisher": "Fictional Daily",
+      "published_at": "2025-12-10",
+      "url": "https://example.invalid/kcmp/4"
+    },
+    {
+      "title": "Kestrel opens a new test lab in Pune",
+      "publisher": "Fictional Wire",
+      "published_at": "2025-12-05",
+      "url": "https://example.invalid/kcmp/5"
+    },
+    {
+      "title": "Regulator fine of 5 million for late filing",
+      "publisher": "Fictional Daily",
+      "published_at": "2025-11-19",
+      "url": "https://example.invalid/kcmp/6"
+    }
+  ]
 }

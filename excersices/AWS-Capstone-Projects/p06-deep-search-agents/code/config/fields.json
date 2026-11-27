@@ -1,0 +1,15 @@
+{
+  "_note": "Freshness half-life in days, per check key (the planner's key field). A claim older than two half-lives is stale. Values follow the course's table (Module 5). Unknown keys use default_half_life_days.",
+  "default_half_life_days": 365,
+  "half_life_days": {
+    "licence_status": 365,
+    "ceo": 365,
+    "funding": 365,
+    "fee_rate": 180,
+    "merchant_sentiment": 180,
+    "uptime": 90,
+    "security_incident": 730,
+    "headquarters": 1825,
+    "founding_year": 36500
+  }
+}

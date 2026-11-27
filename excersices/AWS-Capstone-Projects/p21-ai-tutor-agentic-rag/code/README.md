@@ -1,85 +1,123 @@
 # p21 AI tutor with agentic RAG (code)
 
-An AI tutor that answers from markdown lessons, cites the file and section it used, searches again at most once when the first results are weak, and says "I do not know" when the lessons do not answer. Notes and chat threads are private to each user.
+Two parts in one package. **Status: written, not run.** Design: `../docs/DESIGN.md`. Phases: `../docs/PHASES.md`. Decisions: `../docs/adr/`.
 
-**Status:** written, not run. Design and phase plan: `../docs/DESIGN.md` and `../docs/PHASES.md`. Decisions: `../docs/adr/`.
+- **Docs tutor (site scope, the main build).** Answers questions about PEFT/LoRA, TRL and the OpenAI Agents SDK from their docs. Uses a pipeline that builds a knowledge base, a hybrid search tool (vector plus BM25, RRF, source filter, token budget), a read-only KB shell, and a streamed API with URL citations. Modules: `app/docs_config.py`, `app/pipeline/`, `app/search/`, `app/kbshell/`, `app/agent/`, `app/site_api.py`, `ask.py`.
+- **Lesson-corpus tutor (extension).** Answers from the learner's own lesson files and private notes, with a grade and a citation check. Modules: `app/core/`, `app/ingest/`, `app/retrieval/`, `app/graph/`, `app/stream.py`, `app/api.py` (the `/tutor/*` routes). Reuse it for your own website.
+
+Both use Azure AI Foundry (Claude Haiku for chat, Azure OpenAI for embeddings) through LangChain classes, and PostgreSQL with pgvector.
 
 ## Layout
 
 | Path | What it holds |
 |---|---|
-| `app/core/llminfo.py` | `get_llm()` (Claude Haiku on Azure AI Foundry) and `get_embeddings()` (Azure OpenAI). Raise `ValueError` when config is missing. |
-| `app/core/config.py` | `load_settings()` from env: `DATABASE_URL`, `TUTOR_CORPUS_DIR`, `TUTOR_EMBED_DIM`, `TUTOR_LLM_TIMEOUT_S` |
-| `app/ingest/chunk.py` | Heading-aware markdown chunks with word overlap (pure Python) |
-| `app/ingest/ingest.py` | Chunk, embed and store a folder of lessons or one user's note |
-| `app/retrieval/` | `text.py` (tokens, coverage), `store.py` (store protocol and in-memory store), `hybrid.py` (keyword plus vector, RRF), `pg_store.py` (pgvector) |
-| `app/graph/` | `state.py`, `nodes.py` (route, search, grade, rewrite, refuse), `answer.py` (answer, cite_check), `tutor.py` (graph assembly, thread scoping) |
-| `app/stream.py` | SSE turn streaming: `step`, `answer`, `error` events; one lock per thread |
-| `app/api.py` | FastAPI: `/tutor/chat` (SSE), `/tutor/notes`, `/tutor/threads/{id}`, `/health`. `X-User-Id` header required. |
-| `tests/test_acceptance.py` | The six acceptance tests, on the real graph with a scripted chat model |
-| `tests/helpers.py` | Scripted chat model, graph builder, note helper |
-| `tests/fixtures/corpus/` | Six FICTIONAL lesson files, each labelled as fictional |
-| `tests/fixtures/eval_questions.json` | 15 FICTIONAL gold questions: question, expected file, expected section |
-| `tests/test_eval_fixture.py` | Checks that each gold pair is a real section of the corpus |
+| `app/docs_config.py` | SOURCES (three docs sources), paths, chunk size, retrieval and shell limits. The only place a source is listed. |
+| `app/pipeline/clean.py` | Cleaning (licence comments, doc tags, noise lines outside fences), page title, public URL |
+| `app/pipeline/chunking.py` | Heading-aware chunks with token packing; code blocks never cut; `search_text` header |
+| `app/pipeline/corpus.py` | Step 2: documents.jsonl and chunks.jsonl (rerunnable) |
+| `app/pipeline/kb.py` | Step 3: `raw/` (frontmatter), `generated/` (manifest, headings, symbols) |
+| `app/pipeline/wiki.py` | Step 3: `wiki/` index, one LLM overview per source, topic pages |
+| `app/pipeline/index.py` | Step 4: embed `search_text` in batches, upsert, delete stale rows |
+| `app/search/doc_index.py` | `IndexRow`, the `DocIndex` protocol, `MemoryDocIndex` (tests) |
+| `app/search/pg_docs.py` | `PgDocIndex`, the pgvector table `doc_chunks` (written, not run) |
+| `app/search/bm25.py` | BM25 keyword scores, source filter before ranking |
+| `app/search/fusion.py` | RRF (k = 60) and the token budget |
+| `app/search/retrieve.py` | `DocRetriever.search(query, sources)` |
+| `app/kbshell/guard.py` | Allow-list, options, path jail, `-m` and `-maxdepth` rules (ADR-005) |
+| `app/kbshell/run.py` | `execute_command`: `shell=False`, 8 s timeout, 12,000-character cap |
+| `app/agent/prompts.py` | System prompt: six sections, sources listed per turn |
+| `app/agent/tools.py` | `retrieve_tutor_context` and `run_kb_command` (`content_and_artifact`) |
+| `app/agent/agent.py` | `create_agent` with `dynamic_prompt` and `ToolCallLimitMiddleware` (ADR-004) |
+| `app/agent/events.py` | `stream_turn`: tool-call, tool-result, text-delta, sources, finish |
+| `app/agent/site.py` | `build_site_state` (injected parts) and `load_site_from_env` (fails fast) |
+| `app/site_api.py` | `GET /api/tools`, `POST /api/chat` (SSE). Included by `app/api.py`. |
+| `ask.py` | Terminal client: prints every step, the answer and the sources |
+| `app/core/llminfo.py` | `get_llm(max_tokens)` and `get_embeddings(dimensions)`; fail fast |
+| `app/ingest/chunk.py` | Lesson extension: heading-aware chunks with word overlap; fence-safe (fixed 27 Nov) |
+| `app/graph/answer.py` | Lesson extension: answer and citation check; `<retrieved>` escaping (fixed 27 Nov) |
+| `tests/fixtures/docs/` | FICTIONAL docs pages for the docs tutor, plus `eval_docs.json` (10 queries) |
+| `tests/fixtures/corpus/` | FICTIONAL lesson files for the extension |
 
-## Offline tests (no network, no `.env` needed)
+## Offline tests (no network, no `.env`)
 
-Needs Python 3.11 or newer (`asyncio.timeout` in `app/stream.py`).
+Needs Python 3.11 or newer.
 
 ```bash
 cd code
-python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-pytest
+pytest -q
 ```
 
-What is covered: the six acceptance tests, and the eval fixture check (every gold question points at a real corpus section). Unit tests for the chunker, RRF, owner filter, config and API are planned in `docs/PHASES.md` and are not written yet.
+Five commands to a green run. Offline tests use a scripted chat model (`tests/helpers_docs.py`) and deterministic fake embeddings. Two tests in `test_kb_shell.py` run `grep`, `cat`, `sed` and `wc`; none needs `rg`.
 
-## Live run (after Azure and PostgreSQL are set up)
+Test files by phase: `test_docs_chunking` (S2), `test_kb_build` (S3, S4 index), `test_retrieval` (S4), `test_kb_shell` (S5), `test_docs_agent` (S6), `test_site_acceptance` (S7, the six site tests), `test_site_api` (S7), `test_extension_fixes`, `test_acceptance` and `test_eval_fixture` (extension).
+
+## Live run (after the pipeline is run and Azure is set up)
 
 ```bash
-cp .env.example .env          # fill in the values; never commit .env
-# PostgreSQL 18 with pgvector on port 5433, database "tutor"
+cp .env.example .env            # fill in the values; never commit .env
+# Pipeline (network and Azure needed). Run from code/.
+#   1. git sparse checkout of each source's docs folder into data/docs/<source>/ (stage S8.1)
+python -c "from app.pipeline.corpus import build_corpus; print(build_corpus())"
+python -c "from app.pipeline.kb import build_kb; from app.pipeline.corpus import read_documents; print(build_kb(read_documents()))"
+python -c "from app.pipeline.corpus import read_documents; from app.pipeline.kb import build_kb; from app.pipeline.wiki import write_wiki; from app.core.llminfo import get_llm; d=read_documents(); build_kb(d); write_wiki(d, get_llm())"
+python -c "from app.pipeline.corpus import chunk_documents, read_documents; from app.pipeline.index import index_chunks; from app.core.llminfo import get_embeddings; from app.search.pg_docs import PgDocIndex; from sqlalchemy import create_engine; import os; i=PgDocIndex(create_engine(os.environ['DATABASE_URL']), 768); i.ensure_schema(); print(index_chunks(chunk_documents(read_documents()), get_embeddings(768), i))"
+# Ask from the terminal (prints every step)
+python ask.py "How do I choose the LoRA rank and alpha in PEFT?" --sources peft
+# Web API
 uvicorn app.api:app --reload --port 8001
-curl -N -H "X-User-Id: user-a" -H "Content-Type: application/json" \
-     -d '{"message": "What is the batch size?"}' http://localhost:8001/tutor/chat
+curl -N -H "Content-Type: application/json" -d '{"message": "What is a handoff?", "sources": ["openai_agents"]}' http://localhost:8001/api/chat
 ```
 
-Startup ingests the corpus folder into `tutor_chunks`. A missing variable stops the process with a message that names it.
+The pipeline commands above are shown inline for the learner. Stage S8.2 turns them into a short script the learner writes. The `DATABASE_URL` used here must point at PostgreSQL 18 with pgvector.
+
+The lesson extension's live steps (its own `/tutor/*` routes) are in the extension section of `../docs/STAGES.md`.
 
 ## Verify on first install
 
-Nothing has been run. These import paths and parameter names were checked from memory when the code was written. Check them on the first `pytest` run:
+Nothing has been run. These names were written from memory or from the site's code. Check each one on the first `pytest` run or the first live run:
 
-- `langgraph.checkpoint.base`, `langgraph.checkpoint.memory` (`MemorySaver`) and `langgraph.graph` (`StateGraph`, `START`, `END`) import from the installed `langgraph`.
-- `langchain_core.embeddings.DeterministicFakeEmbedding` and `langchain_core.language_models.fake_chat_models.FakeListChatModel` import.
-- `langchain_anthropic.ChatAnthropic` accepts `api_key=` and `base_url=`, and `langchain_openai.AzureOpenAIEmbeddings` accepts `dimensions=`. Only the live run (`app/core/llminfo.py` via `app/api.py`) uses them.
+1. `langchain.agents.create_agent`, `langchain.agents.middleware` (`ModelRequest`, `ToolCallLimitMiddleware` with `tool_name=` and `run_limit=`, `dynamic_prompt`), `langchain.tools` (`ToolRuntime`, `tool`). Check the installed version's names and the `request.runtime.context` attribute.
+2. `tests/helpers_docs.py`: a `GenericFakeChatModel` subclass that overrides `_generate`, `_stream` and `bind_tools`. Check that `create_agent` accepts it, and that `AIMessageChunk(tool_calls=...)` gives the agent a tool call in the `updates` stream. If the tool calls are lost, the scripted tests fail with "no tool-call events".
+3. `ToolRuntime[TutorContext]` injection inside a closure in `app/agent/tools.py`.
+4. `ToolCallLimitMiddleware`: the ninth `run_kb_command` gets an error result that mentions a limit (`test_kb_command_calls_are_capped_per_question` looks for the word "limit").
+5. `langchain_core` fake and message imports: `GenericFakeChatModel`, `DeterministicFakeEmbedding`, `ChatGenerationChunk`, `AIMessageChunk`.
+6. `app/search/pg_docs.py`: `= ANY(:sources)` with a Python list through psycopg; `CAST(:vec AS vector)`; the `vector` extension is installed.
+7. `rg` is installed if the `rg` forms are used at run time (`brew install ripgrep` or `apt install ripgrep`). Without it, the runner returns the "not installed" message.
+8. `pathlib.Path.is_relative_to` (Python 3.9+) and `asyncio.timeout` in the lesson `stream.py` (3.11+).
+
+## Fix pass (27 Nov 2026)
+
+- Scope: added the scope table (60 rows) to `docs/DESIGN.md`; made the docs tutor the main build (Part A); kept the lesson tutor as Part B.
+- Added `app/docs_config.py` (one source list and limits, with site values).
+- Added `app/pipeline/` (clean, chunking, corpus, kb, wiki, index).
+- Added `app/search/` (doc_index, bm25, fusion, retrieve, pg_docs).
+- Added `app/kbshell/` (guard with the allow-list and path jail, run with `shell=False`).
+- Added `app/agent/` (prompts, tools, agent with `create_agent`, events, site wiring).
+- Added `app/site_api.py` (`/api/tools`, `/api/chat` SSE with 422 checks) and included it in `app/api.py`; the lifespan sets `app.state.site`.
+- Added `ask.py` (terminal client; `format_event` is tested).
+- Fixed the audit bug: `app/ingest/chunk.py` now keeps `#` lines inside code fences and never splits a fence (test: `test_extension_fixes.py`).
+- Fixed the audit bug: `app/graph/answer.py` `_escape_block` stops note text from closing `<retrieved>` (test: `test_extension_fixes.py`).
+- Import order: `tests/helpers.py` imports app modules inside its functions, so a phase test collects without later phases.
+- Added the six site acceptance tests (`tests/test_site_acceptance.py`), with their mechanics checked offline.
+- Added ADR-004 (create_agent), ADR-005 (KB shell allow-list), ADR-006 (BM25 and RRF); extended ADR-001 and ADR-002 for the site swaps.
+- Added `langchain>=1.0` to `requirements.txt`.
+- Rewrote `docs/PHASES.md` (S1 to S9, E1 to E9) and `docs/STAGES.md` (site stages with 13 blocks; extension phase-end blocks wrapped).
+- Not written, by rule: the git download step, the chat page (`frontend/`), the live evaluation, and the demo recording. Each has a stage and a design row.
 
 ## Known gaps (stated, not hidden)
 
-- **Threads are in memory** (`MemorySaver`, one process). Restart loses chat history, and two worker processes or replicas do not share threads. Postgres checkpointer is a phase 9 item (DESIGN section 12, item 1).
-- **No token streaming.** The SSE stream sends `step` events and one `answer` event.
-- **`X-User-Id` is trusted.** Anyone who sets it can act as that user. Use only on a private network or behind the site's login.
-- **Ingest runs on every start** and re-embeds the corpus. Fine for six files, not for thousands.
-- **Grading is by keyword coverage**, so a paraphrase with no shared words goes "weak" (ADR-003).
-- **Re-uploading a note keeps its old chunks** (DESIGN section 12, item 10).
-- **The timeout does not stop a running provider call**, because the LLM calls block (DESIGN section 12, item 11).
-- **Eval set is 15 gold questions only.** The 5 unanswerable questions are still to write (DESIGN section 12, item 8).
+- **Docs tutor threads** are in memory (`InMemorySaver`). A restart loses history. Postgres checkpointer: extension phase E9.
+- **No citation check on the docs tutor.** Citations come from tool artifacts; the wording of an answer is not compared with them. Open item A12.1 in DESIGN.
+- **Thread ids are not owned.** The server issues ids with uuid4; a client that sends its own id can read that thread.
+- **Token streaming** is per model turn, not per token, in the offline fake; the live model streams tokens.
+- **Module size.** `app/kbshell/guard.py` (188 lines) and `app/pipeline/chunking.py` (161 lines) are above the 150-line guideline. Next pass: move the option parsing into `kbshell/options.py`, and the unit-by-unit packing into `pipeline/packing.py`.
+- **Extension (lesson tutor):** the planned unit tests for the chunker, RRF, config and API are still not written (DESIGN Part B, section 12 item 9). Re-upload keeps old chunks (section 12 item 10). The timeout does not stop a running provider call (section 12 item 11). Five unanswerable questions not written (section 12 item 8).
+- **Latency and cost** are not measured. Stage S9 measures them.
+- **BM25 on the real corpus** is in memory; about 1,100 chunks is fine, more needs a search service (ADR-006).
 
-## Review pass (26 Nov 2026)
+## Open items for the lead
 
-Static read only. Nothing was run.
-
-- Added `tests/fixtures/eval_questions.json` (15 fictional gold questions) and `tests/test_eval_fixture.py` (each gold pair must be a corpus section).
-- `docs/PHASES.md`: four phase-end interview questions at the end. Phase 8 says the 5 unanswerable questions are still to write.
-- Threads in memory: stated as a limit in `docs/DESIGN.md` sections 2, 7 and 9, in this README, and as a comment in `app/graph/tutor.py`.
-- `docs/DESIGN.md`: `GET /tutor/notes` returns `{"notes": [...]}`; `regen_count` runs 0 to 2 (note added under section 6); `chunk_id` includes the owner prefix; edge routers are in `nodes.py` and `answer.py`; section 10 says what is written; "(target)" removed from the 50 KB note limit, which the API enforces.
-- `docs/adr/ADR-002`: graph wiring is `build_tutor_graph(deps)`. `docs/adr/ADR-001`: thread store is in memory in v1.
-- README: Python 3.11 requirement, first-install checks, layout rows, known gaps.
-
-**Open issues** (DESIGN.md section 12, items 8 to 11):
-- Five unanswerable questions not written (phase 8).
-- Planned unit tests not written: chunker, RRF and owner filter, config, API.
-- Re-upload keeps old chunks.
-- The timeout does not stop the blocking LLM call.
-- AGENTS.md asks for four interview questions per phase. Only the project set of four is written, as the known-issues list asked.
+- Stage S8 (live pipeline) and S9 (live gate) need the learner's Azure and PostgreSQL. Nothing live has run.
+- `data/` is generated output; add it to `.gitignore` at the repo level (not created here; the lead decides the ignore rules).

@@ -57,3 +57,89 @@ The message is "Which items are low?". Each step names the file that does the wo
 **Where the time goes (estimate, measure it in p15 Phase 7):** the two model calls (steps 5 and 10) dominate. The database query (step 8) is a few milliseconds on a warm connection. Cold start adds seconds if the container has scaled to zero.
 
 **Where a write could happen, and does not:** no tool in step 7 writes. `draft_reorder` builds a dict in step 7 and returns it. Nothing is stored.
+
+## Part 3: the site's AWS services, and the Azure equivalent in p15
+
+The site (Project 16, part 1) explains each AWS service by its job. This project uses Azure, so each row names the Azure service that does the same job. The Azure names come from the site's own "Azure calls it" lines where it has them. The design choices are in [p15's DESIGN, course mapping](../../p15-inventory-start-here/docs/DESIGN.md#course-aws-to-azure-mapping) and [ADR-002](adr/ADR-002-azure-and-claude-instead-of-aws-and-openai.md). Nothing here is deployed by p16. Deploys are p17 and p18.
+
+| Site service (AWS) | Its job on the site | Azure equivalent in p15 |
+|---|---|---|
+| Region and Availability Zones | Puts the stack in one region, across two zones | An Azure region with availability zones |
+| VPC, subnets, internet gateway, route table | A private network with public and private address ranges | Azure Virtual Network (VNet) |
+| Security groups | A firewall on each resource, allowing one hop from the one before it | Network security groups, plus the Container Apps ingress setting (internal or external) |
+| ECR | A private store for container images | Azure Container Registry (ACR) |
+| ECS on Fargate | Runs the containers without you managing servers | Azure Container Apps (see p15 ADR-003) |
+| Application Load Balancer | The one public entry point, with health checks | Container Apps external ingress |
+| Cloud Map private DNS | A private name (`backend`) for the backend's changing addresses | The internal address of a Container App with internal ingress |
+| EFS and access point | A disk that outlives containers | An Azure Files share linked to the Container Apps environment. p15 stores data in PostgreSQL instead (p15 ADR-001), so the database needs no shared disk |
+| SSM Parameter Store | Encrypted secrets handed to containers at start-up | Container Apps secrets, or Azure Key Vault |
+| IAM roles | Permissions a service wears, with no password | Managed identity |
+| CloudWatch Logs | Everything the containers print | Log Analytics |
+| CloudFormation | A template that builds and deletes a stack | A resource group, with ARM or Bicep templates |
+| OpenAI `gpt-4o-mini` | The language model that picks tools | Claude Haiku through `get_llm` in `code/app/core/llminfo.py` (ADR-002) |
+
+**Concept notes from the site, and where p15 shows them:**
+
+- **Why split frontend from backend.** The site gives three reasons: security (the backend holds the keys and the database), replaceable front doors (a second client can reuse the backend), and independent sizing. Find where p15 keeps its key and database in `api.py` and `db/session.py`, and where the Gradio page calls the backend in `ui.py`.
+- **The `@tool` docstring is part of the prompt.** The model reads each tool's name, types and docstring. A vague docstring makes the model pick the wrong tool. Read the docstrings in p15's `code/app/agent/tools.py` and ask: would a model choose the right tool from this text alone?
+- **Stateless backend.** The site's backend remembers nothing between requests. The client sends the history each time. Check in `ui.py` and `api.py` whether p15 does the same, and say which file you based that on.
+
+## Part 4: check your understanding (the site's 8 questions)
+
+Answer each one in your own words first. Each answer stays hidden until you open it.
+
+1. The backend task crashes and the platform starts a new one. Are the products still in the database? Why?
+
+   <details><summary>Answer</summary>
+
+   Yes. The data is not in the container. p15 keeps it in PostgreSQL, a separate service (p15 ADR-001). The site keeps it on an EFS disk that the container mounts. Containers come and go; the data store stays.
+   </details>
+
+2. A learner runs `curl` to the backend's private name from a laptop and it fails. Why?
+
+   <details><summary>Answer</summary>
+
+   The private name resolves only inside the network. The backend also accepts traffic only from the frontend. This is intended. The site's `/health` check needs no API key, but it is still unreachable from outside.
+   </details>
+
+3. Which identity lets the platform read a secret before your Python code starts?
+
+   <details><summary>Answer</summary>
+
+   The platform's own identity, which pulls the image, writes logs and reads secrets. The site calls it the execution role. On Azure it is the Container Apps managed identity. The identity your running code wears is a separate one.
+   </details>
+
+4. The agent replies "Reorder 55 units of SKU002". About how many model calls did that take?
+
+   <details><summary>Answer</summary>
+
+   Three by the site's count: one call asks for the inventory tool, one asks for the calculator, and one writes the answer. The site's limit of 6 is a safety cap, not the count. p15's count can differ. Read its `graph.py` to check.
+   </details>
+
+5. Both services are set to zero running containers overnight. What are you still paying for?
+
+   <details><summary>Answer</summary>
+
+   The entry point and its addresses, plus the DNS zone. On the site this is about $1 a day for the load balancer. Stopping the containers turns off the engine, not the parking spot. Deleting the whole stack stops that too.
+   </details>
+
+6. A learner on an M3 MacBook skips the platform flag when building the image. What do they see?
+
+   <details><summary>Answer</summary>
+
+   The build works on the Mac, but the cloud runs x86 processors. The task starts and then stops with `exec format error`. The site's fix is `--platform linux/amd64`.
+   </details>
+
+7. Fifty store managers update stock at the same time. What is the first thing to change?
+
+   <details><summary>Answer</summary>
+
+   The single-file SQLite database, which allows one writer at a time and is slow over a network disk. Move to a database server. p15 already uses PostgreSQL, so only the database layer changes.
+   </details>
+
+8. Why does the backend check an API key if the network already blocks the internet?
+
+   <details><summary>Answer</summary>
+
+   Defence in depth. If a network rule is misconfigured one day, the key still blocks strangers. Each layer is independent, so one mistake does not become a breach.
+   </details>

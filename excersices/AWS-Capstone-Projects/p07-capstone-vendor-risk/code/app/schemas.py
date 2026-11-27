@@ -91,6 +91,7 @@ class RiskReview(BaseModel):
     checks: list[VendorCheck] = Field(default_factory=list)
     questionnaire: list[QuestionnaireItem] = Field(default_factory=list)
     risk_level: Literal["low", "medium", "high"]
+    outcome: Literal["BLOCKED", "CONDITIONAL", "READY"] | None = None  # site brief outcome; None on the v1 path (ADR-005)
     needs_human_approval: bool
     approval_status: Literal["pending", "approved", "rejected"] = "pending"
     reviewer_id: str | None = None

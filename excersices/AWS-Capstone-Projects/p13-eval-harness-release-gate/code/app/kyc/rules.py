@@ -1,6 +1,7 @@
 """Deterministic KYC rule checks. Pure Python: no LLM, no network."""
 import difflib
 import re
+import unicodedata
 from datetime import date
 from typing import Any
 
@@ -11,8 +12,13 @@ FUZZY_SANCTIONS_RATIO = 0.88
 
 
 def normalize_text(value: str) -> str:
-    """Lowercase, turn punctuation into spaces, collapse whitespace."""
-    return re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
+    """Fold accents to their base letters, lowercase, turn punctuation into spaces, collapse whitespace.
+
+    NFKD splits "é" into "e" plus a combining accent; the ASCII encode then drops the accent.
+    Without this step the regex turns "é" into a space, so "José" and "Jose" stop matching.
+    """
+    folded = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^a-z0-9]+", " ", folded.lower()).strip()
 
 
 def age_on(dob: date, as_of: date) -> int:

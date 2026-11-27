@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from app.errors import GuardError
 
-# Names the agent may never read or write. Checked on every part of a path.
+# Names the agent may never read, list, grep or write. Checked on every part of a path.
 DENY_NAME = re.compile(
-    r"^(\.env(\..+)?|\.git|.*\.(pem|key|p12|pfx)|id_(rsa|ed25519)(\.pub)?"
+    r"^(\.env(\..+)?|\.git|\.ssh|\.aws|.*\.(pem|key|p12|pfx)|id_(rsa|ed25519)(\.pub)?"
     r"|.*(secret|credential|password|token|api[ _-]?key).*)$",
     re.IGNORECASE,
 )
@@ -23,6 +23,15 @@ def check_denied(parts: tuple[str, ...]) -> None:
         # Windows drops trailing dots and spaces, so ".env." is written as ".env". Match without them.
         if DENY_NAME.match(part.rstrip(" .")):
             raise GuardError(f"name is on the denylist: {part}")
+
+
+def is_hidden(rel: str) -> bool:
+    """True when a relative path has a denied name in any part. Used to filter command output."""
+    try:
+        check_denied(PurePosixPath(rel).parts)
+    except GuardError:
+        return True
+    return False
 
 
 class Workspace:

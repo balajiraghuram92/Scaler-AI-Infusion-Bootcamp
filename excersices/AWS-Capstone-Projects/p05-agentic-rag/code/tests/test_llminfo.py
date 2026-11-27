@@ -15,6 +15,8 @@ CONFIG_NAMES = [
     "AZURE_API_KEY",
     "AZURE_OPENAI_ENDPOINT",
     "AZURE_OPENAI_EMBED_DEPLOYMENT",
+    "OLLAMA_FAST_MODEL",
+    "AZURE_HAIKU_FAST_MODEL_NAME",
 ]
 
 
@@ -73,6 +75,25 @@ def test_azure_provider_builds_a_chat_anthropic_model(monkeypatch):
     llm = llminfo.get_llm()
 
     assert isinstance(llm, ChatAnthropic)
+
+
+def test_fast_model_needs_its_own_variable_named_in_the_error(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://localhost:11434")
+    monkeypatch.setenv("OLLAMA_MODEL", "example-main")
+
+    with pytest.raises(ValueError, match="OLLAMA_FAST_MODEL"):
+        llminfo.get_fast_llm()
+
+
+def test_fast_model_is_built_from_its_own_variable(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://localhost:11434")
+    monkeypatch.setenv("OLLAMA_MODEL", "example-main")
+    monkeypatch.setenv("OLLAMA_FAST_MODEL", "example-fast")
+
+    assert llminfo.get_llm().model == "example-main"
+    assert llminfo.get_fast_llm().model == "example-fast"
 
 
 def test_embeddings_need_their_config_and_a_positive_dimension():

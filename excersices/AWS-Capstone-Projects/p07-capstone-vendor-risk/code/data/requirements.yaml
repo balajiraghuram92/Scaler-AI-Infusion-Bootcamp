@@ -1,0 +1,83 @@
+# FICTIONAL requirement rules for the Nimbu Mart data pack. One entry per clause. Edit the YAML, then add a rule
+# function in app/site/rules.py only when no existing rule type fits. Tiers: T1 public, T2 internal, T3 customer data.
+requirements:
+  - clause: SEC-4.2
+    title: Independent security assurance
+    text: SOC 2 Type II report or ISO/IEC 27001 certificate, no older than 12 months.
+    rule: certification_valid
+    params:
+      certs:
+        - {status_field: cert.soc2_type2.status, date_field: cert.soc2_type2.report_date, max_age_months: 12}
+        - {status_field: cert.iso27001.status}
+    severity: blocking
+    tiers: [T2, T3]
+  - clause: SEC-7.1
+    title: Single sign-on
+    text: Single sign-on for employee accounts.
+    rule: value_known
+    params: {field: sso.supported, pass_value: "yes"}
+    severity: advisory
+    tiers: [T3]
+  - clause: SEC-9.3
+    title: Security incidents
+    text: Incidents in the last 24 months have a published post-mortem.
+    rule: no_unresolved_incident
+    params: {months: 24, none_field: incident.none_reported}
+    severity: blocking
+    tiers: [T2, T3]
+  - clause: SEC-9.4
+    title: Disclosure source
+    text: Incident status comes from the vendor's own published disclosure.
+    rule: value_known
+    params: {field: incident.disclosure_policy, pass_value: "yes"}
+    severity: advisory
+    tiers: [T2, T3]
+  - clause: DP-2.2
+    title: Data processing agreement
+    text: Data Processing Agreement with a DPDP Act addendum.
+    rule: value_known
+    params: {field: dpa.available, pass_value: "yes"}
+    severity: blocking
+    tiers: [T3]
+  - clause: DP-3.1
+    title: India residency
+    text: Customer data stored in India, available today.
+    rule: region_includes
+    params: {region: India, available_field: data_storage.available, planned_field: data_storage.planned}
+    severity: blocking
+    tiers: [T3]
+  - clause: DP-4.1
+    title: Sub-processors
+    text: Published list of sub-processors.
+    rule: list_disclosed
+    params: {field: subprocessors.list, missing_value: "not published"}
+    severity: blocking
+    tiers: [T3]
+  - clause: DP-5.4
+    title: Deletion
+    text: Customer data deleted within 30 days of contract end.
+    rule: retention_within
+    params: {field: retention.customer_data_days, max_days: 30}
+    severity: blocking
+    tiers: [T3]
+  - clause: AI-2.1
+    title: No training on our data
+    text: No training on Nimbu Mart content by default.
+    rule: enum_verdict
+    params: {field: ai.training_default, pass_values: ["no"], fail_values: ["yes"]}
+    severity: blocking
+    tiers: [T2, T3]
+  - clause: AI-3.4
+    title: Model providers
+    text: Any third-party model provider is named and reviewed.
+    rule: enum_verdict
+    params: {field: subprocessors.model_provider, pass_values: ["none"], fail_values: []}
+    severity: blocking
+    tiers: [T3]
+  - clause: PROC-1.1
+    title: Vendor listing
+    text: Vendor is listed for the requested tier on the restricted list.
+    rule: approved_for_tier
+    params: {field: vendor_list.listing}
+    severity: blocking
+    tiers: [T2, T3]

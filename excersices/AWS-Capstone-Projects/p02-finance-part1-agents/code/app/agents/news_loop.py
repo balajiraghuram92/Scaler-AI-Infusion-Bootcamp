@@ -1,12 +1,17 @@
-"""Evaluator-optimizer news loop: writer drafts, evaluator scores a rubric, writer revises. At most 3 writer rounds."""
+"""Evaluator-optimizer news loop: writer drafts, code checks the sources, evaluator scores a rubric, writer revises.
 
+At most 3 writer rounds. The code check (window, allowed source, cited id) runs first and never calls the model.
+"""
+
+import datetime
 from typing import Literal
 
 from langchain_core.runnables import Runnable
 
 from app.core.llm_calls import InvalidReply, ask_json
+from app.finance.news_rules import check_news_draft
 from app.finance.prompts import evaluator_prompt, format_ratios, news_block, writer_prompt
-from app.finance.schemas import NewsDraft, RubricVerdict
+from app.finance.schemas import NewsDraft, NewsItem, RubricVerdict
 from app.state import CallState
 
 MAX_NEWS_ROUNDS = 3
@@ -34,11 +39,16 @@ def _failed(feedback: str) -> RubricVerdict:
 
 
 def evaluate_news(state: CallState, *, llm: Runnable) -> dict:
-    if state["news_draft"]["bullets"] == [NO_DRAFT]:  # writer reply did not parse: fail it without a model call
+    bullets = state["news_draft"]["bullets"]
+    as_of = datetime.date.fromisoformat(state["as_of"])  # required: the window depends on it
+    items = [NewsItem.model_validate(item) for item in state["news"]]
+    if bullets == [NO_DRAFT]:  # writer reply did not parse: fail it without a model call
         verdict = _failed("The writer reply was invalid; redraft the bullets.")
+    elif problems := check_news_draft(bullets, items, as_of):  # code check first: no model call
+        verdict = _failed("Source check failed: " + "; ".join(problems[:3]))
     else:
         prompt = evaluator_prompt(
-            "\n".join(state["news_draft"]["bullets"]),
+            "\n".join(bullets),
             news_block(state["news"]),
             state["transcript"],
             format_ratios(state["ratios"]),

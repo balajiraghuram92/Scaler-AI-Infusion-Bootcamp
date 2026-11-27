@@ -1,6 +1,6 @@
 # p19 Live Auction House: tutoring stages
 
-**How to use:** one stage per tutoring turn group. Do the stages in order. Never skip "Learner writes" or "Review checklist". Keep answer keys hidden until the learner has answered. When you show code, follow AGENTS.md: the pseudocode is followed in the same message by `<details>` blocks for (a) the learner's current code excerpt with line numbers, (b) the "Reference fix" (only the lines in the Reference range, marked `# <-- changed`), and (c) the "Full reference code" (collapsed, for comparison after the learner has tried).
+**How to use:** one stage per tutoring turn group. Do the stages in order. Never skip "Learner writes" or "Review checklist". Keep answer keys hidden until the learner has answered. When you show code, follow AGENTS.md: the pseudocode is followed in the same message by collapsible details blocks for (a) the learner's current code excerpt with line numbers, (b) the "Reference fix" (only the lines in the Reference range, marked `# <-- changed`), and (c) the "Full reference code" (collapsed, for comparison after the learner has tried). Every answer, hint and points list is inside a collapsed details block.
 
 **Learner folder:** `excersices/Capstone-Practice/p19-live-auction-house/`. Learner paths below are relative to that folder and mirror the reference layout, so `app/core/config.py` there maps to `code/app/core/config.py`.
 **Reference:** paths are relative to `excersices/AWS-Capstone-Projects/p19-live-auction-house/`. The reference is an answer key. Quote the lines you need. Never paste it as the answer. It was never run.
@@ -8,7 +8,7 @@
 ## Harness setup (do this first, before Phase 0)
 
 - Copy the acceptance harness into the learner folder: `code/pytest.ini`, `code/requirements.txt`, and all of `code/tests/` (including `fixtures/auctions.json`). These are tests, not the answer. Do not copy `code/app/`.
-- `tests/conftest.py` and `tests/fakes.py` import modules at collection time: `app/core/config.py`, `app/db/session.py`, `app/db/models.py`, `app/services/auctions.py`, `app/services/errors.py`, `app/observability/tracing.py`, `app/adapters/broker.py`, `app/adapters/pubsub.py`, `app/adapters/payments.py` (`ChargeResult`). So pytest collects nothing until these exist. The first pytest run that can work is after Stage 2.1. Before that, use the `python -c` checks in each stage.
+- `tests/conftest.py` imports only Phase 0 and 1 modules at the top: `app/core/config.py`, `app/db/session.py`, `app/services/auctions.py`. The broker, pub/sub, payment, tracer and fake-provider fixtures import their module inside the fixture (fix pass, 27 Nov 2026). So Phase 0 and 1 test modules collect before the later phases exist. `tests/test_money.py` and `tests/test_api.py` also import later modules inside the test or fixture, not at the top. `tests/test_bidding_race.py` does not import the tracer. Before Stage 2.1 you still cannot run the race tests, because `app/services/bidding.py` imports the Phase 3 outbox helper and the Phase 7 tracer. Use the `python -c` checks in each stage until then.
 - `pytest.ini` sets `-q`, so a pass looks like `N passed in Xs`. A failure names the test and the assertion.
 - Create empty `__init__.py` files where the reference has them (`app/`, `app/core/`, `app/db/`, `app/services/`, `app/api/`, `app/adapters/`, `app/observability/`).
 
@@ -16,14 +16,16 @@
 
 Each one is repeated in the stage where it applies.
 
-- **Closing bug (Stage 5.1):** `code/app/services/closing.py:48-49` gives an auction with no bids a winning amount. `code/tests/test_closing.py:46-51` expects `None`, so that test fails on the reference.
+- **Closing bug (Stage 5.1): fixed in the fix pass.** `code/app/services/closing.py:46-55` now writes NULL for a no-bid auction. `code/tests/test_closing.py:46-53` expects `None` and passes.
+- **Bid deadline read before the lock (Stage 2.1): fixed in the fix pass.** `code/app/services/bidding.py:47-53` takes the lock, then reads the clock. `code/tests/test_bid_deadline.py` proves a bid that waits past the end is rejected.
 - **Scheduler is dead across processes (Stage 5.2):** `code/app/api/routes.py:48` schedules a close in the API process. Nothing calls `run_due` on that scheduler. The sweep is the only close path that runs.
 - **Harness import chain (above; Stages 0.1, 2.1):** pytest cannot collect until several modules exist.
-- **Span gap (Stage 7.1):** only `bid.place` is asserted (`code/tests/test_api.py:76`). The other three span names are never checked.
+- **Span gap (Stage 7.1):** only `bid.place` is asserted (`code/tests/test_api.py::test_bid_flow_and_reason_codes`). The other span names are never checked.
+- **No "Verify on first install" section (Stage 8.3): fixed.** `code/README.md` now has "Fix pass" and "Verify on first install" sections.
 - **Restart row is not a restart test (Stage 7.2):** DESIGN section 9 maps "process restart" to a test that never restarts.
 - **No live or load script (Phase 8):** the reference has no PostgreSQL race script and no latency script. The offline race uses 2 threads, not 50.
-- **No "Verify on first install" section (Stage 8.3):** `code/README.md` has "Review pass" and "Open issues" only.
-- **ADR-002 open item is stale (Stage 2.1):** `docs/adr/ADR-002-optimistic-cas-vs-select-for-update.md` exists. DESIGN section 12 item 11 and the index open list still say it is unconfirmed.
+- **ADR-002 open item (Stage 2.1): resolved.** `docs/adr/ADR-002-optimistic-cas-vs-select-for-update.md` exists. DESIGN section 12 item 11 says so.
+- **Scope and new phases:** `docs/DESIGN.md` "Scope from the site page" lists 78 rows. The extra phases 9 to 12 and 14 are at the end of this file. Phase 13 is the lock-and-clock change in Stages 2.1 and 2.2.
 
 ---
 
@@ -88,7 +90,7 @@ Delivers settings, money helpers, the payments port, models, session, app factor
     - `python -c "from app.core.config import load_settings; load_settings({})"`. Pass: the traceback ends in `ValueError: DATABASE_URL is not set`.
     - `python -c "from app.core.money import minimum_next_bid as m; assert m(100000, 10000, True) == 110000; print('money ok')"`. Pass: prints `money ok`.
     - Full `pytest tests/test_money.py -q` waits for Stage 2.1.
-11. **Known reference issues:** `tests/test_money.py` imports `StripeStylePayments`, so `payments.py` must exist before any money test runs. None else.
+11. **Known reference issues:** `tests/test_money.py` imports `StripeStylePayments` inside `test_payment_stub_requires_key` (fix pass), so the other money tests run before `payments.py` has its stub. None else.
 12. **Recall questions after the stage:**
     1. What does `load_settings({})` raise, and why fail fast here?
     2. Why does `minimum_next_bid` return the starting price when there are no bids?
@@ -100,7 +102,7 @@ Delivers settings, money helpers, the payments port, models, session, app factor
 
 1. **Goal:** the SQLAlchemy models create their tables in a SQLite file, and `create_app` returns a FastAPI app whose `GET /api/health` returns 200 `{"status": "ok"}`.
 2. **Files:** `app/db/models.py`, `app/db/session.py`, `app/api/main.py` (`create_app` only), `app/api/routes.py` (health route only, for now).
-3. **Reference:** `code/app/db/models.py:15-70` (Auction, Bid with the unique constraint at 35-36, OutboxEvent, Order); `code/app/db/session.py:18-52` (make_engine, the SQLite listeners at 31-44, make_session_factory, create_schema); `code/app/api/main.py:16-20`; `code/app/api/routes.py:24-26` (health).
+3. **Reference:** `code/app/db/models.py:15-70` (Auction, Bid with the unique constraint at 35-36, OutboxEvent, Order; `OutboxEvent.traceparent` at line 57 is added in Stage 12.2, so skip it here); `code/app/db/session.py:18-52` (make_engine, the SQLite listeners at 31-44, make_session_factory, create_schema); `code/app/api/main.py:16-20`; health route only: `code/app/api/routes.py:26-27`. The reference health now also runs `SELECT 1` and returns 503 (lines 28-35). Do that in Stage 1.2, once the container exists.
 4. **Concepts to look up:** `sqlalchemy.orm.DeclarativeBase`, `Mapped[...]`, `mapped_column`, `UniqueConstraint`, `Index`, `create_engine(connect_args=...)`, `sqlalchemy.event.listens_for`, `sessionmaker(expire_on_commit=False, autoflush=False)`, `FastAPI(title=...)`, `app.state`, `APIRouter(prefix=...)`, `fastapi.testclient.TestClient`.
 5. **Concept questions before coding:**
    1. Why does `make_session_factory` set `expire_on_commit=False`?
@@ -137,7 +139,7 @@ Delivers settings, money helpers, the payments port, models, session, app factor
 10. **Verify:** from the learner folder:
     - `python -c "from app.db.session import make_engine, create_schema; create_schema(make_engine('sqlite:///check.db')); print('tables ok')"`. Pass: prints `tables ok`. Then delete `check.db`.
     - `python -c "from fastapi.testclient import TestClient; from app.api.main import create_app; print(TestClient(create_app(None)).get('/api/health').json())"`. Pass: prints `{'status': 'ok'}`.
-11. **Known reference issues:** `code/tests/test_api.py::test_health_is_ok` cannot be collected by the reference, because `code/app/api/routes.py` imports the services, schemas and container at module load. The learner's health-only router avoids this until Stage 1.2 adds the rest. The PHASES "health returns 200" gate is therefore reached after Stage 5.3.
+11. **Known reference issues:** `code/app/api/routes.py` imports the services, schemas and container at module load, so the Phase 0 health-only router must not import them. `code/tests/test_api.py` collects now, because its imports sit inside the fixture. Its health test runs after Stage 1.2, when the container exists. The reference health answers `{"status": "ok", "db": "ok"}`, so the test asserts that body, not the Phase 0 body.
 12. **Recall questions after the stage:**
     1. Which columns hold the minor-unit money values, and why not Decimal?
     2. What does the `Bid` unique constraint protect if the service code has a bug?
@@ -207,7 +209,7 @@ Delivers create and read auctions, with the seller id taken from the header only
 
 1. **Goal:** `POST /api/auctions` returns 201 and `GET /api/auctions/{id}` returns 200. A missing `X-User-Id` returns 401.
 2. **Files:** `app/api/deps.py`, `app/container.py` (minimal: only `settings`, `session_factory`, `tracer`, `clock`), `app/api/routes.py` (add create, read, `_load`, `_auction_out`), `app/api/main.py` (`build_app`).
-3. **Reference:** `code/app/api/deps.py:11-18`; `code/app/container.py:28-39` (Container, for the fields you keep), `51-53` and `54` (engine, session factory, tracer); `code/app/api/routes.py:29-54` (create and read) and `115-123` (`_load`, `_auction_out`); `code/app/api/main.py:23-25` (`build_app`). Skip `routes.py:48` (scheduler call) until Stage 5.2.
+3. **Reference:** `code/app/api/deps.py:11-18`; `code/app/container.py:28-39` (Container, for the fields you keep), `51-53` and `54` (engine, session factory, tracer); `code/app/api/routes.py:28-35` (health with `SELECT 1`, the version to write now), `37-58` (create; skip line 56, the scheduler call, until Stage 5.2), `60-62` (read), `135-144` (`_load`, `_auction_out`); `code/app/api/main.py:23-25` (`build_app`).
 4. **Concepts to look up:** `fastapi.Header(default=None)`, `Depends`, `Request.app.state`, `HTTPException(status_code, detail)`, `APIRouter(prefix=...)`, `response_model`, `status_code=201`, `dataclasses.dataclass`.
 5. **Concept questions before coding:**
    1. Why does the seller id come from a dependency and never from the body?
@@ -241,7 +243,7 @@ Delivers create and read auctions, with the seller id taken from the header only
     - The same request with no `X-User-Id` header. Pass: 401.
     - The same body plus `"seller_id":"someone-else"`. Pass: `seller_id` is still `seller-fictional-ada`.
     - Stop the server and delete `p1.db`.
-11. **Known reference issues:** `code/app/api/routes.py:48` calls the scheduler, which the minimal container does not have until Stage 5.2. `code/tests/test_api.py` cannot run until Stage 5.3 and the bid and checkout routes exist, because the reference imports the full chain.
+11. **Known reference issues:** `code/app/api/routes.py:56` calls the scheduler, which the minimal container does not have until Stage 5.2. `code/tests/test_api.py` cannot run until Stage 5.3 and the bid and checkout routes exist, because the reference imports the full chain. Stage 2.2 adds the bid history route. Stage 0.2's health change is above.
 12. **Recall questions after the stage:**
     1. Why is the 401 raised in a dependency and not inside the route body?
     2. What happens to the request if the body fails Pydantic validation and the header is missing?
@@ -266,9 +268,9 @@ Delivers `place_bid` as one conditional UPDATE, a rowcount check, reason codes, 
 
 ### Stage 2.1: The CAS write path and the harness ports
 
-1. **Goal:** `place_bid` accepts a bid through one conditional UPDATE and returns version + 1. The tracer, broker and pub/sub in-memory ports exist, so pytest can collect.
-2. **Files:** `app/services/bidding.py` (`BidResult`, `place_bid` without the outbox, `_compare_and_set`), `app/services/errors.py` (add `BidRejected`), `app/observability/tracing.py`, `app/adapters/broker.py` (Protocol and InMemoryBroker only), `app/adapters/pubsub.py` (Protocol and InMemoryPubSub only).
-3. **Reference:** `code/app/services/bidding.py:24-28` (BidResult), `31-59` (place_bid up to the Bid insert; skip 60-72 until Stage 3.1), `81-104` (`_compare_and_set`); `code/app/services/errors.py:10-15` (BidRejected); `code/app/observability/tracing.py:13-27` (Tracer, NoopTracer, ListTracer start); `code/app/adapters/broker.py:9-29`; `code/app/adapters/pubsub.py:9-27`.
+1. **Goal:** `place_bid` takes the auction row lock, reads an injected clock while it holds the lock, and then runs one conditional UPDATE that returns version + 1. The tracer, broker and pub/sub in-memory ports exist, so pytest can collect.
+2. **Files:** `app/services/bidding.py` (`BidResult`, `place_bid` without the outbox, `_compare_and_set`), `app/services/errors.py` (add `BidRejected`), `app/observability/tracing.py` (`Tracer`, `NoopTracer`, `ListTracer` without `current_traceparent`, which Stage 12.1 adds), `app/adapters/broker.py` (Protocol and InMemoryBroker with `publish` only), `app/adapters/pubsub.py` (Protocol and InMemoryPubSub only). Phase 13 changes this stage: the clock is read after the lock (ADR-004).
+3. **Reference:** `code/app/services/bidding.py:29-33` (BidResult), `35-89` (place_bid: the lock at 50-52, the clock at 53, the CAS at 54-56; skip 68-81, the outbox call, until Stage 3.1, and line 80, `traceparent=`, until Stage 12.2; the rejection raise is at 83-87, Stage 2.2), `91-115` (`_compare_and_set`); `code/app/services/errors.py:10-19` (BidRejected, with `minimum_minor` from Stage 2.2); `code/app/observability/tracing.py:17-20` (Tracer; the `current_traceparent` line 20 is Stage 12.1), `23-25` (NoopTracer.span), `31-37` (ListTracer start; `_record` and `_stack` at 39-56 are Stage 12.1); `code/app/adapters/broker.py:15-19` (BrokerMessage; the `headers` field is Stage 10.1), `22-30` (Broker Protocol, publish only), `36-44` (InMemoryBroker, publish only; `fail_confirm_next` and `wait_for_confirms` are Stage 10.1); `code/app/adapters/pubsub.py:9-27`.
 4. **Concepts to look up:** `sqlalchemy.update(Model).where(...).values(...)`, `sqlalchemy.case`, `.execution_options(synchronize_session=False)`, `Result.rowcount`, `Session.begin()`, `threading.Barrier`, `contextlib.nullcontext`, `contextlib.contextmanager`, `typing.Protocol`, `dataclasses.dataclass(frozen=True)`.
 5. **Concept questions before coding:**
    1. Why is `rowcount == 1` the winner test, and not a SELECT before the UPDATE?
@@ -276,11 +278,12 @@ Delivers `place_bid` as one conditional UPDATE, a rowcount check, reason codes, 
    3. Why does the SQLite race test prove less than a PostgreSQL race?
    <details><summary>Answer key (tutor only)</summary>1. Exactly one UPDATE can match the predicate; the database decides and reports it. A SELECT would reopen the gap. 2. The old value, because SQL evaluates the SET expressions against the row before the update. 3. `BEGIN IMMEDIATE` serializes writers, so the row-lock path (blocked UPDATE re-checks its WHERE after commit) is never exercised (ADR-002).</details>
 6. **Pseudocode:**
-   - `place_bid(session_factory, tracer, *, auction_id, bidder_id, amount_minor, expected_version, now) -> BidResult`: call `require_positive_minor`; compute `new_version = expected_version + 1` in Python for the return value only.
+   - `place_bid(session_factory, tracer, *, auction_id, bidder_id, amount_minor, expected_version, clock) -> BidResult`: `clock` is a callable, not a timestamp. Call `require_positive_minor`; compute `new_version = expected_version + 1` in Python for the return value only.
    - Open a span named `bid.place` with `auction_id`.
-   - Inside `session.begin()`, execute the CAS. `accepted = result.rowcount == 1`. If accepted, add one `Bid` row (auction_id, bidder_id, amount, version=new_version, created_at=now).
-   - After the transaction, if not accepted, raise `BidRejected` with a placeholder reason "conflict". Stage 2.2 replaces the placeholder.
-   - `_compare_and_set(...)`: `update(Auction)` where id matches, version == expected, status == "open", ends_at > now, seller_id != bidder, and `minimum <= amount`. `minimum` is a `case` on `highest_bidder_id IS NULL`: starting price for the first bid, current price plus increment otherwise. `.values(current_price_minor=amount, highest_bidder_id=bidder, version=Auction.version + 1)`.
+   - Inside `session.begin()`, step 1: `SELECT id FROM auctions WHERE id = :id FOR UPDATE` (`select(...).with_for_update()`). Nothing else may run before this line. Step 2: `decided_at = clock()`. This is the only clock read, and it happens while the lock is held.
+   - Step 3: execute the CAS with `decided_at`. `accepted = result.rowcount == 1`. If accepted, add one `Bid` row (auction_id, bidder_id, amount, version=new_version, created_at=decided_at).
+   - Leave the `with tracer.span` block before any `raise`. A rejection is an outcome, not a span error. After the span, if not accepted, raise `BidRejected` with a placeholder reason "conflict". Stage 2.2 replaces the placeholder.
+   - `_compare_and_set(...)`: `update(Auction)` where id matches, version == expected, status == "open", ends_at > decided_at, seller_id != bidder, and `minimum <= amount`. `minimum` is a `case` on `highest_bidder_id IS NULL`: starting price for the first bid, current price plus increment otherwise. `.values(current_price_minor=amount, highest_bidder_id=bidder, version=Auction.version + 1)`.
    - `Tracer` Protocol with `span(name, **attributes)`. `NoopTracer.span` returns `nullcontext()`. `ListTracer` appends the name at entry, then yields.
    - Broker: `BrokerMessage` dataclass, `Broker` Protocol with keyword-only `publish`, `InMemoryBroker` with a `fail_next` hook that raises ConnectionError once.
    - PubSub: `PubSub` Protocol with `publish(*, channel, body)`, `InMemoryPubSub` with `published` list and `subscribe`.
@@ -293,6 +296,7 @@ Delivers `place_bid` as one conditional UPDATE, a rowcount check, reason codes, 
    - [ ] `BrokerMessage`, `Broker`, `InMemoryBroker`.
    - [ ] `PubSub`, `InMemoryPubSub`.
 8. **Review checklist (tutor):**
+   - The lock statement (`FOR UPDATE`) is the first statement in the transaction. `clock()` is called once, after it. Neither the route nor `_compare_and_set` reads the time on its own.
    - The WHERE clause has all six predicates: id, version, status, ends_at, seller, minimum.
    - The SET clause uses `Auction.version + 1` on the SQL side, not a Python value.
    - Only `rowcount == 1` counts as accepted.
@@ -303,14 +307,16 @@ Delivers `place_bid` as one conditional UPDATE, a rowcount check, reason codes, 
    - Reading `auction.version` in Python, then updating. Two bidders both read 0. Spot: any SELECT before the UPDATE in `place_bid`.
    - `.values(version=expected_version + 1)` in Python. Two bidders can write the same version. Spot: a Python int in `values`.
    - Moving the seller check out of the WHERE into Python only. Spot: the predicate list.
+   - Reading `datetime.now()` or `container.clock()` in the route and passing it in, so a bid that waited for the lock is judged on arrival time. Spot: a `now=` argument in the route. Fix: `clock=container.clock` and read it inside `place_bid`.
 10. **Verify:**
-    - `python -c "from app.services.bidding import place_bid; from app.observability.tracing import ListTracer; from app.adapters.broker import InMemoryBroker; from app.adapters.pubsub import InMemoryPubSub; print('ports ok')"`. Pass: prints `ports ok`.
+    - `python -c "from app.observability.tracing import ListTracer; from app.adapters.broker import InMemoryBroker; from app.adapters.pubsub import InMemoryPubSub; print('ports ok')"`. Pass: prints `ports ok`. Importing `place_bid` waits until Stage 3.1 (outbox) and Stage 7.1 (tracer) exist, because `bidding.py` imports both at the top.
     - `pytest tests/test_money.py -q`. Pass: all money tests pass. This is the first pytest gate.
     - Race tests may fail with reason `conflict` until Stage 2.2. That is expected.
 11. **Known reference issues:**
     - The SQLite race is weaker than PostgreSQL. `BEGIN IMMEDIATE` means the writers never overlap, so the offline race proves the WHERE clause and rowcount logic only. Teach this now, not in Phase 8 (`docs/DESIGN.md` section 10; `code/tests/test_bidding_race.py:7-10`).
-    - ADR-002 open item is stale. `docs/adr/ADR-002-optimistic-cas-vs-select-for-update.md` exists. DESIGN section 12 item 11 and the index open list say it is unconfirmed.
-    - `code/app/services/bidding.py:41` raises ValueError for a non-positive amount, not a domain error. The API schema (`gt=0`) prevents it from reaching the route, so only direct callers see it.
+    - The ADR-002 file exists under its full name (`docs/adr/ADR-002-optimistic-cas-vs-select-for-update.md`). The fix pass resolved DESIGN section 12 item 11.
+    - Phase 13 (ADR-004): the reference bid path takes `FOR UPDATE` and reads the clock after it. The Stage 2.1 learner version does the same. `tests/test_bid_deadline.py` proves the order (fix pass).
+    - `code/app/services/bidding.py:45` raises ValueError for a non-positive amount, not a domain error. The API schema (`gt=0`) prevents it from reaching the route, so only direct callers see it.
 12. **Recall questions after the stage:**
     1. Why does `_compare_and_set` run inside `session.begin()` and not a separate call?
     2. What does `Auction.version + 1` evaluate to if the row's version is 4 at commit time?
@@ -320,9 +326,9 @@ Delivers `place_bid` as one conditional UPDATE, a rowcount check, reason codes, 
 
 ### Stage 2.2: Rejection reasons and the bid endpoint
 
-1. **Goal:** a rejected bid returns one reason code from DESIGN section 6. `POST /api/auctions/{id}/bids` returns 201 on success and the mapped 403, 404 or 409 otherwise.
-2. **Files:** `app/services/bidding.py` (`_explain_rejection`, and the real raise in `place_bid`), `app/api/schemas.py` (`BidIn`, `BidOut`), `app/api/routes.py` (the bid route, `BID_REASON_STATUS`, `DEFAULT_BID_REJECTION_STATUS`).
-3. **Reference:** `code/app/services/bidding.py:73-77` and `107-135`; `code/app/api/schemas.py:40-48`; `code/app/api/routes.py:20-21` and `57-81`.
+1. **Goal:** a rejected bid returns one reason code from DESIGN section 6. `POST /api/auctions/{id}/bids` returns 201 on success and the mapped 403, 404 or 409 otherwise. A `below_minimum` 409 carries `minimum_minor`. `GET /api/auctions/{id}/bids` lists accepted bids, newest first.
+2. **Files:** `app/services/bidding.py` (`_explain_rejection`, the raise after the span, `list_bids`), `app/services/errors.py` (`BidRejected` takes `minimum_minor`), `app/api/schemas.py` (`BidIn`, `BidOut`, `BidHistoryOut`), `app/api/routes.py` (the bid route, `bid_history`, `BID_REASON_STATUS`, `DEFAULT_BID_REJECTION_STATUS`).
+3. **Reference:** `code/app/services/bidding.py:83-87` (raise after the span) and `117-149` (`_explain_rejection`, returns a tuple); `code/app/services/bidding.py:152-163` (`list_bids`); `code/app/services/errors.py:10-19`; `code/app/api/schemas.py:40-55` (BidIn, BidOut, BidHistoryOut at 51-55); `code/app/api/routes.py:22-23` (constants) and `65-93` (bid route, with the 409 detail at 84-88) and `95-102` (`bid_history`).
 4. **Concepts to look up:** `HTTPException(detail={...})`, `dict.get(key, default)`, `Field(ge=0)`, a fresh session for a read after a failed transaction.
 5. **Concept questions before coding:**
    1. Why does `_explain_rejection` open a new session instead of reusing the failed one?
@@ -330,10 +336,12 @@ Delivers `place_bid` as one conditional UPDATE, a rowcount check, reason codes, 
    3. Why does the server never place a bid for the user when the version is stale?
    <details><summary>Answer key (tutor only)</summary>1. The decision was already made by the CAS; the read only names the reason, from a fresh snapshot. 2. An own-auction bid is a 403 even when the version is also stale, so the order decides which reason the user sees. 3. A bid is user intent; the client must re-read and bid again (ADR-002, "no automatic retry").</details>
 6. **Pseudocode:**
-   - `_explain_rejection(session_factory, auction_id, bidder_id, expected_version, amount_minor, now) -> str`: open a new session and `get` the auction. Checks in order: missing returns "not_found"; seller returns "own_auction"; status not open returns "auction_closed"; `ends_at <= now` returns "auction_ended"; version differs returns "stale_version"; amount below `minimum_next_bid` returns "below_minimum"; otherwise "conflict".
-   - In `place_bid`, replace the placeholder with: `raise BidRejected(_explain_rejection(...))` after the transaction.
+   - `_explain_rejection(session_factory, auction_id, bidder_id, expected_version, amount_minor, now) -> tuple[str, int | None]`: open a new session and `get` the auction. Checks in order: missing returns ("not_found", None); seller returns ("own_auction", None); status not open returns ("auction_closed", None); `ends_at <= now` returns ("auction_ended", None); version differs returns ("stale_version", None); amount below `minimum_next_bid` returns ("below_minimum", minimum); otherwise ("conflict", None).
+   - In `place_bid`, after the span block, replace the placeholder: `reason, minimum = _explain_rejection(...)`, then `raise BidRejected(reason, minimum_minor=minimum)`.
+   - `list_bids(session_factory, auction_id)`: select `Bid` rows for the auction, ordered by `created_at` descending, then `id` descending. The id breaks ties when two bids share a clock reading.
    - `BidIn`: `amount_minor` gt 0; `expected_version` ge 0. `BidOut`: auction_id, version, amount_minor.
-   - Route: call `place_bid` with the bidder from `Depends(get_current_user)`. Catch `BidRejected`; status is `BID_REASON_STATUS.get(reason, 409)`; raise `HTTPException(status, detail={"reason": reason})`.
+   - Route: call `place_bid` with the bidder from `Depends(get_current_user)` and `clock=container.clock`. Catch `BidRejected`; status is `BID_REASON_STATUS.get(reason, 409)`; the detail is `{"reason": reason}`, plus `"minimum_minor"` when it is set. Raise `HTTPException(status, detail=...)`.
+   - `bid_history` route: check the auction exists (404 through `_load`), then return `BidHistoryOut` rows (bidder_id, amount_minor, created_at) from `list_bids`.
 7. **Learner writes:**
    - [ ] `_explain_rejection` with the six checks in order.
    - [ ] `BidIn` and `BidOut`.
@@ -351,6 +359,8 @@ Delivers `place_bid` as one conditional UPDATE, a rowcount check, reason codes, 
    - No `ge=0` on `expected_version`, so a negative version reaches SQL. Spot: `BidIn`.
 10. **Verify:**
     - `pytest tests/test_bidding_race.py -q`. Pass: the 200-round race and the double-click, end, seller, not-found and minimum tests all pass. The race may take tens of seconds.
+    - `pytest tests/test_bid_deadline.py -q`. Pass: the waiting-bid test rejects with `auction_ended`, the clock is read once after the lock, and the boundary test passes at -1 ms, 0 and +1 ms. The waiting test takes about 0.3 s, because it holds a lock for that long.
+    - `pytest tests/test_bidding_race.py::test_three_equal_bids_at_once_give_exactly_one_winner -q`. Pass: one `won`, two `stale_version`.
     - The API bid flow in `tests/test_api.py` waits for Stage 5.3.
 11. **Known reference issues:** `test_minimum_boundary_is_exact` checks that the SQL minimum and `minimum_next_bid` agree (`code/app/core/money.py:15-16`). If you change one, change the other and rerun this test.
 12. **Recall questions after the stage:**
@@ -362,9 +372,9 @@ Delivers `place_bid` as one conditional UPDATE, a rowcount check, reason codes, 
 
 ### Phase 2 end
 
-- **Evidence Ledger prompt:** list *Ran & Passed* (`test_bidding_race.py`, `test_money.py`), *Read statically* (the reason order), and *Untested* (the PostgreSQL row-lock path, which Phase 8 covers).
+- **Evidence Ledger prompt:** list *Ran & Passed* (`test_bidding_race.py`, `test_bid_deadline.py`, `test_money.py`), *Read statically* (the reason order and the lock-then-clock order), and *Untested* (the PostgreSQL row-lock path, which Phase 8 covers).
 - **Four senior interview questions** (DESIGN section 13 is reserved for Phase 8; these are specific to this phase):
-  1. Why CAS instead of `SELECT ... FOR UPDATE` here? <details><summary>Hint</summary>CAS holds no lock across the app and fails fast. FOR UPDATE is the production option under hot contention (ADR-002 table).</details>
+  1. Why CAS instead of `SELECT ... FOR UPDATE` here, and why do we now use both? <details><summary>Hint</summary>CAS alone fails fast and holds no lock across the app. The lock queues bids without a retry and makes the clock read safe. The CAS predicate still decides the winner (ADR-004).</details>
   2. What does `BEGIN IMMEDIATE` hide from your race test? <details><summary>Hint</summary>The PostgreSQL row-lock recheck. A blocked UPDATE re-evaluates its WHERE after the other transaction commits.</details>
   3. What breaks if the SQL minimum and the Python minimum drift? <details><summary>Hint</summary>The reason code lies (`below_minimum` vs `conflict`), and the boundary test is the only guard.</details>
   4. Should the server retry a stale bid automatically? <details><summary>Hint</summary>No. A bid is user intent; the user did not see the new state (ADR-002).</details>
@@ -379,7 +389,7 @@ Delivers the outbox helper, a bid row and an outbox row in one transaction, and 
 
 1. **Goal:** an accepted bid writes the `bids` row, the auction update and one `bid.placed` outbox row in one transaction.
 2. **Files:** `app/services/outbox.py` (new), `app/services/bidding.py` (the outbox call inside `if accepted:`).
-3. **Reference:** `code/app/services/outbox.py:14-33`; `code/app/services/bidding.py:60-72`; `docs/adr/ADR-001-transactional-outbox.md:14-20` (the decision).
+3. **Reference:** `code/app/services/outbox.py:14-38` (the `traceparent` parameter at line 19 and its assignment at line 36 are Stage 12.2; skip them now); `code/app/services/bidding.py:68-79` (the outbox call; line 80, `traceparent=`, is Stage 12.2); `docs/adr/ADR-001-transactional-outbox.md:14-20` (the decision).
 4. **Concepts to look up:** `json.dumps(..., sort_keys=True)`, `Session.add` without commit, `session.begin()` commit or rollback, naive UTC datetimes.
 5. **Concept questions before coding:**
    1. Why does `add_outbox_event` call `session.add` and not `commit`?
@@ -407,7 +417,7 @@ Delivers the outbox helper, a bid row and an outbox row in one transaction, and 
 11. **Known reference issues:** none for this stage.
 12. **Recall questions after the stage:**
     1. Which transaction does the outbox row belong to, and why does that matter?
-    2. What is in the envelope the relay will later send? (Hint: `event_type`, `aggregate_type`, `aggregate_id`, `data`.)
+    2. What is in the envelope the relay will later send? <details><summary>Hint</summary>`event_type`, `aggregate_type`, `aggregate_id`, `data`.</details>
     3. Why is `published_at` nullable?
     <details><summary>Answer points (tutor only)</summary>1. The same transaction as the state change, so both commit or neither does. 2. event_id, event_type, aggregate_type, aggregate_id, decoded data. 3. NULL means unpublished; the relay selects rows with NULL, in id order.</details>
 13. **Done when:** the commit test passes.
@@ -416,7 +426,7 @@ Delivers the outbox helper, a bid row and an outbox row in one transaction, and 
 
 1. **Goal:** a failing outbox insert rolls back the bid, the version and the event. A rejected bid writes no event. The learner writes both tests.
 2. **Files:** `tests/test_outbox_atomic.py` in the learner folder (the learner writes the two new tests, and may compare with the reference after trying).
-3. **Reference:** `code/tests/test_outbox_atomic.py:38-54` (failure injection) and `57-64` (rejected bid writes no outbox row); `code/tests/conftest.py:26-89` (fixtures `session_factory`, `make_auction`, `tracer`).
+3. **Reference:** `code/tests/test_outbox_atomic.py:38-54` (failure injection) and `57-64` (rejected bid writes no outbox row); `code/tests/conftest.py:23-95` (fixtures `now`, `settings`, `engine`, `session_factory`, `broker`, `pubsub`, `provider`, `tracer`, `make_auction`; the later-phase fixtures import inside their bodies).
 4. **Concepts to look up:** `pytest.raises`, `monkeypatch.setattr("module.name", fn)` (patch where the name is used), `tests/helpers.py` (`auction_row`, `bid_count`, `outbox_count`).
 5. **Concept questions before coding:**
    1. Why patch `app.services.bidding.add_outbox_event` and not `app.services.outbox.add_outbox_event`?
@@ -468,7 +478,7 @@ Delivers the relay that publishes unpublished rows to the broker and pub/sub, th
 
 1. **Goal:** `OutboxRelay.run_once(now)` publishes unpublished rows in id order, then marks each one.
 2. **Files:** `app/services/relay.py`.
-3. **Reference:** `code/app/services/relay.py:22-36` (class and constructor), `38-53` (`run_once`), `55-63` (`_load_batch`), `65-72` (`_mark_published`), `75-82` (`_envelope`).
+3. **Reference:** `code/app/services/relay.py:22-36` (class and constructor), `38-60` (`run_once`, final version: the Phase 4 learner loop publishes and marks each row inside the loop, so skip the `headers` lines 47 and 52 (Stage 12.2), and the batch confirm at lines 56-57 and the separate mark loop at lines 58-59 (Stage 10.1)), `62-70` (`_load_batch`), `72-80` (`_mark_published`), `82-90` (`_envelope`; the `traceparent` key at line 89 is Stage 12.2). Phase 10 changes the order to publish all rows, confirm the batch, then mark.
 4. **Concepts to look up:** `select(...).where(...).order_by(...).limit(...)`, `session.scalars(...).all()`, `update(...).where(published_at.is_(None))`, `json.loads`, at-least-once delivery.
 5. **Concept questions before coding:**
    1. Why read the batch in one session and publish after that session closes?
@@ -507,7 +517,7 @@ Delivers the relay that publishes unpublished rows to the broker and pub/sub, th
 
 1. **Goal:** `RabbitMQBroker` and `RedisPubSub` exist. Each fails fast when its URL is missing and raises NotImplementedError on use. The Phase 5 seam is in place.
 2. **Files:** `app/adapters/broker.py` (add `RabbitMQBroker`), `app/adapters/pubsub.py` (add `RedisPubSub`).
-3. **Reference:** `code/app/adapters/broker.py:32-41`; `code/app/adapters/pubsub.py:30-39`; `code/app/core/config.py:17-18` (`rabbitmq_url`, `redis_url`).
+3. **Reference:** `code/app/adapters/broker.py:60-76` (RabbitMQBroker: `__init__` at 63-66 and the `publish` stub at 68-76; the `headers` parameter is Stage 12.2 and `wait_for_confirms` at 78-79 is Stage 10.1); `code/app/adapters/pubsub.py:30-39`; `code/app/core/config.py:17-18` (`rabbitmq_url`, `redis_url`).
 4. **Concepts to look up:** `typing.Protocol` (structural typing, no inheritance), keyword-only parameters (`*`), fail fast in `__init__`, `NotImplementedError`.
 5. **Concept questions before coding:**
    1. Why is `Broker` a Protocol and not an abstract base class?
@@ -558,7 +568,7 @@ Delivers the idempotent close, the due-auction sweep, the scheduler port, the wo
 
 1. **Goal:** `close_auction` closes an ended open auction once, writes one `auction.closed` event, and returns `closed_now=True` only for the call that changed state.
 2. **Files:** `app/services/closing.py` (`CloseResult`, `close_auction`, `_explain_no_change`), `app/services/errors.py` (add `CloseTooEarly`).
-3. **Reference:** `code/app/services/closing.py:22-27` (CloseResult), `30-74` (close_auction), `102-116` (`_explain_no_change`); `code/app/services/errors.py:22-23`.
+3. **Reference:** `code/app/services/closing.py:23-27` (CloseResult), `30-79` (close_auction; the no-bid `case(...)` for `winning_amount_minor` is at 46-55, fixed in the fix pass), `106-122` (`_explain_no_change`); `code/app/services/errors.py:26-27` (CloseTooEarly).
 4. **Concepts to look up:** conditional UPDATE with `status == "open"`, `rowcount`, SQL SET reading the old column values, `session.get(..., populate_existing=True)`, `dataclass(frozen=True)`.
 5. **Concept questions before coding:**
    1. Why is `WHERE status = 'open'` the idempotency guard?
@@ -579,13 +589,13 @@ Delivers the idempotent close, the due-auction sweep, the scheduler port, the wo
    - The outbox row is written only inside `if result.rowcount == 1:`.
    - Repeat calls return the same stored winner.
    - The span name is `auction.close`.
-   - **Check the no-bid case.** An auction with no bids must close with `winner_id` None and `winning_amount_minor` None. The reference does not do this (see Known issues). Make the learner's version correct.
+   - **Check the no-bid case.** An auction with no bids must close with `winner_id` None and `winning_amount_minor` None. The reference does this now (lines 46-55). Check the learner's version against that and against `test_auction_without_bids_closes_with_no_winner`.
 9. **Common mistakes:**
    - Writing the event before checking rowcount. Spot: `add_outbox_event` outside the `if`.
    - Reading the auction before the UPDATE and returning that stale winner. Spot: a `get` above the UPDATE.
    - Copying `current_price_minor` into `winning_amount_minor` without checking for a bidder. Spot: the SET line for `winning_amount_minor`.
 10. **Verify:** `python -c "from app.services.closing import close_auction; print('close ok')"`. Pass: prints `close ok`. `tests/test_closing.py` imports the scheduler at module top, so it collects only after Stage 5.2. Run it then.
-11. **Known reference issues:** **Bug, read statically, not run.** `code/app/services/closing.py:48-49` sets `winning_amount_minor=Auction.current_price_minor` for every auction. For an auction with no bids, the current price is the starting price (`code/app/services/auctions.py:34`), so the closed row gets a winning amount with no winner. `code/tests/test_closing.py:46-51` asserts `winning_amount_minor is None` and fails on the reference. DESIGN section 6 says the amount "may be null". The reference "Review pass" says the checks found no mismatch, so it missed this. Fix it in the learner's version (for example, make the amount depend on whether `highest_bidder_id` is set). Do not copy the reference line.
+11. **Known reference issues:** the no-bid bug is fixed in the reference (fix pass, 27 Nov 2026). Before the fix, `code/app/services/closing.py` copied `current_price_minor` (the starting price) into `winning_amount_minor` for an auction with no bids. The fix is the `case(...)` at lines 46-55: the amount is NULL when `highest_bidder_id` is NULL. `code/tests/test_closing.py:46-53` asserts `winning_amount_minor is None` and passes. Make the learner's version do the same, then compare with lines 46-55.
 12. **Recall questions after the stage:**
     1. What does `closed_now` mean, and who reads it?
     2. What is the state of an auction that closed with no bids?
@@ -597,7 +607,7 @@ Delivers the idempotent close, the due-auction sweep, the scheduler port, the wo
 
 1. **Goal:** `close_due_auctions` closes every due auction. `InMemoryScheduler` runs and re-queues jobs. `run_tick` runs sweep, scheduler, relay in that order. `run_loop` keeps going after a failed tick.
 2. **Files:** `app/services/closing.py` (`close_due_auctions`), `app/adapters/scheduler.py` (Scheduler Protocol, InMemoryScheduler), `app/worker.py` (`DEFAULT_INTERVAL_SECONDS`, `TickResult`, `run_tick`, `run_loop`).
-3. **Reference:** `code/app/services/closing.py:77-99`; `code/app/adapters/scheduler.py:14-41`; `code/app/worker.py:26`, `29-33`, `36-42`, `45-65`.
+3. **Reference:** `code/app/services/closing.py:81-104` (`close_due_auctions`); `code/app/adapters/scheduler.py:14-41`; `code/app/worker.py:26`, `29-33`, `36-42`, `45-65`.
 4. **Concepts to look up:** `select(Auction.id).where(...).order_by(...)`, `session.scalars`, `threading.Event.wait(timeout)`, `logging` with `log.exception`, `dataclass(frozen=True)`, `typing.Protocol`.
 5. **Concept questions before coding:**
    1. Why collect the due ids in one session and close each in its own transaction?
@@ -627,7 +637,7 @@ Delivers the idempotent close, the due-auction sweep, the scheduler port, the wo
 10. **Verify:** `pytest tests/test_closing.py -q`. Pass: all closing tests pass, including the scheduler tests and the no-bid test (after your Stage 5.1 fix).
 11. **Known reference issues:**
     - The in-memory scheduler forgets its jobs on restart. The sweep covers closes (`docs/DESIGN.md` section 12 item 9).
-    - **Dead path in a live run (read statically):** `code/app/api/routes.py:48` schedules a close into the API process's scheduler. Nothing calls `run_due` on that scheduler. The worker has its own container with an empty scheduler (`code/app/worker.py:40`). So scheduled closes never fire. The sweep is the only close path that runs. The in-memory job list also grows in the API process. Decide with the learner: keep the port and document it as not used in production, or remove the call.
+    - **Dead path in a live run (read statically):** `code/app/api/routes.py:56` schedules a close into the API process's scheduler. Nothing calls `run_due` on that scheduler. The worker has its own container with an empty scheduler (`code/app/worker.py:40`). So scheduled closes never fire. The sweep is the only close path that runs. The in-memory job list also grows in the API process. Decide with the learner: keep the port and document it as not used in production, or remove the call.
 12. **Recall questions after the stage:**
     1. Which close path runs in a real deployment, and why?
     2. What does `run_due` return, and what do the tests check with it?
@@ -684,7 +694,7 @@ Delivers the idempotent close, the due-auction sweep, the scheduler port, the wo
 
 ### Phase 5 end
 
-- **Evidence Ledger prompt:** list *Ran & Passed* (`test_closing.py`, `test_worker.py`), *Read statically* (the scheduler path in `routes.py:48`), and *Untested* (`main()` run as a process beyond the one live check, and real adapters).
+- **Evidence Ledger prompt:** list *Ran & Passed* (`test_closing.py`, `test_worker.py`), *Read statically* (the scheduler path in `routes.py:56`), and *Untested* (`main()` run as a process beyond the one live check, and real adapters).
 - **Four senior interview questions:**
   1. Why is a conditional UPDATE a better close guard than a scheduler lock? <details><summary>Hint</summary>The guard is in the data, so it holds across any number of schedulers, restarts and retries.</details>
   2. What breaks if two schedulers run close at the same time? <details><summary>Hint</summary>Nothing, if only the rowcount-1 caller writes the event. Name the one thing that breaks it: writing before checking rowcount.</details>
@@ -781,7 +791,7 @@ Delivers winner checkout with one order and one charge, and the provider port. *
 
 1. **Goal:** `POST /api/auctions/{id}/checkout` returns 200 with an `OrderOut`. Unknown auction 404; non-winner 403; provider failure 502.
 2. **Files:** `app/api/schemas.py` (`OrderOut`), `app/api/routes.py` (the checkout route).
-3. **Reference:** `code/app/api/schemas.py:51-56`; `code/app/api/routes.py:84-112` (route) and the 502 mapping at line 105.
+3. **Reference:** `code/app/api/schemas.py:57-62` (OrderOut); `code/app/api/routes.py:104-132` (checkout route) and the 502 mapping at line 125.
 4. **Concepts to look up:** several `except` clauses mapped to HTTP status, `raise HTTPException(...) from exc`, `response_model=`.
 5. **Concept questions before coding:**
    1. Why 403 for CheckoutDenied and 404 for AuctionNotFound?
@@ -807,7 +817,7 @@ Delivers winner checkout with one order and one charge, and the provider port. *
    - `detail=str(exc)` on the 502, which leaks provider text. Spot: the 502 detail.
    - Missing `response_model=OrderOut`, so extra fields can leak. Spot: the decorator.
 10. **Verify:** `pytest tests/test_api.py::test_checkout_only_for_winner_and_charges_once -q`. Pass: 1 pass. This is the first API test that can run, because it needs the full import chain (Stages 1.2, 2.2, 3.1, 5.3, 6.3).
-11. **Known reference issues:** `code/app/api/routes.py:105` maps every provider failure to 502. That is correct for now, but document it in the learner's README.
+11. **Known reference issues:** `code/app/api/routes.py:125` maps every provider failure to 502. That is correct for now, but document it in the learner's README.
 12. **Recall questions after the stage:**
     1. Why does a non-winner get 403 even though the auction is closed?
     2. Which status should a retry get after a successful checkout?
@@ -834,7 +844,7 @@ Delivers spans on the four main paths and a traceable map from every DESIGN sect
 
 1. **Goal:** the four span names are recorded, and a test asserts all four in one run.
 2. **Files:** the span calls already exist in `app/services/bidding.py`, `closing.py`, `checkout.py`, `relay.py` (check them); learner writes `tests/test_tracing.py`.
-3. **Reference:** `code/app/observability/tracing.py:13-33`; spans at `code/app/services/bidding.py:43`, `code/app/services/closing.py:36`, `code/app/services/checkout.py:42`, `code/app/services/relay.py:40`.
+3. **Reference:** `code/app/observability/tracing.py:17-20` (Tracer; `current_traceparent` at line 20 is Stage 12.1), `23-29` (NoopTracer), `31-37` (ListTracer start; the thread-local stack and `_record` at 39-56 are Stage 12.1); spans at `code/app/services/bidding.py:47` (`bid.place`), `code/app/services/closing.py:36` (`auction.close`), `code/app/services/checkout.py:42` (`checkout.winner`), `code/app/services/relay.py:44` (`outbox.relay`).
 4. **Concepts to look up:** context managers around a block, `ListTracer.names`, `**attributes`, `contextlib.contextmanager`.
 5. **Concept questions before coding:**
    1. Why does the core depend on a `Tracer` Protocol and not on OpenTelemetry?
@@ -857,7 +867,7 @@ Delivers spans on the four main paths and a traceable map from every DESIGN sect
    - Asserting `len(tracer.names) == 4`, which breaks when a span is added. Spot: the assertion.
    - Putting the provider's charge id in a span attribute. Spot: attributes passed to `span`.
 10. **Verify:** `pytest tests/test_tracing.py -q` and `pytest tests/test_api.py::test_bid_flow_and_reason_codes -q`. Pass: both pass. The API test asserts `bid.place` is recorded.
-11. **Known reference issues:** `code/tests/test_api.py:76` asserts only `bid.place`. The other three span names are never checked, so the PHASES P7 gate is not met by the reference. The learner's test closes that gap.
+11. **Known reference issues:** `code/tests/test_api.py::test_bid_flow_and_reason_codes` asserts only `bid.place`. The other three span names are never checked, so the PHASES P7 gate is not met by the reference. The learner's test closes that gap.
 12. **Recall questions after the stage:**
     1. Which span name covers the relay pass?
     2. Why does `NoopTracer.span` return `nullcontext()`?
@@ -888,7 +898,7 @@ Delivers spans on the four main paths and a traceable map from every DESIGN sect
    - Each DESIGN section 9 row appears once, with a test name that exists (grep it).
    - The crash-after-publish row gives the reason, not a test.
    - The restart test uses a new container, not the old object.
-   - The missing-config row names `test_payment_stub_requires_key` (`tests/test_money.py:44-46`) for PAYMENT_API_KEY, since DESIGN names only `test_money.py`.
+   - The missing-config row names `test_payment_stub_requires_key` (`tests/test_money.py:43-46`) for PAYMENT_API_KEY, since DESIGN names only `test_money.py`.
    - The table does not claim coverage the test does not give.
 9. **Common mistakes:**
    - Copying the DESIGN test names without checking they exist. Spot: grep finds nothing.
@@ -1004,7 +1014,7 @@ The reference has no live script and no load script. The learner writes both.
 
 1. **Goal:** the setup steps are verified on a clean virtual environment; each open item has its status and evidence; the four interview answers are written with numbers from Phase 8.
 2. **Files:** the learner's `README.md` in the learner folder (create it if absent).
-3. **Reference:** `code/README.md:24-31` (setup), `65-79` (run the API and the worker), `81-90` (not built or not tested), `101-107` (open issues); `docs/DESIGN.md:252-261` (the four interview questions).
+3. **Reference:** `code/README.md:24-31` (setup), "Fix pass" and "Verify on first install" (lines 56-93, the verify list is the first-install check), "Run the API locally" and "Run the worker locally" (lines 107-122), "What is not built or not tested" (line 123 on), and "Remaining open items" (inside the Fix pass section); `docs/DESIGN.md` section 13 (the four interview questions).
 4. **Concepts to look up:** retro format (what worked, what broke, what you would change), claim against evidence, as-of dates, the difference between "not run" and "failed".
 5. **Concept questions before coding:**
    1. Which open item blocks production first, and why?
@@ -1053,3 +1063,446 @@ The reference has no live script and no load script. The learner writes both.
   3. How is the winner charged exactly once, and what is the provider's role? <details><summary>Hint</summary>The key is derived from the auction id and is stable. The unique auction_id stops a second order. No transaction during the provider call.</details>
   4. What breaks if two scheduler instances run close at the same time? <details><summary>Hint</summary>Nothing, if the close is a conditional update and only the rowcount-1 caller writes the event. The one thing that breaks it is writing before the rowcount check.</details>
 - **Critique the answers bluntly** against the numbers from Stages 8.1 and 8.2.
+
+---
+
+## Phases 9 to 14: extras and fix-pass changes (build after Phase 7; none needs the live run)
+
+These phases match the (extra) rows in `docs/PHASES.md`. Phase 13 changes Stages 2.1 and 2.2. Phase 14 is the scope discipline check. Phases 9 to 12 can be built in any order, but 12.2 edits `bidding.py` and `relay.py`, so do 10.2 before 12.2.
+
+## Phase 9: Proof of payment by signed webhook (extra)
+
+Delivers `apply_paid_webhook`: an order becomes `paid` only from a signed `checkout.session.completed` event that matches the order. A replay changes nothing. **Done when (PHASES.md P9):** `test_webhooks.py` passes, including valid, replay, noop, bad signature, tampered body and mismatched fields.
+
+### Stage 9.1: The signature check
+
+1. **Goal:** `sign_webhook` and `verify_webhook_signature` compute and compare an HMAC-SHA256 of the raw body in constant time.
+2. **Files:** `app/services/webhooks.py` (`EVENT_TYPE`, `WebhookRejected`, `sign_webhook`, `verify_webhook_signature`).
+3. **Reference:** `code/app/services/webhooks.py:24` (EVENT_TYPE), `36-42` (WebhookRejected), `44-47` (sign_webhook), `50-56` (verify_webhook_signature).
+4. **Concepts to look up:** `hmac.new(key, msg, hashlib.sha256).hexdigest()`, `hmac.compare_digest`, `str.isascii`, bytes versus str, `raise ValueError` for a missing secret.
+5. **Concept questions before coding:**
+   1. Why sign the raw bytes and not `json.dumps(json.loads(body))`?
+   2. Why is `==` on the signature a timing leak?
+   3. Why refuse a missing secret instead of returning False?
+   <details><summary>Answer key (tutor only)</summary>1. Re-serialising can change spacing and key order, so the signature no longer matches what the provider signed. 2. `==` stops at the first differing byte, so an attacker can learn the signature one byte at a time from response times. 3. A missing secret is a configuration error. Returning False hides it and rejects every webhook silently.</details>
+6. **Pseudocode:**
+   - `sign_webhook(body, secret)`: raise ValueError if the secret is empty; return the hex HMAC-SHA256 of `body` keyed by `secret.encode()`.
+   - `verify_webhook_signature(body, signature, secret)`: compute the expected value first (so the missing-secret error fires); return False if the signature is missing or not ASCII; otherwise `hmac.compare_digest(expected, signature)`.
+7. **Learner writes:**
+   - [ ] `WebhookRejected(reason)` with a `reason` attribute.
+   - [ ] `sign_webhook(body: bytes, secret: str) -> str`.
+   - [ ] `verify_webhook_signature(body: bytes, signature: str | None, secret: str) -> bool`.
+8. **Review checklist (tutor):**
+   - The function takes `bytes`, and nothing parses the JSON before the check.
+   - The comparison is `hmac.compare_digest`, never `==`.
+   - A non-ASCII signature returns False before `compare_digest` (it raises TypeError on str with non-ASCII).
+   - The missing-secret check runs even when the signature is None.
+9. **Common mistakes:**
+   - Calling `json.loads` before verifying. Spot: a `json` call above the verify line.
+   - Using `==`. Spot: the last line of `verify_webhook_signature`.
+   - Forgetting `isascii()`, so a crafted header raises TypeError and the route answers 500. Spot: the guard lines.
+10. **Verify:** `python -c "from app.services.webhooks import sign_webhook, verify_webhook_signature as v; b=b'{}'; print(v(b, sign_webhook(b,'s'), 's'), v(b, 'x', 's'))"`. Pass: prints `True False`.
+11. **Known reference issues:** the signature covers the body only. Real providers also sign a timestamp (DESIGN section 12 item 16). Not built.
+12. **Recall questions after the stage:**
+    1. Why is the check before any database work?
+    2. What does the returned boolean for a wrong signature tell an attacker?
+    3. Why does the function return False for a missing signature and raise for a missing secret?
+    <details><summary>Answer points (tutor only)</summary>1. A forged request must cost nothing: no lock, no write, no logs of its contents. 2. Nothing beyond "wrong"; the comparison takes the same time whatever the input. 3. A missing signature is an input problem (reject); a missing secret is a deployment problem (fail loudly).</details>
+13. **Done when:** the verify line prints `True False`, and `test_missing_or_wrong_signature_is_refused_before_any_write` passes once Stage 9.2 is in.
+
+### Stage 9.2: Apply the paid event once
+
+1. **Goal:** `apply_paid_webhook` moves a pending order to `paid` once, writes one `order.paid` outbox event, and returns `paid`, `noop` or `duplicate`.
+2. **Files:** `app/services/webhooks.py` (`apply_paid_webhook`, `_parse`), `app/db/models.py` (`WebhookEvent`).
+3. **Reference:** `code/app/services/webhooks.py:58-107` (`apply_paid_webhook`; the lock at 67-70, the match at 71-76, the recorded event at 77-79, the transition at 80-87, the outbox row at 88-98), `109-122` (`_parse`); `code/app/db/models.py:69-75` (WebhookEvent).
+4. **Concepts to look up:** `select(...).with_for_update()`, `session.begin_nested()` (not used here), `IntegrityError` on a primary key, `update(...).where(status == 'pending')`, `rowcount`.
+5. **Concept questions before coding:**
+   1. Why match the order's key, amount and currency before recording the event id?
+   2. What does the `WHERE status = 'pending'` guard protect if the lock is removed?
+   3. Why does a duplicate return a result and not an error?
+   <details><summary>Answer key (tutor only)</summary>1. A signed event for the wrong order must not be recorded as seen, or the real event for that order would later read as a duplicate. 2. Two events for one order could both see `pending` and both write `order.paid`. The guard makes only one `UPDATE` win. 3. The provider retries on errors, so a duplicate must succeed quietly; an error would cause endless retries.</details>
+6. **Pseudocode:**
+   - Verify the signature (Stage 9.1). Raise `WebhookRejected("bad_signature")` on failure.
+   - `_parse(body)`: decode JSON; reject non-objects; check each required field's type, with bool rejected for ints; check `type == EVENT_TYPE`.
+   - In one session and transaction: select the order `FOR UPDATE`. If missing or the key, amount or currency differ, raise `does_not_match_order`.
+   - Add a `WebhookEvent(id=event_id, ...)` and `flush()`. A duplicate id raises IntegrityError: catch it outside the transaction and return "duplicate".
+   - Update the order to paid with `WHERE id = ... AND status = 'pending'`. If the rowcount is 0, return "noop".
+   - Otherwise `add_outbox_event` with `order.paid`, then return "paid".
+7. **Learner writes:**
+   - [ ] `_parse(body) -> dict` with the field table.
+   - [ ] `apply_paid_webhook(session_factory, body, signature, secret, now) -> str`.
+   - [ ] `WebhookEvent` in `app/db/models.py`.
+8. **Review checklist (tutor):**
+   - The signature check is the first statement, before `_parse` and before any session.
+   - The order is locked with `FOR UPDATE` before the match.
+   - The mismatch check runs before the `WebhookEvent` insert.
+   - The IntegrityError handler is outside the `session.begin()` block.
+   - The paid update repeats `status == 'pending'`.
+   - A duplicate returns "duplicate" and writes nothing.
+9. **Common mistakes:**
+   - Recording the event id before the mismatch check. Spot: the insert above the `if` on the order fields.
+   - Catching IntegrityError inside the transaction block, so the session is unusable. Spot: `try` inside `with session.begin()`.
+   - Writing `order.paid` on every event. Spot: an `add_outbox_event` outside the rowcount check.
+10. **Verify:** `pytest tests/test_webhooks.py -q`. Pass: all tests pass. The replay test shows one `order.paid` event after two deliveries.
+11. **Known reference issues:** the hosted checkout session and the HTTP webhook route are not wired. The function is tested directly. The paid transition shares the `order.paid` event name with the synchronous checkout path (`services/orders.py`). Only one of the two should run for a given provider (ADR-005).
+12. **Recall questions after the stage:**
+    1. Which two checks happen before any database write?
+    2. Why is `noop` different from `duplicate`?
+    3. What makes a replay of a valid event harmless?
+    <details><summary>Answer points (tutor only)</summary>1. The signature, then the parse. 2. `duplicate` is the same event id again; `noop` is a new event for an order that is already paid. 3. The event id is the primary key of `payment_webhook_events`, and the paid update only fires from `pending`.</details>
+13. **Done when:** `test_webhooks.py` passes in full.
+
+### Phase 9 end
+
+- **Evidence Ledger prompt:** list *Ran & Passed* (`test_webhooks.py`), *Read statically* (the lock and the outbox call in the same transaction), and *Untested* (the HTTP route, the hosted session, and a real provider).
+- **Four senior interview questions:**
+  1. Why is a redirect back to the site not proof of payment? <details><summary>Hint</summary>Anyone can type the URL. Only a signed server-to-server message counts.</details>
+  2. Why sign the raw body? <details><summary>Hint</summary>Re-serialised JSON changes bytes. The signature covers exactly what was sent.</details>
+  3. What breaks if the webhook handler is not idempotent? <details><summary>Hint</summary>Providers retry. A second `order.paid` event means a second notification or a second fulfilment.</details>
+  4. How would you add a timestamp check? <details><summary>Hint</summary>Sign `timestamp.body`, reject events older than a few minutes, keep the constant-time compare (DESIGN section 12 item 16).</details>
+
+## Phase 10: Publisher confirms (extra)
+
+Delivers the rule that an outbox row is marked published only after the broker confirms the batch. **Done when (PHASES.md P10):** a lost confirm leaves the rows pending, and the next run sends them again with the same `message_id`.
+
+### Stage 10.1: The broker confirm
+
+1. **Goal:** the `Broker` port has `wait_for_confirms()`. `InMemoryBroker` can simulate a lost confirm.
+2. **Files:** `app/adapters/broker.py`.
+3. **Reference:** `code/app/adapters/broker.py:15-19` (BrokerMessage, with `headers` at 19, which is Stage 12.2); `22-32` (Broker Protocol with `wait_for_confirms` at 32); `36-56` (InMemoryBroker: `fail_confirm_next` at 39, `publish` at 41-52, `wait_for_confirms` at 54-58); `60-82` (RabbitMQBroker stub, with `wait_for_confirms` at 78-79).
+4. **Concepts to look up:** `typing.Protocol` method signatures, RabbitMQ publisher confirms (`channel.confirm_delivery()`), at-least-once delivery.
+5. **Concept questions before coding:**
+   1. What does a publisher confirm tell you that a successful `publish` call does not?
+   2. Why must the confirm come before the mark, not after?
+   3. What happens to a message that was sent but never confirmed?
+   <details><summary>Answer key (tutor only)</summary>1. A `publish` call only hands the message to the client. The confirm says the broker has taken it. 2. If the mark came first, a lost confirm would lose the event. Confirm first means a loss can only become a duplicate. 3. It stays unmarked, so the next run sends it again. The broker may hold two copies; consumers dedupe.</details>
+6. **Pseudocode:**
+   - `Broker.wait_for_confirms(self) -> None`: block until every message since the last call is taken.
+   - `InMemoryBroker`: `fail_confirm_next: bool = False`. `wait_for_confirms`: if the flag is set, clear it and raise `TimeoutError`; otherwise return.
+   - `RabbitMQBroker.wait_for_confirms`: raise NotImplementedError (live phase).
+7. **Learner writes:**
+   - [ ] `wait_for_confirms` on the Protocol, InMemoryBroker and RabbitMQBroker.
+   - [ ] The `fail_confirm_next` flag on InMemoryBroker.
+8. **Review checklist (tutor):**
+   - The flag clears itself after one raise (one-shot, like `fail_next`).
+   - The stub raises NotImplementedError and does not return None.
+   - `publish` still appends the message before any confirm.
+9. **Common mistakes:**
+   - Clearing the messages list in `wait_for_confirms`, which hides the duplicate on resend. Spot: any assignment to `messages` in that method.
+   - Making the flag never reset, so every later run fails. Spot: the missing reset line.
+10. **Verify:** `python -c "from app.adapters.broker import InMemoryBroker; b=InMemoryBroker(); b.fail_confirm_next=True; print('ok')"`. Pass: prints `ok`.
+11. **Known reference issues:** `RabbitMQBroker` has no confirm channel yet (live phase). The durable exchange and persistent messages are not built.
+12. **Recall questions after the stage:**
+    1. Why is `fail_confirm_next` a one-shot flag?
+    2. What is the difference between a publish failure and a confirm failure?
+    3. Which one can produce a duplicate?
+    <details><summary>Answer points (tutor only)</summary>1. It simulates one lost confirm, so the resend can succeed and the test can show recovery. 2. A publish failure means the client never sent it. A confirm failure means the client sent it and does not know whether the broker kept it. 3. The confirm failure: the message may already be in the broker, so the resend is a duplicate.</details>
+13. **Done when:** the import check prints `ok`, and Stage 10.2's test passes.
+
+### Stage 10.2: Confirm before mark
+
+1. **Goal:** `OutboxRelay.run_once` publishes the whole batch, waits for the confirm, and only then marks each row.
+2. **Files:** `app/services/relay.py` (`run_once`).
+3. **Reference:** `code/app/services/relay.py:38-60` (`run_once`: publish loop 46-55, `wait_for_confirms` at 56-57, mark loop at 58-59). The headers argument (line 47 and the `headers=` argument in the publish call) is Stage 12.2.
+4. **Concepts to look up:** `if batch:` guard (an empty batch must not wait for confirms), the docstring of `run_once` as the statement of the ordering rule.
+5. **Concept questions before coding:**
+   1. Why keep the `if batch:` guard before `wait_for_confirms`?
+   2. Why is pub/sub published before the confirm, while the mark waits for it?
+   3. After a lost confirm, what does the second run's `message_id` look like?
+   <details><summary>Answer key (tutor only)</summary>1. An empty batch has nothing to confirm; waiting on the broker for nothing is a wasted round trip and can block the tick. 2. Pub/sub is a live convenience and not durable, so an early update is acceptable; the durable record is the mark, which only follows the confirm. 3. The same string as the first run, because `message_id` is the outbox id.</details>
+6. **Pseudocode:**
+   - `batch = self._load_batch()`.
+   - For each envelope: publish to the broker with `message_id=str(event_id)`; publish to pub/sub.
+   - If the batch is non-empty, call `wait_for_confirms()`.
+   - For each envelope in the batch: `_mark_published(event_id, now)`.
+   - Return `len(batch)`.
+7. **Learner writes:**
+   - [ ] The rewritten `run_once` with the three phases.
+8. **Review checklist (tutor):**
+   - No mark happens before `wait_for_confirms` returns.
+   - The `if batch:` guard is present.
+   - A `TimeoutError` from the confirm propagates out of `run_once`, so the worker tick logs it.
+9. **Common mistakes:**
+   - Marking inside the publish loop. Spot: a `_mark_published` call above the confirm.
+   - Swallowing the confirm exception. Spot: a `try` around `wait_for_confirms`.
+10. **Verify:** `pytest tests/test_relay.py -q`. Pass: all four relay tests pass, including `test_missing_confirm_sends_again_and_consumers_see_the_same_id`.
+11. **Known reference issues:** pub/sub is published before the confirm, so a live client can see an update the broker has not confirmed. Accepted, because pub/sub is not the record (DESIGN section 12 item 13).
+12. **Recall questions after the stage:**
+    1. What must be true for a row to be marked published?
+    2. What does the test assert about the broker messages after the resend?
+    3. Why does the at-least-once rule still hold after this change?
+    <details><summary>Answer points (tutor only)</summary>1. The broker confirmed the batch that contains the row. 2. Two broker messages with the same `message_id`, and zero unpublished rows at the end. 3. A crash between the confirm and the mark still resends the row, so the loss case is still impossible.</details>
+13. **Done when:** the relay tests pass and the learner can explain the order.
+
+### Phase 10 end
+
+- **Evidence Ledger prompt:** list *Ran & Passed* (`test_relay.py`), *Read statically* (the order of the three phases), and *Untested* (a real broker confirm).
+- **Four senior interview questions:**
+  1. What does a publisher confirm protect against, and what does it not? <details><summary>Hint</summary>It protects against a lost message after publish. It does not protect against a crash between the confirm and the mark: that is a duplicate, handled by consumers.</details>
+  2. Why not use broker transactions instead? <details><summary>Hint</summary>Transactions across a database and a broker need two-phase commit. Confirms plus an outbox avoid it.</details>
+  3. What is the cost of waiting for confirms on every batch? <details><summary>Hint</summary>Latency per batch. Batch size and the tick interval set the trade-off (DESIGN section 2 N4).</details>
+  4. What does `message_id` buy you across a resend? <details><summary>Hint</summary>Consumers can dedupe on it, so the resend is harmless.</details>
+
+## Phase 11: Notification consumer with an inbox (extra)
+
+Delivers `NotificationConsumer`: each outbox event is notified once, even when the broker redelivers. **Done when (PHASES.md P11):** a redelivery is a duplicate; a failed notification rolls back so the redelivery is handled once; malformed messages are refused and not recorded.
+
+### Stage 11.1: The inbox table and the message check
+
+1. **Goal:** `ConsumedEvent` exists, and `_check` refuses a malformed message before any write.
+2. **Files:** `app/db/models.py` (`ConsumedEvent`), `app/services/notifications.py` (`KNOWN_EVENT_TYPES`, `MalformedMessage`, `NotificationConsumer.__init__`, `_check`).
+3. **Reference:** `code/app/db/models.py:60-66` (ConsumedEvent); `code/app/services/notifications.py:22` (KNOWN_EVENT_TYPES), `26-27` (MalformedMessage), `30-39` (NotificationConsumer `__init__`), `57-68` (`_check`).
+4. **Concepts to look up:** primary key as a dedupe guard, `isinstance(value, bool)` before `int`, `str(event_id) != message_id`, `Callable[[], datetime]` for an injected clock.
+5. **Concept questions before coding:**
+   1. Why is the primary key the dedupe, and not a `SELECT` first?
+   2. Why compare `str(event_id)` with `message_id`?
+   3. Why check `isinstance(..., bool)` before `int`?
+   <details><summary>Answer key (tutor only)</summary>1. A `SELECT` then `INSERT` has a gap; two workers can both see "not seen". The primary key makes the second insert fail. 2. A message whose body and header disagree is corrupt or forged; refuse it rather than guess which is right. 3. `True` is an `int` in Python, so `event_id: true` would pass as id 1.</details>
+6. **Pseudocode:**
+   - `ConsumedEvent`: `event_id` integer primary key, `consumed_at` datetime.
+   - `_check(message)`: `event_id` must be an int and not a bool; `str(event_id)` must equal `message.message_id`; `event_type` must equal `routing_key` and be in `KNOWN_EVENT_TYPES`; `data` must be a dict. Raise `MalformedMessage` otherwise.
+   - `__init__(session_factory, notify, clock)`: store the three.
+7. **Learner writes:**
+   - [ ] `ConsumedEvent` in `models.py`.
+   - [ ] `MalformedMessage`, `KNOWN_EVENT_TYPES`, `NotificationConsumer.__init__`, `_check`.
+8. **Review checklist (tutor):**
+   - `_check` runs before any session is opened.
+   - The bool guard is present for `event_id`.
+   - `KNOWN_EVENT_TYPES` matches the three event names the code writes.
+9. **Common mistakes:**
+   - Reading `event_id` as a string from the header and skipping the int check. Spot: the first check in `_check`.
+   - Opening a session before `_check`, so a malformed message writes nothing but still costs a connection. Spot: order of statements.
+10. **Verify:** `python -c "from app.services.notifications import NotificationConsumer, MalformedMessage; print('consumer ok')"`. Pass: prints `consumer ok`.
+11. **Known reference issues:** the inbox grows with every event. No pruning is built (DESIGN section 12, the live phase).
+12. **Recall questions after the stage:**
+    1. What is the first check in `_check`, and why?
+    2. What happens to a malformed message on the broker side?
+    3. Why does the consumer need an injected clock?
+    <details><summary>Answer points (tutor only)</summary>1. The `event_id` type check, so the later string comparison cannot be fooled by a bool. 2. The caller nacks or drops it; the consumer records nothing. 3. Tests control `consumed_at`, the same as the other services.</details>
+13. **Done when:** the import check prints `consumer ok`.
+
+### Stage 11.2: Handle once, roll back on failure
+
+1. **Goal:** `handle(message)` returns "handled" the first time, "duplicate" on a repeat, and raises (so the caller nacks) when the notification fails.
+2. **Files:** `app/services/notifications.py` (`handle`).
+3. **Reference:** `code/app/services/notifications.py:41-55` (`handle`); `code/tests/test_notifications.py` (the four tests, including the rollback case).
+4. **Concepts to look up:** `session.begin()` as a context manager (rolls back when an exception leaves it), `IntegrityError`, `finally: session.close()`.
+5. **Concept questions before coding:**
+   1. Why does the notification run inside the same transaction as the inbox insert?
+   2. What does an exception from `notify` do to the inbox row?
+   3. What is the limit of catching `IntegrityError` around the whole block?
+   <details><summary>Answer key (tutor only)</summary>1. So the insert and the notification commit together, or neither does. 2. It rolls back, so the redelivery is handled as new. 3. An `IntegrityError` raised by `notify` itself also reads as a duplicate. Give the notification its own constraint in the live phase.</details>
+6. **Pseudocode:**
+   - `envelope = _check(message)`.
+   - Open a session. Inside `session.begin()`: add `ConsumedEvent(event_id, consumed_at=clock())`; `flush()`; call `notify(envelope)`.
+   - Catch `IntegrityError`: return "duplicate".
+   - In `finally`, close the session. After the block, return "handled".
+7. **Learner writes:**
+   - [ ] `handle(message) -> str`.
+8. **Review checklist (tutor):**
+   - `notify` runs after the flush and inside the transaction block.
+   - The `except IntegrityError` is outside the `with session.begin()` block.
+   - The session is closed in `finally`, including when `notify` raises.
+9. **Common mistakes:**
+   - Calling `notify` before the insert, so a redelivery after success notifies twice. Spot: the order of the two statements.
+   - Catching `Exception` instead of `IntegrityError`, which swallows a failed notification as a duplicate. Spot: the except type.
+10. **Verify:** `pytest tests/test_notifications.py -q`. Pass: all four tests pass.
+11. **Known reference issues:** the `IntegrityError` limit in question 3 above. The reference does not separate it.
+12. **Recall questions after the stage:**
+    1. What does the caller do when `handle` raises?
+    2. Why does a second delivery of a handled event not notify?
+    3. What is the one case where "duplicate" would be a false answer?
+    <details><summary>Answer points (tutor only)</summary>1. It nacks the message so the broker redelivers. 2. The inbox primary key already exists, so the flush fails and the notification is never reached. 3. When `notify` itself hits a unique constraint, which the consumer cannot tell apart.</details>
+13. **Done when:** all four consumer tests pass.
+
+### Phase 11 end
+
+- **Evidence Ledger prompt:** list *Ran & Passed* (`test_notifications.py`), *Read statically* (the transaction boundary), and *Untested* (a real redelivery from RabbitMQ).
+- **Four senior interview questions:**
+  1. How does an inbox differ from an in-memory "seen" set? <details><summary>Hint</summary>The inbox survives a restart and is written in the same transaction as the effect.</details>
+  2. Why does the consumer nack a failed message instead of acking it? <details><summary>Hint</summary>An ack removes it. A nack with requeue lets the broker try again.</details>
+  3. What is the risk of a message that always fails? <details><summary>Hint</summary>It loops forever. A dead-letter queue and a retry limit are the fix (DESIGN section 12 item 14).</details>
+  4. What must be true of the notification side effect for this design to be correct? <details><summary>Hint</summary>It must be transactional with the inbox row, or idempotent on its own key.</details>
+
+## Phase 12: Trace context across the outbox (extra)
+
+Delivers the W3C traceparent helpers, the per-thread span stack in `ListTracer`, and the trace context saved on the outbox row and sent as a broker header. **Done when (PHASES.md P12):** `test_traceparent.py` passes, and the bid event's traceparent reaches the broker header.
+
+### Stage 12.1: The traceparent helpers and the span stack
+
+1. **Goal:** `format_traceparent` and `parse_traceparent` work. `ListTracer.current_traceparent()` returns the innermost span's context, and nested spans share a trace id.
+2. **Files:** `app/observability/traceparent.py` (new), `app/observability/tracing.py` (`current_traceparent` on each class, the thread-local stack in `ListTracer`).
+3. **Reference:** `code/app/observability/traceparent.py:11-13` (regex and zero ids), `16-20` (format_traceparent), `23-33` (parse_traceparent); `code/app/observability/tracing.py:14` (import), `20` (Protocol method), `27-28` (NoopTracer), `39-41` (`_stack`), `47-49` (`current_traceparent`), `52-61` (`_record`, which pushes and pops the stack).
+4. **Concepts to look up:** `re.compile`, `threading.local()`, `secrets.token_hex(16)` and `token_hex(8)`, `contextlib.contextmanager` with `try/finally`, the W3C traceparent format `00-<32>-<16>-<2>`.
+5. **Concept questions before coding:**
+   1. Why is the open-span stack per thread?
+   2. Why does a child span keep its parent's trace id?
+   3. Why reject an all-zero trace id?
+   <details><summary>Answer key (tutor only)</summary>1. The race tests run threads against one tracer; a shared stack would mix up the spans of two threads. 2. One trace is one unit of work. A child that changed the trace id would split the work across two traces. 3. The W3C spec says an all-zero id is invalid, so it means "no context".</details>
+6. **Pseudocode:**
+   - `format_traceparent(trace_id, span_id, sampled=True)`: build `00-{trace}-{span}-01` (or `00` for not sampled); call `parse_traceparent` on the result and raise ValueError when it fails.
+   - `parse_traceparent(value)`: return None unless `value` is a str that matches the regex and neither id is all zeros; otherwise return `(trace_id, span_id)`.
+   - `ListTracer._stack()`: a per-thread list, created on first use.
+   - `ListTracer._record`: record the name and attributes; read the parent with `current_traceparent()`; the trace id is `parent[3:35]` when there is a parent, else `secrets.token_hex(16)`; push `format_traceparent(trace_id, secrets.token_hex(8))`; `yield`; pop in `finally`.
+7. **Learner writes:**
+   - [ ] `format_traceparent` and `parse_traceparent` in `traceparent.py`.
+   - [ ] `current_traceparent` on `Tracer` (Protocol), `NoopTracer` and `ListTracer`.
+   - [ ] The thread-local stack and the push and pop in `ListTracer._record`.
+8. **Review checklist (tutor):**
+   - `parse_traceparent` never raises. It returns None for any bad input, including non-strings.
+   - The trace id slice is `[3:35]`: 32 characters after `00-`.
+   - The pop is in `finally`, so an exception inside the span does not leave a stale parent.
+   - `NoopTracer.current_traceparent` returns None.
+9. **Common mistakes:**
+   - A shared list on the instance, not per thread. Spot: `self._stack = []` without `threading.local`.
+   - Forgetting the zero-id check. Spot: the `parse_traceparent` return.
+   - Slicing `[3:34]`, which drops the last character of the trace id. Spot: the slice in `_record`.
+10. **Verify:** `pytest tests/test_traceparent.py::test_parse_accepts_w3c_and_rejects_bad_values tests/test_traceparent.py::test_nested_spans_share_a_trace_id_and_differ_in_span_id -q`. Pass: both pass.
+11. **Known reference issues:** `ListTracer` records only names and attributes for tests. The reference does not export spans. OpenTelemetry and Jaeger are live-phase items (ADR-006).
+12. **Recall questions after the stage:**
+    1. What does `current_traceparent()` return outside any span?
+    2. Why does `ListTracer` push in `_record` and not in `span()`?
+    3. What does `parse_traceparent` return for a valid header with a non-hex trace id?
+    <details><summary>Answer points (tutor only)</summary>1. None. There is no active context. 2. `span()` returns the generator-based context manager; the push must happen when the `with` block is entered, which is inside `_record`. 3. None. The regex requires lowercase hex, so the value is rejected.</details>
+13. **Done when:** both verify tests pass.
+
+### Stage 12.2: The context on the outbox row and the broker header
+
+1. **Goal:** an accepted bid stores the active traceparent on its outbox row. The relay sends it as the `traceparent` header.
+2. **Files:** `app/db/models.py` (`OutboxEvent.traceparent`), `app/services/outbox.py` (the `traceparent` parameter), `app/services/bidding.py` (the `traceparent=` argument), `app/adapters/broker.py` (the `headers` field and the `headers` parameter), `app/services/relay.py` (the header and the envelope key).
+3. **Reference:** `code/app/db/models.py:57` (the column); `code/app/services/outbox.py:22` (parameter), `26` (docstring), `36` (assignment); `code/app/services/bidding.py:80` (the argument); `code/app/adapters/broker.py:19` (headers field), `29` and `47` (the parameters); `code/app/services/relay.py:47` (the header dict), `89` (the envelope key).
+4. **Concepts to look up:** nullable column with `default=None`, keyword-only arguments with defaults, `dict(headers or {})` (copy, never a shared default), `BrokerMessage` frozen dataclass with `field(default_factory=dict)`.
+5. **Concept questions before coding:**
+   1. Why is `traceparent` nullable?
+   2. Why copy `headers` in the broker instead of storing the caller's dict?
+   3. Why is the traceparent read inside the span, and not after it closes?
+   <details><summary>Answer key (tutor only)</summary>1. Tracing can be off (the no-op tracer returns None). A NULL means no context, not an error. 2. The caller may change its dict after the call; a copy freezes what was sent. 3. Inside the span, the current context is the bid's context. After the span closes, the stack is empty.</details>
+6. **Pseudocode:**
+   - Add the `traceparent` column (String 55, nullable).
+   - `add_outbox_event(..., traceparent=None)`: store it on the row.
+   - In `place_bid`, pass `traceparent=tracer.current_traceparent()` to the outbox call, inside the span.
+   - In the relay, build `headers = {"traceparent": envelope["traceparent"]}` when the value is set, else `{}`; pass it to `publish`.
+   - `_envelope` includes the `traceparent` key.
+7. **Learner writes:**
+   - [ ] The column and the parameter.
+   - [ ] The argument in `place_bid`.
+   - [ ] The `headers` parameter and field in the broker.
+   - [ ] The header and the envelope key in the relay.
+8. **Review checklist (tutor):**
+   - The traceparent argument is inside `with tracer.span`.
+   - `InMemoryBroker` copies the headers dict.
+   - The relay sends no `headers` entry when the value is None.
+   - A rejected bid writes no outbox row, so no traceparent is stored for it.
+9. **Common mistakes:**
+   - Passing the header dict as a mutable default argument. Spot: `headers=dict()` in a signature.
+   - Calling `current_traceparent()` after the span has exited. Spot: the argument line's position relative to the `with`.
+   - Sending `"traceparent": None` as a header. Spot: the relay's header construction.
+10. **Verify:** `pytest tests/test_traceparent.py -q`. Pass: all five tests pass. `test_bid_event_carries_context_to_the_broker_header` shows the stored value equals the header.
+11. **Known reference issues:** the context is saved on the outbox row only. The site also stores it on the auction, the close and the provider session. Open (DESIGN section 12 item 12).
+12. **Recall questions after the stage:**
+    1. Why is the header sent by the relay and not the bid handler?
+    2. What is the trace across the gap between the bid and the close in this design?
+    3. Why does a no-op tracer leave the outbox traceparent NULL?
+    <details><summary>Answer points (tutor only)</summary>1. The relay runs later, in another process, so the context must travel with the row. 2. Not yet linked: the close does not read the bid's traceparent. Only the outbox event carries the bid's context. 3. No context is created, so there is nothing to store. NULL means "not traced".</details>
+13. **Done when:** `test_traceparent.py` passes in full.
+
+### Phase 12 end
+
+- **Evidence Ledger prompt:** list *Ran & Passed* (`test_traceparent.py`), *Read statically* (the span boundary of the outbox call), and *Untested* (a real trace backend and the auction and session columns).
+- **Four senior interview questions:**
+  1. How does a trace survive a gap of hours? <details><summary>Hint</summary>Store the context in the database with the work, and continue it later. Do not keep a span open.</details>
+  2. Why is trace context in a header and not in the payload? <details><summary>Hint</summary>The payload is business data. Headers are transport metadata and can be read by the infrastructure.</details>
+  3. What must never go into a span attribute? <details><summary>Hint</summary>Names, card data, SQL text, and request bodies (DESIGN section 2 and the scope table, row 74).</details>
+  4. What is the cost of tracing every bid? <details><summary>Hint</summary>A row and a few bytes per event, plus span creation time. Sample if the volume grows.</details>
+
+## Phase 13: Decision time after the lock (fix pass, amends Phase 2)
+
+Delivers the change to Phase 2: the row lock, then the clock. There are no new stages. The work is Stages 2.1 and 2.2 above. **Done when (PHASES.md P13):** `test_bid_deadline.py` passes, and the clock is not read while the lock is held.
+
+### Phase 13 end
+
+- **Evidence Ledger prompt:** list *Ran & Passed* (`test_bid_deadline.py`, the three-equal-bid test), *Read statically* (the statement order in `place_bid`), and *Untested* (the PostgreSQL row-lock wait).
+- **Four senior interview questions:**
+  1. Why read the clock after the lock and not before? <details><summary>Hint</summary>A request that waits for the lock is judged at decision time. Reading early makes a late bid look on time (ADR-004).</details>
+  2. Why not decide the deadline in SQL with `now()`? <details><summary>Hint</summary>The database clock and the test clock differ, and tests cannot move it. The injected clock keeps both the decision and the stored time in one place.</details>
+  3. Does the lock or the CAS decide the winner? <details><summary>Hint</summary>The CAS predicate decides. The lock only orders the transactions so the predicate sees the latest row.</details>
+  4. What does the SQLite test not prove? <details><summary>Hint</summary>PostgreSQL's row-lock wait and the re-check of the WHERE after commit. Phase 8 covers that.</details>
+
+## Phase 14: Scope discipline (fix pass)
+
+Delivers the scope table against the site page, and one ADR per stack swap. **Done when (PHASES.md P14):** every site row has a status, and every out-of-scope row has a reason.
+
+### Stage 14.1: Read the source page and fill the scope table
+
+1. **Goal:** you can take any row of the site page and find where it is covered, or why it is out of scope.
+2. **Files:** `docs/DESIGN.md` (the section "Scope from the site page"). The learner's copy of this file, in the learner folder.
+3. **Reference:** `code/` has no scope file. Use `docs/DESIGN.md` section "Scope from the site page" (78 rows: 33 covered, 12 added, 33 out of scope) as the answer key. Read the three site pages in `balajiraghuram92.github.io/AWS-Capstone/live-auction-setup/`, `live-auction-build/` and `live-auction-ship/` first.
+4. **Concepts to look up:** traceability matrix, "out of scope" with a reason, the difference between "covered" and "tested".
+5. **Concept questions before coding:**
+   1. Which three reasons justify an out-of-scope row in this repo?
+   2. What is the difference between "covered by design" and "covered by a test"?
+   3. Why does each row need a file or a reason and not just a status?
+   <details><summary>Answer key (tutor only)</summary>1. UI work, a paid third-party surface, or live infrastructure (plus a decision already recorded in an ADR). 2. A design row names a reason the code is correct; a test row names a test that fails if it is not. Both need a row, but the second is stronger. 3. A status with no file cannot be checked; the reviewer has to redo the work.</details>
+6. **Pseudocode:**
+   - For each site item, in page order: write one row with the item, the file or phase that covers it, and a status (covered, added, or out of scope with a reason).
+   - Count the statuses at the end. Check that the counts add up to the row count.
+   - Open each "added" row's file and confirm it exists.
+7. **Learner writes:**
+   - [ ] The table, one row per site item.
+   - [ ] The counts line.
+8. **Review checklist (tutor):**
+   - Every row has a status. No row says "etc." or "as needed".
+   - Each out-of-scope reason names one of the three allowed causes.
+   - Each "added" row names a file that exists in the folder.
+   - The counts add up to the number of rows.
+9. **Common mistakes:**
+   - Marking UI work as "covered" because the API exists. Spot: a row whose file is a route, for a page item.
+   - Counting "etc." rows as one. Spot: a row with a list in it.
+10. **Verify:** `grep -c "^| [0-9]" docs/DESIGN.md` in the learner folder counts the rows. Then `ls` each "added" file.
+11. **Known reference issues:** none. The table is the answer key.
+12. **Recall questions after the stage:**
+    1. Name one row you would move from out of scope to covered, and what it would take.
+    2. Why does the table cite the site page and not your memory of it?
+    3. What would you check first if a reviewer disagrees with one status?
+    <details><summary>Answer points (tutor only)</summary>1. Any row with a small, testable backend part (for example the health route) can move if you write the code and the test. 2. Memory drifts; the page is the source the scope is measured against. 3. The reason and the file: is the reason one of the three allowed causes, and does the file exist?</details>
+13. **Done when:** the counts line matches the row count, and every "added" file exists.
+
+### Stage 14.2: One ADR per stack swap
+
+1. **Goal:** every swap from the site (Node, Docker, Socket.IO, Mock Stripe, Jaeger) has an ADR entry with a reason.
+2. **Files:** `docs/adr/ADR-006-scope-and-stack-swaps.md`.
+3. **Reference:** `docs/adr/ADR-006-scope-and-stack-swaps.md` (the table of swaps, with the reason for each). Read it after you have written your own table.
+4. **Concepts to look up:** architecture decision record (context, decision, alternatives, consequences), "swap" versus "gap".
+5. **Concept questions before coding:**
+   1. What is the difference between a swap and a gap?
+   2. Why write the alternatives table even when there is one option?
+   3. Which swap in ADR-006 would you reverse first, and why?
+   <details><summary>Answer key (tutor only)</summary>1. A swap is a deliberate replacement with a reason; a gap is missing work. 2. It records what was rejected, so a reader does not reopen the choice. 3. Any answer with a reason is valid. A good answer names the swap, the trigger, and the test that would change.</details>
+6. **Pseudocode:**
+   - One row per site technology: the site choice, our choice, and why.
+   - A consequences section with the cost of each swap.
+7. **Learner writes:**
+   - [ ] The swap table.
+   - [ ] The consequences list.
+8. **Review checklist (tutor):**
+   - Every site technology in the scope table has a swap row or an out-of-scope row that names it.
+   - Each reason is a reason, not a restatement of the choice.
+9. **Common mistakes:**
+   - Writing "we chose X because it is better". Spot: a reason with no trade-off.
+10. **Verify:** `grep -c "^| " docs/adr/ADR-006-scope-and-stack-swaps.md` counts the table rows (header included).
+11. **Known reference issues:** the scope rows that mention live infrastructure point at ADR-005 and ADR-006 as their reason. Keep those links working.
+12. **Recall questions after the stage:**
+    1. Why is the Python stack in ADR-006 a swap and not a gap?
+    2. What does the "no UI" decision cost?
+    3. Which ADR covers the outbox, and which covers the webhook?
+    <details><summary>Answer points (tutor only)</summary>1. It is a deliberate choice of language and framework for this learner, with the same ideas kept. 2. The page cannot be checked by a user in this pass; the API is the only surface. 3. ADR-001 for the outbox and ADR-005 for the webhook, inbox and trace context.</details>
+13. **Done when:** every site technology appears in the ADR or the scope table with a reason.
+
+### Phase 14 end
+
+- **Evidence Ledger prompt:** list *Ran & Passed* (the row count and the file-exists checks), *Read statically* (the swap reasons), and *Untested* (the site pages' interactive parts).
+- **Four senior interview questions:**
+  1. How do you prove a scope table is complete? <details><summary>Hint</summary>Every row of the source has a row here. Count both and compare. Re-read the source page once more.</details>
+  2. When is out of scope the right answer? <details><summary>Hint</summary>UI work, a paid third-party surface, live infrastructure, or a decision recorded in an ADR, with the reason on the row.</details>
+  3. What is the risk of a scope table that nobody checks? <details><summary>Hint</summary>It drifts from the code. Each "added" row needs a file and a test that a reviewer can run.</details>
+  4. Why write a separate ADR for each swap? <details><summary>Hint</summary>A future reader can see what was rejected and why, without reopening the whole design.</details>

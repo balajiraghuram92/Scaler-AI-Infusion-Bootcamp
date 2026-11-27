@@ -1,6 +1,83 @@
 # p09: Deep search research agent: system design
 
-Written 26 Nov 2026. Status: code written, **not run**. Every number marked *target* is a goal to measure in phases P6 and P7, not a measured result. Trip Buddy is the reference design (`excersices/Lab-project/Practice/TRIP_BUDDY_DESIGN_SUMMARY.md`).
+Written 26 Nov 2026. Fix pass 27 Nov 2026: scope from the site page added (section 0), the finance track added (section 14), and the code fixes listed in `code/README.md`. Status: code written, **not run**. Every number marked *target* is a goal to measure in phases P6 and P7, not a measured result. Trip Buddy is the reference design (`excersices/Lab-project/Practice/TRIP_BUDDY_DESIGN_SUMMARY.md`).
+
+The project has two tracks. The **news track** (sections 1 to 13) answers one question with cited web sources. The **finance track** (section 14, `code/app/fin/`) is the site's Section 5 deep-search lab: a dependency-graph plan for NVIDIA, AMD and Intel, with metrics, SEC filings and news.
+
+## 0. Scope from the site page
+
+Source: the site page `AWS-Capstone/finance-part-3-deep-search/index.html` (Project 9, Section 5, "Deep Search"), read in full on 27 Nov 2026. Each row is one item on the page: an idea, a build step, a stated number, a lab, a homework item or a production lesson. **Covered** means it was already in the design. **Added** means this pass adds code, a test or a design row. **Partial** means part is added and the gap is named. **Out of scope** gives the reason. The reasons allowed are: UI or interactive simulation; a paid or live service we cannot fake offline; a stack swap in AGENTS.md (ADR-007); or a homework item the page itself marks as an extension.
+
+| # | Site item (section) | Status | Where we cover it, or why not |
+|---|---|---|---|
+| 1 | What deep search is; RAG versus deep search (5.1) | Covered | Section 1 of this document and section 14.1 |
+| 2 | The four-phase loop: plan, execute, validate, synthesise or re-plan (5.2) | Added | `app/fin/orchestrate.py` (F4.2); the news track keeps its own graph (sections 5 and 6) |
+| 3 | The components: planner, executor, validator, synthesiser, orchestrator, scratchpad (5.2) | Partial | `plan.py`, `execute.py`, `validate.py`, `synth.py`, `orchestrate.py`. The scratchpad is the `notes` list for one run; a durable log is out of scope (row 33) |
+| 4 | Three arrangements of the parts; the hybrid choice (5.2) | Covered | ADR-005 |
+| 5 | The three-attempts story; "code checks numbers, the LLM writes" (5.2, 5.9) | Covered | ADR-005 and ADR-006 |
+| 6 | Structured, semi-structured and unstructured data; macro data (5.3) | Covered | Concept only, in section 14.1; the build uses API metrics and filing text |
+| 7 | Trap 1: a 10-K table with units, negatives and footnotes (5.3) | Partial | `parse_amount` in `app/fin/data.py` (F2.1): `$`, commas, `(1,234)` as negative, `1.2B`, unit words, and refuses `(1)` as a footnote. Table extraction from HTML or PDF filings is out of scope: metrics come from the API, and filings give text only |
+| 8 | Trap 2: fiscal calendars, "Q1 2024" means different months (5.3) | Added | `app/fin/fiscal.py` (F1.1), with the NVIDIA worked case in the tests |
+| 9 | Five production rules for data (5.3): use APIs; score confidence per value; normalise units early; cache; clean data to the LLM | Partial | APIs: `live.py` (F2.2). Units: `ratios.to_millions`, `parse_amount` (F1.1, F2.1). Clean data to the LLM: `CompanyMetrics` JSON (F1.1). Per-value confidence: out of scope, because the API returns no source confidence and ADR-006 scores the run instead. Caching: out of scope, because v1 stores nothing (section 7) |
+| 10 | Three ways to wire tools: direct, meta-tool, MCP (5.3) | Out of scope | Direct tools are built (row 21 to 23). The meta-tool and MCP are homework (rows 40 to 47) and Section 3 material |
+| 11 | The project and its three decisions: raw client first, data sources, who checks (5.4) | Added | ADR-007 (LangChain instead of the raw SDK), `live.py` for the three sources, `validate.py` for checks by code |
+| 12 | The map: seven tasks in three waves (5.4) | Added | `app/fin/waves.py` (F1.2), `app/fin/execute.py` (F3.1) |
+| 13 | "All at once": asyncio gather and the waves timeline (5.4, 5.8) | Added | Threads per wave, not asyncio (ADR-005). The timing simulation itself is out of scope (row 14) |
+| 14 | The interactive simulations: timeline, fiscal translator, task board, validator sandbox, monthly bill (5.3, 5.4, 5.8, 5.9, 5.12) | Out of scope | UI work. The same rules are tested in code (rows 8, 12, 30, 31) |
+| 15 | Data models: TaskStatus, SubTask, ResearchPlan, CompanyMetrics, ValidationResult (5.5) | Added | `app/fin/models.py` (F1.2). `ResearchPlan` is `FinancePlan` and `PlanReply` |
+| 16 | ResearchReport: a structured memo with fixed fields (5.5, 5.10) | Out of scope | The memo is Markdown with code-written status and confidence lines, by the existing decision in section 4 ("Memo format"). Recorded here so the reader sees it |
+| 17 | The planner: JSON output, temperature 0, one call (5.6) | Added | `app/fin/plan.py` (F2.2); `get_llm(temperature=0.0)` in `app/core/llminfo.py` |
+| 18 | The planner's six prompt rules (5.6) | Added | `PLANNER_RULES` in `app/fin/plan.py` (F2.2); the prompt test checks them |
+| 19 | Refusals and empty replies from the planner (5.6) | Added | An empty or non-JSON reply raises `PlanError` (F2.2). There is no `refusal` field with LangChain, so the empty check replaces it |
+| 20 | Save every plan to a log file (5.6, 5.12) | Out of scope | Section 7: v1 stores nothing. A plan log is a storage decision for the learner |
+| 21 | Tool: get_financial_metrics, with the two-year rule and P/E only with positive EPS (5.7) | Added | `parse_metrics` (F2.1, tested on the site's NVIDIA numbers); `FinancialDatasetsClient` (F2.2, reference code not run) |
+| 22 | Tool: get_risk_factors from SEC EDGAR, Item 1A, contact email, about 10 requests a second (5.7) | Added | `trim_risk_section` and `edgar_user_agent` (F2.1, tested); `EdgarClient` (F2.2, not run); the rate gate (row 29) |
+| 23 | Tool: search_financial_news with trusted publishers only (5.7) | Added | `format_news` (F2.1); `TavilyNews` with `include_domains` (F2.2, not run) |
+| 24 | A failed tool is recorded, never raised; FAILED leads to a gap and a re-plan (5.7, 5.8) | Added | `run_task` (F3.1); `test_fin_execute.py`; `test_fin_orchestrate.py` |
+| 25 | The wave loop with the stuck-task break (5.8) | Added | `execute_plan` (F3.1); `test_fin_execute.py` |
+| 26 | The task dispatch: thinking tasks, metrics, filings, news (5.8) | Added | `run_task` (F3.1). Ticker lookup is by name for the site's three companies only (row 27) |
+| 27 | `extract_tickers` as a name lookup, and its upgrade to a ticker field (5.8) | Partial | Name lookup in `tickers_in` for NVDA, AMD and INTC. A `ticker` field on `SubTask` is the upgrade and is an open item (section 14.6) |
+| 28 | Gathering the SEC calls for one task instead of one by one (5.8) | Out of scope | The site lists it as a later upgrade. Calls for one task run in turn, through the rate gate |
+| 29 | Rate limits: at most N calls in flight (asyncio.Semaphore) and a per-minute ceiling (5.8) | Added | `RateGate` (F3.1): a semaphore and a 60-second window with an injected clock |
+| 30 | The validator is a checklist of plain Python rules, with three buckets (5.9) | Added | `validate_research` (F3.2) |
+| 31 | The rules table: gross margin range, operating above gross, P/E, growth above 300%, negative margins not flagged (5.9) | Added | `_check_metrics` in `app/fin/validate.py` (F3.2); tests for each rule |
+| 32 | Layered checks: ticker in an error text does not count as coverage (5.9) | Added | Coverage counts only parsed metrics forms (F3.2); `test_a_ticker_named_in_an_error_message_does_not_count_as_covered` |
+| 33 | Store every intermediate result durably, for audit (5.12) | Out of scope | Section 7 rule: the app stores nothing. Revisit when runs are audited (section 14.6) |
+| 34 | The synthesiser's folder, sorted findings and sticky notes from the validator (5.10) | Added | `build_synthesis_prompt` (F4.1) |
+| 35 | Confidence computed in code, not by the model (5.10) | Added | `confidence_score` (F4.1): 100, less 15 per warning, 25 per gap, 50 per error; one warning gives 85% |
+| 36 | The orchestrator: at most two re-plans, and the problems go into the next plan (5.10) | Added | `deep_search` and `MAX_REPLAN_ATTEMPTS = 2` (F4.2) |
+| 37 | The three endings: one attempt, two attempts, three attempts with a lower score (5.10) | Added | `test_fin_orchestrate.py` (one, two and three attempts) |
+| 38 | The lab with PydanticAI, with a free dry run through TestModel (5.11) | Out of scope | AGENTS.md requires LangChain or LangGraph for every model call (ADR-007). The dry run is `FakeListChatModel`, which the tests use |
+| 39 | Choosing the model per step and the lab's `.env` names (5.11) | Covered | `.env.example` and section 4 ("Model") |
+| 40 | Homework: dynamic peers chosen by the planner (5.11) | Out of scope | Homework the page marks as an extension |
+| 41 | Homework: three- and five-year averages for history (5.11) | Out of scope | Homework |
+| 42 | Homework: an analyst approval gate after planning (5.11) | Out of scope | Needs `interrupt()` and a checkpointer. ADR-005 names the condition that would bring it in |
+| 43 | Homework: a browser tool for pages that block the API (5.11) | Out of scope | Homework; not a build item |
+| 44 | Homework: a JSON export for a risk dashboard (5.11) | Out of scope | Homework; the memo is Markdown by the section 4 decision |
+| 45 | Homework: wrap the tools as MCP servers (5.11) | Out of scope | Homework; Section 3 material |
+| 46 | Homework: sub-agents with `create_deep_agent` (5.11) | Out of scope | Homework; a third-party framework that the lab does not require |
+| 47 | Homework: a Claude skill that runs the agent (5.11) | Out of scope | Homework; not a build item |
+| 48 | Production lesson 1: a sealed room per user (5.12) | Out of scope | No user data in v1 (section 7). The user-scope rule stays in section 7 |
+| 49 | Production lesson 2: skills as Markdown files (5.12) | Out of scope | A design choice for the analysts' own method library; homework |
+| 50 | Production lesson 3: durable storage of runs (5.12) | Out of scope | Same as row 33 |
+| 51 | Production lesson 4: survive crashes with a workflow engine (5.12) | Out of scope | Section 12, item 6: a checkpointer is the stated revisit condition |
+| 52 | Production lesson 5: a regression suite on every change, blocked above a 5% drop (5.12) | Partial | `regression_gate` and `score_metrics` (F4.2, F5.1); the 20 to 30 labelled questions are the learner's work in F5.1 |
+| 53 | Production lesson 6: a small model for small jobs, 60 to 70% saving (5.12) | Out of scope | One model in v1, so the cost estimate in section 11 is for one model. The learner decides after the F5 measurements |
+| 54 | Context management: summarise, file away, clear, sub-agent (5.12) | Partial | A cap on each filing's text (`trim_risk_section`, 6,000 characters) and a cap of 20 sources per run (section 4). The other four methods are out of scope: runs are short |
+| 55 | Cost per run: about 28,000 tokens and about $0.15 (5.12) | Partial | Estimate for the Azure model in section 11 (news track). The finance track's estimate is in section 14.5. The measured number is F5.1 |
+| 56 | Five ways to cut the bill (5.12) | Partial | Token cap per filing (added). Caching, shorter prompts, shared context and model tiering are out of scope (rows 9 and 53) |
+| 57 | The monthly bill simulation (5.12) | Out of scope | Interactive simulation (UI) |
+| 58 | Five quality dimensions: accuracy, completeness, structure, citations, consistency (5.12) | Partial | Accuracy: `score_metrics` against expected numbers. Completeness and consistency: the validator. Citations: sources are listed, but no per-claim link is written for the finance memo. Structure: an LLM judge, as the site suggests, is not built. Writing quality is a later step, after the number checks pass |
+| 59 | The golden set of 20 to 30 checked questions, run on every change (5.12) | Partial | Scoring and the gate are built (row 52). The question set is the learner's F5.1 work |
+| 60 | "Pretty is not the same as right" (5.12) | Covered | ADR-006: confidence and verdicts come from code, not from the formatting |
+| 61 | Who else builds this (Dexter, AI Alliance, ai-hedge-fund, Fintool, AlphaSense, Google, Claude for Financial Services) (5.13) | Out of scope | Reading list, not a build item. The figures on the page are the companies' own and are not checked here |
+| 62 | Investor personas: Damodaran, Graham, Ackman, Wood, Burry, Munger (5.13) | Out of scope | Not built. Persona views would be investment views, and DESIGN section 1 excludes investment advice |
+| 63 | The disclaimer: nothing here is investment advice (page footer) | Covered | Section 1 ("Not in scope"); the synthesis rules forbid recommendations (`app/fin/synth.py`) |
+| 64 | The worked formulas for growth, margins and P/E (5.4, 5.7) | Added | `app/fin/ratios.py` (F1.1); `test_fin_ratios_fiscal.py` checks the site's numbers |
+| 65 | The 500-character question limit (site audit requirement; section 2, F1) | Added | `check_question` in `app/schemas.py` (P0), called by `run_research` and `deep_search` |
+| 66 | The quiz, the recall questions and the four interview questions (wrap-up) | Covered | `STAGES.md` recall questions and phase-end blocks; section 13 and section 14.7 |
+
+Counts (66 rows): **Covered 8**, **Added 25**, **Partial 10** (rows 3, 7, 9, 27, 52, 54, 55, 56, 58, 59), **Out of scope 23**. Every row has a file, a test, a section or a reason.
 
 ## 1. Problem framing
 
@@ -147,8 +224,8 @@ Components (all under `code/app/`):
 |---|---|---|
 | Planner returns prose, bad JSON, or 6 sub-questions | `PlanError`; the run ends as `failed`, with no searches | `test_planner.py` |
 | One search call raises (outage, rate limit, bad key) | Worker records `Search error`; other workers' results still count | `test_fanout.py` (one failed search) |
-| Provider returns more hits than the page quota | Worker trims to its quota | `test_budget.py` (quota) |
-| Planner proposes more sub-questions than the search cap | Plan is cut to the cap; memo says `stopped early` | `test_budget.py` (search cap) |
+| Provider returns more hits than the page quota | Worker trims to its quota | `test_budget_run.py` (quota) |
+| Planner proposes more sub-questions than the search cap | Plan is cut to the cap; memo says `stopped early` | `test_budget_run.py` (search cap) |
 | Wall-clock limit spent | Checked before planning, before each search, and before writing; memo says so. A run that ends past the limit has status `stopped: timeout` | `test_budget.py` (wall-clock) |
 | Same URL twice (tracking parameters, trailing slash) | Dropped and counted as `duplicate_url` | `test_sources.py` |
 | Several articles from one domain | Count as one independent domain | `test_numbers.py`, `test_sources.py` |
@@ -169,9 +246,9 @@ Components (all under `code/app/`):
 
 ## 10. Evaluation plan
 
-**Offline (pytest, no network, no keys): 35 tests.** Run with `python -m pytest -q` from `code/`.
+**Offline (pytest, no network, no keys): 107 test functions, 110 collected items (news track 39, finance track 68 functions).** Run with `python -m pytest -q` from `code/`. Counts were taken from the files on 27 Nov 2026; no run has been made.
 
-_Review pass, 26 Nov 2026: 31 before, 35 now. Added three syndication tests (`test_numbers.py`) and one in-flight overrun test (`test_budget.py`)._
+_Review pass, 26 Nov 2026: 31 before, 35 now. Added three syndication tests (`test_numbers.py`) and one in-flight overrun test. Fix pass, 27 Nov 2026: budget tests split into `test_budget.py` (Phase 0) and `test_budget_run.py`; question limit test added; finance track tests added (section 14.8)._
 
 - Planner: valid JSON, fenced JSON, 6 sub-questions rejected, prose rejected, injected model used.
 - Fan-out: one search per sub-question; one failed search does not fail the run.
@@ -229,3 +306,109 @@ Estimates only. Replace them with measured token counts in P7.
    *Hint:* Python cannot safely kill a blocking call, so the run overruns by one call. v1 sets no per-call timeout, so the honest worst case is "as long as the provider takes". Set an HTTP timeout on the client, or move to async with cancellation. Then state the worst-case overrun: the largest single-call timeout.
 4. **Two outlets publish the same wire story. Does your "two independent domains" rule hold?**
    *Hint:* no, not for copies on another domain. The code now merges exact copies (same normalised title, or same text hash), but near-copies still pass, so the fix is partial. A similarity check or a source-of-origin field would finish it. The last-two-labels rule also fails for `.co.uk`. Say which error you would rather make, and why.
+
+## 14. Finance track (site Section 5, "Deep Search")
+
+Added 27 Nov 2026. Code in `code/app/fin/` (16 modules, each under 100 lines), tests in `code/tests/test_fin_*.py`. The news track's budget, model factory and Tavily tool are reused. Nothing here is run yet. Live tools are reference code.
+
+### 14.1 The question and the design in one picture
+
+The site's question: "Analyze NVIDIA's financial performance and competitive position ... Compare with AMD and Intel on revenue growth, profitability, and key risk factors. Produce a structured investment research memo." The build turns it into seven tasks, runs them in dependency waves, checks the numbers in code, re-plans at most twice with the problems, and writes a memo with code-written status and confidence lines.
+
+```mermaid
+flowchart TD
+    Q["Question (check_question: 1 to 500 characters)"] --> P["plan_finance: JSON task graph, at most 7 tasks"]
+    P --> W["execute_plan: waves. Tasks 1-5 (tools), then 6 (LLM), then 7 (LLM)"]
+    W -->|"each tool call"| G["RateGate: 4 in flight, 60 per minute"]
+    W --> V["validate_research: errors, warnings, gaps"]
+    V -->|"gaps or errors, attempts left (max 2 re-plans)"| P
+    V -->|"no errors"| S["synthesize: model writes the memo; code adds status and confidence"]
+    V -->|"errors"| B["memo withheld, status blocked"]
+```
+
+### 14.2 Components
+
+| File | Role | Phase | Offline test |
+|---|---|---|---|
+| `app/fin/waves.py` | `waves_of`: Kahn's algorithm, cycles rejected | F1.2 | `test_fin_graph.py` |
+| `app/fin/models.py` | `TaskStatus`, `SubTask`, `PlanReply`, `FinancePlan`, `CompanyMetrics`, `ValidationResult` | F1.2 | `test_fin_graph.py` |
+| `app/fin/ratios.py` | `pct`, `growth_pct`, `pe_ratio`, `to_millions` (Decimal, half-up, None for unknown) | F1.1 | `test_fin_ratios_fiscal.py` |
+| `app/fin/fiscal.py` | fiscal year months, quarter labels, dominant calendar year | F1.1 | `test_fin_ratios_fiscal.py` |
+| `app/fin/plan.py` | planner prompt, `parse_finance_plan`, `plan_finance`, `reply_text` | F2.2 | `test_fin_plan.py` |
+| `app/fin/data.py` | `parse_metrics`, `parse_amount`, `trim_risk_section`, `format_news`, `edgar_user_agent` | F2.1 | `test_fin_data.py` |
+| `app/fin/live.py` | `FinancialDatasetsClient`, `EdgarClient`, `TavilyNews` (httpx and langchain-tavily) | F2.2 | `test_fin_live.py` (keys only) |
+| `app/fin/ratelimit.py` | `RateGate`: concurrency slots and a 60-second window, injected clock and sleep | F3.1 | `test_fin_ratelimit.py` |
+| `app/fin/execute.py` | `ExecContext`, `run_task`, `execute_plan` (waves, thread pool, wall-clock stop) | F3.1 | `test_fin_execute.py` |
+| `app/fin/validate.py` | `validate_research`: the three buckets and the coverage rule | F3.2 | `test_fin_validate.py` |
+| `app/fin/synth.py` | `build_synthesis_prompt`, `confidence_score`, `synthesize` | F4.1 | `test_fin_orchestrate.py` |
+| `app/fin/orchestrate.py` | `deep_search`: the re-plan loop, status, render | F4.2 | `test_fin_orchestrate.py` |
+| `app/fin/evalgate.py` | `score_metrics`, `metric_matches`, `regression_gate` | F4.2 | `test_fin_evalgate.py` |
+| `app/fin/run.py` | `build_live_context`, `main` (`python -m app.fin.run "question"`) | F5.1 | not run (keys) |
+
+### 14.3 Contracts and rules
+
+- `SubTask.status` starts as `pending` and only `execute.py` changes it. The planner's own status is reset in `parse_finance_plan`.
+- `PlanReply` checks the graph once: unique ids, no self-dependency, no unknown dependency, no cycle (`waves_of`), at most seven tasks.
+- `CompanyMetrics` is the only form the validator reads. A news text, an error text (`ERROR: RuntimeError`) or a thinking-task text never counts as coverage.
+- Money is `Decimal` in $ millions. Ratios are percentages to one decimal place. A loss has no P/E. An unknown value is `None`.
+
+### 14.4 Failure modes (finance track)
+
+| Failure | Handling | Proof |
+|---|---|---|
+| Planner reply is empty, prose, or not the plan shape | `PlanError`; status `failed: ...; no searches were run` | `test_fin_plan.py`, `test_fin_orchestrate.py` |
+| Planner adds a status or an unknown key | Status reset to pending; unknown keys rejected | `test_fin_plan.py` |
+| Plan has a cycle, a missing dependency, or eight tasks | Rejected by `PlanReply` before any tool call | `test_fin_graph.py` |
+| A metrics or filing call raises (401, 404, 429, 500, bad CIK) | Task `FAILED`, output `ERROR: <type name>`; dependants stay pending; a gap | `test_fin_execute.py` |
+| Provider down all day | Three attempts, then a memo that lists the four gaps; confidence 0% | `test_fin_orchestrate.py` |
+| Impossible margin (gross above 100%, or operating above gross) | Error; the memo is withheld; status `blocked` | `test_fin_validate.py`, `test_fin_orchestrate.py` |
+| P/E above 150 or growth above 300% | Warning; the memo carries it; confidence falls 15 points | `test_fin_validate.py` |
+| Ticker named only in a news or error text | Not covered; a gap | `test_fin_validate.py` |
+| Rate limit reached | `RateGate` waits for the window; no call is dropped | `test_fin_ratelimit.py` |
+| Wall-clock limit passes before a wave | The wave is not run; the memo notes it; pending tasks are gaps | `test_fin_execute.py` |
+| Filing without Item 1A, or a filing with only a table of contents | `ValueError`, recorded as a failed task | `test_fin_data.py` |
+| Field names differ from the sample | `KeyError` or `ValueError` in the parser; caught as a failed task; checked on the first live run | Untested live (section 14.6) |
+| Question over 500 characters or empty | `ValueError` before any call | `test_question_limit.py`, `test_fin_orchestrate.py` |
+
+### 14.5 Cost and latency (estimate, not measured)
+
+Estimate for the Azure model, to replace with measured counts in F5.1. Token counts are rough and follow the same method as section 11.
+
+| Step | Calls | Input tokens (est.) | Output tokens (est.) |
+|---|---|---|---|
+| Planner (`plan_finance`) | 1 (plus up to 2 re-plans) | about 400 | about 350 |
+| Compare task (6) | 1 | about 1,500 (three metric forms) | about 250 |
+| Draft task (7) | 1 | about 6,000 (three filing extracts of up to 6,000 characters, plus news) | about 600 |
+| Synthesis | 1 | about 6,000 | about 700 |
+| Tools | 3 metrics (2 HTTP each), 3 filings (3 HTTP each), 1 news | n/a | n/a |
+
+- **Cost per run** = input tokens times the input price, plus output tokens times the output price, times the number of attempts, plus the tool credits. The attempts multiply the model cost, so a run with two re-plans costs about three times the planning and fetching work. Use the Azure price sheet on the run day.
+- **Latency (estimate):** wave 1 is set by the filing calls, which run one after another for each company (about 10 to 15 s); wave 2 about 3 s; wave 3 about 6 s; synthesis about 6 s. Typical total 25 to 35 s. The site says "about 30 s". The target is p95 at or below 45 s, set by us. Measure it in F5.1.
+- **Budget:** the finance track applies only the wall-clock limit (`RESEARCH_TIMEOUT_S`, default 90 s). The search and page caps of the news track are not applied here (open item 2).
+
+### 14.6 Open items
+
+1. **Live field names.** `fiscal_year`, `period_end` and the Financial Datasets snapshot keys are assumed from the site's sample. Print one raw response per endpoint on the first live run and fix `data.py` if they differ.
+2. **Per-run caps.** The finance track has no tool-call cap and no page cap. Add `max_tool_calls` to `Budget` when a live run shows the cost.
+3. **Ticker field.** `extract_tickers` finds names only for NVDA, AMD and INTC. Add a `ticker` field to `SubTask` (the site's upgrade) before any other company is planned.
+4. **Re-plan cost.** Every attempt fetches again. Keep the successful results across attempts (the site's upgrade). This is also open in DESIGN section 12 for the news track.
+5. **Footnote markers.** `parse_amount` refuses `(1)` but cannot tell `(12)` (a footnote) from `(12)` (a negative). Table extraction from HTML or PDF filings is not built.
+6. **Durable runs.** No storage in v1. A plan log, an audit trail and a golden-set result store need a decision about where data lives (section 7).
+7. **Golden set.** The 20 to 30 labelled questions are the learner's work (F5.1). The gate and the scoring are built and tested.
+8. **Live reference code.** `live.py` and `run.py` have never been called. The Tavily `include_domains` argument, the EDGAR JSON fields and the Financial Datasets routes need a first-run check.
+
+### 14.7 Senior interview questions (finance track)
+
+1. **Why are the waves plain Python and not a LangGraph loop?**
+   *Hint:* a re-plan edge would re-run the fan-out, so the reducers would need a reset per attempt. A dependency rule is one `if` that a test can read. Say what you give up: no traces per wave and no checkpointer (ADR-005).
+2. **The validator says a ticker is missing because its news article says the ticker. Is that a bug?**
+   *Hint:* no. Coverage counts parsed metrics only. A news article or an error text can name a ticker, and the site's trap is exactly that (`test_a_ticker_named_in_an_error_message_does_not_count_as_covered`).
+3. **Your confidence is 85%. What does that number mean?**
+   *Hint:* it is a count of checks passed, not a probability. One warning costs 15 points by a rule written in code (ADR-006). Ask what you would need to calibrate it, and name the labelled set.
+4. **A tool is down all day. Walk through what the reader gets.**
+   *Hint:* three attempts, each with the gaps in the next plan. The memo still writes, with status `partial` and the four gaps listed. An impossible number instead blocks the memo. Say why errors and gaps are treated differently.
+
+### 14.8 Test count
+
+Finance track: 68 test functions, 71 collected items (one test is parametrized four ways) in 11 files. News track: 39 test functions. Total: 107 functions, 110 collected items. The counts are from reading the files; no run has been made.
+

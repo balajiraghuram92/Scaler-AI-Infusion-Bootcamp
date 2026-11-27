@@ -1,23 +1,26 @@
-# ADR-003: Optional page fetch through httpx behind PageFetcher (replaces Firecrawl)
+# ADR-003: Page fetch through httpx behind PageFetcher, run once at the end (replaces Firecrawl)
 
-**Status:** Accepted (26 Nov 2026). Off by default. Not run.
+**Status:** Accepted (26 Nov 2026, amended 27 Nov fix pass). On by default, capped at five pages. Not run.
 
 ## Context
-The course uses Firecrawl to turn pages into clean text. Firecrawl is a paid hosted crawler. Full-page text would help Nova's excerpts, but it adds latency and an extra attack surface (untrusted pages).
+The site uses Firecrawl to turn pages into clean text. Firecrawl is a paid hosted crawler. Full-page text makes Brown's sources much stronger, but fetching adds latency and an extra attack surface (untrusted pages).
 
 ## Decision
 `app/fetch.py` defines a `PageFetcher` protocol (`async fetch_text(url) -> str`) and `HttpxPageFetcher`, which uses `httpx.AsyncClient` with a 10 s timeout, does not follow redirects, and accepts only text responses. This is a plain REST call to a non-LLM target, so the LangChain-only rule does not apply (`AGENTS.md`).
 
-`FETCH_ENABLED` defaults to `false`. When it is off, `research_round` never calls a fetcher. Fetch runs only for hits that already passed `filter_trusted`.
+Changed in the fix pass: the scrape runs once, in `nova_compile`, after the three rounds, and only for the best five sources chosen by `select_for_scrape` (`app/tools/relevance.py`). Before, `research_round` fetched every kept hit in every round, so the same URL was fetched again. `scrape_sources` (`app/tools/scrape.py`) runs with a concurrency limit of 4 and the 10 s timeout, and raises `ResearchStepFailed` when every page fails.
+
+`FETCH_ENABLED` defaults to `true` (the site's behaviour). Set it to `false` to skip the scrape step; then Brown writes from search snippets only.
 
 ## Alternatives
-- Firecrawl: cleaner text, but paid and another vendor.
+- Firecrawl: cleaner text, but paid and another vendor (ADR-008).
 - Playwright: handles JavaScript pages, but heavy for an offline-first project.
-- Always fetch: rejected because of latency and untrusted input.
+- Fetch every hit in every round: rejected because of latency, repeated URLs and untrusted input.
 
 ## Consequences
-- Latency budget in DESIGN section 11 excludes fetch. Turning it on adds up to 150 s worst case (15 fetches at 10 s, because repeated URLs are fetched again in each round; DESIGN section 11).
-- Tests use a fake fetcher, so no network is needed.
+- Latency budget in DESIGN section 11 now includes the scrape: five pages, four at a time, at most about 20 s with a 10 s timeout.
+- Tests use fake fetchers, so no network is needed.
+- The httpx adapter has never run against a real site. Live check is Phase 6 (not run).
 
 ## Evidence
-Offline: `test_research_round_fetches_only_kept_hits` in `test_nova_rounds.py` uses `FakeFetcher` and checks that only kept URLs are fetched. The graph tests run with `fetcher=None`. The real httpx adapter is untested; live check is part of Phase 6 (not run).
+Offline: `test_scrape.py` covers success, partial failure, all-failed stop, timeout, the concurrency limit, and that `research_round` no longer takes a fetcher. The real httpx adapter is untested.

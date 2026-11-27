@@ -2,6 +2,9 @@
 
 YAML 1.1 (which PyYAML follows) reads the bare key `on` as the boolean True. GitHub reads it as the text "on".
 triggers() accepts both, so the tests work whichever way the key is parsed.
+
+A test skips when its workflow file is missing, so the file collects and runs phase by phase.
+Tests 1 to 8 are phase 3. Tests 9 to 14 are phase 4. Test 15 is phase 5.
 """
 
 from __future__ import annotations
@@ -15,10 +18,20 @@ import yaml
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+CAPSTONE_FOLDER = "AWS-Capstone-Projects"  # must never appear in a workflow file: the folder comes from a variable
+CONFIG_NAMES = ("AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_SUBSCRIPTION_ID", "CAPSTONE_ROOT",
+                "AZ_RESOURCE_GROUP", "ACR_NAME", "API_APP_NAME", "WEB_APP_NAME")
+
+
+def text(name: str) -> str:
+    path = WORKFLOWS / name
+    if not path.exists():
+        pytest.skip(f"{name} is not in .github/workflows yet")
+    return path.read_text(encoding="utf-8")
 
 
 def load(name: str) -> dict[str, Any]:
-    return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+    return yaml.safe_load(text(name))
 
 
 def triggers(doc: dict[str, Any]) -> dict[str, Any]:
@@ -32,6 +45,8 @@ def all_steps(doc: dict[str, Any]) -> list[dict[str, Any]]:
 def login_steps(doc: dict[str, Any]) -> list[dict[str, Any]]:
     return [step for step in all_steps(doc) if str(step.get("uses", "")).startswith("azure/login@")]
 
+
+# ---- phase 3: base rules ----
 
 @pytest.mark.parametrize("name", ["deploy.yml", "destroy.yml"])
 def test_file_parses_and_has_a_name_and_jobs(name):
@@ -59,13 +74,6 @@ def test_deploy_logs_in_with_azure_login_using_secret_names_only():
     assert with_block["subscription-id"] == "${{ secrets.AZURE_SUBSCRIPTION_ID }}"
 
 
-def test_deploy_smoke_tests_the_health_endpoint():
-    text = (WORKFLOWS / "deploy.yml").read_text(encoding="utf-8")
-
-    assert "curl" in text
-    assert "/health" in text
-
-
 def test_destroy_is_manual_with_a_required_confirm_input():
     doc = load("destroy.yml")
 
@@ -90,6 +98,63 @@ def test_destroy_checks_the_confirmation_before_login_and_delete():
 
 @pytest.mark.parametrize("name", ["deploy.yml", "destroy.yml"])
 def test_no_literal_azure_ids_appear_in_the_workflow_files(name):
-    text = (WORKFLOWS / name).read_text(encoding="utf-8")
+    assert GUID.search(text(name)) is None
 
-    assert GUID.search(text) is None
+
+# ---- phase 4: deploy trigger, checks, smoke tests and diagnostics ----
+
+def test_deploy_smoke_tests_the_web_page_and_the_api():
+    body = text("deploy.yml")
+
+    assert "WEB_FQDN" in body and "API_FQDN" in body
+    assert "/health" in body
+
+
+def test_deploy_has_a_paths_filter_for_app_changes():
+    push = triggers(load("deploy.yml"))["push"]
+
+    assert push["paths"]
+    assert ".github/workflows/deploy.yml" in push["paths"]
+
+
+def test_deploy_has_workflow_dispatch():
+    assert "workflow_dispatch" in triggers(load("deploy.yml"))
+
+
+def test_deploy_checks_configuration_before_login():
+    steps = load("deploy.yml")["jobs"]["deploy"]["steps"]
+    check = next(i for i, s in enumerate(steps) if str(s.get("name", "")).startswith("Check repository configuration"))
+    login = next(i for i, s in enumerate(steps) if str(s.get("uses", "")).startswith("azure/login@"))
+
+    assert check < login
+    for name in CONFIG_NAMES:
+        assert name in steps[check]["run"]
+
+
+def test_deploy_diagnostics_runs_only_on_failure():
+    steps = load("deploy.yml")["jobs"]["deploy"]["steps"]
+    diagnostics = [s for s in steps if s.get("if") == "failure()"]
+
+    assert len(diagnostics) == 1
+    assert "az containerapp logs show" in diagnostics[0]["run"]
+
+
+@pytest.mark.parametrize("name", ["deploy.yml", "destroy.yml"])
+def test_no_hard_coded_capstone_folder_in_the_workflows(name):
+    assert CAPSTONE_FOLDER not in text(name)
+
+
+# ---- phase 5: destroy removes the Entra identity last ----
+
+def test_destroy_deletes_the_entra_identity_after_the_group_and_is_opt_in():
+    doc = load("destroy.yml")
+    steps = doc["jobs"]["destroy"]["steps"]
+    runs = [str(s.get("run", "")) for s in steps]
+    group = next(i for i, r in enumerate(runs) if "az group delete" in r)
+    identity = next(i for i, r in enumerate(runs) if "az ad app delete" in r)
+
+    assert group < identity
+    for needle in ("az ad app federated-credential delete", "az ad sp delete", "az ad app delete"):
+        assert needle in runs[identity]
+    assert steps[identity]["if"] == "${{ inputs.delete_identity }}"
+    assert triggers(doc)["workflow_dispatch"]["inputs"]["delete_identity"]["default"] is False

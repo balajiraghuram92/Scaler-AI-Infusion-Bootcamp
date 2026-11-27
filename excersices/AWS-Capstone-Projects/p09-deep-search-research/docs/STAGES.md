@@ -4,7 +4,9 @@ How to use: one stage per tutoring turn group. Do the stages in order. Never ski
 
 Learner folder: `excersices/Capstone-Practice/p09-deep-search-research/`. Reference: `excersices/AWS-Capstone-Projects/p09-deep-search-research/code/`. Run every verify command from the learner folder, with the venv active.
 
-Import order matters. `tests/fakes.py`, `app/graph/plan.py` and `app/graph/build.py` import the graph layer at the top, and `tests/test_budget.py`, `tests/test_fanout.py` and `tests/test_end_to_end.py` import `app.run`, which imports every node. Until the node a file imports exists, that test file cannot be collected at all. Each stage says which imports to add now and which to add later.
+Import order matters. A test file that cannot import its module fails collection, and a collection error stops `pytest` for the whole folder. So each phase's files must collect on their own. The 27 Nov fix pass made this true: `tests/fakes.py` imports `Deps` inside `make_deps`; `app/graph/deps.py` imports `SearchTool` only under `TYPE_CHECKING`; `tests/test_budget.py` imports only `app.budget`, and the run-level budget tests moved to `tests/test_budget_run.py`; `tests/test_fanout.py` and `tests/test_end_to_end.py` import `app.run` inside each test function. Each stage says which files it adds.
+
+**Finance track (Phases F1 to F5, after Phase 8):** its tests import only `app/fin/` modules and `app/budget.py`. Those stages are at the end of this file.
 
 ## Module warm-up (once, before Phase 1)
 
@@ -32,7 +34,7 @@ Delivers the settings, budget, model factory and Pydantic contracts. Done when: 
 
 **Files the learner creates or edits:** `app/__init__.py` (a one-line docstring is fine), `app/config.py`, `app/budget.py`, `app/core/__init__.py`, `app/core/llminfo.py`, `requirements.txt`, `pytest.ini`, `tests/__init__.py`.
 
-**Reference:** `code/app/config.py:12-13` (`_raw`), `:16-23` (`_int_env`), `:26-33` (`_float_env`), `:36-41` (`budget_from_env`); `code/app/budget.py:5-9` (fields), `:11-15` (`__post_init__`), `:18-20` (`expired`); `code/app/core/llminfo.py:11-12` (`_env`), `:15-23` (`get_llm` checks), `:16` (endpoint suffix strip), `:24` (`ChatAnthropic` return); `code/requirements.txt:1-9`; `code/pytest.ini:1-3`; `code/tests/test_llminfo.py:1-11`; `code/tests/test_budget.py:100-102` (zero-limit test, see known issues).
+**Reference:** `code/app/config.py:12-13` (`_raw`), `:16-23` (`_int_env`), `:26-33` (`_float_env`), `:36-41` (`budget_from_env`); `code/app/budget.py:5-9` (fields), `:11-15` (`__post_init__`), `:18-20` (`expired`); `code/app/core/llminfo.py:11-12` (`_env`), `:15-23` (`get_llm` signature and checks), `:16` (endpoint suffix strip), `:25-27` (`ChatAnthropic` return with `temperature`); `code/requirements.txt:1-10`; `code/pytest.ini:1-3`; `code/tests/test_llminfo.py:1-11`; `code/tests/test_budget.py:8-14` (zero-limit test) and `:17-19` (`expired` boundary).
 
 **Concepts to look up:** `dataclasses.dataclass(frozen=True)`, `__post_init__`, `os.getenv`, `str.removesuffix`, `dotenv.load_dotenv`, `langchain_anthropic.ChatAnthropic`, `pytest.raises`, `monkeypatch.delenv`.
 
@@ -50,7 +52,7 @@ Delivers the settings, budget, model factory and Pydantic contracts. Done when: 
 5. `budget.py`: `@dataclass(frozen=True)` with the three fields and defaults.
 6. `__post_init__`: raise `ValueError` if `max_searches < 1`, `max_pages < 1` or `timeout_s <= 0`.
 7. `expired(started_at, now, timeout_s)`: return `now - started_at >= timeout_s`.
-8. `llminfo.py`: `_env` as in step 1. `get_llm(max_tokens=500)` reads three variables, strips a trailing `/v1/messages` and slash from the endpoint, and raises `ValueError` if any of the three is empty. The error names the variables and never prints a value.
+8. `llminfo.py`: `_env` as in step 1. `get_llm(max_tokens=500, temperature=0.0)` reads three variables, strips a trailing `/v1/messages` and slash from the endpoint, and raises `ValueError` if any of the three is empty. The error names the variables and never prints a value.
 9. Return `ChatAnthropic(model=..., api_key=..., base_url=..., max_tokens=...)`.
 
 **Learner writes:**
@@ -77,9 +79,9 @@ Delivers the settings, budget, model factory and Pydantic contracts. Done when: 
 - `expired` calling `time.monotonic()` itself, which makes the wall-clock tests need sleeps. Check the signature.
 - An error message that prints the endpoint or key value. Check the f-string.
 
-**Verify:** `python -m pytest -q tests/test_llminfo.py` gives `1 passed`. For the budget, run `python -c "from app.budget import Budget; Budget(max_searches=0)"`; it must raise `ValueError`. Do not run `tests/test_budget.py` yet.
+**Verify:** `python -m pytest -q tests/test_llminfo.py` gives `1 passed`. `python -m pytest -q tests/test_budget.py` gives `2 passed` (zero limits and the `expired` boundary). Both files import only Phase 0 modules, so both collect now.
 
-**Known reference issues:** `code/tests/test_budget.py:9` imports `app.run` at the top, so `test_budget_rejects_zero_limits` cannot be collected until every graph module exists (stage 4.2). PHASES.md Phase 0 says that test passes now, so the one-line check above is the honest check until then. `code/README.md` "Verify on first install" does not cover this stage.
+**Known reference issues:** fixed in the 27 Nov fix pass. `code/tests/test_budget.py` used to import `app.run` at the top, so it could not be collected until stage 4.2. It now imports only `app.budget`, and the run-level tests are in `code/tests/test_budget_run.py`. `code/README.md` "Verify on first install" does not cover this stage.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only): the three questions</summary>
@@ -93,11 +95,11 @@ Delivers the settings, budget, model factory and Pydantic contracts. Done when: 
 
 ### Stage 0.2: Contracts and test setup
 
-**Goal:** `schemas.py` holds the five Pydantic contracts, and `tests/conftest.py` provides the fixtures the tests use.
+**Goal:** `schemas.py` holds the five Pydantic contracts and the 500-character question check. `graph/state.py` and `graph/deps.py` hold the graph's type contracts (no nodes yet). `tests/conftest.py` provides the fixtures the tests use.
 
-**Files the learner creates or edits:** `app/schemas.py`, `tests/conftest.py`, `tests/fixtures/search_results.json` and `tests/fixtures/llm_replies.json` (copied from the reference as data, not code; the learner may type them instead).
+**Files the learner creates or edits:** `app/schemas.py`, `app/graph/__init__.py` (docstring or empty), `app/graph/state.py`, `app/graph/deps.py`, `tests/conftest.py`, `tests/test_question_limit.py`, `tests/fixtures/search_results.json` and `tests/fixtures/llm_replies.json` (copied from the reference as data, not code; the learner may type them instead). `state.py` and `deps.py` move here from stages 2.1 and 2.2, because Phase 1 (`graph/plan.py`) needs both.
 
-**Reference:** `code/app/schemas.py:8-21` (`ResearchPlan`, with the validator at `:15-21`), `:24-30` (`SearchHit`), `:33-37` (`Source`), `:40-44` (`Withheld`), `:47-52` (`MemoCheck`); `code/tests/conftest.py:17-42` (fixtures); `code/tests/fixtures/search_results.json`, `code/tests/fixtures/llm_replies.json`.
+**Reference:** `code/app/schemas.py:7` (`MAX_QUESTION_CHARS`), `:10-18` (`check_question`), `:21-34` (`ResearchPlan`, with the validator at `:28-34`), `:37-43` (`SearchHit`), `:46-50` (`Source`), `:53-57` (`Withheld`), `:60-65` (`MemoCheck`); `code/app/graph/state.py:8-13` (`WorkerInput`), `:16-30` (`ResearchState`); `code/app/graph/deps.py:12-13` (`TYPE_CHECKING` guard for `SearchTool`), `:16-22` (`Deps`); `code/tests/conftest.py:17-42` (fixtures); `code/tests/test_question_limit.py:1-19`; `code/tests/fixtures/search_results.json`, `code/tests/fixtures/llm_replies.json`.
 
 **Concepts to look up:** `pydantic.BaseModel`, `ConfigDict(extra="forbid")`, `Field(min_length=, max_length=, pattern=)`, `field_validator`, `date | None`, `typing.Literal`, `model_validate_json`.
 
@@ -117,7 +119,10 @@ Delivers the settings, budget, model factory and Pydantic contracts. Done when: 
 7. `conftest.py`: load each fixture JSON with a path relative to the file. Provide the `question`, `raw_results`, `search_hits` (build `SearchHit` with `date.fromisoformat` when the date is set, else `None`) and `scripted` fixtures.
 
 **Learner writes:**
-- `ResearchPlan`, `SearchHit`, `Source`, `Withheld`, `MemoCheck` in `app/schemas.py`.
+- `ResearchPlan`, `SearchHit`, `Source`, `Withheld`, `MemoCheck`, `MAX_QUESTION_CHARS` and `check_question` in `app/schemas.py`. `check_question` strips the text, raises `ValueError` if it is empty or over 500 characters, and never echoes the question.
+- `app/graph/state.py`: `WorkerInput` and `ResearchState` (the reducers are added in stage 2.1, so write the plain types first).
+- `app/graph/deps.py`: the `Deps` dataclass, with `SearchTool` imported only under `TYPE_CHECKING`.
+- `tests/test_question_limit.py`: three tests (at the limit, one over, empty).
 - `conftest.py` with `FIXTURES`, `_load`, and the four fixtures.
 - The two fixture JSON files, with the fictional Harbourline data.
 
@@ -135,7 +140,7 @@ Delivers the settings, budget, model factory and Pydantic contracts. Done when: 
 - A `Literal` typo in `Withheld.reason`. Check the two strings letter by letter.
 - A fixture that builds `SearchHit` from the raw dict with the `domain` key still in it, which Pydantic accepts but which is wrong data. The fixture should not pass `domain`.
 
-**Verify:** `python -m pytest -q` collects no tests yet, and that is expected. Check the contract with `python -c "from app.schemas import ResearchPlan as R; R(sub_questions=[])"`. It must raise `ValidationError`.
+**Verify:** `python -m pytest -q tests/test_question_limit.py` gives `3 passed`. Check the graph types with `python -c "from app.graph.deps import Deps; from app.graph.state import ResearchState"`; both must import. Check the contract with `python -c "from app.schemas import ResearchPlan as R; R(sub_questions=[])"`. It must raise `ValidationError`.
 
 **Known reference issues:** none for the contracts. The fixture files are fictional data. Copying them is fine. Do not copy any `.env` values into the learner folder.
 
@@ -147,7 +152,7 @@ Delivers the settings, budget, model factory and Pydantic contracts. Done when: 
 3. Why does `SearchHit.url` have a pattern? Points: a result without an http(s) URL cannot be cited, so it is rejected at the contract.
 </details>
 
-**Done when:** the one-line `ResearchPlan` check raises `ValidationError`, and `python -m pytest -q` runs with conftest loaded (zero tests collected).
+**Done when:** the one-line `ResearchPlan` check raises `ValidationError`, `tests/test_question_limit.py` gives `3 passed`, and the graph types import.
 
 ## Phase 1: Planner as JSON (extra)
 
@@ -216,7 +221,7 @@ Delivers the planner's prompt, strict JSON parse and model call. Done when: `tes
 
 **Files the learner creates or edits:** `app/graph/plan.py` (add `plan_research`), `tests/fakes.py` (only `make_reply` and the imports it needs: `json` and `FakeListChatModel`).
 
-**Reference:** `code/app/graph/plan.py:37-39` (`plan_research`); `code/tests/fakes.py:50-52` (`make_reply`); `code/tests/test_planner.py:1-32`.
+**Reference:** `code/app/graph/plan.py:37-39` (`plan_research`); `code/tests/fakes.py:49-51` (`make_reply`); `code/tests/test_planner.py:1-32`.
 
 **Concepts to look up:** `BaseChatModel.invoke`, `FakeListChatModel(responses=[...])`, `reply.content`, `json.dumps`.
 
@@ -245,7 +250,7 @@ Delivers the planner's prompt, strict JSON parse and model call. Done when: `tes
 - `make_reply` uses `str(dict)`, which gives Python repr with single quotes. That is not valid JSON, and `test_planner` fails with a `PlanError`.
 - `llm.invoke(question)` without the prompt builder, so the model never sees the JSON instruction.
 - Passing the reply object instead of its `content`.
-- Importing `Budget`, `Deps` or `SearchHit` into `fakes.py` now. Those modules are added in stages 2.1 and 4.2, and the import fails until then.
+- Importing `Deps` at the top of `fakes.py`. `Deps` imports the search protocol, which does not exist until stage 2.1, so the import fails. Keep `Deps` inside `make_deps` (stage 4.2). `Budget` and `SearchHit` are Phase 0 modules and may be imported now.
 
 **Verify:** `python -m pytest -q tests/test_planner.py` gives `5 passed`.
 
@@ -261,6 +266,15 @@ Delivers the planner's prompt, strict JSON parse and model call. Done when: `tes
 
 **Done when:** `test_planner.py` shows `5 passed`.
 
+**Phase 1 end**
+
+- **Evidence Ledger prompt:** ask the learner to report *Ran & Passed* (`test_question_limit.py` 3, `test_llminfo.py` 1, `test_budget.py` 2, `test_planner.py` 5), *Read statically* (`plan.py`, and the `str(reply.content)` risk in both planners), and *Untested* (the live planner's JSON reliability, and the refusal path).
+- **Four senior interview questions:**
+  1. Why JSON text and not tool calling for the plan? <details><summary>Answer hint</summary>It runs offline with `FakeListChatModel` and works with any chat model. The cost is that the model may ignore the format, so the run ends as `failed` with no retry (ADR-003).</details>
+  2. The model returns six sub-questions. Where is that stopped? <details><summary>Answer hint</summary>The schema's `max_length=5` in `schemas.py` rejects the reply, and `parse_plan` raises `PlanError`. The budget cut is a second, separate limit (stage 5.1).</details>
+  3. The model adds a key the schema does not know. Accepted? <details><summary>Answer hint</summary>No. `extra="forbid"` rejects it, so the model cannot add a budget, a URL or a source id to the plan (DESIGN section 8).</details>
+  4. Why does a failed plan end the run with no searches? <details><summary>Answer hint</summary>`make_fanout` routes to `finalize` when `plan_error` is set, so no `Send` is made. `status_of` writes the `failed:` status line, and the memo says no searches were run.</details>
+
 ## Phase 2: Parallel search with `Send` (extra)
 
 Delivers the search interface, the Tavily adapter, the graph state, the Send fan-out and the search worker. Done when: `test_tavily_parse.py` passes, and `test_fanout.py` gives one search per sub-question and one recorded failure (run after stage 4.2).
@@ -269,9 +283,9 @@ Delivers the search interface, the Tavily adapter, the graph state, the Send fan
 
 **Goal:** the search protocol, the Tavily adapter with its parse rules, and the graph state types exist. `StubSearchTool` is ready for tests. `test_tavily_parse.py` passes.
 
-**Files the learner creates or edits:** `app/tools/__init__.py` (docstring or empty), `app/tools/search.py`, `app/graph/state.py`, `tests/fakes.py` (add `StubSearchTool`, plus `threading` and `SearchHit` imports).
+**Files the learner creates or edits:** `app/tools/__init__.py` (docstring or empty), `app/tools/search.py`, `app/graph/state.py` (add the reducers to the list keys; the plain types came in stage 0.2), `tests/fakes.py` (add `StubSearchTool`, plus `threading` and `SearchHit` imports).
 
-**Reference:** `code/app/tools/search.py:10-11` (`SearchTool`), `:14-26` (`parse_date`), `:29-44` (`parse_results`), `:47-59` (`TavilySearchTool`; `:50-52` key check, `:53` lazy import, `:57-59` search); `code/app/graph/state.py:8-13` (`WorkerInput`), `:16-30` (`ResearchState`); `code/tests/fakes.py:15-32` (`StubSearchTool`).
+**Reference:** `code/app/tools/search.py:10-11` (`SearchTool`), `:14-26` (`parse_date`), `:29-44` (`parse_results`), `:47-59` (`TavilySearchTool`; `:50-52` key check, `:53` lazy import, `:57-59` search); `code/app/graph/state.py:8-13` (`WorkerInput`), `:16-30` (`ResearchState`; the reducer keys are at `:21-24`); `code/tests/fakes.py:14-31` (`StubSearchTool`).
 
 **Concepts to look up:** `typing.Protocol`, `email.utils.parsedate_to_datetime`, `datetime.fromisoformat`, `TypedDict(total=False)`, `Annotated[..., operator.add]`, `threading.Lock`, `langchain_tavily.TavilySearch` (imported inside the class).
 
@@ -327,9 +341,9 @@ Delivers the search interface, the Tavily adapter, the graph state, the Send fan
 
 **Goal:** after planning, the graph sends one payload per sub-question with a page quota. Each worker searches once, trims to its quota, and records a failure instead of raising. `build.py` wires the five nodes.
 
-**Files the learner creates or edits:** `app/graph/deps.py`, `app/graph/plan.py` (add `make_plan_node` in its plain form and `make_fanout`), `app/graph/workers.py`, `app/graph/build.py`. Add the `langgraph.types.Send`, `Deps` and `state` imports to `plan.py` now.
+**Files the learner creates or edits:** `app/graph/plan.py` (add `make_plan_node` in its plain form and `make_fanout`), `app/graph/workers.py`, `app/graph/build.py`. Add the `langgraph.types.Send`, `Deps` and `state` imports to `plan.py` now.
 
-**Reference:** `code/app/graph/deps.py:13-21` (`Deps`); `code/app/graph/plan.py:42-56` (`make_plan_node`; the cut and the deadline check at `:44-45` and `:50-54` come in stage 5.1, so write the plain form now); `code/app/graph/plan.py:59-70` (`make_fanout`, quota at `:64`); `code/app/graph/workers.py:8-19` (the deadline check at `:11-12` comes in stage 5.1); `code/app/graph/build.py:13-26` (wiring).
+**Reference:** `code/app/graph/deps.py:16-22` (`Deps`, written in stage 0.2, so only read it here); `code/app/graph/plan.py:42-56` (`make_plan_node`; the cut and the deadline check at `:44-45` and `:50-54` come in stage 5.1, so write the plain form now); `code/app/graph/plan.py:59-70` (`make_fanout`, quota at `:64`); `code/app/graph/workers.py:8-19` (the deadline check at `:11-12` comes in stage 5.1); `code/app/graph/build.py:13-26` (wiring).
 
 **Concepts to look up:** `langgraph.types.Send`, `langgraph.graph.StateGraph`, `START`, `END`, `StateGraph.add_conditional_edges`, `dataclasses.dataclass(frozen=True)`, `field(default_factory=...)`, `time.monotonic`.
 
@@ -347,7 +361,7 @@ Delivers the search interface, the Tavily adapter, the graph state, the Send fan
 5. `build_research_graph(deps)`: create `StateGraph(ResearchState)`, add the five nodes, add the edge from `START` to `plan`, add the conditional edge from `plan` to `search_worker` or `finalize`, add the edge from `search_worker` to `collect`, add the conditional edge from `collect` to `write` or `finalize`, add the edge from `write` to `finalize`, add the edge from `finalize` to `END`, then `compile()`.
 
 **Learner writes:**
-- `Deps` in `app/graph/deps.py`.
+- Nothing new for `Deps`: it already exists from stage 0.2.
 - `make_plan_node` (plain form) and `make_fanout` in `app/graph/plan.py`.
 - `make_worker_node` in `app/graph/workers.py`.
 - `build_research_graph` in `app/graph/build.py`. It imports `collect`, `write` and `finalize`, which come in stages 3.2 and 4.2. The file will not import until then.
@@ -366,9 +380,9 @@ Delivers the search interface, the Tavily adapter, the graph state, the Send fan
 - Forgetting the edge from `search_worker` to `collect`. The graph then stops after the first worker.
 - Passing `max_results=max_pages` to the search. The page quota must be per worker.
 
-**Verify:** `python -m pytest -q tests/test_tavily_parse.py` still gives `3 passed`. `tests/test_fanout.py` cannot be collected yet, because `build.py` imports `collect`, `write` and `finalize`. Run it at the end of stage 4.2.
+**Verify:** `python -m pytest -q tests/test_tavily_parse.py` still gives `3 passed`. `python -m pytest -q tests/test_fanout.py` now collects (it imports `app.run` inside each test), but its two tests fail with an `ImportError` until stage 4.2 adds `collect`, `write` and `finalize`. Run it at the end of stage 4.2. To check the fan-out now, call `make_fanout(deps)` in the Python shell and read the `Send` payloads.
 
-**Known reference issues:** `code/tests/test_fanout.py:2`, `code/tests/test_budget.py:9` and `code/tests/test_end_to_end.py:2` each import `app.run` at module top, which imports `build.py`. Until stages 3.2 and 4.2 exist, none of those files can be collected, so the fan-out test cannot run earlier. The reference README does not say this. The first fully running test is the planner test, and it needs no graph (stage 1.2).
+**Known reference issues:** fixed in the 27 Nov fix pass. `code/tests/test_fanout.py`, `code/tests/test_end_to_end.py` and `code/tests/test_budget_run.py` used to import `app.run` at module top, which stopped collection of the whole folder until stage 4.2. Each now imports it inside the test function, so `pytest` collects every file at every phase. The two fan-out tests still need stage 4.2 to pass.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only): the three questions</summary>
@@ -380,6 +394,15 @@ Delivers the search interface, the Tavily adapter, the graph state, the Send fan
 
 **Done when:** the `Send` payloads and worker return values match the pseudocode, and `build.py` is complete. The full fan-out test is checked in stage 4.2.
 
+**Phase 2 end**
+
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_tavily_parse.py` 3, and the Phase 0 and 1 files); *Read statically* (the `Send` payloads, the worker's failure branch, and the reducer keys); *Untested* (`test_fanout.py` until stage 4.2, the real Tavily call, and the `Send` API on the installed langgraph version).
+- **Four senior interview questions:**
+  1. Why `Send` with reducers instead of `asyncio.gather` in one node? <details><summary>Answer hint</summary>The count is known only after planning, and each branch is a visible step. Reducers make the fan-in explicit. You give up per-branch retry in v1 (ADR-001).</details>
+  2. One worker raises an error it does not catch. What happens to the run? <details><summary>Answer hint</summary>LangGraph fails the step. The reference catches the error in `search_worker` and records `Search error` instead, so the other workers' results still count.</details>
+  3. Why does `make_fanout` return `"finalize"` on a plan error? <details><summary>Answer hint</summary>No `Send` is made with no sub-questions, and the memo still gets a status line.</details>
+  4. Two workers append to `hits` at the same time. Is that safe? <details><summary>Answer hint</summary>Yes, because `operator.add` is the reducer. The order depends on timing, so `collect` sorts the hits before it assigns ids, and the memo stays deterministic (ADR-001).</details>
+
 ## Phase 3: Source checks (extra)
 
 Delivers URL normalisation, the duplicate and freshness checks, and the collect node that gives each source a stable id. Done when: `test_sources.py` passes (tracking parameters removed, duplicates counted, one domain counted once, freshness boundaries inclusive).
@@ -390,7 +413,7 @@ Delivers URL normalisation, the duplicate and freshness checks, and the collect 
 
 **Files the learner creates or edits:** `app/checks/__init__.py` (docstring or empty), `app/checks/sources.py` (first part), `tests/fakes.py` (add `AS_OF`).
 
-**Reference:** `code/app/checks/sources.py:9` (`TRACKING_KEYS`), `:12-19` (`domain_of`), `:22-31` (`normalize_url`), `:34-42` (`window_reason`); `code/tests/fakes.py:12` (`AS_OF`); `code/tests/test_sources.py:1-41` (the tests for these functions).
+**Reference:** `code/app/checks/sources.py:9` (`TRACKING_KEYS`), `:12-19` (`domain_of`), `:22-31` (`normalize_url`), `:34-42` (`window_reason`); `code/tests/fakes.py:11` (`AS_OF`); `code/tests/test_sources.py:1-41` (the tests for these functions).
 
 **Concepts to look up:** `urllib.parse.urlsplit`, `parse_qsl(keep_blank_values=True)`, `urlencode`, `urlunsplit`, `str.removeprefix`, `datetime.date`, `datetime.timedelta`.
 
@@ -492,6 +515,15 @@ Delivers URL normalisation, the duplicate and freshness checks, and the collect 
 
 **Done when:** `test_sources.py` shows `6 passed`.
 
+**Phase 3 end**
+
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_sources.py` 6, and the earlier files); *Read statically* (the sort order in `collect`, and the drop-count keys); *Untested* (near-copies of one story, and dates in odd formats from the live provider).
+- **Four senior interview questions:**
+  1. Why are the source checks pure functions? <details><summary>Answer hint</summary>They take the date and the rules as arguments, so they test without a network or a clock.</details>
+  2. Two URLs differ only by a tracking parameter. Are they one source? <details><summary>Answer hint</summary>Yes. `normalize_url` drops `utm_` and click-id keys, lower-cases the scheme and host, and removes the trailing slash. `test_sources.py` covers it.</details>
+  3. Why is the freshness window inclusive at both ends? <details><summary>Answer hint</summary>A source exactly `max_age_days` old is still fresh, and the boundary test pins it. Changing either end silently changes which evidence counts.</details>
+  4. What does `collect` return when every hit is dropped? <details><summary>Answer hint</summary>An empty `sources` list. The route sends the run to `finalize`, which reports that no usable sources were found.</details>
+
 ## Phase 4: Figure guard and cited memo (extra)
 
 Delivers the figure guard, the syndicated-copy rule, the writer, the memo renderer and the run entry point. Done when: `test_numbers.py` passes (11 tests), and `test_end_to_end.py` shows one kept sentence and four withheld on the fixture.
@@ -566,7 +598,7 @@ Delivers the figure guard, the syndicated-copy rule, the writer, the memo render
 
 **Files the learner creates or edits:** `app/graph/write.py`, `app/graph/finalize.py` (the plain form: no timeout yet, and `status_of` with three branches), `app/run.py`, `tests/fakes.py` (add `make_deps`, with the `clock` and `fail_on` parameters, and the `Budget`, `Deps` imports).
 
-**Reference:** `code/app/graph/write.py:8-20` (`build_writer_prompt`), `:23-31` (`make_write_node`; the deadline check at `:24-29` comes in stage 5.2); `code/app/graph/finalize.py:11-24` (`make_finalize_node`; the `timed_out` lines `:16-17` come in stage 5.2), `:39-57` (`render_memo`), `:60-65` (`_findings`), `:68-78` (`_withheld_lines`), `:81-83` (`_source_line`); `code/app/run.py:14-20` (`RunResult`), `:23-40` (`run_research`), `:43-50` (`build_default_deps`), `:53-58` (`main`), `:61-62`; `code/tests/fakes.py:55-70` (`make_deps`).
+**Reference:** `code/app/graph/write.py:8-20` (`build_writer_prompt`), `:23-31` (`make_write_node`; the deadline check at `:24-29` comes in stage 5.2); `code/app/graph/finalize.py:11-24` (`make_finalize_node`; the `timed_out` lines `:16-17` come in stage 5.2), `:39-57` (`render_memo`), `:60-65` (`_findings`), `:68-78` (`_withheld_lines`), `:81-83` (`_source_line`); `code/app/run.py:14-20` (`RunResult`), `:23-40` (`run_research`), `:43-50` (`build_default_deps`), `:53-58` (`main`), `:61-62`; `code/tests/fakes.py:54-72` (`make_deps`).
 
 **Concepts to look up:** `str.strip`, multi-line f-strings, `BaseChatModel.invoke`, `dataclass(frozen=True)`, `StateGraph.invoke`, `dict.get` with a default, `"\n".join`.
 
@@ -616,7 +648,7 @@ Delivers the figure guard, the syndicated-copy rule, the writer, the memo render
 **Known reference issues:**
 - `code/app/graph/plan.py:38` and `code/app/graph/write.py:30` call the model with no try/except. An Azure authentication error, a timeout or a rate limit raises out of `run_research`, and the run ends with an exception. DESIGN section 8 says errors record the exception type only, and DESIGN section 9 has no row for a model outage. This is untested. Decide with the learner whether to record the type name as a run status, then say so in the memo.
 - `code/app/graph/write.py:31` and `code/app/graph/plan.py:39` use `str(reply.content)`. Check on the first live run (stage 7.1).
-- `code/tests/fakes.py:55-70`: the `clock` default is `lambda: 0.0`, so no deadline applies unless a test passes a clock. That is intended, but say so when the learner asks why the budget tests pass a clock.
+- `code/tests/fakes.py:54-72`: the `clock` default is `lambda: 0.0`, so no deadline applies unless a test passes a clock. That is intended, but say so when the learner asks why the budget tests pass a clock.
 - `code/tests/test_end_to_end.py` scripts the writer's reply, so it proves the guard and the memo, not the model's behaviour.
 
 **Recall questions after the stage:**
@@ -640,7 +672,7 @@ Delivers the figure guard, the syndicated-copy rule, the writer, the memo render
 
 ## Phase 5: Budget and clean stop (extra)
 
-Delivers the search cap, the page quota, the wall-clock limit and the status lines. Done when: `test_budget.py` passes (search cap, wall-clock stop before any search, quota trim, zero limits, in-flight overrun ends as `stopped: timeout`).
+Delivers the search cap, the page quota, the wall-clock limit and the status lines. Done when: `test_budget_run.py` passes (search cap, wall-clock stop before any search, quota trim, in-flight overrun ends as `stopped: timeout`). The zero-limit test stays in Phase 0's `test_budget.py`.
 
 ### Stage 5.1: Plan cut, worker deadline and the clock helper
 
@@ -648,7 +680,7 @@ Delivers the search cap, the page quota, the wall-clock limit and the status lin
 
 **Files the learner creates or edits:** `app/graph/plan.py` (`make_plan_node` in full), `app/graph/workers.py` (the deadline check), `tests/fakes.py` (add `StepClock`).
 
-**Reference:** `code/app/graph/plan.py:42-56` (`make_plan_node`; the deadline check at `:44-45`, the cut and note at `:50-54`), `code/app/graph/plan.py:64` (quota, already written in 2.2); `code/app/graph/workers.py:11-12` (deadline check); `code/tests/fakes.py:35-47` (`StepClock`); `code/tests/test_budget.py:14-28, 44-69, 90-102` (`ManualClock`, search cap, wall-clock, quota, zero limits).
+**Reference:** `code/app/graph/plan.py:42-56` (`make_plan_node`; the deadline check at `:44-45`, the cut and note at `:50-54`), `code/app/graph/plan.py:64` (quota, already written in 2.2); `code/app/graph/workers.py:11-12` (deadline check); `code/tests/fakes.py:34-47` (`StepClock`); `code/tests/test_budget_run.py:11-25, 41-53, 93-102` (`ManualClock`, search cap, wall-clock, quota, zero limits).
 
 **Concepts to look up:** `budget.expired`, `min()`, list slicing `[:limit]`, `dataclasses.replace`, closures (`make_plan_node(deps)`), `threading.Lock`.
 
@@ -684,9 +716,9 @@ Delivers the search cap, the page quota, the wall-clock limit and the status lin
 - `<` where `expired` needs `>=`.
 - Computing the quota from the full list before the cut. Quota must use the cut list, which `make_fanout` already does.
 
-**Verify:** `python -m pytest -q tests/test_budget.py -k "search_cap or wall_clock_limit or page_quota or zero_limits"` gives `4 passed`.
+**Verify:** `python -m pytest -q tests/test_budget_run.py -k "search_cap or wall_clock_limit or page_quota"` gives `3 passed`.
 
-**Known reference issues:** `code/tests/test_budget.py:74-87` (in-flight overrun) belongs to stage 5.2. No other issue for this stage.
+**Known reference issues:** `code/tests/test_budget_run.py:75-91` (in-flight overrun) belongs to stage 5.2. No other issue for this stage.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only): the three questions</summary>
@@ -700,11 +732,11 @@ Delivers the search cap, the page quota, the wall-clock limit and the status lin
 
 ### Stage 5.2: Writer deadline, finalize status and budget lines
 
-**Goal:** the writer is skipped after the deadline, and `finalize` reports `stopped: timeout` when the limit passed during an in-flight call. The budget section names every limit. `test_budget.py` passes in full.
+**Goal:** the writer is skipped after the deadline, and `finalize` reports `stopped: timeout` when the limit passed during an in-flight call. The budget section names every limit. `test_budget_run.py` passes in full.
 
 **Files the learner creates or edits:** `app/graph/write.py` (add the deadline check), `app/graph/finalize.py` (`timed_out`, the full `status_of`, the full `_budget_lines`).
 
-**Reference:** `code/app/graph/write.py:24-29` (deadline check and skipped draft); `code/app/graph/finalize.py:11-24` (`timed_out` at `:16-17`, `status_of` call and `render_memo` call with `timed_out`), `:27-36` (`status_of`), `:86-103` (`_budget_lines`); `code/tests/test_budget.py:74-87` (in-flight test).
+**Reference:** `code/app/graph/write.py:24-29` (deadline check and skipped draft); `code/app/graph/finalize.py:11-24` (`timed_out` at `:16-17`, `status_of` call and `render_memo` call with `timed_out`), `:27-36` (`status_of`), `:86-103` (`_budget_lines`); `code/tests/test_budget_run.py:75-91` (in-flight test).
 
 **Concepts to look up:** `budget.expired`, `any(... in note)`, `dict.items()`, `", ".join`, status precedence (an `if` chain).
 
@@ -739,9 +771,9 @@ Delivers the search cap, the page quota, the wall-clock limit and the status lin
 - `_budget_lines` missing the search-error lines, so the Search error text in the test is absent.
 - Writing the budget note text in the writer's prompt, so the model prints it. The notes must come from code.
 
-**Verify:** `python -m pytest -q tests/test_budget.py` gives `5 passed`.
+**Verify:** `python -m pytest -q tests/test_budget_run.py` gives `4 passed`, and `python -m pytest -q tests/test_budget.py` gives `2 passed`.
 
-**Known reference issues:** the in-flight test (`code/tests/test_budget.py:74-87`) ends before the writer runs, so the memo after an overrun never has a draft. That is by design. The real size of an overrun is untested (DESIGN section 12 item 4; P7). ADR-004 does not yet mention the `stopped: timeout` status (`docs/adr/ADR-004-budget-clock.md:13-17`); see stage 8.2.
+**Known reference issues:** the in-flight test (`code/tests/test_budget_run.py:75-91`) ends before the writer runs, so the memo after an overrun never has a draft. That is by design. The real size of an overrun is untested (DESIGN section 12 item 4; P7). ADR-004 does not yet mention the `stopped: timeout` status (`docs/adr/ADR-004-budget-clock.md:13-17`); see stage 8.2.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only): the three questions</summary>
@@ -751,11 +783,11 @@ Delivers the search cap, the page quota, the wall-clock limit and the status lin
 3. Who writes the `Stopped:` text? Points: code, from `budget_notes`; the model never writes budget text (ADR-004).
 </details>
 
-**Done when:** `test_budget.py` shows `5 passed`.
+**Done when:** `test_budget_run.py` shows `4 passed`, and `test_budget.py` shows `2 passed`.
 
 **Phase 5 end**
 
-- **Evidence Ledger prompt:** *Ran & Passed* (`test_budget.py` 5, and every earlier file); *Read statically* (the deadline placement and the status order); *Untested* (the real size of an in-flight overrun, and the timeout path with a live provider).
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_budget_run.py` 4, `test_budget.py` 2, and every earlier file); *Read statically* (the deadline placement and the status order); *Untested* (the real size of an in-flight overrun, and the timeout path with a live provider).
 - **Four senior interview questions:**
   1. A search call is in flight when the deadline passes. What happens, and what would you change? <details><summary>Answer hint</summary>Python cannot safely kill a blocking call, so the run overruns by one call. v1 sets no per-call timeout. Set an HTTP timeout on the client, or move to async with cancellation. The worst case is the largest single-call timeout (DESIGN section 13 item 3).</details>
   2. Why is the budget in code and not in the prompt? <details><summary>Answer hint</summary>A model must not set its own limits. The prompt is advisory; code enforces. Tests reach the deadline without sleeping (ADR-004).</details>
@@ -772,7 +804,7 @@ Delivers an injection fixture and a two-runs-at-once test. Done when: the full o
 
 **Files the learner creates or edits:** a new fixture JSON in `tests/fixtures/` (fictional data), and `tests/test_injection.py` (learner's file name).
 
-**Reference:** `code/tests/test_end_to_end.py:6-18` (the pattern to copy); `code/tests/conftest.py:17-42` (fixture loading); `code/tests/fixtures/llm_replies.json:19` (the scripted memo that repeats the figure). There is no injection fixture in the reference. DESIGN section 9 marks the case "Untested; planned in P6".
+**Reference:** `code/tests/test_end_to_end.py:5-18` (the pattern to copy); `code/tests/conftest.py:17-42` (fixture loading); `code/tests/fixtures/llm_replies.json:19` (the scripted memo that repeats the figure). There is no injection fixture in the reference. DESIGN section 9 marks the case "Untested; planned in P6".
 
 **Concepts to look up:** pytest parametrise (optional), defence in depth, `"390" not in findings`, `FakeListChatModel`.
 
@@ -824,7 +856,7 @@ Delivers an injection fixture and a two-runs-at-once test. Done when: the full o
 
 **Files the learner creates or edits:** `tests/test_concurrency.py` (learner's file name).
 
-**Reference:** `code/tests/test_fanout.py:6-13` (the stub-call pattern to copy); `code/tests/fakes.py:55-70` (`make_deps` builds new objects per call); `code/app/run.py:23-40` (the graph is built inside each run). There is no concurrency test in the reference (DESIGN section 9: "Untested; P6 adds the test").
+**Reference:** `code/tests/test_fanout.py:6-12` (the stub-call pattern to copy); `code/tests/fakes.py:54-72` (`make_deps` builds new objects per call); `code/app/run.py:23-42` (the graph is built inside each run). There is no concurrency test in the reference (DESIGN section 9: "Untested; P6 adds the test").
 
 **Concepts to look up:** `concurrent.futures.ThreadPoolExecutor`, `Future.result`, `threading`, `FakeListChatModel` (it keeps a position in its list), `StubSearchTool.calls`.
 
@@ -888,7 +920,7 @@ Delivers a live run on the real endpoint and a measured table. Done when: the of
 
 **Files the learner creates or edits:** `.env.example` in the learner folder (variable names with placeholder text only), `requirements.txt` (pins from `pip freeze` for the packages in use). The learner keeps their own `.env` locally and never pastes its values into chat or a file.
 
-**Reference:** `code/.env.example:1-17` (the names only; the tutor must not read the reference's `.env`, which the learner keeps locally); `code/README.md:86-93` ("Verify on first install"), `:95-103` ("What is not tested"); `code/app/run.py:43-62` (`build_default_deps`, `main`); `code/app/tools/search.py:47-59` (Tavily adapter); `code/app/core/llminfo.py:15-24` (model factory).
+**Reference:** `code/.env.example:1-17` (the names only; the tutor must not read the reference's `.env`, which the learner keeps locally); the "Verify on first install" and "What is not tested" sections of `code/README.md` (the section names are stable; the line numbers moved in the fix pass); `code/app/run.py:44-60` (`build_default_deps`, `main`); `code/app/tools/search.py:47-59` (Tavily adapter); `code/app/core/llminfo.py:15-24` (model factory).
 
 **Concepts to look up:** `pip freeze`, `langchain_tavily.TavilySearch`, `ChatAnthropic(base_url=...)`, `python -m app.run`.
 
@@ -944,7 +976,7 @@ Delivers a live run on the real endpoint and a measured table. Done when: the of
 
 **Files the learner creates or edits:** the learner's `eval/` folder (the path is the learner's choice): `eval/questions.json` (20 questions with expected sources), `eval/live_measure.py` (the runner and summary), `eval/saved_runs/` (saved JSON, kept out of git because it holds third-party text).
 
-**Reference:** `code/app/run.py:14-40` (`RunResult` holds the memo, sources, withheld and budget notes, which is what to save); `code/app/checks/numbers.py:29-45` (`check_memo`, which the offline re-check calls on the saved memo and sources); `docs/DESIGN.md` sections 10 and 11 (the metrics and cost formula). The reference has no measurement code.
+**Reference:** `code/app/run.py:14-20` (`RunResult` holds the memo, sources, withheld and budget notes, which is what to save); `code/app/checks/numbers.py:29-45` (`check_memo`, which the offline re-check calls on the saved memo and sources); `docs/DESIGN.md` sections 10 and 11 (the metrics and cost formula). The reference has no measurement code.
 
 **Concepts to look up:** `time.perf_counter`, a nearest-rank percentile, `decimal.Decimal` for money, the token counts the installed library exposes (check the names on the installed version, `usage_metadata` is a guess), `json.dump`.
 
@@ -1013,7 +1045,7 @@ Delivers a clean-venv setup, reviewed ADRs and a retro with measured numbers. Do
 
 **Files the learner creates or edits:** the learner's `README.md` (setup and offline-test steps), `requirements.txt` (final pins), `.gitignore` (`.env` and `.venv`).
 
-**Reference:** `code/README.md:38-66` (setup and offline tests, including the file table); `code/requirements.txt:1-9` (ranges, to be pinned).
+**Reference:** the "Setup" and "Offline tests" sections of `code/README.md` (including the file table); `code/requirements.txt:1-10` (ranges, to be pinned).
 
 **Concepts to look up:** `python -m venv`, `pip install -r`, `pip freeze`, `python -m pytest`, `pytest.ini` `pythonpath`.
 
@@ -1044,7 +1076,7 @@ Delivers a clean-venv setup, reviewed ADRs and a retro with measured numbers. Do
 6. `.env` and `.venv` are in `.gitignore`.
 
 **Common mistakes:**
-- Copying the reference count (35, or 35 plus the learner's tests) without running the suite.
+- Copying the reference count (107 functions and 110 collected items for both tracks, from the reading on 27 Nov) without running the suite. Phase 8 must use the count the learner's own run prints.
 - Leaving out the `source .venv/bin/activate` line, so the install goes to the system Python.
 - Pinning transitive packages that the code never imports.
 - Forgetting the Windows activation path.
@@ -1128,3 +1160,583 @@ Delivers a clean-venv setup, reviewed ADRs and a retro with measured numbers. Do
   3. What would you measure to choose between Tavily and an Azure grounding option? <details><summary>Answer hint</summary>Cost per run, p95 latency, date coverage (share of sources with a date), and the withheld rate on the same 20 questions (DESIGN section 12 item 7).</details>
   4. What does the app retain, and what leaves the process? <details><summary>Answer hint</summary>It keeps nothing: runs live in graph state and are returned to the caller. The question and source text go only to the model endpoint and the search provider, under their own terms (DESIGN sections 2 and 8).</details>
 
+
+---
+
+# Finance track (Phases F1 to F5): site Section 5, "Deep Search"
+
+Added 27 Nov 2026 in the fix pass. Learner folder: `excersices/Capstone-Practice/p09-deep-search-research/`, finance code in `app/fin/`, tests `tests/test_fin_*.py`. Reference: `excersices/AWS-Capstone-Projects/p09-deep-search-research/code/app/fin/`. These stages follow the same 13-block layout as above. The finance tests import only `app/fin/` modules and `app/budget.py`, so each stage's tests collect when its own files exist.
+
+## Module warm-up (once, before Phase F1)
+
+Ask these three, let the learner answer, then check the keys.
+
+1. Why does the finance track use `Decimal` and not `float` for revenue?
+<details><summary>Answer key (tutor only)</summary>Money and ratios must not drift through binary rounding. `Decimal` keeps the decimal value exactly, and `quantize` gives a fixed number of places (ADR-006).</details>
+
+2. A plan task depends on task 3, and task 3 depends on the first task. What should happen before any tool runs?
+<details><summary>Answer key (tutor only)</summary>The plan is rejected. `waves_of` raises on a cycle, and `PlanReply` turns that into a validation error, so no call is made.</details>
+
+3. Why does a loss-making company have no P/E in our code?
+<details><summary>Answer key (tutor only)</summary>P/E is price divided by earnings. Negative earnings make the ratio meaningless, so `pe_ratio` returns `None`, which is different from zero.</details>
+
+## Phase F1: Contracts, ratios, fiscal calendar and plan graph (extra)
+
+Delivers the ratio functions, the fiscal calendar, the plan models and the dependency waves. Done when: `test_fin_ratios_fiscal.py` gives `10 passed` and `test_fin_graph.py` gives `7 passed`, offline.
+
+### Stage F1.1: Ratios and the fiscal calendar
+
+**Goal:** `ratios.py` and `fiscal.py` exist. The site's NVIDIA ratios (125.9, 72.7, 54.1, 68.5) and the fiscal month arithmetic pass their tests.
+
+**Files the learner creates or edits:** `app/fin/__init__.py` (docstring), `app/fin/ratios.py`, `app/fin/fiscal.py`, `tests/test_fin_ratios_fiscal.py` (copy from the reference, or type it from the list of cases).
+
+**Reference:** `code/app/fin/ratios.py:4-5` (`ONE_DP`, `MILLION`), `:8-9` (`_round1`), `:12-16` (`pct`), `:19-23` (`growth_pct`), `:26-30` (`pe_ratio`), `:33-37` (`to_millions`); `code/app/fin/fiscal.py:7` (`MONTH_NAMES`), `:10-12` (`_month_at`), `:15-17` (`_check_month`), `:20-23` (`fiscal_year_months`), `:26-31` (`fiscal_quarter_months`), `:34-50` (`calendar_label`), `:53-56` (`dominant_calendar_year`); `code/tests/test_fin_ratios_fiscal.py` (whole file).
+
+**Concepts to look up:** `decimal.Decimal`, `Decimal.quantize`, `decimal.ROUND_HALF_UP`, `collections.Counter`, integer `divmod` arithmetic on months, `max(..., key=...)`, `pytest.raises`.
+
+**Concept questions before coding:**
+1. Why does `pct(1, 3)` need `quantize`, and what is the result with `ROUND_HALF_UP`?
+<details><summary>Answer key (tutor only)</summary>`1/3*100` is a long decimal. `quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)` gives `33.3`. The default rounding is banker's rounding, which can give a different last digit.</details>
+2. What does `fiscal_year_months(1, 2024)` return as its first and last month?
+<details><summary>Answer key (tutor only)</summary>(2023, 2) and (2024, 1). The fiscal year ends in January 2024, so it starts in February 2023.</details>
+
+**Pseudocode:**
+1. `ratios.py`: `_round1(value)` returns `value.quantize(ONE_DP, rounding=ROUND_HALF_UP)`.
+2. `pct(part, whole)`: return `None` if `part` is `None` or `whole` is falsy; otherwise `_round1(part / whole * 100)`.
+3. `growth_pct(current, prior)`: `None` if either is missing or `prior` is falsy; otherwise `_round1((current / prior - 1) * 100)`.
+4. `pe_ratio(price, eps)`: `None` if either is missing or `eps <= 0`; otherwise `_round1(price / eps)`.
+5. `to_millions(dollars)`: `None` if missing; otherwise `_round1(dollars / MILLION)`.
+6. `fiscal.py`: `_month_at(year, month, offset)` uses `total = year * 12 + (month - 1) + offset`, returns `(total // 12, total % 12 + 1)`.
+7. `fiscal_year_months(end_month, fy)`: the twelve offsets `-11` to `0` from `(fy, end_month)`.
+8. `calendar_label(end_month, fy, q)`: collect the calendar quarters of the three months, one label if there is one, otherwise the month range and the count.
+9. `dominant_calendar_year`: count the years of the twelve months; pick the maximum by `(count, year)`.
+
+**Learner writes:**
+- `app/fin/__init__.py` (docstring).
+- `app/fin/ratios.py` with `ONE_DP`, `MILLION`, `_round1`, `pct`, `growth_pct`, `pe_ratio`, `to_millions`.
+- `app/fin/fiscal.py` with `MONTH_NAMES`, `_month_at`, `_check_month`, `fiscal_year_months`, `fiscal_quarter_months`, `calendar_label`, `dominant_calendar_year`.
+- The test file (copy or type the ten cases).
+
+**Review checklist (tutor):**
+1. Every ratio returns `None` for unknown inputs, never `0`.
+2. `pct` and `growth_pct` use `ROUND_HALF_UP` through `_round1`, not the default rounding.
+3. `pe_ratio` returns `None` when `eps <= 0`.
+4. `_month_at` uses integer division and modulo, not float arithmetic.
+5. `calendar_label` raises for a quarter outside 1 to 4 (through `fiscal_quarter_months`).
+6. A tie in `dominant_calendar_year` goes to the later year.
+
+**Common mistakes:**
+- Using `round()` on a `Decimal`, which rounds half to even. Check for `quantize`.
+- Writing `if not prior` as `if prior is None`, which lets a zero prior through and divides by zero. Check the falsy test.
+- Off-by-one in `range(-11, 1)`: it must give twelve months ending at the year-end month.
+
+**Verify:** `python -m pytest -q tests/test_fin_ratios_fiscal.py` gives `10 passed`. In the shell, `python -c "from app.fin.ratios import pct; from decimal import Decimal; print(pct(Decimal(44301000000), Decimal(60922000000)))"` prints `72.7`.
+
+**Known reference issues:** none in this stage. The reference uses `Decimal(1_000_000)` for the million factor, so no float enters the money path.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): the three questions</summary>
+
+1. Why is `None` different from `0` for a margin? Points: an unknown margin is not a 0% margin; the validator and the confidence score treat them differently.
+2. What does `calendar_label(1, 2024, 4)` say, and why? Points: "Nov 2023 to Jan 2024 (spans 2 calendar quarters)"; the fiscal quarter straddles two calendar quarters.
+3. Why does the code pick a tie-break in `dominant_calendar_year`? Points: a June year end splits six and six; the rule must be fixed and tested, not left to dictionary order.
+</details>
+
+**Done when:** `test_fin_ratios_fiscal.py` gives `10 passed`, and the shell check prints `72.7`.
+
+### Stage F1.2: Models, waves and the plan graph
+
+**Goal:** `models.py` and `waves.py` exist. A plan with a cycle, an unknown dependency or eight tasks is rejected before any tool runs. The site's plan runs in waves `[1-5]`, `[6]`, `[7]`.
+
+**Files the learner creates or edits:** `app/fin/waves.py`, `app/fin/models.py`, `tests/test_fin_graph.py` (copy or type the cases).
+
+**Reference:** `code/app/fin/waves.py:4-18` (`waves_of`); `code/app/fin/models.py:11` (`MAX_TASKS`), `:14-21` (`TaskStatus`), `:24-31` (`SubTask`), `:34-55` (`PlanReply`, with the graph validator `_check_graph` at `:40-55`), `:57-58` (`FinancePlan`), `:61-75` (`CompanyMetrics`), `:78-83` (`ValidationResult`); `code/tests/test_fin_graph.py` (whole file).
+
+**Concepts to look up:** Kahn's algorithm (in-degree by sets), `set <=` subset test, `pydantic.BaseModel`, `ConfigDict(extra="forbid")`, `Field(ge=, min_length=, max_length=)`, `Literal`, `model_validator(mode="after")`, `ValidationError`.
+
+**Concept questions before coding:**
+1. In `waves_of`, why does a task join the current wave only when `deps <= done`?
+<details><summary>Answer key (tutor only)</summary>A task may start only after every task it depends on has finished. Tasks whose dependencies are all in earlier waves form the next wave. If no task is ready but tasks remain, the graph has a cycle.</details>
+2. Why is `extra="forbid"` on `SubTask`?
+<details><summary>Answer key (tutor only)</summary>The model must not add a budget, a cost cap or a status the code does not expect. Unknown keys fail validation (DESIGN section 8).</details>
+
+**Pseudocode:**
+1. `waves_of(deps_by_id)`: copy each task's dependencies into a set; loop while tasks remain.
+2. In each loop, `ready` is the sorted ids whose dependency set is a subset of `done`.
+3. If `ready` is empty, raise `ValueError` naming the remaining ids (a cycle).
+4. Otherwise append `ready` to the waves, add it to `done`, and delete those ids from `remaining`.
+5. `models.py`: `TaskStatus` is a `str` Enum with four values; `SubTask` has `id`, `description`, `data_sources`, `dependencies`, `status`.
+6. `PlanReply._check_graph`: reject duplicate ids, a self-dependency, an unknown dependency, then call `waves_of` for the cycle check.
+7. `FinancePlan` adds the `question` field to `PlanReply`.
+
+**Learner writes:**
+- `app/fin/waves.py` with `waves_of`.
+- `app/fin/models.py` with `MAX_TASKS`, `TaskStatus`, `DataSource`, `SubTask`, `PlanReply`, `FinancePlan`, `CompanyMetrics`, `ValidationResult`.
+- The test file (seven cases).
+
+**Review checklist (tutor):**
+1. `waves_of` raises `ValueError` on a cycle, and the message names the remaining ids.
+2. `SubTask` and `PlanReply` both have `extra="forbid"`.
+3. `status` defaults to `TaskStatus.PENDING`, and no validator lets the model set it.
+4. `_check_graph` returns `self`, and it calls `waves_of` with `{id: dependencies}`.
+5. `CompanyMetrics.fiscal_year` and `year_end_month` have bounds, and `revenue` etc. are `Decimal | None`.
+6. `models.py` imports `waves.py`, not the other way round, so the import has no cycle.
+
+**Common mistakes:**
+- Checking the cycle before the unknown-dependency rule, so the error message is misleading. Check the order in `_check_graph`.
+- Making `dependencies` a `set` in the model. The JSON from the model is a list. Check the type.
+- Forgetting `model_validator` returns the instance, which makes Pydantic treat the result as `None`.
+
+**Verify:** `python -m pytest -q tests/test_fin_graph.py` gives `7 passed`. In the shell, `python -c "from app.fin.waves import waves_of; print(waves_of({1:[],2:[],3:[],4:[],5:[],6:[1,2,3],7:[4,5,6]}))"` prints `[[1, 2, 3, 4, 5], [6], [7]]`.
+
+**Known reference issues:** `models.py` imports `waves.py`, so `waves.py` must exist before `models.py` does. The reference writes them in this order.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): the three questions</summary>
+
+1. Why does the plan get checked when it is parsed, before any tool? Points: a bad graph would start tool calls in the wrong order; the check is one place (`PlanReply`).
+2. What does a dependency on task 9, when there are only seven tasks, do? Points: `PlanReply` rejects it as an unknown dependency.
+3. Why is the status a field and not a separate dictionary? Points: the task carries its own state through the waves; `execute.py` mutates it, and the validator reads it.
+</details>
+
+**Done when:** `test_fin_graph.py` gives `7 passed`, and the shell check prints `[[1, 2, 3, 4, 5], [6], [7]]`.
+
+**Phase F1 end**
+
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_fin_ratios_fiscal.py` 10, `test_fin_graph.py` 7, and the news track's earlier files); *Read statically* (the rounding rule and the cycle check); *Untested* (the first live planner reply against `PlanReply`).
+- **Four senior interview questions:**
+  1. Why is `Decimal` the right choice for the money path? <details><summary>Answer hint</summary>Exact decimal arithmetic and fixed rounding (ADR-006). Name the one rule you would still need to check: which rounding the reader expects.</details>
+  2. The plan has a cycle. Where do you catch it, and what does the user see? <details><summary>Answer hint</summary>In `PlanReply`, before any tool runs. The planner error is recorded as a failed run with no searches, not a crash.</details>
+  3. Why are the fiscal calendar months computed and not read from the model? <details><summary>Answer hint</summary>Arithmetic on months is exact and testable. A model that guesses the calendar can be confidently wrong (site Section 5.3, trap 2).</details>
+  4. What does `None` mean for a company with one year of statements? <details><summary>Answer hint</summary>Growth is unknown, not zero. The validator and the memo must say so; `parse_metrics` returns `None` for growth (stage F2.1).</details>
+
+## Phase F2: Tools: parse, trim, format and live clients (extra)
+
+Delivers the planner reply parser, the offline payload parsers, and the live clients (reference code, not run). Done when: `test_fin_plan.py` gives `11 passed`, `test_fin_data.py` gives `11 passed` and `test_fin_live.py` gives `3 passed`, all offline.
+
+### Stage F2.1: Payload parsers: metrics, amounts, filings and news
+
+**Goal:** `data.py` turns the site's NVIDIA payload into the site's numbers, reads Item 1A from the body of a filing, and formats news as one text block.
+
+**Files the learner creates or edits:** `app/fin/data.py`, `tests/test_fin_data.py` (copy or type the cases).
+
+**Reference:** `code/app/fin/data.py:11-17` (`CELL_RE`, `UNIT_TO_MILLIONS`), `:19-23` (`_dec`), `:25-40` (`parse_amount`), `:43-66` (`parse_metrics`), `:69-80` (`trim_risk_section`), `:83-91` (`format_news`), `:94-98` (`edgar_user_agent`); `code/tests/test_fin_data.py` (whole file).
+
+**Concepts to look up:** `re.compile` with `re.IGNORECASE`, `re.Match.groups`, `Decimal(str(value))`, `str.removesuffix` (not used here, but the same style), `dict.get` with `or` fallbacks, `ValueError` for missing payload fields.
+
+**Concept questions before coding:**
+1. Why is `Decimal(str(value))` safer than `Decimal(value)` for a float from JSON?
+<details><summary>Answer key (tutor only)</summary>`Decimal(11.93)` keeps the binary float's error (11.9299999...). `Decimal("11.93")` keeps the decimal the API sent.</details>
+2. Why does `trim_risk_section` pick the longest match and not the first?
+<details><summary>Answer key (tutor only)</summary>The table of contents has an Item 1A line immediately followed by Item 1B. The body has the real section, which is longer.</details>
+
+**Pseudocode:**
+1. `_dec(value)`: `None` or empty string gives `None`; otherwise `Decimal(str(value))`.
+2. `parse_amount(cell, table_unit)`: match `CELL_RE`; reject unbalanced parentheses; read digits without commas; refuse a bare parenthesised number under 10 as a footnote; look up the unit; scale to millions; negate for parentheses.
+3. `parse_metrics(ticker, income, snapshot)`: take `income_statements[0]` as latest and `[1]` as prior (or `{}`); take `snapshot.price` or `close`; compute the ratios with `pct`, `growth_pct`, `pe_ratio`; read the year end month from `period_end[5:7]`.
+4. `trim_risk_section(text, max_chars)`: for each Item 1A match, find the next Item 1B, keep the longest section; collapse whitespace; cut to `max_chars`.
+5. `format_news(payload)`: one `title (url)` line and the content per usable result, joined by a blank line.
+6. `edgar_user_agent(email)`: raise `ValueError` naming `SEC_EDGAR_EMAIL` if the address is blank.
+
+**Learner writes:**
+- `app/fin/data.py` with the constants, `_dec`, `parse_amount`, `parse_metrics`, `trim_risk_section`, `format_news`, `edgar_user_agent`.
+- The test file (eleven cases, including the two amount tests).
+
+**Review checklist (tutor):**
+1. `parse_metrics` gives `None` for growth when there is no prior year, and `None` for P/E when EPS is zero or negative.
+2. `parse_metrics` raises `ValueError` for an empty statement list, and the message does not echo the payload.
+3. `parse_amount("(1)")` raises the footnote error; `parse_amount("(1,234)")` returns a negative value.
+4. `trim_risk_section` raises `ValueError` when Item 1A is absent, and its message names Item 1A.
+5. `format_news` skips a result with no link or no text.
+6. `edgar_user_agent` raises for a blank address and includes no secret.
+
+**Common mistakes:**
+- Reading `income_statements[1]` when there is one statement. Check the length guard.
+- Using `re.search` where the cell needs `re.match` on the whole text, so `12abc` passes. Check the anchors in `CELL_RE`.
+- A `trim_risk_section` that returns the table of contents line. Check the longest-match loop.
+
+**Verify:** `python -m pytest -q tests/test_fin_data.py` gives `11 passed`.
+
+**Known reference issues:** the field names `fiscal_year` and `period_end` are the parser's assumptions, not the site's. DESIGN section 14.6, item 1. Print one raw response on the first live run.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): the three questions</summary>
+
+1. Why do unknown growth and zero growth need different values? Points: `None` versus `0`; the validator and the memo treat them differently.
+2. What does the parser do with a footnote marker in a table? Points: it refuses `(1)`; `(12)` is still read as a negative, which is an open item.
+3. Why trim the filing text in the tool and not in the prompt? Points: the token cap is set where the text is read, so no later step sees the full filing.
+</details>
+
+**Done when:** `test_fin_data.py` gives `11 passed`.
+
+### Stage F2.2: The planner reply and the live clients
+
+**Goal:** `plan.py` turns the model's reply into a `FinancePlan` with every status reset to pending. `live.py` holds the three clients (reference code, not run) and refuses to start without its key.
+
+**Files the learner creates or edits:** `app/fin/plan.py`, `app/fin/live.py`, `tests/test_fin_plan.py`, `tests/test_fin_live.py`.
+
+**Reference:** `code/app/fin/plan.py:9` (`FENCE_RE`), `:11-24` (`PLANNER_RULES`), `:26-27` (`PlanError`), `:30-35` (`reply_text`), `:38-42` (`build_finance_plan_prompt`), `:45-54` (`parse_finance_plan`), `:57-59` (`plan_finance`); `code/app/fin/live.py:12-16` (constants), `:19-23` (`_required_env`), `:26-40` (`FinancialDatasetsClient`), `:43-65` (`EdgarClient`), `:68-79` (`TavilyNews`); `code/tests/test_fin_plan.py`, `code/tests/test_fin_live.py` (whole files).
+
+**Concepts to look up:** `re.sub` with a fence pattern, `PlanReply.model_validate_json`, `SubTask.model_copy(update=...)`, `httpx.Client(base_url=, headers=, timeout=)`, `response.raise_for_status()`, `langchain_tavily.TavilySearch` (lazy import), `monkeypatch.delenv`.
+
+**Concept questions before coding:**
+1. Why does `parse_finance_plan` reset every status to pending?
+<details><summary>Answer key (tutor only)</summary>The model must not mark tasks as done. Only `execute.py` changes a status (site 5.6; DESIGN section 8).</details>
+2. Why does `reply_text` handle a list of content blocks?
+<details><summary>Answer key (tutor only)</summary>Some providers return the reply as a list of blocks. Joining the text blocks gives the same string a plain reply would.</details>
+
+**Pseudocode:**
+1. `parse_finance_plan(raw, question)`: strip the fence; reject an empty reply; validate with `PlanReply`; copy each task with status pending; return `FinancePlan(question=..., sub_tasks=...)`.
+2. `plan_finance(llm, question, problems)`: invoke the model with `build_finance_plan_prompt`; parse the reply text.
+3. `_required_env(name)`: strip the value; raise `ValueError` naming the variable if it is empty.
+4. `FinancialDatasetsClient.__init__`: take the key, or read `FINANCIAL_DATASETS_API_KEY`; build an `httpx.Client` with the header.
+5. `EdgarClient.__init__`: build the User-Agent with `edgar_user_agent`; no call is made.
+6. `TavilyNews.__init__`: raise if there is no key, then import `TavilySearch` lazily.
+
+**Learner writes:**
+- `app/fin/plan.py` with `PLANNER_RULES`, `PlanError`, `reply_text`, `build_finance_plan_prompt`, `parse_finance_plan`, `plan_finance`.
+- `app/fin/live.py` with the constants, `_required_env` and the three clients. Do not call any URL in this stage.
+- The two test files.
+
+**Review checklist (tutor):**
+1. `parse_finance_plan` raises `PlanError` for an empty reply and for prose, and the message holds a count, not the reply.
+2. Every task in the returned plan has status `pending`, even if the model set `completed`.
+3. `PLANNER_RULES` includes the synthesis rule and the one-metrics-task-per-company rule.
+4. `_required_env` and the `TavilyNews` check name the variable and print no value.
+5. `live.py` does not call `httpx` at import, and `TavilySearch` is imported inside `__init__`.
+6. `EdgarClient` needs a contact address (through `edgar_user_agent`) before any call.
+
+**Common mistakes:**
+- Validating the reply with `json.loads` and then building the plan by hand, which skips the graph rules. Check that `PlanReply` does the validation.
+- Printing the key in an error. Check the f-string.
+- Making a live call inside `__init__`, which makes the offline tests need the network. Check that no `get` happens in the constructors.
+
+**Verify:** `python -m pytest -q tests/test_fin_plan.py tests/test_fin_live.py` gives `14 passed` (eleven plan cases, three live cases).
+
+**Known reference issues:** `live.py` is reference code and has never run. The Tavily `include_domains` argument, the EDGAR JSON fields and the Financial Datasets routes are unchecked (DESIGN section 14.6, item 8).
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): the three questions</summary>
+
+1. Why is the planner reply a separate model from the plan? Points: `PlanReply` has only the tasks; the question is added by code, so the model cannot change it.
+2. What happens when the Financial Datasets key is missing? Points: `ValueError` in the constructor, before any call; the test removes the env var.
+3. Why does the EDGAR client need an address? Points: SEC asks for a contact address in the User-Agent; the check runs before the first request.
+</details>
+
+**Done when:** `test_fin_plan.py` gives `11 passed`, and `test_fin_live.py` gives `3 passed`.
+
+**Phase F2 end**
+
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_fin_plan.py` 11, `test_fin_data.py` 11, `test_fin_live.py` 3, and the Phase F1 files); *Read statically* (`live.py` request shapes, the EDGAR walk, the Tavily call); *Untested* (every live call, the raw field names, and the Tavily result shape).
+- **Four senior interview questions:**
+  1. Why are the live clients thin, and the parsing separate? <details><summary>Answer hint</summary>The parsers run offline on saved payloads, so most of the logic is tested without keys. The clients only fetch (AGENTS.md: httpx for non-LLM REST).</details>
+  2. The API renames a field. What breaks, and how early do you find out? <details><summary>Answer hint</summary>The parser raises `KeyError` or `ValueError`, which the wave records as a failed task, not a crash. The first live run shows it; print one raw response first.</details>
+  3. Why does the planner reply go through a parser and not a tool call? <details><summary>Answer hint</summary>It runs offline with a scripted model and works with any chat model (ADR-003, ADR-007).</details>
+  4. Where does a provider's error message go? <details><summary>Answer hint</summary>Nowhere in the memo: only the exception type is recorded (DESIGN section 8; `run_task`).</details>
+
+## Phase F3: Rate gate, wave execution and validator (extra)
+
+Delivers the rate gate, the wave runner with its failure handling, and the validator. Done when: `test_fin_ratelimit.py` gives `5 passed`, `test_fin_execute.py` gives `5 passed` and `test_fin_validate.py` gives `7 passed`, all offline.
+
+### Stage F3.1: Rate gate and wave execution
+
+**Goal:** `RateGate` limits concurrent calls and calls per minute. `execute_plan` runs the tasks in waves, records a failed tool as FAILED, and stops when the wall clock runs out.
+
+**Files the learner creates or edits:** `app/fin/ratelimit.py`, `app/fin/execute.py`, `tests/test_fin_ratelimit.py`, `tests/test_fin_execute.py`.
+
+**Reference:** `code/app/fin/ratelimit.py:9` (`WINDOW_S`), `:12-27` (`RateGate.__init__`), `:29-43` (`wait_turn`), `:44-52` (`slot`); `code/app/fin/execute.py:16-21` (protocols), `:25-36` (`ExecContext`), `:39-42` (`tickers_in`), `:45-67` (`run_task`), `:70-96` (`execute_plan`); `code/tests/test_fin_ratelimit.py`, `code/tests/test_fin_execute.py` (whole files).
+
+**Concepts to look up:** `threading.BoundedSemaphore`, `collections.deque`, `contextlib.contextmanager`, `concurrent.futures.ThreadPoolExecutor`, `Future.result`, `dataclasses.dataclass(frozen=True)`, `typing.Protocol`, `app.budget.expired`.
+
+**Concept questions before coding:**
+1. Why does `RateGate.slot` take the semaphore before it waits for the window?
+<details><summary>Answer key (tutor only)</summary>A call holds one concurrency slot while it waits for its turn, so at most `max_concurrent` calls are ever waiting or running together. The slot is released in `finally`, even on an error.</details>
+2. Why does `execute_plan` pass a copy of `results` to each wave?
+<details><summary>Answer key (tutor only)</summary>The threads read the snapshot while the main thread writes the new results. A copy means no thread sees a dict that is changing.</details>
+
+**Pseudocode:**
+1. `RateGate.wait_turn()`: under a lock, drop call times older than 60 s; if the window has room, record now and return the seconds waited; otherwise compute the pause until the oldest call leaves the window, sleep, and loop.
+2. `RateGate.slot()`: acquire the semaphore; `wait_turn()`; yield; release the semaphore in `finally`.
+3. `run_task(task, results, ctx)`: inside `try`: a task with dependencies calls the LLM over the earlier results; a `financial_api` task calls `ctx.metrics.get_metrics` in a slot and returns the JSON; a `sec_filing` task calls filings per named ticker; anything else calls the news tool. Return `COMPLETED`, or on any exception return `ERROR: <type name>` and `FAILED`.
+4. `execute_plan(plan, ctx)`: while any task is pending: if the clock has passed the limit, add a note and stop; find the ready tasks; if none, stop; mark them running; submit each to a thread pool with a copy of `results`; for each future, store the status and output.
+
+**Learner writes:**
+- `app/fin/ratelimit.py` with `WINDOW_S` and `RateGate`.
+- `app/fin/execute.py` with the two protocols, `ExecContext`, `tickers_in`, `run_task`, `execute_plan`.
+- The two test files (ten cases).
+
+**Review checklist (tutor):**
+1. `RateGate.__init__` raises for limits below 1.
+2. `wait_turn` records the call time only when it returns, and never sleeps while holding the lock.
+3. `slot` releases the semaphore in `finally`.
+4. `run_task` never raises. Its error text is `ERROR: <type name>`, with no message.
+5. `execute_plan` breaks when `ready` is empty, so a stuck plan cannot spin.
+6. `execute_plan` returns the notes, and the wall-clock note appears before the wave runs.
+
+**Common mistakes:**
+- Recording the call time before the wait, so the window is too short. Check that `append` happens after the pause.
+- Forgetting the `wait_turn()` inside `slot`, so the rate limit is not applied. Check the order.
+- Reading `results` from the main dict in the threads. Check that the snapshot is passed.
+
+**Verify:** `python -m pytest -q tests/test_fin_ratelimit.py tests/test_fin_execute.py` gives `10 passed`.
+
+**Known reference issues:** `execute.py` runs a thinking task's LLM call outside the rate gate. The model factory has its own limits; say so if the learner adds a gate for the model.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): the three questions</summary>
+
+1. What does a failed tool do to the rest of the wave? Points: only its own task is FAILED; the other tasks in the wave finish; its dependants never run.
+2. Why does the clock check come before each wave and not inside a task? Points: a running call cannot be cut; the check stops the next wave (ADR-004).
+3. What does the `RateGate` protect against? Points: provider limits such as the EDGAR limit; it does not make calls faster.
+</details>
+
+**Done when:** `test_fin_ratelimit.py` gives `5 passed`, and `test_fin_execute.py` gives `5 passed`.
+
+### Stage F3.2: The validator
+
+**Goal:** `validate.py` runs the site's rules in plain Python: every task completed, every ticker covered by a parsed metrics form, margin and P/E and growth rules.
+
+**Files the learner creates or edits:** `app/fin/validate.py`, `tests/test_fin_validate.py`.
+
+**Reference:** `code/app/fin/validate.py:7-15` (`_metrics_in`), `:18-31` (`_check_metrics`), `:34-52` (`validate_research`); `code/tests/test_fin_validate.py` (whole file).
+
+**Concepts to look up:** `CompanyMetrics.model_validate_json`, `ValueError` as the parse failure, `Decimal` comparisons, `TaskStatus.value`, `ValidationResult(is_valid=...)`.
+
+**Concept questions before coding:**
+1. Why does `_metrics_in` skip a result that fails to parse, and not raise?
+<details><summary>Answer key (tutor only)</summary>Most results are news, filings or thinking text, which are not metrics. Only the parsed forms count as coverage, so a failed parse means "not metrics", not an error.</details>
+2. Why is a warning not allowed to make `is_valid` false?
+<details><summary>Answer key (tutor only)</summary>`is_valid` is `not errors and not gaps`. A warning is information for the reader (the site's bucket table). It does not block the memo or start a re-plan.</details>
+
+**Pseudocode:**
+1. `_metrics_in(results)`: for each result, try to parse a `CompanyMetrics`; skip on `ValueError`; store by upper-case ticker.
+2. `_check_metrics(m, errors, warnings)`: gross margin outside -50 to 100 is an error; operating margin above gross margin is an error; P/E outside (0, 150] is a warning; growth with absolute value above 300 is a warning.
+3. `validate_research(plan, results, tickers)`: a gap for each task not COMPLETED; a gap for each required ticker with no parsed form; run `_check_metrics` on each form; return the result with `is_valid = not errors and not gaps`.
+
+**Learner writes:**
+- `app/fin/validate.py` with `_metrics_in`, `_check_metrics`, `validate_research`.
+- The test file (seven cases).
+
+**Review checklist (tutor):**
+1. Coverage uses only the parsed `CompanyMetrics` forms.
+2. A task that is FAILED or PENDING is a gap, with the status text in the message.
+3. Each rule's message names the ticker.
+4. `is_valid` is computed from errors and gaps only.
+5. `validate.py` imports no model and no tool.
+6. The AMD trap test passes: an error text with `ticker=AMD` covers nothing.
+
+**Common mistakes:**
+- Checking `status == FAILED` only, so a PENDING dependant is missed. Check `!= COMPLETED`.
+- Searching the text for the ticker name, which the site's trap warns against. Check the parse-based coverage.
+- Putting warnings into `errors`, which blocks a valid memo. Check the list each rule appends to.
+
+**Verify:** `python -m pytest -q tests/test_fin_validate.py` gives `7 passed`.
+
+**Known reference issues:** the validator does not check the fiscal year label against the plan. That is an open item for F5 (the calendar trap is only in the prompt).
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): the three questions</summary>
+
+1. Why do errors and gaps have different consequences? Points: an error means the data cannot be trusted, so the memo is withheld; a gap means something is missing, so the run re-plans.
+2. A news article says "AMD grew 9%". Does AMD count as covered? Points: no; coverage needs a parsed metrics form.
+3. What does `P/E of 195.3` do to the memo? Points: a warning; it is written into the memo and reduces confidence by 15 points.
+</details>
+
+**Done when:** `test_fin_validate.py` gives `7 passed`.
+
+**Phase F3 end**
+
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_fin_ratelimit.py` 5, `test_fin_execute.py` 5, `test_fin_validate.py` 7); *Read statically* (the wave loop's break conditions and the error text); *Untested* (the real provider's rate limits, and a live failure mode).
+- **Four senior interview questions:**
+  1. Why a thread pool per wave and not `asyncio`? <details><summary>Answer hint</summary>The tool calls are blocking HTTP clients. Threads fit them without an async rewrite. The cost is less control over cancellation (ADR-005).</details>
+  2. A tool fails, and the memo still gets written. Is that honest? <details><summary>Answer hint</summary>Yes, if the memo says what is missing: the gap is in the checks list, and confidence falls by 25 points per gap (Phase F4).</details>
+  3. Why does the validator never call a model? <details><summary>Answer hint</summary>Its verdicts must be repeatable and cheap. A model that is asked "does this look right" can be talked into a wrong number (ADR-006).</details>
+  4. What would make you raise the P/E limit of 150? <details><summary>Answer hint</summary>A labelled set in which correct high-P/E companies are blocked or warned about wrongly. Say what the labelled evidence would have to show.</details>
+
+## Phase F4: Synthesis, re-plan loop and golden-set gate (extra)
+
+Delivers the memo writer, the confidence score, the re-plan loop and the regression gate. Done when: `test_fin_orchestrate.py` gives `7 passed` and `test_fin_evalgate.py` gives `5 passed`, offline.
+
+### Stage F4.1: Synthesis and the confidence score
+
+**Goal:** `synth.py` builds the memo prompt from the findings and the validator's notes, calls the model, and computes the confidence in code.
+
+**Files the learner creates or edits:** `app/fin/synth.py`.
+
+**Reference:** `code/app/fin/synth.py:7-16` (`SYNTH_RULES`), `:18-26` (`build_synthesis_prompt`), `:29-33` (`confidence_score`), `:36-39` (`synthesize`).
+
+**Concepts to look up:** `sorted(dict.items())`, list concatenation, `str.join`, `max(0, points) / 100`, `langchain_core.language_models.BaseChatModel.invoke`.
+
+**Concept questions before coding:**
+1. Why is the confidence computed in `synth.py` and not written by the model?
+<details><summary>Answer key (tutor only)</summary>A score written by the model is not evidence. The code counts the checks that failed, so the number has a rule behind it (ADR-006).</details>
+2. Why does the prompt list the warnings even when there are no errors?
+<details><summary>Answer key (tutor only)</summary>Hiding problems is the real danger (site 5.10). The memo must say that a P/E is extreme, so the warning must reach the writer.</details>
+
+**Pseudocode:**
+1. `build_synthesis_prompt(question, results, validation)`: join the findings sorted by task id, each with a `[Task n]` label; build the notes list as `WARNING:`, `GAP:`, `ERROR:` lines; if there are none, use `No issues found.`; return the rules, the question, the findings, the notes and a `MEMO:` marker.
+2. `confidence_score(validation)`: start at 100; subtract 15 per warning, 25 per gap and 50 per error; floor at 0; divide by 100.
+3. `synthesize(llm, question, results, validation)`: invoke the model with the prompt; return the stripped text.
+
+**Learner writes:**
+- `app/fin/synth.py` with `SYNTH_RULES`, `build_synthesis_prompt`, `confidence_score` and `synthesize`.
+- No test file of its own. Its tests are in `test_fin_orchestrate.py` (stage F4.2).
+
+**Review checklist (tutor):**
+1. `confidence_score` uses 15, 25 and 50, and floors at zero.
+2. The prompt lists warnings, gaps and errors, in that order.
+3. `SYNTH_RULES` forbids recommendations and invented numbers.
+4. The findings are sorted by task id, so the prompt is the same every run.
+5. `synthesize` passes the text through `reply_text`.
+
+**Common mistakes:**
+- Joining an empty notes list to an empty string, so the model sees no marker. Check the `No issues found.` fallback.
+- Dividing before flooring, which can give a negative score. Check the order.
+
+**Verify:** in the shell, `python -c "from app.fin.models import ValidationResult; from app.fin.synth import confidence_score; print(confidence_score(ValidationResult(is_valid=True, warnings=['x'])))"` prints `0.85`.
+
+**Known reference issues:** `test_fin_orchestrate.py` imports `orchestrate.py`, so it cannot be collected until stage F4.2. Check the confidence in the shell until then.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): the three questions</summary>
+
+1. What does one warning do to the confidence? Points: 15 points, so 85%.
+2. What happens to a gap in the prompt? Points: it appears as `GAP:` in the validation notes, and the writer must say the data is missing.
+3. Why sort the findings? Points: the same inputs give the same prompt, which makes runs comparable.
+</details>
+
+**Done when:** the shell check prints `0.85`, and the prompt builder returns text with `VALIDATION NOTES:` in it.
+
+### Stage F4.2: The re-plan loop and the golden-set gate
+
+**Goal:** `orchestrate.py` runs plan, execute and validate up to three times, carries the problems into the next plan, writes the memo with code-written lines, and withholds it on errors. `evalgate.py` scores a result against expected numbers and blocks a drop of more than 5 points.
+
+**Files the learner creates or edits:** `app/fin/orchestrate.py`, `app/fin/evalgate.py`, `tests/test_fin_orchestrate.py`, `tests/test_fin_evalgate.py`, and `tests/fin_fakes.py` (copy).
+
+**Reference:** `code/app/fin/orchestrate.py:12` (`MAX_REPLAN_ATTEMPTS`), `:16-22` (`FinanceResult`), `:25-30` (`status_for`), `:33-51` (`_render`), `:54-83` (`deep_search`); `code/app/fin/evalgate.py:7-8` (`MAX_DROP`, `TOLERANCE`), `:11-13` (`regression_gate`), `:16-20` (`metric_matches`), `:23-28` (`score_metrics`); `code/tests/test_fin_orchestrate.py`, `code/tests/test_fin_evalgate.py`, `code/tests/fin_fakes.py` (whole files).
+
+**Concepts to look up:** `dataclasses.dataclass(frozen=True)`, `for attempt in range(...)`, the variable that persists after a loop, `PlanError` handling, `check_question` from `app.schemas`, `score_metrics` with `getattr`.
+
+**Concept questions before coding:**
+1. Why are errors and gaps both sent to the next plan?
+<details><summary>Answer key (tutor only)</summary>The planner has no memory between calls, so the problems must be in its prompt. An error with no gap would otherwise give the same plan again (site 5.10).</details>
+2. Why does a run with errors write no memo?
+<details><summary>Answer key (tutor only)</summary>An impossible number means the data cannot be trusted, so no sentence should be written from it (ADR-006). The status says `blocked`.</details>
+
+**Pseudocode:**
+1. `deep_search(question, tickers, ctx)`: check the question; loop `attempt` from 0 to `MAX_REPLAN_ATTEMPTS`.
+2. In each attempt: plan with the problems so far (catch `PlanError` and return a `failed` result with no searches); execute; validate; stop if valid or on the last attempt; otherwise set `problems = gaps + errors`.
+3. After the loop: `status_for` (blocked, partial or complete); `confidence_score`; if there are errors, use the withheld text, else call `synthesize`.
+4. `_render`: the title, question, status, confidence line, memo body, and the code-written checks list.
+5. `regression_gate(previous, current)`: true when `previous - current <= 0.05`.
+6. `score_metrics(actual, expected)`: the share of fields that match within 0.1; zero when `expected` is empty.
+
+**Learner writes:**
+- `app/fin/orchestrate.py` with `MAX_REPLAN_ATTEMPTS`, `FinanceResult`, `status_for`, `_render`, `deep_search`.
+- `app/fin/evalgate.py` with `MAX_DROP`, `TOLERANCE`, `regression_gate`, `metric_matches`, `score_metrics`.
+- The two test files and `tests/fin_fakes.py`.
+
+**Review checklist (tutor):**
+1. The loop runs at most `MAX_REPLAN_ATTEMPTS + 1` times.
+2. The `PlanError` path returns a result with `validation=None` and no tool calls.
+3. The memo is withheld when there are errors, and the body never repeats the bad figure.
+4. `status_for` gives `partial` with the gap count and attempt count.
+5. `regression_gate` compares absolute points, not percentages.
+6. `deep_search` calls `check_question` before any call.
+
+**Common mistakes:**
+- Re-planning on the last attempt, so the count is one too high. Check the `attempt == MAX_REPLAN_ATTEMPTS` break.
+- Reading `validation` before the loop has set it. Check the `assert` and the order.
+- Using a relative 5% drop in the gate. The site's rule is in points on a 0 to 1 score. Check the subtraction.
+
+**Verify:** `python -m pytest -q tests/test_fin_orchestrate.py tests/test_fin_evalgate.py` gives `12 passed`.
+
+**Known reference issues:** `deep_search` applies only the wall-clock limit through `ctx`. There is no tool-call cap in the finance track (DESIGN section 14.6, item 2). The gate compares one score; the golden set is F5.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): the three questions</summary>
+
+1. How many plans can one run make, at most? Points: three (one first plan and two re-plans).
+2. What does the memo say when one tool was down all day? Points: `partial: N gap(s) remain after 3 attempt(s)`, the gaps listed under Checks, and confidence falls.
+3. Why does a 4-point drop pass the gate and a 6-point drop not? Points: the rule is 5 points absolute on a 0 to 1 score.
+</details>
+
+**Done when:** `test_fin_orchestrate.py` gives `7 passed` and `test_fin_evalgate.py` gives `5 passed`.
+
+**Phase F4 end**
+
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_fin_orchestrate.py` 7, `test_fin_evalgate.py` 5, and the Phase F3 files); *Read statically* (the loop's break and the `PlanError` path); *Untested* (the live planner's re-plan behaviour, and a real provider outage).
+- **Four senior interview questions:**
+  1. Your confidence says 85%. What does that mean? <details><summary>Answer hint</summary>A count of checks, not a probability (ADR-006). Name the labelled set you would need to calibrate it.</details>
+  2. A tool is down all day. Walk through what the reader gets. <details><summary>Answer hint</summary>Three attempts, the gaps in each next plan, a `partial` status, and a memo that lists the missing data. An impossible number would block the memo instead.</details>
+  3. Why is the re-plan loop plain Python and not a LangGraph edge? <details><summary>Answer hint</summary>A re-plan would repeat the fan-out, so the reducers would need a reset per attempt. ADR-005 records the trade-off.</details>
+  4. How would you know the 5-point gate is the right size? <details><summary>Answer hint</summary>Run the golden set on two versions and look at the spread of the score on the same version. A gate smaller than the noise blocks good changes.</details>
+
+## Phase F5: Live run, golden set and ship (extra)
+
+Delivers the live entry point, a measured live run, and the golden set of 20 to 30 labelled questions. Done when: the offline suite is green on a clean venv, and DESIGN section 14.5 holds measured values, not estimates.
+
+### Stage F5.1: Live run, measurement and the golden set
+
+**Goal:** `app/fin/run.py` runs one question live. The learner labels 20 to 30 questions with expected figures and runs the gate on the labelled set.
+
+**Files the learner creates or edits:** `app/fin/run.py`, a labelled question file the learner writes (for example `golden/finance_questions.json`, kept outside `tests/`), and the table in `docs/DESIGN.md` section 14.5.
+
+**Reference:** `code/app/fin/run.py:14-15` (tickers and names), `:18-33` (`build_live_context`), `:36-45` (`main`); `docs/DESIGN.md` section 14.5 (the estimates to replace); `code/app/fin/evalgate.py:23-28` (`score_metrics`, which scores a labelled answer).
+
+**Concepts to look up:** `time.monotonic`, `argparse` (optional), `json.loads` for the labelled set, `Decimal` comparisons, the Azure price sheet on the run day.
+
+**Concept questions before coding:**
+1. Why is the live run measured separately from the offline suite?
+<details><summary>Answer key (tutor only)</summary>The offline suite uses scripted models and stub tools, so it proves the code path but not the model's behaviour or the provider's latency (DESIGN section 10, live evals).</details>
+2. What makes a golden set honest?
+<details><summary>Answer key (tutor only)</summary>The expected figures come from the filing or the payload, labelled before the run. The set is run on every change, and the score is compared with the previous run, not with a target.</details>
+
+**Pseudocode:**
+1. Set the three keys and the Azure settings in `.env` (names only, from `.env.example`).
+2. Run `python -m app.fin.run "<question>"` on one company question, then the three-company question. Save the memo.
+3. Record: wall-clock seconds, attempts, the number of tool calls, and the model's token counts from the provider's usage field.
+4. For the labelled set: for each question, run `deep_search`, then `score_metrics` each company's metrics against the labelled figures; record the score and the pass.
+5. Compare the score with the previous run using `regression_gate`; record the result.
+6. Replace the estimates in DESIGN section 14.5 with the measured values.
+
+**Learner writes:**
+- The labelled question file (20 to 30 entries, each with the question, the tickers and the expected figures and their source).
+- A short log of each run in the learner's retro (not in the repo).
+- The measured table in DESIGN section 14.5.
+
+**Review checklist (tutor):**
+1. Each expected figure in the labelled set has a source the learner can open.
+2. The run is repeated at least once to show the noise.
+3. The memo for each question is saved beside its score.
+4. No key or `.env` value is written to a file or to the retro.
+5. The cost line uses the price sheet dated on the run day.
+6. The estimates in section 14.5 are replaced, not kept beside the measured numbers.
+
+**Common mistakes:**
+- Labelling the expected figures after seeing the model's answer. Check the order and the dates in the file.
+- Reporting only the best run. Check that every run is in the log.
+- Reading the key from `.env` into a printed config. Check that nothing prints the environment.
+
+**Verify:** `python -m app.fin.run "Compare NVIDIA, AMD and Intel on revenue growth and risk."` prints a memo with a `**Status:**` line and a `**Confidence:**` line. Then run the offline suite on a clean venv: `python -m pytest -q` gives the count in DESIGN section 14.8 (107 functions, 110 items across both tracks, before any change of the learner's own).
+
+**Known reference issues:** the live clients and `run.py` have never run. See DESIGN section 14.6 and `code/README.md` "Verify on first install". The first live run is the test of the field names.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): the three questions</summary>
+
+1. What does "measured, not target" mean in the table? Points: each cell holds a number from a run; the target is in its own column.
+2. What does a regression gate tell you that a single score does not? Points: whether a change made things worse than the run-to-run noise.
+3. Which estimate in 14.5 would you check first, and why? Points: the attempts multiplier, because each re-plan repeats the paid calls.
+</details>
+
+**Done when:** one live memo has a status and a confidence line, the golden set is labelled with sources, and DESIGN section 14.5 holds measured values.
+
+**Phase F5 end**
+
+- **Evidence Ledger prompt:** *Ran & Passed* (the offline suite on a clean venv, with the count; the live run's memo); *Read statically* (the measured table and the cost formula); *Untested* (the labelled set's noise, if only one run was made).
+- **Four senior interview questions:**
+  1. With 20 runs, what does your p95 tell you, and what does it not? <details><summary>Answer hint</summary>It is the 19th of 20 values. It says little about the tail beyond one run, and the spread depends on the provider.</details>
+  2. Your live confidence is high and the memo is wrong. What do you check first? <details><summary>Answer hint</summary>The validator's coverage and the source of each figure. Confidence counts checks, so a wrong figure that passes every check gets a high score.</details>
+  3. What does one live run cost, and how do you keep that number honest? <details><summary>Answer hint</summary>Tokens times the price on the run day, times attempts, plus tool credits. Record the attempts, since a re-plan multiplies the cost.</details>
+  4. Name the one measurement you would trust least. <details><summary>Answer hint</summary>Human precision on a small set. Twenty labels leave a wide interval, so say so.</details>

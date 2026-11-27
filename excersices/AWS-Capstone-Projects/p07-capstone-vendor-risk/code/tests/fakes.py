@@ -20,9 +20,8 @@ from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import Field
 
-from app.graph.router import CHECK_GRADER_MARK, POLICY_GRADER_MARK
-from app.policy.answer import POLICY_ANSWER_MARK
-from app.policy.store import InMemoryPolicyStore, PolicyChunk
+# Phase rule: no app.graph, app.policy or other later-phase import at the top of this file. Each function that needs
+# one imports it when it runs, so a Phase 1 or site test that imports this module still collects.
 
 AS_OF = date(2026, 11, 26)
 REQUESTER = "requester-asha"  # fictional user ids
@@ -68,6 +67,9 @@ def scripted(text: str) -> GenericFakeChatModel:
 def make_model(
     *, policy_reply: str = NO_POLICY_VERDICT, policy_grade: str = SUPPORTED, check_grade: str = SUPPORTED
 ) -> RoleFakeModel:
+    from app.graph.router import CHECK_GRADER_MARK, POLICY_GRADER_MARK
+    from app.policy.answer import POLICY_ANSWER_MARK
+
     return RoleFakeModel(
         routes=[
             ("policy_grader", POLICY_GRADER_MARK, scripted(policy_grade)),
@@ -79,6 +81,8 @@ def make_model(
 
 def make_logging_store() -> InMemoryPolicyStore:
     """One fictional policy clause for the requester, on the logging requirement."""
+    from app.policy.store import InMemoryPolicyStore, PolicyChunk
+
     store = InMemoryPolicyStore()
     store.add(
         [

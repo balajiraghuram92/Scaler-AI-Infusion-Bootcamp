@@ -30,7 +30,11 @@ Each analyst must show numbers a reader can trust, and the tests must run offlin
 - The `ROLE:` line in the system prompt is a contract between `app/prompts.py` and `tests/fakes.py`. Changing one without the other breaks the routing tests, and that is intended.
 - The test double is a small `BaseChatModel` subclass (`tests/fakes.py`), not `FakeListChatModel`. The four analysts run in parallel, so call order is not fixed. The fake must route by role, which a list of canned replies cannot do.
 
+## Update, 27 Nov 2026 (fix pass)
+
+The rule now covers labels and the rating too. Python sets the stance, the valuation and risk labels, the financial health, the sentiment label, the rating and the DCF inputs (ADR-003). The LLM receives them as text and may not change them. The `valuation_analyst` and `news_sentiment_analyst` prompts carry only their own metrics, and a test checks that (`tests/test_graph.py::test_each_lens_prompt_shows_only_its_own_metrics`).
+
 ## Revisit when
 
-- Narrative numbers drift in the live runs (measured in P6 and P7).
+- Narrative numbers drift in the live runs (measured in P6 and P12).
 - A provider's structured output is reliable enough that the same offline tests can run against it. Then compare the two paths on one eval set before switching.

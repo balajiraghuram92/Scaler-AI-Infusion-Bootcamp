@@ -2,9 +2,10 @@
 
 How to use: one stage per tutoring turn group. Do the stages in order. Never skip "Learner writes" or "Review checklist".
 Learner folder: `excersices/Capstone-Practice/p02-finance-part1-agents/`. The package lives in `code/` inside it, the same layout as the reference, so every verify command runs from `excersices/Capstone-Practice/p02-finance-part1-agents/code/`.
-Reference: `excersices/AWS-Capstone-Projects/p02-finance-part1-agents/`. Paths in the stage blocks are relative to that folder (for example `code/app/core/llminfo.py:8-18`).
+Reference: `excersices/AWS-Capstone-Projects/p02-finance-part1-agents/`. Paths in the stage blocks are relative to that folder (for example `code/app/core/llminfo.py:8-18`). Line numbers were read from the files after the 27 Nov fix pass.
 Reference fixtures (`code/tests/fixtures/`) are data, not code. The learner may copy them verbatim. Every other file is written by the learner.
-Live LLM calls are not part of any offline stage. Do not run `python -m app.cli` until Stage 7.2.
+Live LLM calls are not part of any offline stage. Do not run `python -m app.cli` until Stage 7.3.
+Scope: DESIGN.md "Scope from the site page" maps every item on the site page to a file, a phase or an out-of-scope reason. Items marked "reading" are taught by the tutor and have no code stage.
 
 ## Module warm-up (once, before Phase 1)
 
@@ -28,1222 +29,937 @@ Ask these four, let the learner answer, then reveal the key.
 
 ## Phase 0: Scaffold
 
-Delivers: the package layout, the config and LLM factory, and pytest config. Done when: `pytest` collects, and `test_llminfo.py` proves that missing settings raise `ValueError` and that configured settings build a chat model.
+Delivers: config, the LLM factory that fails fast, the package layout and the offline test setup. Done when: `pytest tests/test_llminfo.py` passes, and the test proves missing settings raise `ValueError` and configured settings build a chat model.
 
 ### Stage 0.1: Config and LLM factory
 
-1. **Goal:** `get_llm(max_tokens)` returns a `ChatAnthropic` when three settings are present, and raises `ValueError` naming the missing settings when any is absent.
-2. **Files the learner creates or edits:** `code/app/core/config.py`, `code/app/core/llminfo.py`, `code/tests/test_llminfo.py`.
-3. **Reference:** `code/app/core/config.py:1-12`, `code/app/core/llminfo.py:1-18`, `code/tests/test_llminfo.py:1-20`.
-4. **Concepts to look up:** `os.getenv`, `str.strip`, `dotenv.load_dotenv` (python-dotenv), `str.removesuffix`, `langchain_anthropic.ChatAnthropic`, `pytest.raises`, `monkeypatch.setenv`.
+1. **Goal:** `core/config.py` reads variable names; `core/llminfo.py` returns a `ChatAnthropic` or raises `ValueError`.
+2. **Files the learner creates or edits:** `app/core/config.py`, `app/core/llminfo.py`, `tests/test_llminfo.py`.
+3. **Reference:** `code/app/core/config.py:1-12`, `code/app/core/llminfo.py:8-18`, `code/tests/test_llminfo.py:9-20`.
+4. **Concepts to look up:** `os.getenv`, `dotenv.load_dotenv`, `str.removesuffix`, `langchain_anthropic.ChatAnthropic`, `pytest.raises`, `monkeypatch.setenv`.
 5. **Concept questions before coding:**
-   - Why does `env()` return `""` instead of `None` when a variable is unset?
-   - Why does the endpoint need `rstrip("/")` and `removesuffix("/v1/messages")`?
-   - Why must the error message name the variables but never their values?
-
+   1. Why strip and default an env var to `""` instead of returning `None`?
+   2. Why does the error message name the variables but never print their values?
    <details><summary>Answer key (tutor only)</summary>
-   An empty string makes the "is it set" check one simple test, and `strip()` makes whitespace-only values count as unset. People paste full endpoint URLs, so the factory normalises them to the root. Secrets are never printed, so the message names the variable only.
+   1. One type to check. `""` and `None` both mean "missing", and `.strip()` removes whitespace from a pasted key. Empty strings are the common mistake.
+   2. Logs and tracebacks are shared. A message with a value leaks a secret.
    </details>
-
 6. **Pseudocode:**
-   1. In `config.py`, call `load_dotenv()` once at import. Define `env(name)` that returns the stripped value or `""`.
-   2. In `llminfo.py`, define `get_llm(max_tokens=400)`. Read three names with `env()`: the endpoint, the API key, the model name.
-   3. Normalise the endpoint: strip the trailing slash, then remove a trailing `/v1/messages` suffix.
-   4. If any of the three is empty, `raise ValueError` with a message that lists the variable names and says to set them in `.env`.
-   5. Otherwise return `ChatAnthropic` with `model`, `api_key`, `base_url` and `max_tokens`.
-   6. In `test_llminfo.py`, write one test that blanks the three names with `monkeypatch.setenv(name, "")` and expects `ValueError` matching the API-key name. Write one test that sets all three and asserts the result is a `ChatAnthropic`.
-
-7. **Learner writes:**
-   - `code/app/core/config.py` with `env(name)` and one `load_dotenv()` call.
-   - `code/app/core/llminfo.py` with `get_llm(max_tokens=400)` that follows the pseudocode.
-   - `code/tests/test_llminfo.py` with the two tests from step 6.
-   - A `.env.example` in `code/` that lists the three variable names and no values (names: see `code/README.md:79-81`).
-
+   1. `env(name)` returns `(os.getenv(name) or "").strip()`.
+   2. `get_llm(max_tokens)` reads endpoint, key and model name.
+   3. Strip a trailing `/v1/messages` from the endpoint.
+   4. If any value is empty, raise `ValueError` naming the three variables.
+   5. Return `ChatAnthropic(model, api_key, base_url, max_tokens)`.
+7. **Learner writes:** `env()`; `get_llm()`; one test for missing settings with `monkeypatch.setenv(name, "")`; one test for configured settings.
 8. **Review checklist (tutor):**
-   - The `ValueError` message names `AZURE_API_KEY` and the other two names, and contains no value from the environment.
-   - `env()` strips whitespace, so a value of `"   "` counts as missing.
-   - The endpoint suffix is removed with `removesuffix`, not with `replace`, which would also change text in the middle of the URL.
-   - The missing-settings test blanks the variables with `monkeypatch.setenv(..., "")`, not with `delenv`. A real `.env` might otherwise fill them in.
-   - `get_llm` has no default that makes a fake or hard-coded model.
-   - `.env.example` contains names only, with no values.
-
-9. **Common mistakes:**
-   - Checking only the API key. Spot it when the test passes with a blank endpoint.
-   - Printing the key or the endpoint in the error message. Spot any f-string that includes a value from `env()`.
-   - Forgetting `.strip()`, so a space in `.env` counts as a set value. Spot a check written as `if not os.getenv(name)`.
-   - Using `str.replace("/v1/messages", "")` in the middle of the URL. Spot any `replace` on the endpoint.
-
-10. **Verify:** `python -m pytest tests/test_llminfo.py -q` gives `2 passed`.
-
-11. **Known reference issues:**
-    - `code/README.md:97-98` ("Verify on first install"): confirm that `ChatAnthropic` accepts `model`, `api_key` and `base_url` as constructor names. If the configured test fails with a Pydantic or unexpected-keyword error, this is the first place to look. Do not guess; read the installed signature.
-
-12. **Recall questions after the stage** (answer points in the details block):
-
-    <details><summary>Recall questions and answer points (tutor only)</summary>
-    1. Why does the learner's `get_llm` fail at call time and not at import time? Points: the CLI and tests import the module; a missing setting should fail only when a model is actually needed.
-    2. What does `monkeypatch.setenv(name, "")` protect against? Points: a real `.env` loaded by `load_dotenv()` overriding the test; the test must control the environment.
-    3. Why is the endpoint normalised in the factory and not in `.env`? Points: the factory accepts what users paste; one place does the normalising.
+   - The `ValueError` message lists the names and contains no value.
+   - `removesuffix` is used, not `replace`, so only the trailing path is removed.
+   - `get_llm` has no hard-coded fallback model.
+   - The test sets all three variables, not one.
+9. **Common mistakes:** checking only the key and not the endpoint; returning a default model when the key is missing; printing the key in an f-string error.
+10. **Verify:** `pytest tests/test_llminfo.py -q` from `code/`. Pass: 2 passed.
+11. **Known reference issues:** "Verify on first install" in `code/README.md`: confirm `ChatAnthropic` takes `base_url` as a constructor name. Nothing has been run.
+12. **Recall questions after the stage:**
+    1. What does `get_llm` return when `AZURE_API_KEY` is empty? *(Points: a `ValueError`, not a model; the message names the variables.)*
+    2. Why is the offline test a `monkeypatch`, not a real `.env` file? *(Points: the test must not depend on the learner's machine; no network; no secrets in tests.)*
+    3. Why does `max_tokens` sit in the factory and not in a global? *(Points: each node sets its own cost ceiling.)*
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. A `ValueError`. Points: names the variables, no model returned.
+    2. Points: reproducible on any machine; no network; no secrets in the repo.
+    3. Points: per-node cost ceiling; the budget in DESIGN section 11.
     </details>
-
-13. **Done when:** `tests/test_llminfo.py` shows `2 passed` and the learner can explain why the message contains names and not values.
+13. **Done when:** both tests pass and the learner can explain why the error names variables but not values.
 
 ### Stage 0.2: Package layout, pytest config and fixtures
 
-1. **Goal:** the package imports, `pytest` collects the `tests/` folder, and the six fictional fixture files are in place.
-2. **Files the learner creates or edits:** `code/pytest.ini`, `code/requirements.txt`, `code/tests/__init__.py`, `code/tests/conftest.py`, `code/app/__init__.py` and one `__init__.py` in each of `app/agents`, `app/core`, `app/finance`, `app/market`, `app/memory`, `code/tests/fixtures/` (copy six data files).
-3. **Reference:** `code/pytest.ini:1-4`, `code/requirements.txt:1-9`, `code/tests/conftest.py:1-13`, `code/tests/__init__.py:1`, `code/app/__init__.py:1`, `code/app/agents/__init__.py:1`, `code/app/core/__init__.py:1`, `code/app/finance/__init__.py:1`, `code/app/market/__init__.py:1`, `code/app/memory/__init__.py:1`. Fixture data: `code/tests/fixtures/blue_harbor_statements.json`, `blue_harbor_call.txt`, `blue_harbor_news.json`, `blue_harbor_price.json`, `expected_ratios.json`, `stance_cases.json`.
-4. **Concepts to look up:** `pytest.ini` keys `pythonpath` and `testpaths`, package `__init__.py`, `conftest.py`, `pytest.fixture`, `pydantic>=2`.
+1. **Goal:** the package folders exist, `pytest.ini` points at the package, and the fixtures and helper path are in place.
+2. **Files the learner creates or edits:** `app/__init__.py` and subpackage `__init__.py` files; `pytest.ini`; `tests/__init__.py`, `tests/conftest.py`, `tests/helpers.py` (FIXTURES only at this stage); copy `tests/fixtures/` verbatim.
+3. **Reference:** `code/pytest.ini:1-3`, `code/tests/conftest.py:1-12`, `code/tests/helpers.py:11` (the `FIXTURES` constant).
+4. **Concepts to look up:** `pytest.ini` `pythonpath`, `pathlib.Path(__file__).parent`, package `__init__.py`.
 5. **Concept questions before coding:**
-   - Why does `from tests.helpers import ...` work only with `tests/__init__.py` and `pythonpath = .`?
-   - What does `conftest.py` make available, and to whom?
-   - Why is a fixture file data and not code, so it can be copied?
-
+   1. Why does the test helper compute the fixtures path from `__file__` instead of the current directory?
+   2. What breaks if `pythonpath = .` is missing?
    <details><summary>Answer key (tutor only)</summary>
-   `pythonpath = .` puts `code/` on the import path, and `tests/__init__.py` makes `tests` a package. `conftest.py` shares fixtures with every test file in the folder without an import. Fixtures are data that tests read, so copying them does not give the learner a solution.
+   1. Tests run from any working directory; `__file__` is stable. The current directory is not.
+   2. `from app...` imports fail, because pytest does not add `code/` to the import path.
    </details>
-
 6. **Pseudocode:**
-   1. In `pytest.ini`, set `pythonpath` to the code root and `testpaths` to the tests folder.
-   2. In `requirements.txt`, list the runtime and test packages with minimum versions. Mark `yfinance` as optional.
-   3. Create an empty package file (one docstring line) in each package folder.
-   4. In `conftest.py`, add one fixture that returns the fixtures folder path.
-   5. Copy the six fixture files from the reference. Do not edit the values.
-
-7. **Learner writes:** the files listed in item 2, with the layout from `code/README.md:21-40` (the tree in the reference README).
-
+   1. Create the folders named in DESIGN section 5 (`core`, `finance`, `market`, `memory`, `agents`).
+   2. In `helpers.py`, set `FIXTURES = Path(__file__).parent / "fixtures"`.
+   3. In `conftest.py`, define a `fixtures_dir` fixture that returns `FIXTURES`.
+7. **Learner writes:** the folders and empty `__init__.py` files; `pytest.ini`; `helpers.py` with `FIXTURES` only; `conftest.py` with the fixture.
 8. **Review checklist (tutor):**
-   - `pytest.ini` has `pythonpath` and `testpaths` and nothing else that changes test discovery.
-   - `requirements.txt` lists `langchain-core`, `langchain-anthropic`, `langgraph`, `pydantic`, `python-dotenv` and `pytest`. `yfinance` is marked optional.
-   - Every package folder has an `__init__.py`.
-   - `conftest.py` imports `FIXTURES` from `tests.helpers` only if the learner has already written that helper. If not, it should use a path built from `__file__`.
-   - The six fixture files are copied byte for byte. Spot a changed number in `blue_harbor_statements.json` (`FY2025` revenue must be `1500.00`).
-
-9. **Common mistakes:**
-   - Missing `tests/__init__.py`, so `from tests.helpers import` fails. Spot the `ModuleNotFoundError` on collection.
-   - Putting `yfinance` in the required install without a note. Spot it in `requirements.txt` without the "optional" comment.
-   - Editing a fixture number to make a test pass later. Spot any fixture change that is not in the reference.
-
-10. **Verify:** from `code/`, run `python -m pytest --collect-only -q`. It should collect the two tests in `test_llminfo.py` with no errors.
-
-11. **Known reference issues:** `code/README.md:21-40` shows `.env.example` in the layout. The reference has it, but only the names are needed. Use only the three names listed at `code/README.md:79-81`. Nothing else in this stage is affected.
-
+   - `helpers.py` imports nothing from later phases. It needs only `pathlib` at this stage.
+   - `conftest.py` does not import `app.graph` or any agent.
+   - The fixture files are copied unchanged (statements have 16 fields per year).
+9. **Common mistakes:** copying fixture numbers with a typo; putting `FIXTURES` as a relative path string; importing the graph in `conftest.py`, which breaks the phase-by-phase collection.
+10. **Verify:** `pytest --collect-only -q` from `code/` lists `test_llminfo.py` and no import error.
+11. **Known reference issues:** the code README "Which tests collect at which phase" table. Earlier tests imported `app.graph` at the top; the fix pass moved those imports.
 12. **Recall questions after the stage:**
-
-    <details><summary>Recall questions and answer points (tutor only)</summary>
-    1. What does `testpaths` change? Points: the folder pytest searches for tests; it stops pytest picking up stray files.
-    2. Why is `yfinance` optional? Points: only the live adapter imports it; tests never do (`code/requirements.txt:8`).
-    3. Why copy fixtures and not write them? Points: they are fictional data and the ratio values are hand-checked against them; retyping introduces errors.
+    1. Why must `conftest.py` avoid importing later-phase modules? *(Points: pytest stops on a collection error in any file; a Phase 0 learner must collect with only Phase 0 files.)*
+    2. What does `pythonpath = .` do? *(Points: adds `code/` to `sys.path` so `app` imports.)*
+    3. Why are fixtures data, not code? *(Points: AGENTS.md keeps seed data out of Python modules.)*
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: a collection error aborts the run; phase-by-phase builds need files that collect alone.
+    2. Points: puts the package root on the import path.
+    3. Points: data can change without a code change; it is reviewed as data.
     </details>
+13. **Done when:** `pytest --collect-only -q` shows `test_llminfo.py` with no errors.
 
-13. **Done when:** `--collect-only` shows the two `test_llminfo.py` tests with no import errors.
+<details><summary>Phase 0 end: Evidence Ledger and interview questions (tutor only)</summary>
+
+- **Evidence Ledger prompt:** under *Ran & Passed*, the `2 passed` line from `test_llminfo.py`. Under *Read statically*: `core/llminfo.py`. Under *Untested*: the live endpoint and key.
+- **Four senior interview questions:**
+  1. Why is the LLM factory a function and not a module-level client? Hint: configuration errors surface at the call, and tests can build a model without a network.
+  2. What does a fail-fast config check protect you from in production? Hint: a silent fallback model answers with a wrong or stale result that nobody notices.
+  3. Why keep secrets out of the tests and the repo? Hint: a committed key is leaked for good; the names are safe to commit.
+  4. How would you add a second provider without changing the graph? Hint: the factory returns a chat model; the graph sees only the interface.
+</details>
 
 ---
 
 ## Phase 1: Finance words, model choice, prompting (extra)
 
-Delivers: prompts with a house style, and ADR-001 on JSON text output. Done when: `test_prompts.py` (7 tests) passes. Each prompt names its role, asks for JSON only (analysts: plain text), and carries the news, ratios or feedback it needs.
+Delivers: the call path (`ask_text`, `ask_json`), the prompt builders with the `AS OF` date (Lab 1B) and the JSON contracts. Done when: `test_prompts.py` passes, and each prompt names its role, asks for JSON only (analysts: plain text) and carries the facts it needs.
 
-### Stage 1.1: Summary, writer and evaluator prompts
+### Stage 1.1: Call path and the summary and writer prompts
 
-1. **Goal:** `summary_prompt`, `writer_prompt` and `evaluator_prompt` exist, and the house style and ratio formatting are in one place.
-2. **Files the learner creates or edits:** `code/app/finance/prompts.py` (the first half), `code/tests/test_prompts.py` (the writer and evaluator tests).
-3. **Reference:** `code/app/finance/prompts.py:5-56`, `code/tests/test_prompts.py:30-40`.
-4. **Concepts to look up:** f-strings with multi-line concatenation, `sorted(dict.items())`, `str.join`, `dict.items()`, the `ROLE:` line convention.
+1. **Goal:** one code path turns a prompt into text, and a validated Pydantic model, with one retry.
+2. **Files the learner creates or edits:** `app/core/llm_calls.py`, `app/finance/prompts.py` (HOUSE_STYLE, `format_ratios`, `news_block`, `summary_prompt`, `writer_prompt`).
+3. **Reference:** `code/app/core/llm_calls.py:15-54` (`InvalidReply` 15, `content_text` 19, `ask_text` 27, `_json_span` 32, `ask_json` 38); `code/app/finance/prompts.py:6-36` (`HOUSE_STYLE` 6, `format_ratios` 12, `news_block` 19, `summary_prompt` 23) and `:38-49` (`writer_prompt`).
+4. **Concepts to look up:** `Runnable.invoke`, `AIMessage.content`, `pydantic.BaseModel.model_validate_json`, `re.search` with `re.DOTALL`, `str.join` with a generator, `f"{...}"` in prompts.
 5. **Concept questions before coding:**
-   - Why does every prompt start with `ROLE: <name>.` on its first line?
-   - Why does the house style forbid personal investment advice inside the prompt, and why is that not enough on its own?
-   - Why must `format_ratios` sort by year?
-
+   1. Why does `ask_json` put the parse error back into the retry prompt?
+   2. Why does `summary_prompt` state the as-of date (Lab 1B)?
    <details><summary>Answer key (tutor only)</summary>
-   The tests check `startswith("ROLE: ...")`, so a role line is a contract, not decoration. The prompt asks for plain language and no advice, but the disclaimer that matters is added by code (`memo.py:5`). Sorting keeps the prompt text stable, so tests can compare exact strings.
+   1. The model is told what was wrong, so the second reply has a better chance. One retry only, so cost stays bounded.
+   2. The model cannot know today's date from training. A stated date stops it from answering "the latest" from stale memory.
    </details>
-
 6. **Pseudocode:**
-   1. Define `HOUSE_STYLE` as one string: plain English, numbers with units and fiscal year, only facts in the prompt, no personal advice.
-   2. `format_ratios(ratios)`: one line per year, sorted by year, each line `"<year>: name value, name value"`.
-   3. `news_block(news)`: one line per item in the form `[id] date headline: text`.
-   4. `summary_prompt(transcript)`: first line `ROLE: summariser.`, then the style, the rule that quotes are copied word for word, the JSON shape with the field names from `CallSummary`, then the transcript.
-   5. `writer_prompt(news, ratios_text, previous, feedback)`: `ROLE: news writer.`, style, citation rule (`[N1]`), ratios, news block, previous bullets (or `none (first draft)`), feedback (or `none`), JSON shape.
-   6. `evaluator_prompt(draft, news_text, transcript, ratios_text)`: `ROLE: evaluator.`, the three rubric checks named exactly `accurate`, `covers_guidance`, `no_invented_numbers`, then the draft, news, ratios, transcript, and the JSON shape.
-
-7. **Learner writes:**
-   - `HOUSE_STYLE` as a module constant.
-   - `format_ratios(ratios)`, `news_block(news)`.
-   - `summary_prompt(transcript)`, `writer_prompt(...)`, `evaluator_prompt(...)`.
-   - In `test_prompts.py`, `test_writer_prompt_carries_news_ids_and_feedback` and `test_evaluator_prompt_lists_the_three_rubric_checks`. Use the module-level `RATIOS` and `NEWS` constants from the reference test file, typed by the learner.
-
+   1. `content_text(reply)`: return the string content, or join the text parts of a list.
+   2. `ask_text(llm, prompt)`: `llm.invoke(prompt)`, then `content_text`, then strip.
+   3. `ask_json(llm, prompt, model, retries=1)`: loop; call `ask_text`; try `model.model_validate_json` on the outermost `{...}`; on `ValueError` keep the error text and add it to the prompt.
+   4. After the loop, raise `InvalidReply` with the model name.
+   5. `summary_prompt(transcript, as_of)`: role line first, then `AS OF:`, the style, the quote rule, the JSON shape and the transcript.
+7. **Learner writes:** `InvalidReply`; `content_text`; `ask_text`; `ask_json`; `format_ratios`; `news_block`; `summary_prompt`; `writer_prompt`.
 8. **Review checklist (tutor):**
-   - Each of the three prompts begins with `ROLE: <role>.` exactly (`summariser`, `news writer`, `evaluator`).
-   - Each JSON prompt contains the phrase `Reply with JSON only`.
-   - `format_ratios` sorts by year, so `FY2024` comes before `FY2025`.
-   - The writer prompt includes the previous bullets and the feedback text, and uses `none (first draft)` when no bullets exist.
-   - The evaluator prompt spells each rubric check as `<name> = ` so the test can find it.
-   - The summary prompt says quotes must be copied word for word.
-
-9. **Common mistakes:**
-   - Starting a prompt with "You are a..." instead of `ROLE:`. Spot it in the first line of the string.
-   - Leaving `format_ratios` in insertion order. Spot a missing `sorted()`.
-   - Writing the rubric as "accuracy" or "guidance" instead of the exact field names. Spot it in the evaluator text.
-
-10. **Verify:** from `code/`, run `python -m pytest tests/test_prompts.py -q -k "writer or evaluator"`. It should show `2 passed`.
-
-11. **Known reference issues:** none for this stage.
-
+   - `ask_json` returns on the first valid reply and never calls the model more than `retries + 1` times.
+   - The retry prompt keeps the original prompt and adds the error; it does not replace it.
+   - Every prompt starts with `ROLE: <name>.` on its first line (the tests check this).
+   - `summary_prompt` contains `AS OF:` followed by the date.
+9. **Common mistakes:** a retry loop that never ends; a `json.loads` that does not catch Pydantic's `ValidationError` (it is a `ValueError` subclass); a prompt that says "JSON" but not the key names.
+10. **Verify:** `python -c "from app.core.llm_calls import ask_json"` from `code/` imports cleanly. `pytest tests/test_prompts.py -q` passes once Stage 1.2 is done.
+11. **Known reference issues:** `_json_span` keeps the outermost braces, so a reply with two JSON objects is not handled. Note it, do not fix it now.
 12. **Recall questions after the stage:**
-
-    <details><summary>Recall questions and answer points (tutor only)</summary>
-    1. Why is the `ROLE:` line tested? Points: it is a contract the tests and the tutor can check quickly; a changed role changes the behaviour.
-    2. What does sorting the ratios protect? Points: exact string tests and stable prompts.
-    3. Where should the "not investment advice" disclaimer be enforced? Points: in code (memo) and not only in the prompt.
+    1. What is the cost ceiling of `ask_json` with the default `retries=1`? *(Points: two model calls at most.)*
+    2. Why is `InvalidReply` a `ValueError` subclass? *(Points: callers that catch `ValueError` still work.)*
+    3. Why does `format_ratios` sort by year? *(Points: stable prompts; the same input gives the same text.)*
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: `retries + 1` calls; default 2.
+    2. Points: compatibility with the existing `ValueError` handling.
+    3. Points: deterministic prompt text for tests and for review.
     </details>
+13. **Done when:** the module imports and the learner can explain the retry and the `AS OF` line.
 
-13. **Done when:** the two named tests pass, and the learner can point to the rubric names in the evaluator prompt.
+### Stage 1.2: Evaluator, ratio step, analyst, PM and journal prompts; ADR-001
 
-### Stage 1.2: Ratio-step, analyst and PM prompts, and ADR-001
-
-1. **Goal:** the remaining three prompts exist, the ratio prompt contains names and years but never values, and the learner's own ADR-001 is written.
-2. **Files the learner creates or edits:** `code/app/finance/prompts.py` (the second half), `code/tests/test_prompts.py` (all seven tests), `docs/adr/ADR-001-json-text-over-structured-output.md` (the learner's own words).
-3. **Reference:** `code/app/finance/prompts.py:59-91`, `code/tests/test_prompts.py:17-27` and `:49-60`, `docs/adr/ADR-001-json-text-over-structured-output.md:5-19`.
-4. **Concepts to look up:** `sorted({...})` on a set comprehension, `", ".join`, the `ROLE:` contract, `text.startswith`, `in` on strings.
+1. **Goal:** every remaining prompt builder exists, and ADR-001 explains why JSON text beats structured output here.
+2. **Files the learner creates or edits:** `app/finance/prompts.py` (the rest), `docs/adr/ADR-001-json-text-over-structured-output.md`.
+3. **Reference:** `code/app/finance/prompts.py:52-97` (`evaluator_prompt` 52, `ratio_step_prompt` 64, `analyst_prompt` 78, `pm_prompt` 86); `code/app/finance/prompts.py:99-128` (`journal_prompt` 99, `rebalance_prompt` 111); `code/docs/adr/ADR-001-json-text-over-structured-output.md`.
+4. **Concepts to look up:** f-strings with `join`, `", ".join(...)`, the difference between "JSON only" and "plain text" prompts, ADR structure (Status, Context, Options, Decision, Consequences).
 5. **Concept questions before coding:**
-   - Why must the ratio-step prompt list names and years but never a value?
-   - Why does the analyst prompt ask for plain text while the others ask for JSON?
-   - Why did the design choose JSON text over `with_structured_output` (ADR-001)?
-
+   1. Why does the ratio-step prompt list names and years but never values?
+   2. Why do the analysts reply in plain text while the PM replies in JSON?
    <details><summary>Answer key (tutor only)</summary>
-   If the prompt holds a value, the model can copy it instead of asking the tool, so the number is no longer traceable. Analysts write prose that the PM reads, so JSON would add a parse step with no benefit. `with_structured_output` needs provider tool-calling, which the offline fake model cannot run; JSON text runs the same code path offline and live (ADR-001 Options 1 and 3).
+   1. The model must fetch each number through the tool. A value in the prompt would let it copy a number without a tool call.
+   2. The analyst text is read by a person and by the PM prompt; the PM's fields are parsed by code.
    </details>
-
 6. **Pseudocode:**
-   1. `ratio_step_prompt(ratios, observations)`: `ROLE: ratio lookup.`, the instruction to choose the next ratio and year with `get_ratio` or to `finish`, then `RATIO NAMES` (sorted, from all years), `YEARS` (sorted), `LOOKUPS SO FAR` (or `none yet`), then the JSON shape with `action`, `name`, `year`.
-   2. `analyst_prompt(side, facts)`: `ROLE: <side> analyst.`, the case to argue, 3 to 5 sentences of plain text with the words `no JSON`, then the facts.
-   3. `pm_prompt(stance, ratios_text, bull, bear, notes)`: `ROLE: portfolio manager.`, the fixed stance stated as already set, the instruction not to change it, style, ratios, both cases, the earlier notes labelled as context only, then the JSON shape `rationale` and `key_risk`.
-   4. In `test_prompts.py`, complete the role test, the PM test, the analyst test, the ratio-step test and the format test. The ratio-step test must check that the value `1.1000` is absent from the prompt.
-   5. Write ADR-001 with four headings: Context, Options, Decision, Consequences. Use your own words and the three options.
-
-7. **Learner writes:**
-   - `ratio_step_prompt`, `analyst_prompt`, `pm_prompt` in `prompts.py`.
-   - The remaining tests in `test_prompts.py`.
-   - Your own `docs/adr/ADR-001` file.
-
+   1. `evaluator_prompt(draft, news, transcript, ratios)`: role, the three rubric checks, the four inputs, the JSON shape.
+   2. `ratio_step_prompt(ratios, observations)`: role; names (sorted, unique); years; lookups so far; JSON shape.
+   3. `analyst_prompt(side, facts)`: role `side analyst`; "no JSON"; facts.
+   4. `pm_prompt(stance, ratios, bull, bear, notes)`: role; the stance is fixed; "use only numbers from the facts"; notes marked "context only".
+   5. `journal_prompt(run_facts)` and `rebalance_prompt(history, user_text, weights, violations)`: follow the same shape.
+7. **Learner writes:** the six remaining builders; ADR-001 with the four headings.
 8. **Review checklist (tutor):**
-   - `ratio_step_prompt` does not contain any ratio value. Spot a loop that formats `ratios[year][name]` into the text.
-   - The analyst prompt starts with `ROLE: bull analyst.` or `ROLE: bear analyst.` and contains `no JSON`.
-   - The PM prompt says the stance is already set and must not change, and labels the notes as context only.
-   - The full `test_prompts.py` run gives 7 passing tests.
-   - ADR-001 names the three options and states the decision and at least one trade-off (reliance on the model following the shape).
-
-9. **Common mistakes:**
-   - Putting `format_ratios(ratios)` output into the ratio-step prompt. Spot the values in the text.
-   - Asking the PM for a stance in JSON. Spot a `stance` key in the PM reply shape.
-   - Writing the ADR as a list of features, with no trade-off. Spot the Consequences section.
-
-10. **Verify:** from `code/`, run `python -m pytest tests/test_prompts.py -q`. It should show `7 passed`.
-
-11. **Known reference issues:** none for this stage. The reference ADR-001 is consistent with the code (`ask_json` in `code/app/core/llm_calls.py:38-54`).
-
+   - No prompt contains a ratio value in `ratio_step_prompt`.
+   - `pm_prompt` says the stance is fixed and must not be changed.
+   - `rebalance_prompt` pastes each earlier turn with its role.
+   - ADR-001 lists the trade-off (offline tests and any provider) and the cost (one retry).
+9. **Common mistakes:** a JSON shape with a trailing comma; a prompt that asks for JSON but the test expects "Reply with JSON only"; a history paste that drops the role.
+10. **Verify:** `pytest tests/test_prompts.py -q` from `code/`. Pass: all tests green, including `test_json_prompts_name_their_role_and_ask_for_json_only`.
+11. **Known reference issues:** none beyond the Phase 1.1 note.
 12. **Recall questions after the stage:**
-
-    <details><summary>Recall questions and answer points (tutor only)</summary>
-    1. What is the risk of putting a value in a prompt? Points: the model may copy it instead of fetching it; the number then has no source.
-    2. Why is the PM prompt's stance a fact and not a question? Points: the stance is set by Python; the model writes only the reasons (ADR-003).
-    3. What would change in ADR-001 if the provider's structured output were required? Points: a second code path for tests and live runs; the ADR says revisit when that is needed.
+    1. Why is "name every key, its type and its unit" a prompt rule here? *(Points: valid JSON is not usable JSON; the dashboard reads numbers.)*
+    2. What does `test_ratio_step_prompt_lists_names_and_years_but_no_values` protect? *(Points: the model cannot skip the tool.)*
+    3. Why is the journal prompt limited to the run's facts? *(Points: no market news in the memory; the journal must be reproducible.)*
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: typed numbers; a dashboard breaks on text.
+    2. Points: values come only from the tool.
+    3. Points: the journal is a record of the run, not a new source of facts.
     </details>
+13. **Done when:** `test_prompts.py` passes and ADR-001 is complete.
 
-13. **Done when:** `test_prompts.py` shows `7 passed` and ADR-001 has a trade-off in its Consequences section.
+<details><summary>Phase 1 end: Evidence Ledger and interview questions (tutor only)</summary>
 
-**Phase 1 end**
-
-- **Evidence Ledger prompt:** ask the learner to report under *Ran & Passed* the `7 passed` line, under *Read statically* the ADR, and under *Untested* that no live model has seen these prompts.
+- **Evidence Ledger prompt:** under *Ran & Passed*, the `test_prompts.py` count. Under *Read statically*: `core/llm_calls.py` and the prompt builders. Under *Untested*: whether a live model keeps to the JSON shape and the `AS OF` line changes its answers.
 - **Four senior interview questions:**
-
-  1. Why does the JSON shape sit at the end of each prompt? Hint: the model's last instruction is the format; the parser depends on it. Retry covers a miss (ADR-001).
-
-     <details><summary>Answer hint</summary>Recency and a fixed contract; the code, not the model, decides what counts as valid.</details>
-
-  2. A ratio-step prompt that holds values "helps" the model. What do you lose? Hint: traceability; the number's source is no longer the tool.
-
-     <details><summary>Answer hint</summary>The audit trail. A wrong number can appear with no tool call behind it.</details>
-
-  3. How would you test that a prompt does not leak a value? Hint: assert a substring is absent, as `test_ratio_step_prompt_lists_names_and_years_but_no_values` does.
-
-     <details><summary>Answer hint</summary>Use a fixture value, a substring assertion, and a test that fails loudly.</details>
-
-  4. What is the difference between a rule in a prompt and a rule in code? Give one example from this project. Hint: the PM stance and the disclaimer.
-
-     <details><summary>Answer hint</summary>A prompt is advice to the model and can be ignored. Code is enforced: the stance comes from `stance_from_ratios`, and the disclaimer is appended by `build_memo`.</details>
+  1. Why do you keep prompts in functions and not in strings in the nodes? Hint: one place to test the contract; a reviewer reads the prompt.
+  2. A model returns valid JSON with a number as text. Is the reply usable? Hint: no; name the type and the unit in the contract, then validate.
+  3. How do you stop a prompt from leaking a value the model should fetch with a tool? Hint: leave values out of the prompt and test that they are absent.
+  4. Why state today's date in the prompt? Hint: the model's knowledge has a cutoff; "latest" is stale without a date.
+</details>
 
 ---
 
-## Phase 2: Data, ratios and ratio retriever (extra)
+## Phase 2: Data, ratios, retriever and guardrails (extra)
 
-Delivers: the fixture loaders, the statement schemas, `Decimal` ratio maths, the ratio retriever tool, and the market port with a stub. Done when: `test_ratios.py` (6 tests) matches the hand-computed values, and `test_retriever.py` (4 tests) and the two stub tests in `test_market.py` pass.
+Delivers: the fixture loaders, 16-field statements, the 18 ratios in `Decimal`, the ratio retriever tool, the input and tool guardrails, and the market port with its stub. Done when: `test_ratios.py` matches all 18 names for both years, `test_retriever.py` rejects an unknown name and a malformed year, and `test_guards.py` passes.
 
-### Stage 2.1: Schemas, fixture loaders and ratio maths
+### Stage 2.1: Schemas, fixture loaders and the 18 ratios
 
-1. **Goal:** statements load and validate from JSON, and the four ratios compute exactly in `Decimal`, with a `ValueError` on a zero denominator.
-2. **Files the learner creates or edits:** `code/app/finance/schemas.py` (Stance, YearStatement, Statements, NewsItem), `code/app/finance/fixtures_io.py`, `code/app/finance/ratios.py`, `code/tests/helpers.py` (only `FIXTURES`), `code/tests/test_ratios.py`.
-3. **Reference:** `code/app/finance/schemas.py:9-36`, `code/app/finance/fixtures_io.py:1-29`, `code/app/finance/ratios.py:1-55`, `code/tests/test_ratios.py:14-68`, `code/tests/helpers.py:11` (the `FIXTURES` line).
-4. **Concepts to look up:** `decimal.Decimal`, `Decimal.quantize`, `decimal.ROUND_HALF_EVEN`, `pydantic.BaseModel`, `model_validate_json`, `model_validate`, `dict[str, YearStatement]`, `typing.Literal`, `pathlib.Path.read_text`.
+1. **Goal:** statements load and validate; every ratio is a pure function of one year; the state form is strings.
+2. **Files the learner creates or edits:** `app/finance/schemas.py` (`YearStatement`, `Statements`, `NewsItem`); `app/finance/fixtures_io.py`; `app/finance/ratios.py`; `tests/test_ratios.py`.
+3. **Reference:** `code/app/finance/schemas.py:12-50` (`YearStatement` 12, `Statements` 36, `NewsItem` 43); `code/app/finance/fixtures_io.py:9-28`; `code/app/finance/ratios.py:15-35` (`_ratio` 15, `market_cap` 21, `enterprise_value` 26, `ebitda` 31), `:37-126` (the 18 functions), `:129-148` (`RATIO_FUNCS`), `:151-161` (`compute_all` 151, `to_state_form` 159).
+4. **Concepts to look up:** `Decimal`, `Decimal.quantize`, `ROUND_HALF_EVEN`, `pydantic.Field(pattern=...)`, `dict` comprehensions, `model_dump(mode="json")`.
 5. **Concept questions before coding:**
-   - Why must `Decimal` be built from a string, and what does `Decimal(0.1)` do?
-   - Why check the denominator before the division?
-   - Why must the state store ratios as strings?
-
+   1. Why does `_ratio` raise on a zero denominator instead of returning infinity?
+   2. Why is market cap computed from the year's share price and not from a live quote?
    <details><summary>Answer key (tutor only)</summary>
-   `Decimal(0.1)` copies the binary float, so the error is baked in. Build from a string such as `"0.1"`. Checking first gives a clear `ValueError` with the message the tests match, instead of a bare `ZeroDivisionError`. LangGraph state must be plain serialisable data, so `to_state_form` turns each `Decimal` into a string (`ratios.py:53-55`).
+   1. Infinity is not a number a memo can print or a test can compare. Raising names the ratio and stops the run.
+   2. Historic ratios must not change when the market moves. A live quote would make last year's ratio different every day.
    </details>
-
 6. **Pseudocode:**
-   1. In `schemas.py`, define `Stance` as the literal `BUY`, `HOLD`, `SELL`. Define `YearStatement` with seven `Decimal` fields in USD millions. Define `Statements` with company, ticker, currency and a dict of years. Define `NewsItem` with id, date, source, headline and text.
-   2. In `fixtures_io.py`, keep the four file names as constants. Write four loaders: statements (validate JSON), transcript (read text), news (read JSON list and validate each item), price (validate the `PriceQuote` JSON; `PriceQuote` is written in Stage 2.2, so return it after that stage).
-   3. In `ratios.py`, define `REPORT_PLACES` as a four-place `Decimal`. Write `_ratio(numerator, denominator, name)`: if the denominator equals zero, raise `ValueError` with `denominator is zero`; otherwise divide and quantize with `ROUND_HALF_EVEN`.
-   4. Write four ratio functions, each taking a `YearStatement`: ROE (net income over equity), gross margin ((revenue minus cost of revenue) over revenue), debt to equity (total debt over equity), current ratio (current assets over current liabilities).
-   5. Write `RATIO_FUNCS` (a dict from name to function), `compute_all(statements)` returning `{year: {name: Decimal}}`, and `to_state_form(ratios)` returning string values.
-   6. In `helpers.py`, define `FIXTURES` as the fixtures folder path (the only content for now).
-   7. In `test_ratios.py`, write the two hand-computed tests, the fixture-match test and the zero-denominator parametrised test.
-
-7. **Learner writes:** the files in item 2. Before the tests, run `python -c "import app.finance.ratios"` (no error means the imports are right).
-
+   1. `YearStatement`: 16 `Decimal` fields, including `operating_income`, `depreciation_amortisation`, `shares_outstanding`, `share_price`.
+   2. `_ratio(num, den, name)`: raise `ValueError` if `den == 0`; else quantize to 4 places.
+   3. `market_cap = share_price * shares_outstanding`; `enterprise_value = market_cap + total_debt - cash_and_equivalents`; `ebitda = operating_income + depreciation_amortisation`.
+   4. Write the 18 functions. Valuation ratios use `market_cap`; liquidity uses `inventory` and `cash_and_equivalents`; `working_capital` is an amount, quantized but not a ratio.
+   5. `RATIO_FUNCS` maps the 18 names to their functions.
+   6. `compute_all` returns `{year: {name: Decimal}}`; `to_state_form` converts values to strings.
+7. **Learner writes:** the schemas; the loader; the three helpers; the 18 functions; `RATIO_FUNCS`; `compute_all`; `to_state_form`; `test_hand_computed_fy2024_profitability_and_leverage` first, then the others.
 8. **Review checklist (tutor):**
-   - No `float` appears in `schemas.py`, `ratios.py` or `fixtures_io.py`. Spot a `float(` call or a float literal in a money path.
-   - `_ratio` checks `denominator == 0` before dividing and the message contains `denominator is zero`.
-   - `gross_margin` subtracts cost from revenue before dividing by revenue, not the other way round.
-   - Quantize uses `Decimal("0.0001")` and `rounding=ROUND_HALF_EVEN` explicitly.
-   - `to_state_form` returns `str(value)`, not the `Decimal` itself.
-   - `load_statements` takes a `Path` argument; no absolute path is hard-coded.
-
-9. **Common mistakes:**
-   - `Decimal(float_value)` in a ratio or a fixture. Spot any `Decimal(` call whose argument is not a string.
-   - Dividing first and checking second, so the test that matches `denominator is zero` fails. Spot the order of lines in `_ratio`.
-   - Leaving `Decimal` objects in the state dict. Spot a missing `str()` in `to_state_form`.
-
-10. **Verify:** from `code/`, run `python -m pytest tests/test_ratios.py -q`. It should show `6 passed` (two hand-computed tests, the fixture test, and three zero-denominator cases).
-
-11. **Known reference issues:** `code/tests/helpers.py` in the reference is 95 lines. Only `FIXTURES` (line 11) is needed here. Later stages add the rest, so do not copy the whole file yet.
-
+   - Each ratio's formula matches the page's words (for example P/E is market cap over net income).
+   - `_ratio` is the only place that divides; the zero check cannot be skipped.
+   - `working_capital` is not passed through `_ratio`.
+   - `RATIO_FUNCS` has exactly 18 keys, the same keys as `expected_ratios.json`.
+9. **Common mistakes:** using `float`; dividing by `shares` in millions and not by `shares` in units; forgetting that valuation uses the same year's price. The FY2024 P/E is 20.8333 (2000 over 96), not 20.8.
+10. **Verify:** `pytest tests/test_ratios.py -q` from `code/`. Pass: all tests green. `test_fixture_matches_expected_ratios` asserts 18 names in both years.
+11. **Known reference issues:** `app/finance/ratios.py` is about 160 lines, over the 150-line guideline. Splitting valuation into its own module is an option if the learner wants it.
 12. **Recall questions after the stage:**
-
-    <details><summary>Recall questions and answer points (tutor only)</summary>
-    1. Why is `REPORT_PLACES` a `Decimal` and not an `int`? Points: `quantize` needs an exponent such as `0.0001`.
-    2. What does a zero equity do to ROE, and what should it do? Points: a `ValueError` (raise, never `inf`); DESIGN section 9.
-    3. Why is `compute_all` keyed by year? Points: the stance uses the latest year; the trend is visible in the memo.
+    1. Why does the FY2025 P/E use 48.25 and not the live quote? *(Points: the fixture's price for that year; a fixed value makes the test exact.)*
+    2. What does `ROUND_HALF_EVEN` change compared with the default? *(Points: ties round to the even digit; no upward bias in long sums.)*
+    3. Why is `working_capital` not a ratio? *(Points: it is an amount in USD millions; the page calls it an amount.)*
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: fixture value; reproducible; the stance and ratios stay fixed.
+    2. Points: even rounding on ties; no systematic upward drift.
+    3. Points: it is an amount, so no denominator; the page's own wording.
     </details>
+13. **Done when:** the learner can compute one FY2025 ratio by hand and it matches the fixture.
 
-13. **Done when:** `test_ratios.py` shows `6 passed` and the learner can explain why the zero check comes first.
+### Stage 2.2: Retriever tool, guardrails and the market port
 
-### Stage 2.2: Ratio retriever tool, market port and stub
-
-1. **Goal:** one ratio can be looked up by name and year through a plain function and a LangChain tool, and a stub market source returns the fixture price.
-2. **Files the learner creates or edits:** `code/app/finance/retriever.py`, `code/app/market/base.py`, `code/app/market/stub_source.py`, `code/app/finance/fixtures_io.py` (add `load_price`), `code/tests/helpers.py` (add `tool_call_model`), `code/tests/test_retriever.py`, `code/tests/test_market.py` (stub tests only).
-3. **Reference:** `code/app/finance/retriever.py:1-39`, `code/app/market/base.py:1-23`, `code/app/market/stub_source.py:1-13`, `code/tests/test_retriever.py:1-41`, `code/tests/test_market.py:22-30`, `code/tests/helpers.py:92-95`.
-4. **Concepts to look up:** `langchain_core.tools.tool`, `langchain_core.tools.BaseTool`, `BaseTool.invoke` (a dict of arguments), `typing.Protocol`, `KeyError`, `Decimal(str_value)`, `max()` over string labels.
+1. **Goal:** the model can ask for one ratio and year; malformed inputs stop or become observations; the price comes through a port.
+2. **Files the learner creates or edits:** `app/finance/retriever.py`, `app/finance/guards.py`, `app/market/base.py`, `app/market/stub_source.py`, `tests/test_retriever.py`, `tests/test_guards.py`.
+3. **Reference:** `code/app/finance/retriever.py:11-41` (`lookup_ratio` 11, `ratios_for_year` 21, `latest_year` 26, `make_ratio_tool` 33); `code/app/finance/guards.py:9-37` (`TICKER` 9, `FISCAL_YEAR` 10, `NUMBER` 12, `check_ticker` 15, `check_year` 22, `numbers_in` 29, `unsupported_numbers` 34); `code/app/market/base.py:10-23`; `code/app/market/stub_source.py:6-13`.
+4. **Concepts to look up:** `langchain_core.tools.tool`, `BaseTool.invoke`, `re.fullmatch`, the lookbehind `(?<![\w.])`, `Protocol` in `typing`.
 5. **Concept questions before coding:**
-   - Why does the tool take only a name and a year, and not the company or a value?
-   - Why raise `KeyError` for an unknown name instead of returning `None`?
-   - Why is `MarketDataSource` a `Protocol` and not a base class?
-
+   1. Why does the tool take `name` and `year` but not a value?
+   2. Why does `NUMBER` not match the digits in `FY2025`?
    <details><summary>Answer key (tutor only)</summary>
-   The model may pick which ratio and year, but the company is bound by closure (`make_ratio_tool`) and the value comes from Python, so the model cannot choose a number (ADR-001, decision D11). `None` would hide the error from the loop; `KeyError` becomes an observation the model can read (`ratio_lookup.py:33-39`). A `Protocol` checks the method shape, so any adapter with `latest_price` fits without inheriting.
+   1. The model picks what to look up; code returns the number. A model that picks values is a model that invents them.
+   2. The lookbehind refuses a digit preceded by a letter or a dot, so `FY2025` gives nothing and `1.1` gives `1.1`.
    </details>
-
 6. **Pseudocode:**
-   1. `lookup_ratio(ratios, name, year)`: if the name is not in `RATIO_FUNCS`, raise `KeyError` that lists the valid names. If the year or the name is missing from the dict, raise `KeyError` with `no value for`. Return `Decimal` built from the stored string.
-   2. `ratios_for_year(ratios, year)`: a dict of `Decimal` values for one year.
-   3. `latest_year(ratios)`: raise `ValueError` when empty; otherwise return the max label (labels such as `FY2025` sort as text).
-   4. `make_ratio_tool(ratios)`: define an inner function with `@tool`. Its signature takes `name` and `year` only. Its docstring lists the names and says the year looks like `FY2025`. It returns `str(lookup_ratio(...))`. Return the tool object.
-   5. `market/base.py`: `MarketDataError(RuntimeError)`, `PriceQuote` (ticker, price as `Decimal`, currency, `as_of` date, source as `Literal["stub", "yfinance"]`), and a `MarketDataSource` Protocol with `latest_price(ticker)`.
-   6. `stub_source.py`: `StubMarketSource(quote)` returns the quote for its own ticker and raises `MarketDataError` for any other.
-   7. `fixtures_io.load_price(data_dir)`: validate the price JSON.
-   8. In `helpers.py`, add `tool_call_model(name, args)`: a fake chat model whose first reply is one tool call. Use `GenericFakeChatModel` and an `AIMessage` with `tool_calls`.
-   9. Tests: four retriever tests (lookup, unknown name and year, latest year and full dict, scripted tool call). Two stub tests in `test_market.py` (fixture quote, other ticker). Do not import `load_company` yet.
-
-7. **Learner writes:** the files in item 2. Keep `from app.graph import load_company` out of `test_market.py` until Stage 7.1, because `app/graph.py` imports agent modules that do not exist yet.
-
+   1. `lookup_ratio`: call `check_year` (raises `ValueError`); unknown name raises `KeyError`; unknown year or name in that year raises `KeyError`; return `Decimal`.
+   2. `make_ratio_tool(ratios)`: a closure with `@tool def get_ratio(name, year) -> str`; the docstring lists the 18 names.
+   3. `check_ticker`: `fullmatch` on 1 to 5 capital letters, else `ValueError` naming the rule.
+   4. `unsupported_numbers(text, facts)`: `numbers_in(text) - numbers_in(facts)`, sorted as strings.
+   5. `StubMarketSource`: returns its one quote for its ticker; raises `MarketDataError` for any other.
+7. **Learner writes:** `lookup_ratio`; `make_ratio_tool`; `check_ticker`; `check_year`; `numbers_in`; `unsupported_numbers`; the `MarketDataSource` protocol; the stub.
 8. **Review checklist (tutor):**
-   - `lookup_ratio` checks the name before the year. Messages include `unknown ratio` and `no value`.
-   - The tool's signature has `name` and `year` only. Spot a `value` argument or a `ratios` argument the model could fill.
-   - `make_ratio_tool` closes over `ratios`; it does not read them from the model's arguments.
-   - `PriceQuote.price` is a `Decimal`. `source` is restricted to `stub` or `yfinance`.
-   - `StubMarketSource.latest_price` raises `MarketDataError` for a different ticker, not `KeyError`.
-   - `tool_call_model` returns a model whose reply has `tool_calls`, and the test reads `reply.tool_calls[0]`.
-
-9. **Common mistakes:**
-   - Returning `None` instead of raising. Spot an `else: return None` in `lookup_ratio`.
-   - Calling `tool.invoke(name, year)` with positional arguments. Spot anything other than a dict of named arguments.
-   - Importing `app.graph` in `test_market.py` too early, so the whole file fails at import. Spot the `from app.graph` line before Stage 7.1.
-   - Comparing a `Decimal` with a string in a test, which raises `TypeError`. Spot `== "1.1000"` on a `Decimal` value (the tool returns a string, and the test must compare strings).
-
-10. **Verify:** from `code/`, run `python -m pytest tests/test_retriever.py -q` (`4 passed`), then `python -m pytest tests/test_market.py -q` (`2 passed`, stub tests only).
-
-11. **Known reference issues:**
-    - `code/README.md:99` ("Verify on first install"): confirm that `langchain_core.tools` exports `BaseTool` and `tool`, and that `tool.invoke` re-raises a `KeyError` unchanged. `_run_tool` in `ratio_lookup.py:33-39` depends on this. If it does not, the loop will crash instead of recording an observation.
-
+   - `check_year` runs before any dictionary lookup.
+   - `make_ratio_tool` reads `ratios` from its closure; the model's arguments never include ratio values.
+   - The guard messages name the rule and never echo a secret.
+   - `numbers_in` compares `Decimal` values, so `1.1` and `1.1000` are equal.
+9. **Common mistakes:** raising `KeyError` for a malformed year (the loop then treats it as a name error); comparing numbers as strings; a stub that answers for any ticker.
+10. **Verify:** `pytest tests/test_retriever.py tests/test_guards.py tests/test_market.py -q`. `test_market.py` at this stage must run only its two stub tests; the failure test imports `app.graph` and belongs to Phase 3 onward.
+11. **Known reference issues:** the market failure test in `code/tests/test_market.py` imports `app.graph` inside the test, so the stub tests collect at this phase. Check that the learner's version does the same.
 12. **Recall questions after the stage:**
-
-    <details><summary>Recall questions and answer points (tutor only)</summary>
-    1. Why does the tool not take the company as an argument? Points: the company is bound at build time; the model cannot switch companies.
-    2. What is the difference between `KeyError` and `MarketDataError` in this design? Points: a bad lookup is an observation the model can correct; a market failure becomes a warning, not a crash (DESIGN section 9).
-    3. How would a second price source plug in? Points: a new class with `latest_price`; no change to the graph.
+    1. Why does a malformed year raise `ValueError` and not `KeyError`? *(Points: different rule, different message; the loop treats both as observations but the message says why.)*
+    2. What is the job of `MarketDataSource`? *(Points: a port; the graph sees only the interface; tests use the stub.)*
+    3. Why is the ticker check an input guardrail? *(Points: it runs before any data call; the model never sets it.)*
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: the cause is named; the loop can show the reason.
+    2. Points: decouples the graph from yfinance; offline tests.
+    3. Points: stops bad input early; a cheap check.
     </details>
+13. **Done when:** the retriever, guard and stub tests pass and the learner can say which of the three guardrails runs in code and which runs after a model reply.
 
-13. **Done when:** `test_retriever.py` shows `4 passed` and `test_market.py` shows `2 passed` without importing `app.graph`.
+<details><summary>Phase 2 end: Evidence Ledger and interview questions (tutor only)</summary>
 
-**Phase 2 end**
-
-- **Evidence Ledger prompt:** the learner reports under *Ran & Passed* the counts `6 passed` (ratios), `4 passed` (retriever) and `2 passed` (market stub). Under *Read statically*: the Verify-on-first-install item for `BaseTool`. Under *Untested*: the yfinance path (not built yet).
+- **Evidence Ledger prompt:** under *Ran & Passed*: the `test_ratios.py` count (all 18 names, both years), `test_retriever.py`, `test_guards.py`, the stub tests in `test_market.py`. Under *Read statically*: `ratios.py` formulas against the page's definitions. Under *Untested*: the yfinance adapter and any live statement feed.
 - **Four senior interview questions:**
-
-  1. Why `Decimal` and not `float` for ratios? Hint: exact values, exact tests, controlled rounding.
-
-     <details><summary>Answer hint</summary>Float binary error breaks exact equality tests and makes audit hard; `Decimal` with `quantize` gives reproducible values.</details>
-
-  2. What happens if a balance sheet item is zero? Hint: raise, never return `inf` or a default.
-
-     <details><summary>Answer hint</summary>A `ValueError` names the ratio. A silent default would put a wrong number in a memo.</details>
-
-  3. Why is the retriever bound to one company? Hint: the model must not choose the company or the value.
-
-     <details><summary>Answer hint</summary>Closure binding removes a whole class of wrong-company mistakes; the model picks only a name and a year.</details>
-
-  4. How do you add a second market data source without touching the graph? Hint: a Protocol and an adapter behind the port.
-
-     <details><summary>Answer hint</summary>Write a class with `latest_price` and inject it at `build_graph`; the graph sees only the port.</details>
+  1. Why use `Decimal` for ratios? Hint: exact equality in tests, and an audit trail a reviewer can recompute.
+  2. A ratio's denominator is zero. What does the memo show? Hint: nothing; the run stops with a named error, because a default would be wrong.
+  3. Why compute valuation from the year's price? Hint: historic ratios must not move with the market.
+  4. The model asks for `2025` as a year. What happens? Hint: the guard names the rule; the loop records it and the model can correct it.
+</details>
 
 ---
 
-## Phase 3: Working and episodic memory (extra)
+## Phase 3: Working memory, episodic store and rebalancing (extra)
 
-Delivers: the state object, the episodic store protocol with an in-memory implementation, and the load and memory nodes. Done when: `test_memory.py` (3 tests) passes and the isolation test in `test_graph.py` passes. That graph test runs only after Stage 6.3, so the reference's Phase 3 done-when names a test that cannot run yet (see Stage 3.2).
+Delivers: the user-scoped store with its cap, the working state, `user_id` from config, the load and memory nodes, and the Lab 2B rebalancing rules and chat turn. Done when: the memory isolation and cap tests pass, and `test_rebalance.py` and `test_rebalance_chat.py` pass.
 
-### Stage 3.1: Episodic store protocol and in-memory store
+### Stage 3.1: Episodic store protocol and the in-memory store
 
-1. **Goal:** notes are saved and recalled per `user_id`, and no method can read another user's notes.
-2. **Files the learner creates or edits:** `code/app/memory/store.py`, `code/tests/test_memory.py`.
-3. **Reference:** `code/app/memory/store.py:6-29`, `code/tests/test_memory.py:8-30`, `docs/adr/ADR-002-episodic-store-interface.md:13-19`.
-4. **Concepts to look up:** `typing.Protocol`, `dict.setdefault`, list slicing with a negative index, `list(...)` as a copy, `ValueError`.
+1. **Goal:** notes are saved and recalled per `user_id`, with the newest 50 kept.
+2. **Files the learner creates or edits:** `app/memory/store.py`, `tests/test_memory.py`.
+3. **Reference:** `code/app/memory/store.py:5` (`MAX_NOTES_PER_USER`), `:8-11` (protocol), `:14-17` (`_require_user`), `:20-36` (`InMemoryEpisodicStore`: `__init__` 23, `put` 29, `recent` 34); `code/tests/test_memory.py`.
+4. **Concepts to look up:** `typing.Protocol`, `dict.setdefault`, `del list[:-n]`, `list[-limit:]`.
 5. **Concept questions before coding:**
-   - Why does `recent(user_id, limit=0)` need a guard, when `notes[-0:]` looks like it would return nothing?
-   - Why must every method take `user_id` as a required argument?
-   - What does a Protocol give you here that an ABC would not?
-
+   1. Why does every store method take `user_id` as an argument?
+   2. What does `del notes[: -self._max]` do when the list has three notes and the cap is 50?
    <details><summary>Answer key (tutor only)</summary>
-   `-0` is `0`, so `notes[-0:]` is the whole list. The guard `limit > 0` returns `[]` for zero (`store.py:29`). Required `user_id` means no call can skip the filter; there is no read-all method. A Protocol matches the shape, so Postgres can replace it later (ADR-002).
+   1. Isolation is in the signature. No method returns notes for all users, so a bug cannot leak them.
+   2. Nothing. `notes[:-50]` is an empty slice, so the delete removes nothing.
    </details>
-
 6. **Pseudocode:**
-   1. Define `EpisodicStore` as a Protocol with `put(user_id, note)` and `recent(user_id, limit=3)`. Use `...` as the body.
-   2. Write `_require_user(user_id)`: raise `ValueError` when the id is empty.
-   3. `InMemoryEpisodicStore` keeps `dict[str, list[str]]`. `put` appends to the list for that user, creating it if needed.
-   4. `recent` looks up the user's list (empty if none), returns a copy of the last `limit` notes, and returns `[]` when `limit` is zero or less.
-   5. Tests: two users isolated, put then recent returns the newest notes in order, blank user id raises.
-
-7. **Learner writes:** the protocol and the class in `store.py`, and the three tests in `test_memory.py`.
-
+   1. `EpisodicStore` protocol: `put(user_id, note)` and `recent(user_id, limit)`.
+   2. `_require_user(user_id)`: raise `ValueError` for an empty id.
+   3. `put`: get or create the user's list; append; delete the oldest beyond `max_notes`.
+   4. `recent`: the last `limit` notes, or `[]` when `limit <= 0`.
+7. **Learner writes:** the protocol; `_require_user`; the class with `__init__`, `put`, `recent`; the three tests (isolation, order, cap).
 8. **Review checklist (tutor):**
-   - `recent` guards `limit > 0` before slicing.
-   - Both `put` and `recent` call `_require_user`.
-   - `recent` returns `list(...)`, a copy, so a caller cannot change the stored list.
-   - There is no method that returns notes for every user. Spot a `get_all` or `all_notes`.
-   - The protocol's `user_id` argument is named `user_id`, not `user` or `uid`.
-
-9. **Common mistakes:**
-   - Writing `notes[-limit:]` with no guard, so `limit=0` returns everything. Spot the missing `if`.
-   - Returning the stored list without a copy. Spot `return self._notes[user_id]`.
-   - Adding a debugging helper that lists every user. Spot any method without `user_id`.
-
-10. **Verify:** from `code/`, run `python -m pytest tests/test_memory.py -q`. It should show `3 passed`.
-
-11. **Known reference issues:** ADR-002 says the design matches the Trip Buddy `BaseStore` shape, but this code uses its own protocol. That is the decision the ADR records. No code change is needed.
-
+   - `put` and `recent` both call `_require_user` first.
+   - The cap runs on every `put`, not only in `recent`.
+   - `max_notes < 1` raises at construction.
+   - Test `test_only_the_newest_notes_are_kept_per_user` uses `max_notes=3` and five puts.
+9. **Common mistakes:** a shared default list (mutable default argument); reading `self._notes[user_id]` and raising `KeyError` for a new user; applying the cap in `recent` only.
+10. **Verify:** `pytest tests/test_memory.py -q`. Pass: 5 passed.
+11. **Known reference issues:** the store is process memory. Notes are lost on restart; ADR-002 says so. Postgres is a later phase.
 12. **Recall questions after the stage:**
-
-    <details><summary>Recall questions and answer points (tutor only)</summary>
-    1. What would break if `recent` lacked the `limit > 0` guard? Points: zero limit returns the whole history, a privacy and cost bug.
-    2. Why keep the store behind a Protocol? Points: tests use the in-memory store; Postgres replaces it later with the same calls.
-    3. How do you prove isolation? Points: write for two users, read each back, check the other user's note is absent (`test_two_users_are_isolated`).
+    1. Why is isolation enforced in the store and not in the prompt? *(Points: the model never sees the key; a prompt can be ignored.)*
+    2. What happens to the oldest note at the 51st `put`? *(Points: dropped; upkeep, not a decay score.)*
+    3. What would the Postgres version change? *(Points: the same protocol; a `WHERE user_id = ...` in every query.)*
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: code enforces; prompts can be ignored.
+    2. Points: removed; the cap is the built upkeep.
+    3. Points: the same signatures; filtered queries.
     </details>
+13. **Done when:** the isolation test passes and the learner can explain why no method returns all users' notes.
 
-13. **Done when:** `test_memory.py` shows `3 passed` and the learner can explain the `-0` slicing trap.
+### Stage 3.2: Working state, identity, and the load and memory nodes
 
-### Stage 3.2: Working state, identity and the load and memory nodes
-
-1. **Goal:** the run's state is a typed dict, `user_id` comes only from the config, and `load_company`, `compute_ratios_node` and `write_memory` exist as node functions. `graph.py` does not yet build the full graph.
-2. **Files the learner creates or edits:** `code/app/state.py`, `code/app/core/identity.py`, `code/app/graph.py` (imports, `load_company`, `compute_ratios_node`, `write_memory`).
-3. **Reference:** `code/app/state.py:1-24`, `code/app/core/identity.py:1-12`, `code/app/graph.py:1-19` (imports), `code/app/graph.py:22-60` (three node functions). Do not copy the imports of `app.agents.*` yet (`graph.py:9-12`).
-4. **Concepts to look up:** `TypedDict` with `total=False`, `typing.Annotated`, `operator.add` as a reducer, `langchain_core.runnables.RunnableConfig`, `config["configurable"]`, keyword-only arguments (`*`), `Statements.model_validate`.
+1. **Goal:** the run's state is a TypedDict; `user_id` comes from config and is checked first; the load node recalls notes; the memory node saves one note.
+2. **Files the learner creates or edits:** `app/state.py`, `app/core/identity.py`, `app/graph.py` (`load_company`, `write_memory`), `tests/test_graph.py` (the isolation test, later).
+3. **Reference:** `code/app/state.py:7-26`; `code/app/core/identity.py:6-12`; `code/app/graph.py:24-52` (`load_company`), `:55-60` (`compute_ratios_node`), `:63-72` (`write_memory`).
+4. **Concepts to look up:** `TypedDict(total=False)`, `Annotated[list[str], operator.add]`, `RunnableConfig`, `config.get("configurable")`, `ValueError`.
 5. **Concept questions before coding:**
-   - Why is there no `user_id` key in `CallState`?
-   - What does `operator.add` do for `warnings` and not for the other keys?
-   - Why does `load_company` catch only `MarketDataError`?
-
+   1. Why is `user_id` not a key in `CallState`?
+   2. Why does `load_company` check `user_id` before it reads any file?
    <details><summary>Answer key (tutor only)</summary>
-   The state is data the model can influence through its replies, so `user_id` stays out of it and comes from `config` (identity.py). The reducer makes `warnings` append-only, so each node adds its own message. Only `MarketDataError` is a known, recoverable failure. A bare `except Exception` would hide a real bug (DESIGN section 9).
+   1. State is data the nodes pass around and can be logged or checkpointed. An identity in state could be overwritten by a node.
+   2. A request without a user should fail before any work and any data read.
    </details>
-
 6. **Pseudocode:**
-   1. `state.py`: `CallState` with `total=False`. Keys follow DESIGN section 6, with `warnings` as `Annotated[list[str], operator.add]`. No `user_id`.
-   2. `identity.py`: `user_id_from_config(config)` reads `configurable`, strips the `user_id` string, and raises `ValueError` mentioning `user_id is missing` when blank.
-   3. `graph.py`: `load_company(state, config, *, data_dir, market, store)`:
-      - Load statements, then check `state["ticker"]` equals the fixture ticker. Raise `ValueError` naming both if not.
-      - Try the market price. On `MarketDataError`, append a warning string and leave price as `None`.
-      - Read `user_id` from config, then `store.recent(user_id, limit=3)`.
-      - Return statements, transcript, news, price, recalled notes and warnings as plain dicts (`model_dump(mode="json")`).
-   4. `compute_ratios_node(state)`: validate the statements, compute, return the state form under the `ratios` key.
-   5. `write_memory(state, config, *, store)`: build one note from the ticker, the stance and the key risk (use `"n/a"` when missing), store it under `user_id`, return `{}`.
-
-7. **Learner writes:** `state.py`, `identity.py`, and the three node functions in `graph.py`. Keep only stdlib, langgraph and app imports that these need.
-
+   1. `CallState`: `ticker`, `as_of`, statements, ratios, lookups, price, transcript, news, notes, summary, news fields, bull and bear cases, trade call, journal, warnings (with the add reducer).
+   2. `user_id_from_config(config)`: read `configurable.user_id`; raise `ValueError` if empty.
+   3. `load_company`: user id first; `check_ticker`; require `as_of`; load statements; check the ticker matches the fixture; price through the port with a warning on `MarketDataError`; recall the newest 3 notes.
+   4. `write_memory`: the note starts `"{ticker}: stance {stance}; key risk: ...; lesson: ..."`.
+7. **Learner writes:** `CallState`; `user_id_from_config`; `load_company`; `compute_ratios_node`; `write_memory`.
 8. **Review checklist (tutor):**
-   - `CallState` has no `user_id` key. Spot a `user_id` key or a `state["user_id"]` read.
-   - `user_id_from_config` raises `ValueError` with `user_id is missing` for a missing or blank value.
-   - `load_company` raises for a ticker mismatch, naming the requested ticker and the fixture ticker.
-   - The only exception caught around the market call is `MarketDataError`.
-   - `warnings` is the only key with a reducer. Spot an `Annotated` on any other key.
-   - `write_memory` returns `{}` and does not change the state argument.
-
-9. **Common mistakes:**
-   - Putting `user_id` into the state, or reading it from the model's reply. Spot either.
-   - Catching `Exception` in `load_company`. Spot `except Exception`.
-   - Leaving the agent imports at the top of `graph.py`, so `import app.graph` fails. Spot an import of `app.agents` before those modules exist.
-   - Forgetting `warnings` in the return dict, so a failed price leaves no trace. Spot a `None` price with no warning.
-
-10. **Verify:** from `code/`, run `python -c "import app.graph"`. It should finish with no error. Then run `python -m pytest tests/test_memory.py -q`. It should show `3 passed`.
-
-11. **Known reference issues:**
-    - PHASES.md Phase 3 "done when" names `test_graph.py::test_episodic_memory_is_isolated_per_user_and_recalled_for_the_same_user`. That test calls `build_graph`, which is written in Stage 6.3. Run it at the end of Phase 6, not here.
-    - `code/app/graph.py:9-12` imports all four agent modules at the top. The reference's `test_market.py:8` imports `load_company` from `app.graph`, so `test_market.py` cannot import until every agent module exists. Keep the agent imports out until Stage 6.3, and add the `load_company` import in Stage 7.1.
-    - `test_graph.py::test_missing_user_id_is_rejected_before_any_model_call` expects `graph.invoke` to propagate the `ValueError` unchanged. This is not in the reference's "Verify on first install" list. Check it when Stage 6.3 runs.
-
+   - `user_id` is read from `config`, never from `state`.
+   - `load_company` calls `user_id_from_config` on its first line.
+   - `warnings` uses the `operator.add` reducer, so nodes append and never overwrite.
+   - The note starts with the ticker and the stance (the isolation test checks it).
+9. **Common mistakes:** reading `state["user_id"]`; overwriting `warnings` instead of appending; calling the store with a user id taken from the transcript.
+10. **Verify:** `python -c "from app.graph import load_company"` from `code/` imports once Phase 3 is complete. The isolation test runs in Phase 7 with the full graph.
+11. **Known reference issues:** `load_company` and `write_memory` import the graph module, which imports later agents. Until Phase 7, run the memory tests only; do not import `app.graph` in a Phase 3 test.
 12. **Recall questions after the stage:**
-
-    <details><summary>Recall questions and answer points (tutor only)</summary>
-    1. Where does `user_id` come from, and why not from the model? Points: the config set by the caller; the model is not trusted with identity.
-    2. Why does a missing price not stop the run? Points: DESIGN section 9; the memo shows the warning and the trade call does not use the price.
-    3. What does `write_memory` store, and why only a short string? Points: an episodic note for recall; semantic search later (ADR-002).
+    1. Where does `user_id` come from in the CLI? *(Points: `--user-id`, passed into config.)*
+    2. Why is `warnings` an add-reducer list? *(Points: many nodes add warnings; none erases another's.)*
+    3. What is recalled, and what is it used for? *(Points: the newest three notes for this user, shown to the PM as context only.)*
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: the CLI argument, then the config.
+    2. Points: append-only; no lost warnings.
+    3. Points: notes for that user only; labelled context, not facts.
     </details>
+13. **Done when:** the learner can show the three lines in `load_company` where isolation and the input guard sit.
 
-13. **Done when:** `python -c "import app.graph"` runs with no error, `test_memory.py` still shows `3 passed`, and the learner can state where `user_id` enters and where it is read.
+### Stage 3.3: Rebalancing rules and the chat turn (Lab 2B)
 
-**Phase 3 end**
+1. **Goal:** portfolio weights are checked against the desk's rules in Decimal; a chat turn keeps its history in a list the caller passes back.
+2. **Files the learner creates or edits:** `app/finance/rebalance.py`, `app/agents/rebalance_chat.py`, `tests/test_rebalance.py`, `tests/test_rebalance_chat.py`.
+3. **Reference:** `code/app/finance/rebalance.py:10-44` (`DEFENSIVE_SECTORS` 10, `RebalanceRules` 14, `rule_violations` 19, `apply_trades` 34); `code/app/agents/rebalance_chat.py:16-28` (`rebalance_turn`); `code/app/finance/prompts.py:111-128` (`rebalance_prompt`).
+4. **Concepts to look up:** `@dataclass(frozen=True)`, `sum(values, Decimal("0"))`, `dict.get` with a default, list unpacking `[*history, new]`.
+5. **Concept questions before coding:**
+   1. Why does `rule_violations` return messages and not raise?
+   2. Why does the second chat turn get the first turn's text from the caller?
+   <details><summary>Answer key (tutor only)</summary>
+   1. A memo should list every broken rule; a raise would show only the first one.
+   2. The model keeps no memory between calls. The caller's list is the notepad (ADR-004).
+   </details>
+6. **Pseudocode:**
+   1. `rule_violations(weights, rules)`: total must be 100; each sector must be at or under the cap; Healthcare plus Utilities must reach the floor. Return messages.
+   2. `apply_trades(weights, trades)`: trades must net to zero; no sector goes below zero; return the new dict.
+   3. `rebalance_turn(history, user_text, llm, weights, rules)`: compute violations; build the prompt with the history pasted; ask in text; return the reply and `history + [user, assistant]`.
+7. **Learner writes:** `RebalanceRules`; `rule_violations`; `apply_trades`; `rebalance_turn`; the tests from the page's three states (start, agent proposal, client tweak).
+8. **Review checklist (tutor):**
+   - Every threshold is a `Decimal`, not a `float`.
+   - The start portfolio in the test breaks only the 35 percent cap (Technology at 40).
+   - `rebalance_turn` never edits the list it was given; it returns a new one.
+   - The prompt contains `RULE VIOLATIONS:` and the pasted history.
+9. **Common mistakes:** comparing a `Decimal` with an `int` in one place and `float` in another; mutating `history` in place; treating 30 percent defensive as a violation (the floor is inclusive).
+10. **Verify:** `pytest tests/test_rebalance.py tests/test_rebalance_chat.py -q` from `code/`. Pass: 7 and 2 tests.
+11. **Known reference issues:** the chat turn is not a node in the batch graph (ADR-004). That is a design choice, not a bug; say so if a reviewer asks.
+12. **Recall questions after the stage:**
+    1. Why is the defensive floor inclusive? *(Points: "at least 30 percent" includes 30.)*
+    2. What does `apply_trades` refuse, and why? *(Points: unbalanced trades and overselling; both would invent money or shares.)*
+    3. What is the chat's working memory, and where does it live? *(Points: the history list in the caller; not in model memory.)*
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: the rule says at least; equal passes.
+    2. Points: money must net to zero; no negative holding.
+    3. Points: the caller's list, passed each turn.
+    </details>
+13. **Done when:** all nine rebalancing and chat tests pass and the learner can explain why the rules are in code.
 
-- **Evidence Ledger prompt:** under *Ran & Passed*, the `3 passed` memory line and the clean import. Under *Read statically*: the three node functions. Under *Untested*: the isolation test in `test_graph.py` (needs Stage 6.3) and the restart behaviour (in-memory notes are lost).
+<details><summary>Phase 3 end: Evidence Ledger and interview questions (tutor only)</summary>
+
+- **Evidence Ledger prompt:** under *Ran & Passed*: `test_memory.py` (5), `test_rebalance.py` (7), `test_rebalance_chat.py` (2). Under *Read statically*: `load_company` and `write_memory`. Under *Untested*: the full graph isolation test (Phase 7) and the restart behaviour (notes are lost).
 - **Four senior interview questions:**
-
-  1. How is episodic memory isolated per user, and where is the isolation enforced? Hint: the store API requires `user_id`; the test writes for two users and reads each back (DESIGN section 13, question 4).
-
-     <details><summary>Answer hint</summary>In the store's method signatures, not in the prompt. The test `test_two_users_are_isolated` proves it.</details>
-
-  2. What is lost on restart, and what would you change first? Hint: in-memory notes; the Postgres store behind the same protocol (ADR-002).
-
-     <details><summary>Answer hint</summary>All notes. Implement the same protocol on Postgres, filtered by `user_id` in every query.</details>
-
-  3. Why store a plain note string and not structured rows? Hint: small scope; semantic search later with pgvector, filtered by `user_id` before ranking.
-
-     <details><summary>Answer hint</summary>Simplicity now; structure comes when retrieval needs it. Filtering before ranking is the isolation rule.</details>
-
-  4. What stops prompt injection from reading another user's notes? Hint: the store call is made by code with `user_id` from config; the model never receives the call arguments.
-
-     <details><summary>Answer hint</summary>The model does not choose the store key. Even a fully hostile reply cannot change which user the code reads.</details>
+  1. Where is per-user isolation enforced, and how would you prove it? Hint: the store signature; a two-user test.
+  2. Why does a chat turn need the caller to keep the history? Hint: model calls are stateless; the notepad is data.
+  3. What does the newest-50 cap cost you? Hint: old lessons are dropped; decay scoring would keep the useful ones.
+  4. Why are rebalancing limits Decimal checks and not a prompt? Hint: a prompt can be ignored; a check cannot.
+</details>
 
 ---
 
 ## Phase 4: Earnings-call summariser (extra)
 
-Delivers: a grounded summary, with quote checks in code and one retry on bad JSON. Done when: `test_summariser.py` (4 tests) and `test_quotes.py` (3 tests) pass.
+Delivers: the summary node with typed figures (Lab 1A) and the quote grounding check. Done when: `test_summariser.py` passes for a good reply, a bad-then-good reply, bad twice, and a figure written as text (rejected); `test_quotes.py` passes.
 
-### Stage 4.1: Quote grounding
+### Stage 4.1: Quote grounding and typed figures
 
-1. **Goal:** `split_quotes` keeps a quote only if it appears in the transcript, ignoring whitespace differences, and returns the rejected ones.
-2. **Files the learner creates or edits:** `code/app/finance/quotes.py`, `code/tests/test_quotes.py`.
-3. **Reference:** `code/app/finance/quotes.py:4-19`, `code/tests/test_quotes.py:9-26`.
-4. **Concepts to look up:** `str.split`, `" ".join`, the `in` operator on strings, tuple return values, `list.append`.
+1. **Goal:** every quote in the summary is a substring of the transcript, and the figures are numbers in a named unit.
+2. **Files the learner creates or edits:** `app/finance/quotes.py`, `app/finance/schemas.py` (`CallFigures`, `CallSummary`), `tests/test_quotes.py`.
+3. **Reference:** `code/app/finance/quotes.py:4-19` (`_squash` 4, `split_quotes` 8); `code/app/finance/schemas.py:52-66` (`CallFigures` 52, `CallSummary` 61); `code/tests/test_quotes.py`.
+4. **Concepts to look up:** `" ".join(text.split())`, `Literal[...]`, `Decimal | None = None`, `Field(min_length=..., max_length=...)`.
 5. **Concept questions before coding:**
-   - Why normalise whitespace on both sides before the substring check?
-   - Why return `(kept, rejected)` instead of raising on the first bad quote?
-   - What does a plain substring check miss? (Think about `1,500` and `1500`.)
-
+   1. Why does `split_quotes` squash whitespace on both sides?
+   2. Why is EPS `None` and not `0` when the call does not state it?
    <details><summary>Answer key (tutor only)</summary>
-   Transcripts wrap lines and contain double spaces, so a literal check gives false rejects. The caller needs every rejected quote to warn about, so the function does not stop early. A substring check accepts only verbatim quotes. A paraphrase or a reformatted number is rejected, which is the intent: the summary may only quote the call.
+   1. Line breaks and double spaces in a transcript must not make a real quote fail.
+   2. Zero is a figure. `None` says "not stated", so the dashboard does not show a false EPS of zero.
    </details>
-
 6. **Pseudocode:**
-   1. `_squash(text)`: collapse all whitespace runs to single spaces.
-   2. `split_quotes(quotes, transcript)`: squash the transcript once. For each quote, squash it. If the squashed quote is non-empty and is a substring of the squashed transcript, keep the original quote; otherwise reject the original quote. Return both lists.
-
-7. **Learner writes:** `quotes.py` (both functions) and the three tests in `test_quotes.py` (exact kept, invented flagged, whitespace does not matter).
-
+   1. `_squash(text)`: collapse whitespace.
+   2. `split_quotes(quotes, transcript)`: squash the transcript once; keep a quote if its squashed form is non-empty and inside the transcript; return `(kept, rejected)`.
+   3. `CallFigures`: `revenue_usd_millions: Decimal`, `revenue_growth_yoy_pct: Decimal`, `eps_usd: Decimal | None = None`, `outlook: Literal[...]`.
+   4. `CallSummary`: `key_points` (3 to 5), `guidance`, `risks`, `quotes`, `figures: CallFigures`.
+7. **Learner writes:** `_squash`; `split_quotes`; `CallFigures`; the new field on `CallSummary`; `test_exact_quote_is_kept`, `test_invented_quote_is_flagged`, `test_extra_whitespace_does_not_matter`.
 8. **Review checklist (tutor):**
-   - The transcript is squashed once, outside the loop.
-   - An empty quote is not kept (`if needle and needle in haystack`).
-   - The kept and rejected lists hold the original text, not the squashed text.
-   - Quote order is preserved in both lists.
-   - No regex or fuzzy matching is used.
-
-9. **Common mistakes:**
-   - Squashing the quote but not the transcript. Spot a `in transcript` with no `_squash`. The whitespace test fails.
-   - Keeping an empty string as valid. Spot a missing `needle` check.
-   - Returning the squashed text in the kept list. Spot a value that differs from the input.
-
-10. **Verify:** from `code/`, run `python -m pytest tests/test_quotes.py -q`. It should show `3 passed`.
-
-11. **Known reference issues:** none.
-
+   - `split_quotes` never returns a quote it did not check.
+   - `rejected` keeps the original text, not the squashed text, so the warning shows what the model wrote.
+   - `CallFigures` has no default for the three numeric fields; only EPS is optional.
+   - Figures as text such as `"$1.5B"` fail validation.
+9. **Common mistakes:** a substring check without squashing (fails on a line break); `float` for the figures; an empty quote counted as kept.
+10. **Verify:** `pytest tests/test_quotes.py -q`. Pass: 3 passed.
+11. **Known reference issues:** the quote check is substring-only. A paraphrase that is not a quote is rejected even when it is right. That is intended; it is a stricter rule than a judge would apply.
 12. **Recall questions after the stage:**
-
-    <details><summary>Recall questions and answer points (tutor only)</summary>
-    1. Why does the check run in code and not in the prompt? Points: the model can ignore the prompt; code cannot.
-    2. What does the rejected list feed? Points: a warning per dropped quote (`summariser.py:19`).
-    3. Why does `1,500` not match `1500`? Points: the check is verbatim by design.
+    1. Why check quotes in code and not with a judge? *(Points: a substring test is exact and cheap; a judge can be wrong.)*
+    2. What does the figures contract stop? *(Points: text numbers and missing units.)*
+    3. Why is `revenue_growth_yoy_pct` 25 for +25 percent? *(Points: a named unit; the test and prompt say so.)*
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: exact; cheap; no model call.
+    2. Points: text numbers; unknown units.
+    3. Points: the unit is in the field name and the prompt.
     </details>
+13. **Done when:** the quote tests pass and the learner can explain the `None` for EPS.
 
-13. **Done when:** `test_quotes.py` shows `3 passed`.
+### Stage 4.2: The LLM call path and the summariser node
 
-### Stage 4.2: LLM call path and the summariser node
-
-1. **Goal:** one `ask_json` function validates JSON into Pydantic with one retry that includes the error text, and `summarise_call` drops ungrounded quotes with a warning.
-2. **Files the learner creates or edits:** `code/app/core/llm_calls.py`, `code/app/agents/summariser.py`, `code/app/finance/schemas.py` (add `CallSummary`), `code/tests/helpers.py` (add the reply constants and `scripted`), `code/tests/test_summariser.py`.
-3. **Reference:** `code/app/core/llm_calls.py:1-54` (`InvalidReply` at 15-16, `content_text` at 19-24, `ask_text` at 27-29, `_json_span` at 32-35, `ask_json` at 38-54), `code/app/agents/summariser.py:1-21`, `code/app/finance/schemas.py:39-43`, `code/tests/helpers.py:15-29` (SUMMARY_REPLY) and `:80-89` (`scripted`), `code/tests/test_summariser.py:11-36`.
-4. **Concepts to look up:** `langchain_core.runnables.Runnable.invoke`, `langchain_core.language_models.fake_chat_models.GenericFakeChatModel`, `re.search` with `re.DOTALL`, `pydantic.Field(min_length=, max_length=)`, `BaseModel.model_validate_json`, `model_copy(update=...)`, `ValueError` subclassing.
+1. **Goal:** the summariser asks for JSON, validates it, keeps the grounded quotes and reports the rest.
+2. **Files the learner creates or edits:** `app/agents/summariser.py`, `tests/test_summariser.py`.
+3. **Reference:** `code/app/agents/summariser.py:12-21`; `code/tests/test_summariser.py` (the four plus the figure test).
+4. **Concepts to look up:** `model_copy(update=...)`, `model_dump()`, `InvalidReply`.
 5. **Concept questions before coding:**
-   - Why does `ask_json` use the same function for tests and live runs?
-   - Why does the retry prompt include the parse error?
-   - What does `_json_span` protect against, and what does it not protect against?
-
+   1. What happens to a summary after two bad replies?
+   2. Why does the node return a warning and not raise?
    <details><summary>Answer key (tutor only)</summary>
-   ADR-001: one code path, so the fake model tests the same code as live. The error text tells the model what to fix; a blind retry often repeats the same mistake. `_json_span` strips code fences and chatter by keeping the outermost braces. It does not fix two JSON objects in one reply, or a truncated reply (the cut-off case is in Stage 7.2).
+   1. The summary is `{}` and a warning says why. The graph still ends, and the memo shows the gap.
+   2. A bad summary should lower quality, not stop a trade-call memo that does not depend on it.
    </details>
-
 6. **Pseudocode:**
-   1. `llm_calls.py`: `InvalidReply(ValueError)`. `content_text(reply)`: return the string content, or join the text parts of a list. `ask_text(llm, prompt)`: invoke, take the text, strip it.
-   2. `ask_json(llm, prompt, model, retries=1)`: loop `retries + 1` times. Each attempt calls `ask_text`, then `model.model_validate_json` on the span. On `ValueError`, store the error and build the next prompt as the original prompt plus the error text (first 300 characters) and a request for the object only. After the loop, raise `InvalidReply` naming the model.
-   3. `schemas.py`: add `CallSummary` with `key_points` (3 to 5 strings), `guidance`, `risks`, `quotes`.
-   4. `summariser.py`: `summarise_call(state, *, llm)`: call `ask_json` with `summary_prompt`. On `InvalidReply`, return `summary` as `{}` and a warning starting `summary skipped`. Otherwise `split_quotes` the quotes, make a warning per rejected quote, `model_copy` with the kept quotes, and return the dump and the warnings.
-   5. `helpers.py`: add `SUMMARY_REPLY` (a valid reply whose quotes appear in the transcript) and `scripted(*replies)` returning a `GenericFakeChatModel` over `AIMessage` items.
-   6. Tests: good reply, invented quote dropped with a warning, bad twice gives a warning, bad then good succeeds on retry.
-
-7. **Learner writes:** the four files in item 2. `CallSummary` is added to the existing `schemas.py`.
-
+   1. `ask_json(llm, summary_prompt(transcript, state["as_of"]), CallSummary)`.
+   2. On `InvalidReply`, return `{"summary": {}, "warnings": [...]}`.
+   3. `split_quotes` on the parsed quotes; warnings for each rejected one.
+   4. Return the summary with only the kept quotes, dumped to a dict.
+7. **Learner writes:** `summarise_call` and the six tests.
 8. **Review checklist (tutor):**
-   - `ask_json` makes at most `retries + 1` model calls. The default is two.
-   - The retry prompt includes the error text, not only the original prompt.
-   - `summarise_call` never raises. Every failure path returns a dict.
-   - Each rejected quote gets a warning starting `dropped quote not found in transcript`.
-   - `InvalidReply` subclasses `ValueError`, and the code catches `ValueError` (pydantic's `ValidationError` is a `ValueError`).
-   - `ask_text` strips whitespace from the reply.
-
-9. **Common mistakes:**
-   - Catching only `json.JSONDecodeError`. Spot the `except` clause. Pydantic validation errors are not that type.
-   - Retrying with the same prompt. Spot the retry loop reusing `prompt` instead of `attempt_prompt`.
-   - Mutating the Pydantic model instead of `model_copy`. Spot an attribute assignment on the summary.
-
-10. **Verify:** from `code/`, run `python -m pytest tests/test_summariser.py tests/test_quotes.py -q`. It should show `7 passed` (4 summariser and 3 quote tests).
-
-11. **Known reference issues:**
-    - `code/README.md:96` ("Verify on first install"): confirm that `GenericFakeChatModel` accepts `callbacks=`. The tests use the `scripted` helper with that argument from Stage 5.1 onward. Check it when the `recorder` path is first used.
-    - The fake model in `scripted` is consumed in order. Running out of replies raises a `StopIteration` inside the test. That is intended, and the helper docstring says so.
-
+   - The node reads `state["as_of"]` (required); it does not default the date.
+   - The warning text starts with `summary skipped` (the test checks it).
+   - `model_copy` is used, not a mutation of the parsed object.
+9. **Common mistakes:** reading `state["transcript"]` after a retry; raising on `InvalidReply`; forgetting to pass `as_of`.
+10. **Verify:** `pytest tests/test_summariser.py -q`. Pass: 5 passed.
+11. **Known reference issues:** the live model may not keep the figures contract on the first try. The retry covers one miss; the live eval checks the rate (DESIGN section 10).
 12. **Recall questions after the stage:**
-
-    <details><summary>Recall questions and answer points (tutor only)</summary>
-    1. Why does a failed summary not stop the graph? Points: DESIGN section 9; the memo shows the warning.
-    2. Why is the retry limited to one? Points: cost and latency per run (DESIGN section 11); the bound is 24 calls with retries.
-    3. Why does `summarise_call` return a dict and not the Pydantic object? Points: LangGraph state stays plain data (`state.py` comment).
+    1. How many model calls can one summary make? *(Points: two; one retry.)*
+    2. What does the memo show when the summary is skipped? *(Points: the Warnings section.)*
+    3. Why is the as-of date an input and not a constant? *(Points: the caller decides the window; tests pass a fixed date.)*
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: at most two.
+    2. Points: the warning, not a silent gap.
+    3. Points: reproducible tests and a caller-chosen window.
     </details>
+13. **Done when:** the five summariser tests pass and the learner can trace one dropped quote into the warnings list.
 
-13. **Done when:** the seven named tests pass and the learner can explain the two retry paths in `ask_json`.
+<details><summary>Phase 4 end: Evidence Ledger and interview questions (tutor only)</summary>
 
-**Phase 4 end**
-
-- **Evidence Ledger prompt:** under *Ran & Passed*, `7 passed`. Under *Read statically*: `_json_span`'s limits. Under *Untested*: whether a live model keeps to the JSON shape (the first live run tests this).
+- **Evidence Ledger prompt:** under *Ran & Passed*: `test_quotes.py` (3) and `test_summariser.py` (5). Under *Read statically*: the prompt's figures contract. Under *Untested*: whether a live model keeps the figures typed and the quotes exact.
 - **Four senior interview questions:**
-
-  1. How do you prove a quote is not invented, and where does the check run? Hint: a code substring check after the model; not the prompt.
-
-     <details><summary>Answer hint</summary>After the reply, in `split_quotes`. The prompt only asks; the code enforces.</details>
-
-  2. Why is a retry with the error text better than a blind retry, and what does it cost? Hint: the model learns the error; one extra call per failure, bounded.
-
-     <details><summary>Answer hint</summary>Higher success rate at a bounded cost: at most one extra summary call per run.</details>
-
-  3. What is the risk of a `max_tokens` value that is too small for a JSON reply? Hint: truncated JSON fails validation; DESIGN section 11 expects about 0.6k output tokens for the summary.
-
-     <details><summary>Answer hint</summary>The summary is skipped with a warning. See the known issue in Stage 7.2.</details>
-
-  4. Why is the summary stored as a dict and not as the Pydantic object? Hint: LangGraph state stays plain serialisable data.
-
-     <details><summary>Answer hint</summary>State must serialise cleanly for tracing and checkpoints; Pydantic objects are converted at the node boundary.</details>
+  1. How do you stop an invented quote reaching a fund manager? Hint: a substring check after the reply; drop and warn.
+  2. Why type the figures and not only the text? Hint: a dashboard reads numbers; text needs parsing and guessing.
+  3. The model cannot state EPS. What should the output say? Hint: null, not zero; the field says "not stated".
+  4. Retry once or retry until valid? Hint: unbounded retries are unbounded cost; one retry with the error is the trade-off.
+</details>
 
 ---
 
 ## Phase 5: Evaluator-optimizer news loop (extra)
 
-Delivers: a writer, a rubric evaluator and a bounded revise loop. Done when: `test_news_loop.py` (5 tests) passes. The graph-level news test runs after Stage 6.3.
+Delivers: the desk's news rules in code, the writer, the evaluator and the revise loop with its three-round bound. Done when: `test_news_rules.py` passes; the loop tests pass; a stale bullet never reaches the evaluator.
 
-### Stage 5.1: Writer, evaluator and their schemas
+### Stage 5.1: News rules and the writer and evaluator schemas
 
-1. **Goal:** `write_news` drafts bullets and counts rounds, and `evaluate_news` scores a draft. An invalid writer reply fails without a call to the evaluator.
-2. **Files the learner creates or edits:** `code/app/agents/news_loop.py` (`NO_DRAFT`, `write_news`, `_failed`, `evaluate_news`), `code/app/finance/schemas.py` (add `NewsDraft`, `RubricVerdict`), `code/tests/helpers.py` (add `DRAFT_REPLY`, `PASS_REPLY`, `FAIL_REPLY`, and `PromptRecorder` with `raise_error = True`), `code/tests/test_news_loop.py` (`base_state` and the two invalid tests).
-3. **Reference:** `code/app/agents/news_loop.py:12-53`, `code/app/finance/schemas.py:46-59`, `code/tests/helpers.py:30-43` and `:61-77`, `code/tests/test_news_loop.py:9-17`, `:51-57`, `:60-68`.
-4. **Concepts to look up:** partial state updates (returning only the changed keys), `RubricVerdict.passed` as a `@property`, the placeholder pattern, `langchain_core.callbacks.BaseCallbackHandler` and its `raise_error` attribute, `on_chat_model_start`.
+1. **Goal:** a bullet passes only if it cites an in-window item from an allowed source; the writer and evaluator reply in typed JSON.
+2. **Files the learner creates or edits:** `app/finance/news_rules.py`, `app/finance/schemas.py` (`NewsDraft`, `RubricVerdict`), `tests/test_news_rules.py`.
+3. **Reference:** `code/app/finance/news_rules.py:13-40` (`ALLOWED_SOURCES` 13, `WINDOW_DAYS` 14, `CITATION` 15, `check_news_draft` 18); `code/app/finance/schemas.py:69-83` (`NewsDraft` 69, `RubricVerdict` 73); `code/tests/test_news_rules.py`.
+4. **Concepts to look up:** `datetime.date`, `datetime.timedelta`, `re.findall` with a group, `frozenset`, `@property`.
 5. **Concept questions before coding:**
-   - Why does a LangGraph node return only the keys it changed?
-   - Why is an unparsed writer reply replaced by a placeholder, and why must the placeholder never pass?
-   - Why is `passed` all three checks, and not a score?
-
+   1. Why are the window and the allow-list checked before the LLM judge?
+   2. Why is `passed` a property and not a stored field?
    <details><summary>Answer key (tutor only)</summary>
-   A partial update merges into the state, so untouched keys stay as they were. The placeholder keeps the loop going with a readable message, and `evaluate_news` fails it without a model call, so no model call is wasted judging nothing. A single boolean check per rubric line is auditable; a score hides which check failed.
+   1. The rules are mechanical and free to check. A judge costs a call and can miss a stale date.
+   2. A stored flag can drift from the three booleans; the property cannot.
    </details>
-
 6. **Pseudocode:**
-   1. `NO_DRAFT` is a constant string. `MAX_NEWS_ROUNDS = 3` is a module constant.
-   2. `write_news(state, *, llm)`: round number is the stored count plus one. Previous bullets come from the state. Build the writer prompt from the news, the formatted ratios, the previous bullets and the feedback. Call `ask_json` with `NewsDraft`. On `InvalidReply`, use `[NO_DRAFT]`. Return the draft and the new round count.
-   3. `_failed(feedback)`: a `RubricVerdict` with all three checks false.
-   4. `evaluate_news(state, *, llm)`: if the draft is the placeholder, use `_failed`, with no model call. Otherwise build the evaluator prompt and call `ask_json` with `RubricVerdict`; on `InvalidReply`, use `_failed`. Return `news_passed` and `news_feedback`. If the verdict failed and the round equals the maximum, add the warning `news digest not verified after 3 rounds; last draft kept`.
-   5. `NewsDraft` (bullets, 1 to 5 strings). `RubricVerdict` (three booleans, `feedback` with a default of empty, and `passed` as the AND of the three).
-   6. `helpers.py`: add the three reply constants. Add `PromptRecorder` as a `BaseCallbackHandler` that records each chat-model prompt and has `raise_error = True`. Add `count_prefix(prefix)`.
-
-7. **Learner writes:** the functions in `news_loop.py`, the two schemas, the helper constants and recorder, the `base_state` helper and the two invalid tests.
-
+   1. `start = as_of - WINDOW_DAYS days`.
+   2. For each bullet: find the `[N#]` ids; no id is a problem; an unknown id is a problem; a date outside `start..as_of` is a problem; a source outside the allow-list is a problem.
+   3. Return the list of messages (empty means pass).
+   4. `RubricVerdict.passed` is `accurate and covers_guidance and no_invented_numbers`.
+7. **Learner writes:** `check_news_draft`; `NewsDraft`; `RubricVerdict` with `passed`; the six tests.
 8. **Review checklist (tutor):**
-   - `write_news` increments the round by exactly one.
-   - The placeholder is checked by equality in `evaluate_news` before any model call.
-   - `passed` is the AND of three booleans and is a property, not a stored field.
-   - The warning text matches the one the test searches for: `not verified after 3 rounds`.
-   - `evaluate_news` returns only the keys it changes.
-   - `PromptRecorder` sets `raise_error = True`, so a bug in it fails the test.
-
-9. **Common mistakes:**
-   - Returning the whole state from a node. Spot a return of `state` with additions.
-   - Using `or` in `passed`, so one true check passes the draft. Spot `or` in the property.
-   - Calling the evaluator on the placeholder. Spot the evaluator prompt being built before the placeholder check.
-
-10. **Verify:** from `code/`, run `python -m pytest tests/test_news_loop.py -q -k invalid`. It should show `2 passed`.
-
-11. **Known reference issues:**
-    - `code/README.md:96`: confirm that `GenericFakeChatModel` accepts `callbacks=` and that `BaseCallbackHandler` honours `raise_error` (`code/tests/helpers.py`). If the recorder does not raise, a broken count could pass silently.
-    - `code/README.md:124-126` (Review pass): the placeholder path in `evaluate_news` was added in review and is untested by a live run. The test in this stage covers it offline.
-
+   - The window is inclusive at both ends.
+   - An id with no source is reported once per bullet.
+   - `allowed_sources` is a parameter with a default, so a test can pass a different list.
+   - `ALLOWED_SOURCES` says it stands in for "Reuters only" (ADR-005).
+9. **Common mistakes:** using `datetime.now()` (the window then depends on the day the test runs); checking the source before the id exists; a window that is one day short.
+10. **Verify:** `pytest tests/test_news_rules.py -q`. Pass: 6 passed.
+11. **Known reference issues:** the fixture source is fictional. The allow-list is a name check; a live feed needs a real source field.
 12. **Recall questions after the stage:**
-
-    <details><summary>Recall questions and answer points (tutor only)</summary>
-    1. What does a placeholder protect against? Points: a silent pass; a wasted evaluator call.
-    2. Why does `passed` need all three booleans? Points: each check is separately testable; a partial pass is not a pass.
-    3. Why use a recorder with `raise_error = True`? Points: a bug in test instrumentation must fail the test, not be logged and skipped.
+    1. Why does the test pass an explicit `AS_OF`? *(Points: a fixed date; the window does not move with the calendar.)*
+    2. What is the cost of a stale bullet that the code check catches? *(Points: no model call; one feedback line.)*
+    3. Why is the link not checked here? *(Points: `NewsItem.url` must be an https link at load time; the memo prints it.)*
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: reproducible.
+    2. Points: zero model cost; a clear reason.
+    3. Points: the schema enforces it; the memo shows it.
     </details>
+13. **Done when:** the learner can say which of the three desk rules each message corresponds to.
 
-13. **Done when:** `-k invalid` shows `2 passed` and the learner can explain the placeholder path without notes.
+### Stage 5.2: The loop, the round bound and the source check in the node
 
-### Stage 5.2: Loop routing and the round bound
-
-1. **Goal:** the loop returns to the writer only while the draft fails and rounds remain, and stops at round three with the last draft kept.
-2. **Files the learner creates or edits:** `code/app/agents/news_loop.py` (`route_after_eval`), `code/tests/test_news_loop.py` (`run_loop_like_the_graph`, the stop-at-three test, the early-pass test, the route test).
-3. **Reference:** `code/app/agents/news_loop.py:56-60`, `code/tests/test_news_loop.py:20-48`, `code/tests/test_news_loop.py:71-74`.
-4. **Concepts to look up:** `typing.Literal` as a return type, conditional edges (`add_conditional_edges`), `dict.get` with a default, a loop guard in a test.
+1. **Goal:** the writer and evaluator loop stops at pass or at three rounds; the code check runs before any evaluator call.
+2. **Files the learner creates or edits:** `app/agents/news_loop.py`, `tests/test_news_loop.py`.
+3. **Reference:** `code/app/agents/news_loop.py:17-18` (`MAX_NEWS_ROUNDS`, `NO_DRAFT`), `:21-34` (`write_news`), `:41-63` (`evaluate_news`), `:66-70` (`route_after_eval`); `code/tests/test_news_loop.py:33-88`.
+4. **Concepts to look up:** the walrus operator `:=`, `datetime.date.fromisoformat`, `state.get(..., 0)`, `Literal` return types.
 5. **Concept questions before coding:**
-   - Why does the route read `news_round` and not count loops itself?
-   - What goes wrong if the bound is `>` instead of `>=`?
-   - Why does the test helper have a guard?
-
+   1. Why does the round counter live in state and not in a loop variable inside the node?
+   2. What happens to the last draft when the loop gives up?
    <details><summary>Answer key (tutor only)</summary>
-   The round count is state, so the route and the test read the same number. With `>` the writer gets a fourth round. The guard makes a bug in the loop fail the test with a clear message instead of hanging the run.
+   1. Each node run is a separate call; the graph routes on state. A loop variable would be lost between nodes.
+   2. It is kept and a warning says it was not verified. The last draft is not always the best (a named trade-off).
    </details>
-
 6. **Pseudocode:**
-   1. `route_after_eval(state)`: if `news_passed` is true, or `news_round` is at least `MAX_NEWS_ROUNDS`, return `bull_analyst`. Otherwise return `write_news`.
-   2. Tests: the helper repeats writer then evaluator, checks the route after each pass, and stops with an assertion if it runs past the guard. The stop-at-three test checks the writer count is 3. The early-pass test checks the writer count is 1.
-
-7. **Learner writes:** `route_after_eval`, and the loop helper and the three loop tests in `test_news_loop.py`.
-
+   1. `write_news`: round = previous + 1; ask for the writer JSON with the previous bullets and the feedback; on `InvalidReply`, use the `NO_DRAFT` placeholder.
+   2. `evaluate_news`: if the placeholder, fail without a call; elif the code check returns problems, fail with the first three; else ask the evaluator for `RubricVerdict`.
+   3. Update `news_passed` and `news_feedback`; add the warning when it fails at round 3.
+   4. `route_after_eval`: back to the writer only if it failed and rounds remain; otherwise to the bull analyst.
+7. **Learner writes:** `write_news`; `evaluate_news`; `route_after_eval`; the loop tests (three rounds, early pass, invalid verdict, invalid writer reply, stale source).
 8. **Review checklist (tutor):**
-   - The bound uses `MAX_NEWS_ROUNDS`, not a literal 3.
-   - The route uses `>=`.
-   - The route uses `.get` with defaults, so a missing key does not crash.
-   - The helper has a finite guard (`MAX_NEWS_ROUNDS + 2`).
-   - The return type is `Literal["write_news", "bull_analyst"]`, matching the path list in `graph.py:114`.
-
-9. **Common mistakes:**
-   - `>` instead of `>=`. Spot the comparison: the writer count becomes 4.
-   - Hard-coding 3 in two places. Spot a literal in the route or the warning.
-   - Returning a misspelt node name. Spot a string that is not in the `add_conditional_edges` list.
-
-10. **Verify:** from `code/`, run `python -m pytest tests/test_news_loop.py -q`. It should show `5 passed`.
-
-11. **Known reference issues:** `code/app/graph.py:114` passes the path list to `add_conditional_edges`. The reference's Verify list says to confirm that the argument is accepted. Check it in Stage 6.3.
-
+   - The code check runs before `ask_json` for the evaluator.
+   - `route_after_eval` uses `>=` against `MAX_NEWS_ROUNDS` (three writer rounds in total).
+   - The warning text contains `not verified after 3 rounds`.
+   - `NO_DRAFT` never passes: the placeholder path fails the round.
+9. **Common mistakes:** an off-by-one in the round bound (four rounds); a loop with no bound; a stale bullet that calls the evaluator anyway.
+10. **Verify:** `pytest tests/test_news_loop.py -q`. Pass: 6 passed.
+11. **Known reference issues:** `route_after_eval` allows exactly three writer rounds. The page's loop allows five searches; DESIGN D13 keeps three on purpose.
 12. **Recall questions after the stage:**
-
-    <details><summary>Recall questions and answer points (tutor only)</summary>
-    1. Where does the loop stop, and what is kept? Points: at round three, with the last draft and a warning.
-    2. Why is the routing function separate from the node? Points: a pure function is easy to test; the graph wires it.
-    3. What does the test guard protect against? Points: a hang or an endless loop in a test run.
+    1. How many writer calls happen if the evaluator always fails? *(Points: three.)*
+    2. Why does a failed source check not count as an evaluator call? *(Points: the evaluator is not called; the cost is one writer call.)*
+    3. What would you change to keep the best draft instead of the last? *(Points: store each round's score; keep the highest; name the trade-off.)*
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: three; the bound is in the route and tested.
+    2. Points: the code check is free; the round still fails.
+    3. Points: score per round in state; pick the best; cost is state size.
     </details>
+13. **Done when:** the three-round test passes and the learner can explain why the placeholder never passes.
 
-13. **Done when:** `test_news_loop.py` shows `5 passed`.
+<details><summary>Phase 5 end: Evidence Ledger and interview questions (tutor only)</summary>
 
-**Phase 5 end**
-
-- **Evidence Ledger prompt:** under *Ran & Passed*, `5 passed`. Under *Read statically*: the placeholder path in `evaluate_news`. Under *Untested*: the graph-level test that the loop writes exactly three drafts (after Stage 6.3), and whether a live evaluator ever passes.
+- **Evidence Ledger prompt:** under *Ran & Passed*: `test_news_rules.py` (6) and `test_news_loop.py` (6). Under *Read statically*: the window arithmetic. Under *Untested*: whether a live evaluator ever passes and whether it misses a wrong claim that cites a real item.
 - **Four senior interview questions:**
-
-  1. How do you stop an evaluator-optimizer loop from running forever, and what do you return when it never passes? Hint: a round counter in state, a hard limit, and a warning path with the last draft kept (DESIGN section 13, question 2).
-
-     <details><summary>Answer hint</summary>Counter in state, `>=` bound, warning, last draft kept. Name the trade-off: the last draft is not always the best.</details>
-
-  2. Why does the verdict pass only when all three checks are true? Hint: each check is testable on its own; a score hides the failing check.
-
-     <details><summary>Answer hint</summary>An AND of named checks gives an auditable reason for every failure.</details>
-
-  3. Why keep the last draft and not the best one? Hint: the code does not store a score per round.
-
-     <details><summary>Answer hint</summary>Simplicity. A better design stores each round's verdict and keeps the best scoring draft; name that as the next step.</details>
-
-  4. What happens if the evaluator model is wrong? Hint: an invalid reply fails the round; a lenient judge still passes bad drafts; number checks belong in code (DESIGN section 10 live rows).
-
-     <details><summary>Answer hint</summary>The rubric is only as good as the judge. Measure it in a live eval against labelled drafts.</details>
+  1. Why check sources in code before the judge? Hint: the rules are mechanical; the judge costs money and can miss a date.
+  2. How do you stop an evaluator-optimizer loop forever? Hint: a round counter in state, a hard limit, and a warning path.
+  3. The loop gives up. What does the reader see? Hint: the last draft with a warning, not a silent pass.
+  4. Can a judge catch a claim that is not in the news? Hint: sometimes; measure it on labelled drafts (live eval).
+</details>
 
 ---
 
-## Phase 6: Three-agent trade call (extra)
+## Phase 6: Three-agent trade call and watchlist (extra)
 
-Delivers: Python thresholds for the stance, the ratio lookup loop with a step limit, and the bull, bear and PM nodes, plus the full graph wiring. Done when: `test_decision.py` (9 tests), `test_ratio_lookup.py` (4 tests), `test_trade_call.py` (3 tests) and `test_graph.py` (4 tests) pass.
+Delivers: the Python threshold stance and the three-line watchlist, the ratio lookup loop, the bull, bear and PM nodes, and the PM output guardrail. Done when: all eight threshold cases pass, the watchlist test passes, `test_trade_call.py` passes, and the ratio loop tests pass.
 
-### Stage 6.1: Threshold table and stance rules
+### Stage 6.1: Threshold table, stance and watchlist
 
-1. **Goal:** `stance_from_ratios` returns BUY, HOLD or SELL from the latest-year ratios, and all eight fixture cases pass, including each boundary.
-2. **Files the learner creates or edits:** `code/app/finance/decision.py`, `code/tests/test_decision.py`, `code/tests/fixtures/stance_cases.json` (copy from Phase 0 if not already there).
-3. **Reference:** `code/app/finance/decision.py:7-38` (THRESHOLDS at 7-14, the function at 17-38, SELL checks at 25-30, BUY checks at 31-37), `code/tests/test_decision.py:13-24`, `code/tests/fixtures/stance_cases.json:2-9`, `docs/adr/ADR-003-stance-from-python-thresholds.md:13-14`.
-4. **Concepts to look up:** `Decimal` comparison operators, `dict[str, Decimal]`, `typing.Literal` (imported `Stance` from `schemas.py`), `pytest.mark.parametrize` with `ids=`.
+1. **Goal:** the stance and the watchlist come from Python and never from the model.
+2. **Files the learner creates or edits:** `app/finance/decision.py`, `tests/test_decision.py`.
+3. **Reference:** `code/app/finance/decision.py:7-14` (`THRESHOLDS`), `:17-38` (`stance_from_ratios`), `:41-53` (`watchlist`); `code/docs/adr/ADR-003-stance-from-python-thresholds.md`; `code/tests/test_decision.py`.
+4. **Concepts to look up:** `dict[str, Decimal]`, `Literal` type alias, `Decimal` comparison operators, boundary tests.
 5. **Concept questions before coding:**
-   - Which tests are strict and which are inclusive, and why?
-   - Why check SELL before BUY?
-   - Why is a threshold table data and not a prompt?
-
+   1. Why is the SELL test strict and the BUY test inclusive?
+   2. Why does the watchlist use the threshold table and not a separate list?
    <details><summary>Answer key (tutor only)</summary>
-   Sell tests are strict: a value exactly on a sell line is not a sell. Buy tests are inclusive: exactly on a buy line is a buy (DESIGN section 9). SELL comes first so a company that trips a red flag is never called BUY. A table is auditable and testable; a prompt is neither.
+   1. A value exactly on a sell line is a hold (the company is not yet in trouble); a value on the buy line qualifies. Name the rule and test both edges.
+   2. One table; the watchlist cannot drift from the stance.
    </details>
-
 6. **Pseudocode:**
-   1. `THRESHOLDS`: a dict of `Decimal` values named `roe_buy_min`, `gross_margin_buy_min`, `debt_to_equity_buy_max`, `current_ratio_buy_min`, `debt_to_equity_sell_above`, `current_ratio_sell_below`.
-   2. `stance_from_ratios(ratios)`: if ROE is below zero, or debt to equity is above the sell line, or the current ratio is below the sell line, return `SELL`.
-   3. If ROE is at least its buy minimum, and gross margin is at least its minimum, and debt to equity is at most its maximum, and the current ratio is at least its minimum, return `BUY`.
-   4. Otherwise return `HOLD`.
-   5. Tests: parametrise over the cases with their names as ids, and add one test that the fixture company's FY2025 ratios give `HOLD`.
-
-7. **Learner writes:** `decision.py` and `test_decision.py`. Copy `stance_cases.json` if it is not there yet.
-
+   1. `stance_from_ratios(r)`: SELL if ROE is below 0, or D/E above 1.5, or current ratio below 1.0; BUY if all four buy tests hold (inclusive); else HOLD.
+   2. `watchlist(r)`: three strings, one each for current ratio, D/E and ROE, each with the current value and the line that changes the stance.
+7. **Learner writes:** the table; `stance_from_ratios`; `watchlist`; the parametrised threshold test; the watchlist test.
 8. **Review checklist (tutor):**
-   - Sell checks use `<` and `>`. Buy checks use `>=` and `<=`.
-   - The sell block comes before the buy block.
-   - Every threshold is a `Decimal` built from a string. Spot a float or a bare number.
-   - The function takes `dict[str, Decimal]` and does not read the model's text.
-   - All eight parametrised cases plus the fixture test are present (nine tests).
-
-9. **Common mistakes:**
-   - Using `>` in a buy check. Spot the boundary case `boundary_buy_all_exact` failing.
-   - Comparing a `Decimal` with a string. Spot `ratios["roe"] < "0"`, which raises `TypeError`.
-   - Putting the buy block first. Spot a company that trips both gates being called BUY.
-
-10. **Verify:** from `code/`, run `python -m pytest tests/test_decision.py -q`. It should show `9 passed`.
-
-11. **Known reference issues:** ADR-003 and DESIGN D9 are consistent with the code. The Review pass note (`code/README.md:130`) says the ADR was corrected to state the rules; no further change is needed.
-
+   - Red flags are checked first (SELL before BUY).
+   - Each boundary case in `stance_cases.json` has its expected side.
+   - `watchlist` formats the Decimal values and never a float.
+   - The test asserts the three lines' prefixes, so a format change breaks the test on purpose.
+9. **Common mistakes:** `>` where `>=` is meant; checking BUY before SELL; a watchlist that repeats a threshold and forgets the current value.
+10. **Verify:** `pytest tests/test_decision.py -q`. Pass: 8 threshold cases and the watchlist test.
+11. **Known reference issues:** the SELL line for ROE is "below 0" in the watchlist text but the table has no ROE SELL threshold entry. The code tests `ratios["roe"] < 0`. Keep the text and the code aligned if either changes.
 12. **Recall questions after the stage:**
-
-    <details><summary>Recall questions and answer points (tutor only)</summary>
-    1. What is the stance for a debt to equity of exactly 1.5? Points: HOLD; the sell test is strict.
-    2. Why does the stance ignore the bull and bear text? Points: the stance comes from numbers only (ADR-003).
-    3. What does the fixture company's FY2025 stance tell you? Points: HOLD, because the current ratio 1.1 is below the 1.2 buy bar.
+    1. Why does the FY2025 fixture come out HOLD? *(Points: current ratio 1.1 is below the 1.2 buy line; the sell line is 1.0.)*
+    2. Why is the watchlist built in Python? *(Points: the tripwires must match the rules; the model would invent them.)*
+    3. What changes if the buy threshold for ROE moves to 0.12? *(Points: the stance table and the watchlist text change together; the boundary tests must be updated.)*
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: below the buy line; above the sell line.
+    2. Points: one source of truth.
+    3. Points: edit the table; update the boundary cases and the expected text.
     </details>
+13. **Done when:** the learner can state the stance for the FY2025 fixture and the reason in one sentence.
 
-13. **Done when:** `test_decision.py` shows `9 passed`.
+### Stage 6.2: The ratio lookup loop
 
-### Stage 6.2: Ratio lookup loop
-
-1. **Goal:** the model asks for one ratio at a time as JSON, Python runs the retriever, the loop stops on `finish` or after three steps, and an unknown ratio becomes an observation.
-2. **Files the learner creates or edits:** `code/app/agents/ratio_lookup.py`, `code/app/finance/schemas.py` (add `ToolAction`), `code/tests/test_ratio_lookup.py`.
-3. **Reference:** `code/app/agents/ratio_lookup.py:16-39`, `code/app/finance/schemas.py:62-67`, `code/app/finance/prompts.py:59-70` (Phase 1), `code/tests/test_ratio_lookup.py:10-46`, `code/tests/helpers.py:13-14` (the `LOOKUP_REPLY` and `FINISH_REPLY` constants).
-4. **Concepts to look up:** `for _ in range(MAX_TOOL_STEPS)`, `BaseTool.invoke` with a dict, `KeyError.args[0]`, `Literal["get_ratio", "finish"]`, `ask_json` reuse.
+1. **Goal:** the model asks for one ratio and year at a time; Python returns the value; at most three steps; bad inputs become observations.
+2. **Files the learner creates or edits:** `app/agents/ratio_lookup.py`, `tests/test_ratio_lookup.py`.
+3. **Reference:** `code/app/agents/ratio_lookup.py:16` (`MAX_TOOL_STEPS`), `:19-30` (`ratio_lookups`), `:33-39` (`_run_tool`); `code/app/finance/prompts.py:64-76` (`ratio_step_prompt`); `code/tests/test_ratio_lookup.py`.
+4. **Concepts to look up:** `for _ in range(N)`, `tool.invoke({...})`, `except (KeyError, ValueError)`, `exc.args[0]`.
 5. **Concept questions before coding:**
-   - Why does the model never pick a value?
-   - Why does a bad name become an observation and not a crash?
-   - What counts as a step: the lookup, the finish, or both?
-
+   1. Why is the `finish` action checked before the step limit?
+   2. Why does an unknown ratio become an observation and not an error?
    <details><summary>Answer key (tutor only)</summary>
-   The model names a ratio and a year, and Python returns the value (ADR-001, D11). A bad name is information the model can use to correct itself; a crash ends the run. Every call to the model counts, including the finish call. The cap is on model calls, so the loop costs at most three calls.
+   1. A finish on the last allowed step should return the lookups so far without a warning.
+   2. The model can read the message and correct itself on the next step; an exception would end the run.
    </details>
-
 6. **Pseudocode:**
-   1. `ratio_lookups(state, *, llm)`: build the tool from `state["ratios"]`. Set `observations` to an empty list.
-   2. Loop `MAX_TOOL_STEPS` times: call `ask_json` with `ToolAction` and `ratio_step_prompt(ratios, observations)`. On `InvalidReply`, return the lookups so far and a warning starting `ratio lookups stopped`.
-   3. If the action is `finish`, return the lookups so far.
-   4. Otherwise run the tool with a dict of `name` and `year`, and append its observation.
-   5. After the loop, return the lookups and the warning `ratio lookups stopped after 3 steps`.
-   6. `_run_tool(tool, action)`: call the tool. On `KeyError`, return `error: <message>`. On success, return `<name> <year> = <value>`.
-
-7. **Learner writes:** the `ToolAction` schema, `ratio_lookups` and `_run_tool`, and the four tests.
-
+   1. Build the tool bound to `state["ratios"]`.
+   2. Loop up to `MAX_TOOL_STEPS`: ask for a `ToolAction` with the observations so far.
+   3. On `InvalidReply`, return the lookups with a warning.
+   4. On `finish`, return the lookups.
+   5. Otherwise run the tool; catch `KeyError` and `ValueError`; append `name year = value` or `error: ...`.
+   6. After the loop, return the lookups with the step-limit warning.
+7. **Learner writes:** `ratio_lookups`; `_run_tool`; the four tests (one lookup then finish, unknown ratio, step limit, invalid reply), plus the malformed-year test.
 8. **Review checklist (tutor):**
-   - The tool is built from `state["ratios"]`, not from the model's reply.
-   - The loop uses `MAX_TOOL_STEPS`, not a literal.
-   - The step-limit path returns a warning with the exact text the test expects.
-   - `_run_tool` catches `KeyError` only.
-   - The observation format is `name year = value`, with a space on each side of `=`.
-   - `tool.invoke` receives a dict with `name` and `year`.
-
-9. **Common mistakes:**
-   - Returning from the step-limit path with no warning. Spot the final `return` missing `warnings`.
-   - Catching `Exception` in `_run_tool`. Spot a broad except that hides the retriever's real errors.
-   - Calling `tool.invoke(name, year)` with positional arguments. Spot it.
-
-10. **Verify:** from `code/`, run `python -m pytest tests/test_ratio_lookup.py -q`. It should show `4 passed`.
-
-11. **Known reference issues:**
-    - `code/README.md:99` (Verify on first install): `tool.invoke` must re-raise `KeyError` unchanged. If it wraps the error, `_run_tool` never sees it, and the unknown-ratio test fails with a different exception.
-    - `code/README.md:124-126` (Review pass): this loop was added in review, and the model call count changed from 6 to 8 in the happy path. It is untested on a live model.
-
+   - The model's arguments are only `name` and `year`.
+   - `_run_tool` catches both `KeyError` and `ValueError`.
+   - The step-limit warning text is exactly `ratio lookups stopped after 3 steps`.
+   - The prompt never contains a value (test `test_ratio_step_prompt_lists_names_and_years_but_no_values`).
+9. **Common mistakes:** a loop that counts `finish` as a step; an exception from the tool that stops the graph; a tool whose closure is rebuilt with the wrong ratios.
+10. **Verify:** `pytest tests/test_ratio_lookup.py -q`. Pass: 5 passed.
+11. **Known reference issues:** `tool.invoke` must re-raise `KeyError` and `ValueError` unchanged. Confirm on the first install (code README "Verify on first install").
 12. **Recall questions after the stage:**
-
-    <details><summary>Recall questions and answer points (tutor only)</summary>
-    1. Why is an unknown year an observation and not a crash? Points: the model can correct it on the next step.
-    2. What does the step limit bound, and what is its cost? Points: model calls per run; three at most.
-    3. Why does the observation text include the value? Points: the model sees the result it asked for; the value still comes from the tool.
+    1. What is the most steps this loop can make? *(Points: three model calls, each possibly a tool call.)*
+    2. Who picks the number the analysts see? *(Points: the retriever; the model picks only the name and year.)*
+    3. What does the analyst see when the loop stops on the limit? *(Points: the lookups so far and the warning in the memo.)*
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: three; the bound is tested.
+    2. Points: code.
+    3. Points: partial lookups, labelled.
     </details>
+13. **Done when:** the lookup tests pass and the learner can explain why the model never supplies a value.
 
-13. **Done when:** `test_ratio_lookup.py` shows `4 passed`.
+### Stage 6.3: Bull, bear and PM nodes, the output guardrail, and the graph wiring
 
-### Stage 6.3: Bull, bear and PM nodes, and graph wiring
-
-1. **Goal:** the bull and bear analysts write text, the PM sets the stance from Python and writes the rationale, and `build_graph` wires every node and edge, so the graph tests can run.
-2. **Files the learner creates or edits:** `code/app/agents/trade_call.py`, `code/app/finance/schemas.py` (add `PMNotes` and `TradeCall`), `code/app/graph.py` (add the agent imports and `build_graph`), `code/tests/test_trade_call.py`. Then run `code/tests/test_graph.py`.
-3. **Reference:** `code/app/agents/trade_call.py:13-46`, `code/app/finance/schemas.py:70-80`, `code/app/graph.py:63-119` (`build_graph`, inner nodes at 70-95, nodes at 97-106, edges at 108-118), `code/tests/test_trade_call.py:9-38`, `code/tests/test_graph.py:26-87`, `code/tests/helpers.py:56-58` (`happy_path_replies`).
-4. **Concepts to look up:** `StateGraph`, `add_node`, `add_edge`, `add_conditional_edges` (with a path list), `START`, `END`, `compile()`, `TradeCall.model_dump()`, keyword-only arguments in `build_graph(*, llm, market, store, data_dir)`.
+1. **Goal:** the analysts write text; the PM writes the rationale; numbers the PM invents become a warning; the graph runs in order.
+2. **Files the learner creates or edits:** `app/agents/trade_call.py`, `app/graph.py` (`build_graph`), `tests/test_trade_call.py`, `tests/test_graph.py` (the happy path, later).
+3. **Reference:** `code/app/agents/trade_call.py:17-31` (`_facts` 17, `bull_analyst` 26, `bear_analyst` 30), `:34-61` (`portfolio_manager`); `code/app/finance/guards.py:34-37` (`unsupported_numbers`); `code/app/graph.py:75-136` (`build_graph`, the edges at 111-134).
+4. **Concepts to look up:** `StateGraph.add_node`, `add_edge`, `add_conditional_edges`, `END`, `START`, `model_dump()`.
 5. **Concept questions before coding:**
-   - How does the PM's stance get into `TradeCall` without coming from the model?
-   - Why does `build_graph` wrap each node in a named inner function and not a lambda?
-   - What does the conditional edge's path list protect against?
-
+   1. Why does the PM's output guardrail not change the stance?
+   2. Why are the nodes named functions and not lambdas?
    <details><summary>Answer key (tutor only)</summary>
-   `PMNotes` has no `stance` field, and the code passes `stance=` from `stance_from_ratios` explicitly. Named functions give a traceback that names the failing step (`graph.py:68-95`). The path list tells LangGraph every target a route can return, so a typo fails at build time.
+   1. The stance is code. The guardrail reports the words; it does not decide the call.
+   2. A traceback names the step that failed.
    </details>
-
 6. **Pseudocode:**
-   1. `_facts(state)`: one text block with the formatted ratios, the lookups, the summary, and the news bullets.
-   2. `bull_analyst` and `bear_analyst`: `ask_text` with `analyst_prompt("bull" or "bear", facts)`. Return the case as a partial update.
-   3. `portfolio_manager(state, *, llm)`: take the latest year, convert its ratios to `Decimal`, call `stance_from_ratios`. Build `pm_prompt` with the stance, the formatted ratios, both cases and the recalled notes. Call `ask_json` with `PMNotes`. On success, build `TradeCall` with the Python stance and the model's rationale and key risk. On `InvalidReply`, build `TradeCall` with the stance, a placeholder rationale, and a warning starting `PM rationale skipped`.
-   4. `build_graph(*, llm, market, store, data_dir)`: define inner named functions that call each node with its dependencies. Add the ten nodes by name. Add the straight edges from `START` through load, compute, lookups, summary, news, then the conditional edge from news with the path list `["write_news", "bull_analyst"]`. Then bull, bear, PM, memory, `END`. Return `compile()`.
-
-7. **Learner writes:** `PMNotes` and `TradeCall` in `schemas.py`, the three agent functions, `build_graph` in `graph.py` with the agent imports, and the three trade-call tests. Then run the graph tests.
-
+   1. `portfolio_manager`: take the latest year; compute the stance and the watchlist in Python; ask for `PMNotes`; on `InvalidReply`, return a `TradeCall` with the stance and a warning.
+   2. Build the facts text from the ratios, the bull case and the bear case; `unsupported_numbers` on the PM's two fields.
+   3. Return the `TradeCall` dict; add a warning if any number is unsupported.
+   4. `build_graph`: add nodes in order; add edges; the conditional edge after the news evaluation sends the flow back to the writer or on to the bull analyst.
+7. **Learner writes:** the three analyst and PM functions; the edges in `build_graph`; `test_python_stance_overrides_the_stance_the_model_names`, `test_a_number_the_pm_invents_is_reported_as_a_warning`, `test_watchlist_comes_from_python_and_has_three_items`.
 8. **Review checklist (tutor):**
-   - `TradeCall` takes its stance from `stance_from_ratios`, and no code path copies a stance from the model's JSON.
-   - `PMNotes` has no `stance` field, and the code never builds `TradeCall(**raw_json)`.
-   - The edges match DESIGN section 5: start, load, compute, lookups, summary, news, conditional news loop, bull, bear, PM, memory, end.
-   - Each node is a named function. Spot a `lambda`.
-   - The conditional edge's path list is `["write_news", "bull_analyst"]`.
-   - `build_graph` returns the compiled graph and takes keyword-only arguments.
-
-9. **Common mistakes:**
-   - `TradeCall(**notes_json)`, so the model's stance overrides Python. Spot the unpacking of model output.
-   - Forgetting the edge from bear to PM, so the PM node never runs. Spot the missing `add_edge`.
-   - Writing the PM's ratios in the wrong year (the first year, not the latest). Spot `min(...)` or a fixed year label.
-
-10. **Verify:** from `code/`, run `python -m pytest tests/test_trade_call.py tests/test_graph.py -q`. It should show `7 passed`. This is the first run of the four graph tests, including the episodic isolation test deferred from Phase 3. Then run `python -m pytest -q` for the whole offline suite. The `test_market.py` load-company test is still to come (Stage 7.1), so expect that file to be incomplete.
-
-11. **Known reference issues:**
-    - `code/README.md:100` (Verify on first install): `langgraph.graph` exports `START`, `END` and `StateGraph`, and `add_conditional_edges` takes a path list. Check these at first import.
-    - `code/tests/test_graph.py:79-87`: the missing-user test assumes LangGraph re-raises the `ValueError` unchanged. Check it on the first run.
-    - `code/tests/test_graph.py:50-66` (news loop in the graph): the test expects exactly three writer calls. The reference's happy-path count went from 6 to 8 calls in review (`code/README.md:124`). If the count is off, check the route before the recorder.
-
+   - `stance` and `watchlist` come from Python before the model is called.
+   - `unsupported_numbers` runs on the PM's words and the facts, not on the stance.
+   - Every node is a named function in `build_graph`.
+   - The edges match DESIGN section 5, including the news loop's conditional edge.
+9. **Common mistakes:** taking the stance from `PMNotes`; a PM prompt without the fixed stance; an edge that skips the news loop.
+10. **Verify:** `pytest tests/test_trade_call.py -q`. Pass: 5 passed (the three original and the two new).
+11. **Known reference issues:** `build_graph` returns a compiled graph; the batch run is tested end to end only in Phase 7 (`test_graph.py`).
 12. **Recall questions after the stage:**
-
-    <details><summary>Recall questions and answer points (tutor only)</summary>
-    1. How do you prove the PM cannot change the stance? Points: `test_python_stance_overrides_the_stance_the_model_names` gives the model a SELL reply, and the output is HOLD.
-    2. Why does the trade call's graph run the bull before the bear? Points: a simple order in Part 1; parallel fan-out is a stretch phase (DESIGN section 5 note).
-    3. What would a missing edge look like in a test? Points: a node that never runs, so the assertion on the recorder count fails.
+    1. What does the PM's rationale control? *(Points: the words only.)*
+    2. What does the output guardrail check? *(Points: numbers the facts do not contain; not the meaning.)*
+    3. Which node runs after the PM in Phase 7? *(Points: `write_journal`, then `write_memory`.)*
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: words only; the stance is fixed.
+    2. Points: numbers; meaning is a live eval.
+    3. Points: the journal, then the memory write.
     </details>
+13. **Done when:** the trade-call tests pass and the learner can draw the graph from memory with the news loop's edge.
 
-13. **Done when:** `test_trade_call.py` and `test_graph.py` show `7 passed` together, and the learner can trace the graph edges from memory.
+<details><summary>Phase 6 end: Evidence Ledger and interview questions (tutor only)</summary>
 
-**Phase 6 end**
-
-- **Evidence Ledger prompt:** under *Ran & Passed*: `9 passed`, `4 passed`, `7 passed`. Under *Read statically*: the graph edges against DESIGN section 5. Under *Untested*: whether the live model's rationale quotes the numbers correctly (DESIGN section 10, live row).
+- **Evidence Ledger prompt:** under *Ran & Passed*: `test_decision.py` (9), `test_ratio_lookup.py` (5), `test_trade_call.py` (5). Under *Read statically*: the graph edges against DESIGN section 5. Under *Untested*: whether the live rationale's claims match the ratios (a live eval).
 - **Four senior interview questions:**
-
-  1. Why does the stance come from Python and not from the model? Hint: auditability, repeatability, and the same input giving the same call. What happens to a review when the model changes? (DESIGN section 13, question 1.)
-
-     <details><summary>Answer hint</summary>Same ratios, same call, every time. A model upgrade cannot silently change the stance; the threshold table changes only by a reviewed edit.</details>
-
-  2. How do you prove the PM cannot override the stance? Hint: a test that scripts a wrong stance and asserts the output.
-
-     <details><summary>Answer hint</summary>`test_python_stance_overrides_the_stance_the_model_names`. The model names SELL; the output is HOLD.</details>
-
-  3. Why cap the ratio lookup at three steps, even though the model returns JSON? Hint: runaway loops cost money and time; DESIGN section 9 "never finishes".
-
-     <details><summary>Answer hint</summary>A bounded loop has a known cost. The warning tells the reader the answer may be incomplete.</details>
-
-  4. Which hand-off between agents would you replace with structured data first, and why? Hint: bull and bear write plain text; the PM reads it.
-
-     <details><summary>Answer hint</summary>Hand-offs that carry facts should be structured (the ratio lookups already are); prose stays for the rationale only. Name the trade-off in the answer.</details>
+  1. Why does the stance come from Python? Hint: the same ratios give the same call; a model upgrade cannot change it silently.
+  2. The model names a different stance. What happens? Hint: the test `test_python_stance_overrides_the_stance_the_model_names`; the output keeps the Python stance.
+  3. What is the output guardrail for, and what does it miss? Hint: it finds invented numbers; it cannot tell a wrong claim with the right number.
+  4. Why use a list of named nodes? Hint: a traceback points at the step; a lambda hides it.
+</details>
 
 ---
 
-## Phase 7: Market failures and offline evals (extra)
+## Phase 7: Episodic journal, market failures and offline evals (extra)
 
-Delivers: the yfinance adapter (never called in tests), the failure-to-warning path, the memo with its disclaimer, the CLI, and the offline eval table. Done when: `test_market.py` (3 tests) passes; `python -m app.evals` prints 100% on both rows; the CLI prints the memo once the learner's own `.env` is set.
+Delivers: the Lab 2C journal page, the market failure path, the memo with links and the watchlist, the CLI with `--as-of`, and the offline eval table. Done when: `test_journal.py` and `test_graph.py` pass with nine model calls, `test_market.py` passes, and `python -m app.evals` prints 100 percent on both rows.
 
-### Stage 7.1: Market adapter and the failure path
+### Stage 7.1: The journal page (Lab 2C)
 
-1. **Goal:** a yfinance adapter converts any failure into `MarketDataError`, and the graph turns that error into a warning, so the run continues.
-2. **Files the learner creates or edits:** `code/app/market/yfinance_source.py`, `code/tests/test_market.py` (add the `load_company` import and the failure test).
-3. **Reference:** `code/app/market/yfinance_source.py:1-33` (`latest_price` at 16-33, the try block at 17-22, the empty check at 23-24, the quantize at 29), `code/app/market/base.py:14-19` (`PriceQuote`), `code/app/graph.py:35-38` (the price block in `load_company`), `code/tests/test_market.py:8`, `:15-19`, `:33-43`.
-4. **Concepts to look up:** `raise ... from exc`, `except Exception`, `import yfinance` inside a function, `history.empty`, `history.iloc[-1]`, `history.index[-1].date()`, `Decimal(str(value)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_EVEN)`.
+1. **Goal:** after each run, the model writes one journal page as typed JSON; the graph files its first lesson with the stance note.
+2. **Files the learner creates or edits:** `app/agents/journal.py`, `app/finance/schemas.py` (`EpisodicNote`), `tests/test_journal.py`, and the `write_journal` wiring in `app/graph.py`.
+3. **Reference:** `code/app/agents/journal.py:11-28` (`_run_facts` 11, `write_journal` 22); `code/app/finance/schemas.py:100-106` (`EpisodicNote`); `code/app/finance/prompts.py:99-109` (`journal_prompt`); `code/app/graph.py:63-72` (`write_memory`), `:109` and `:131-133` (the journal node and its edges).
+4. **Concepts to look up:** `EpisodicNote`, `model_dump()`, `dict.get(...) or [...]`, the Lab 2C "journal, cabinet, retrieve" idea.
 5. **Concept questions before coding:**
-   - Why import `yfinance` inside the method and not at the top of the module?
-   - Why `raise ... from exc` and not a bare `raise`?
-   - Why `Decimal(str(float))` and not `Decimal(float)`?
-
+   1. Who chooses the key the journal is filed under?
+   2. Why does a skipped journal still save the stance note?
    <details><summary>Answer key (tutor only)</summary>
-   The package imports without `yfinance` installed, and tests never touch the adapter. `from exc` keeps the original traceback chained for debugging. `str()` keeps the digits the feed printed; `Decimal(float)` keeps the binary artifact (`0.1` becomes a long tail of digits).
+   1. Code: `user_id` from config. The journal never chooses a key.
+   2. The stance is the decision; the journal is commentary. A missing journal should not lose the record.
    </details>
-
 6. **Pseudocode:**
-   1. `YFinanceSource(currency="USD")`: store the currency. Comment that the caller sets it.
-   2. `latest_price(ticker)`: inside a try block, import `yfinance` and fetch five days of history. On any exception, raise `MarketDataError` with a message naming the ticker, chained from the original.
-   3. If the history is empty, raise `MarketDataError`.
-   4. Take the last row's close. Return a `PriceQuote` with the ticker, the price as `Decimal(str(close))` quantized to four places, the currency, the last index date as a `date`, and `source="yfinance"`.
-   5. `test_market.py`: add `from app.graph import load_company` at the top. Add the `BrokenSource` class and the failure test. The failure test calls `load_company` and expects a `None` price and the warning text.
-
-7. **Learner writes:** the adapter, the import and the failure test. Then re-run the graph tests to check the import.
-
+   1. `_run_facts(state)`: ticker, as-of date, the Python stance and key risk, the bull and bear cases, the warnings so far.
+   2. `write_journal(state, llm)`: `ask_json` with `journal_prompt`; on `InvalidReply`, return `{"journal": {}, "warnings": [...]}`; else return the dict.
+   3. `write_memory`: take `key_points[0]` if present, else `"no journal"`; the note starts with the ticker and the stance.
+7. **Learner writes:** `EpisodicNote`; `_run_facts`; `write_journal`; the journal node and edges; `test_valid_journal_page_is_returned_as_a_dict`, `test_bad_journal_reply_is_skipped_with_a_warning`, `test_journal_key_points_are_limited_to_three`.
 8. **Review checklist (tutor):**
-   - The adapter raises only `MarketDataError`. Spot a bare yfinance exception that leaks out.
-   - The `yfinance` import is inside the method.
-   - `as_of` uses `.date()`. A `Timestamp` would fail `PriceQuote` validation.
-   - `source` is `"yfinance"`, matching the `Literal` in `base.py`.
-   - `load_company` catches only `MarketDataError` (`graph.py:37`).
-   - The failure test asserts the exact warning text.
-
-9. **Common mistakes:**
-   - A bare `except:` in the adapter. Spot the clause with no exception type.
-   - `Decimal(last["Close"])` with a numpy float, which keeps binary digits. Spot a `Decimal(` call on a feed value.
-   - Forgetting `.date()`. Spot an `as_of` that passes a `Timestamp`.
-
-10. **Verify:** from `code/`, run `python -m pytest tests/test_market.py -q`. It should show `3 passed`. Then run `python -c "import app.market.yfinance_source"`. It should finish with no error and no network call.
-
-11. **Known reference issues:**
-    - The yfinance adapter has no offline test. It is read statically only (`code/README.md:113`, `:138`).
-    - `code/app/market/yfinance_source.py:23-29`: the `history.index[-1].date()` call assumes the index holds dates or timestamps. This is a reader's check, not in the reference's verify list. Confirm it on the first live price call.
-    - `code/README.md:124-126` (Review pass): the price path was changed from `float` rounding to `Decimal(str(...))`. This is untested.
-
+   - `key_points` has the 1 to 3 limit in the schema.
+   - `write_memory` handles an empty journal.
+   - The journal prompt says "do not add market news".
+   - The graph edge order is `portfolio_manager` → `write_journal` → `write_memory` → END.
+9. **Common mistakes:** saving the whole journal as the note (the test expects the stance first); letting the journal raise; a journal prompt that asks for a user id.
+10. **Verify:** `pytest tests/test_journal.py -q`. Pass: 3 passed.
+11. **Known reference issues:** the vector cabinet (Lab 2C's search by meaning) is not built. It needs embeddings, so it is reference code not written. Say so in the evidence ledger.
 12. **Recall questions after the stage:**
-
-    <details><summary>Recall questions and answer points (tutor only)</summary>
-    1. Why does a market failure not stop the run? Points: DESIGN section 9; the memo shows the warning; the trade call does not use the price.
-    2. Why is the adapter behind a port? Points: yfinance is unofficial and rate-limited; the stub keeps tests offline.
-    3. What does `raise ... from exc` keep? Points: the original exception in the traceback chain.
+    1. What does the journal add that the stance note does not? *(Points: the lessons, the summary and what did not work.)*
+    2. Why is the recall "the newest three notes" and not "the most similar"? *(Points: no embeddings yet; the vector cabinet is the next step.)*
+    3. What is the risk of storing model text as a memory? *(Points: it becomes context for the next run; it is labelled context, never a fact.)*
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: lessons and context.
+    2. Points: no embeddings; recency only.
+    3. Points: a bad lesson can recur; it is labelled and reviewable.
     </details>
+13. **Done when:** the journal tests pass and the learner can explain why a missing journal still leaves a stance note.
 
-13. **Done when:** `test_market.py` shows `3 passed` and the learner can explain why the adapter's import is lazy.
+### Stage 7.2: The market failure path
 
-### Stage 7.2: Memo, CLI and offline evals
-
-1. **Goal:** the memo is built in code with the disclaimer appended by code, the CLI runs the graph from the command line, and `python -m app.evals` prints an offline table and exits non-zero on any failure.
-2. **Files the learner creates or edits:** `code/app/memo.py`, `code/app/cli.py`, `code/app/evals.py`.
-3. **Reference:** `code/app/memo.py:5` (DISCLAIMER), `code/app/memo.py:8-33` (`build_memo`), `code/app/cli.py:16` (DEFAULT_DATA_DIR), `code/app/cli.py:19-35` (`main`), `code/app/cli.py:27-32` (graph build), `code/app/evals.py:15` (DATA_DIR), `code/app/evals.py:22-26` (ratio check), `code/app/evals.py:29-35` (stance check), `code/app/evals.py:38-48` (`main`).
-4. **Concepts to look up:** `argparse.ArgumentParser` with `required=True`, `Path(__file__).resolve().parents[1]`, `print`, `raise SystemExit(main())`, `sum()` over booleans, `dict.get` with defaults.
+1. **Goal:** a failing price source becomes a warning and the run goes on; the yfinance adapter sits behind the port and is never called in tests.
+2. **Files the learner creates or edits:** `app/market/yfinance_source.py`, `tests/test_market.py` (the failure test).
+3. **Reference:** `code/app/market/yfinance_source.py:11-33`; `code/app/graph.py:24-52` (`load_company`, the `try` at 35-38); `code/tests/test_market.py:33-53`.
+4. **Concepts to look up:** `except MarketDataError`, `raise ... from exc`, `yfinance.Ticker(...).history(period=...)`, `Decimal(str(float))`.
 5. **Concept questions before coding:**
-   - Why is the disclaimer appended by code and not written by the model?
-   - Why does `evals` return a non-zero exit code on any failure?
-   - Why does the CLI use the in-memory store, and what does the learner lose by that?
-
+   1. Why is the yfinance import inside the method?
+   2. Why convert the float with `str()` before `Decimal`?
    <details><summary>Answer key (tutor only)</summary>
-   A model can omit or rewrite a disclaimer; code cannot. A non-zero exit makes the eval usable as a gate in a script or CI. The in-memory store loses notes at exit, so a second CLI run does not recall the first (ADR-002).
+   1. The package imports without yfinance installed; only the live path needs it.
+   2. `str()` keeps the digits the feed printed. `Decimal(float)` keeps the binary error.
    </details>
-
 6. **Pseudocode:**
-   1. `memo.py`: define `DISCLAIMER` as one sentence naming the fictional company and stating it is not investment advice. `build_memo(state)`: build lines in this order: title, stance, rationale, key risk, the price line when present, ratios by year, call summary points and guidance, news digest, bull case, bear case, warnings when any, then the disclaimer. Use `.get` with defaults for every key.
-   2. `cli.py`: `main(argv)`: parse `--user-id` (required), `--ticker` (default `BHLX`), `--data-dir`, `--max-tokens`. Build the graph with `get_llm(max_tokens=...)`, the stub market, the in-memory store and the data dir. Invoke with the ticker and the config's `user_id`. Print the memo. Return 0.
-   3. `evals.py`: `ratio_check(data_dir)` returns passed and total for each year and ratio pair from `expected_ratios.json`, compared as `Decimal`. `stance_check` returns passed and total over the stance cases. `main()` prints a header and one row per check, and returns 1 if any row is not full.
-
-7. **Learner writes:** the three files. The CLI and the memo are the only places the disclaimer and the LLM settings are used.
-
+   1. `latest_price(ticker)`: call yfinance inside a `try`; any exception becomes `MarketDataError` with `from exc`.
+   2. If the history is empty, raise `MarketDataError`.
+   3. Build a `PriceQuote` with the last close, quantized to 4 places.
+   4. `load_company`: catch `MarketDataError`; add a warning; set price to `None`.
+7. **Learner writes:** `YFinanceSource.latest_price`; the failure test with `BrokenSource`.
 8. **Review checklist (tutor):**
-   - `DISCLAIMER` is appended by `build_memo`, and the model never writes it.
-   - `build_memo` uses `.get` for every key, so a partial state prints `n/a` and does not crash.
-   - `main` in `cli.py` takes `argv` as an optional list, and returns an int.
-   - `user_id` is passed only through the config dict (`cli.py:33`), not as a state key.
-   - `evals.py` compares `Decimal` values, not strings, and returns 1 on any failing row.
-   - No env value is printed anywhere.
-
-9. **Common mistakes:**
-   - Putting the disclaimer in the prompt only. Spot a memo with no disclaimer line.
-   - Passing `user_id` as a state key. Spot `{"ticker": ..., "user_id": ...}` in `invoke`.
-   - Printing `os.environ` or a settings value for debugging. Spot any print of a secret.
-
-10. **Verify:** from `code/`, run `python -m app.evals`. It should print a header and two rows, `ratio maths (exact Decimal)` at 8 of 8 and `stance rules (threshold cases)` at 8 of 8, and exit with code 0. Live step (optional, costs money, your own `.env`): run `python -m app.cli --user-id user-asha --ticker BHLX`. The memo ends with the disclaimer. Never paste a value from `.env` into chat.
-
-11. **Known reference issues:**
-    - `code/app/cli.py:24` sets `--max-tokens` to 400, and `cli.py:28` passes that one value to a single LLM that every node uses (`graph.py:63`). DESIGN section 11 expects about 0.6k output tokens for the summary, so a long summary can truncate. Truncated JSON fails validation, and the run prints `summary skipped`. Name this in your own README and fix it in your version (for example, one LLM per node). Do not edit the reference.
-    - `code/app/memo.py:5`: the disclaimer text says "fictional data (Blue Harbor Logistics Ltd)". Keep it as is.
-    - DESIGN section 2 (cost row) says `max_tokens` is set per node. The code does not do that. This is the same issue as above.
-
+   - Every exception from the library is wrapped, so the graph sees only `MarketDataError`.
+   - The test checks `update["price"] is None` and the exact warning text.
+   - No test calls `YFinanceSource`.
+9. **Common mistakes:** catching only one exception type; a float price; a test that calls the network.
+10. **Verify:** `pytest tests/test_market.py -q`. Pass: 3 passed.
+11. **Known reference issues:** the yfinance adapter has no offline test; it needs the network. The code README lists it as untested.
 12. **Recall questions after the stage:**
-
-    <details><summary>Recall questions and answer points (tutor only)</summary>
-    1. What does `python -m app.evals` check that the test suite does not? Points: it prints a reportable table of the same checks; tests are pass or fail.
-    2. Why does the memo show warnings? Points: the reader sees what was dropped or skipped.
-    3. What is the difference between a missing price and a missing summary in the memo? Points: a price warning is in the warnings list; a missing summary shows an empty section plus a warning.
+    1. Does a price failure stop the trade call? *(Points: no; the call does not use the price.)*
+    2. Why is `from exc` used? *(Points: the original error stays in the traceback.)*
+    3. Where would a cache go? *(Points: inside the adapter, behind the port; a stretch item.)*
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: no; a warning.
+    2. Points: traceback chain.
+    3. Points: the adapter; the graph is unchanged.
     </details>
+13. **Done when:** the failure test passes and the learner can say what the memo shows when the price is missing.
 
-13. **Done when:** `python -m app.evals` exits 0 with both rows at 8 of 8, and the learner has written the `max_tokens` issue in their own README.
+### Stage 7.3: The memo, the CLI and the offline evals
 
-**Phase 7 end**
+1. **Goal:** the memo shows the stance, the watchlist, the cited news links, the warnings and the disclaimer; the CLI takes `--as-of`; the eval table prints.
+2. **Files the learner creates or edits:** `app/memo.py`, `app/cli.py`, `app/evals.py`, `tests/test_graph.py` (end-to-end).
+3. **Reference:** `code/app/memo.py:10-45` (`_bullet_with_links` 10, `build_memo` 16); `code/app/cli.py:18-45`; `code/app/evals.py:22-48` (`ratio_check` 22, `stance_check` 29, `main` 38); `code/tests/test_graph.py` (happy path, three-round, memory isolation, the note's lesson, the bad ticker, missing user id).
+4. **Concepts to look up:** `re.findall`, `argparse` with `type=Path` and `default`, `sum(... for ...)`, `"; ".join`, `SystemExit` codes.
+5. **Concept questions before coding:**
+   1. Why does the disclaimer come from code and not from the model?
+   2. Why does the eval script return a non-zero code on a miss?
+   <details><summary>Answer key (tutor only)</summary>
+   1. A model can drop a disclaimer. Code cannot forget it.
+   2. A non-zero exit makes the eval usable as a gate in a script.
+   </details>
+6. **Pseudocode:**
+   1. `_bullet_with_links(bullet, news)`: find the cited ids; append their URLs in parentheses.
+   2. `build_memo(state)`: title with ticker and as-of; stance; rationale; key risk; watchlist lines; price if present; ratios by year; summary points and guidance; news bullets with links; the bull and bear text; warnings; the disclaimer.
+   3. `cli.main`: parse `--user-id`, `--ticker`, `--as-of` (default 2026-11-20), `--data-dir`, `--max-tokens`; build the graph; invoke with `{ticker, as_of}` and config `user_id`; print the memo.
+   4. `evals.main`: print the rows; return 1 if any row misses.
+7. **Learner writes:** `_bullet_with_links`; `build_memo`; the CLI argument for `--as-of`; `ratio_check`, `stance_check`, `main`; the end-to-end tests.
+8. **Review checklist (tutor):**
+   - The memo always prints the disclaimer, including when there are warnings.
+   - `_bullet_with_links` never prints an empty link list.
+   - The CLI passes `as_of` in the input, not in the config.
+   - `main` exits 1 when a row misses.
+9. **Common mistakes:** a memo that crashes when `summary` is `{}`; passing `as_of` in config; an eval that prints 100 percent on a broken fixture.
+10. **Verify:** `pytest -q` from `code/` (the whole suite, offline). Then `python -m app.evals`. Pass: both rows at 100 percent. Live: `python -m app.cli --user-id user-asha --ticker BHLX --as-of 2026-11-20` only after `.env` is set.
+11. **Known reference issues:** the CLI's `--as-of` default matches the fixture news dates; a live run with today's date will find no in-window news (documented in the code README).
+12. **Recall questions after the stage:**
+    1. What must a reviewer see in the memo before trusting it? *(Points: stance, watchlist, links, warnings, disclaimer.)*
+    2. Why is the as-of date printed in the title? *(Points: the lie detector; a stale memo is visible.)*
+    3. What does `python -m app.evals` prove, and what does it not? *(Points: the maths and the stance rules on fixtures; not the live model.)*
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: the stance and its reasons, the checks, the warnings, the disclaimer.
+    2. Points: a stale date is visible to the reader.
+    3. Points: fixture maths and rules; not the live model or the rationale's truth.
+    </details>
+13. **Done when:** `pytest -q` is green offline, `python -m app.evals` prints 100 percent, and the learner's memo for the fixture shows every section.
 
-- **Evidence Ledger prompt:** under *Ran & Passed*: `3 passed` (market) and the eval table with 8 of 8 and 8 of 8. Under *Read statically*: the adapter. Under *Untested*: the live CLI run, the live summary quality, and the yfinance adapter.
+<details><summary>Phase 7 end: Evidence Ledger and interview questions (tutor only)</summary>
+
+- **Evidence Ledger prompt:** under *Ran & Passed*: the full `pytest -q` count, the eval table, `test_journal.py`, `test_market.py`. Under *Read statically*: the adapter and the memo. Under *Untested*: the live CLI run, the live summary and PM quality, the yfinance adapter, the vector cabinet (not built).
 - **Four senior interview questions:**
-
-  1. Your market data source is unofficial and rate-limited. How do you keep tests and demos reliable? Hint: an adapter port, a stub implementation, and a clear failure path with a warning (DESIGN section 13, question 3).
-
-     <details><summary>Answer hint</summary>Port plus stub for tests; adapter for live; a typed error that becomes a warning. The run never depends on the source being up.</details>
-
-  2. Why is the eval a command and not only a test? Hint: a table people can read and compare across runs; tests are pass or fail.
-
-     <details><summary>Answer hint</summary>The table gives the rate, not just pass or fail, and a non-zero exit makes it usable as a gate.</details>
-
-  3. What is graceful degradation here, and where is it tested? Hint: `MarketDataError` to warning; `test_source_failure_becomes_a_warning_and_the_run_continues`.
-
-     <details><summary>Answer hint</summary>A failure in one input lowers the output's quality and says so. The test proves the run continues and the warning is recorded.</details>
-
-  4. Where would a live eval fit, and what would it measure? Hint: DESIGN section 10: rubric passes on 2 of 3 calls; rationale numbers match the ratio set.
-
-     <details><summary>Answer hint</summary>A separate command outside the offline suite, run on fixed fictional calls, with a stated target and a recorded result. It is not run in CI.</details>
+  1. Why separate the adapter from the port? Hint: the graph is stable when the source changes; tests use a stub.
+  2. A price feed fails. What does the reader see? Hint: a warning in the memo; the trade call does not depend on it.
+  3. What does the eval table measure, and what is out of its reach? Hint: exact maths and rule cases; not the model's wording.
+  4. The journal writes a bad lesson. How does it hurt the next run, and how do you limit it? Hint: it is labelled context, capped at 50 notes, and reviewable.
+</details>
 
 ---
 
 ## Phase 8: Ship and retro
 
-Delivers: a clean-checkout run, a learner README, linked ADRs, and an evidence ledger. Done when: `pytest` runs green offline on a clean checkout, the README steps reproduce the CLI output, every ADR is referenced in DESIGN.md, and the ledger lists what is *Ran & Passed*, *Read statically* and *Untested*.
+Delivers: a clean-checkout run, the learner's README, the linked ADRs and the evidence ledger. Done when: `pytest` runs green offline on a clean checkout, the README steps reproduce the CLI output, every ADR is referenced in DESIGN.md, and the ledger lists what is *Ran & Passed*, *Read statically* and *Untested*.
 
 ### Stage 8.1: Clean-checkout run
 
-1. **Goal:** the whole offline suite runs green in a fresh environment, and the learner records the exact commands and counts.
-2. **Files the learner creates or edits:** none new. The learner runs commands and fixes any failures in their own code.
-3. **Reference:** `code/README.md:42-59` (setup and offline tests), `code/README.md:92-100` (Verify on first install), `code/README.md:118-138` (Review pass and open issues).
-4. **Concepts to look up:** `python -m venv`, `pip install -r requirements.txt`, `python -m pytest` exit code, `--collect-only`, a clean copy without `.venv` or `__pycache__`.
+1. **Goal:** a new virtual environment installs the requirements and runs the offline suite and the evals.
+2. **Files the learner creates or edits:** none in the package; the learner's `code/README.md` setup section.
+3. **Reference:** `code/README.md` "Setup", "Offline tests" and "Verify on first install"; `code/requirements.txt`.
+4. **Concepts to look up:** `python -m venv`, `pip install -r`, `python -m pytest`, `pytest.ini` `testpaths`.
 5. **Concept questions before coding:**
-   - Why run the suite in a fresh environment and not the one you have been using?
-   - What does a test that passes only because of a leftover `.env` prove?
-   - Why read the Verify-on-first-install list before trusting the docs?
-
+   1. Why run the tests from `code/` and not from the repo root?
+   2. What does "clean checkout" prove that a working folder does not?
    <details><summary>Answer key (tutor only)</summary>
-   A fresh environment catches missing dependencies and hidden state. A test that depends on `.env` is not offline. The reference's Verify list names the API shapes that were written from memory, so those are the first places a clean run can fail.
+   1. `pytest.ini` and the package path are relative to `code/`.
+   2. No stray files, no local `.env`, no cached state. The tests must pass without the learner's machine.
    </details>
-
 6. **Pseudocode:**
-   1. Create a new virtual environment in `code/` and activate it.
-   2. Install from `requirements.txt`.
-   3. Run the full pytest suite and record the summary line.
-   4. Run `python -m app.evals` and record the table.
-   5. Work through the five Verify-on-first-install items. For each, note the result and where you checked it.
-   6. Fix any failure in your own code, then re-run the whole suite.
-
-7. **Learner writes:** a short run log in your own README (stage 8.2). No code change is expected unless a test fails.
-
+   1. Create a new venv; install requirements.
+   2. Run `python -m pytest`; read the summary line.
+   3. Run `python -m app.evals`; check both rows.
+   4. Record any import error under "Verify on first install".
+7. **Learner writes:** the setup steps in their own README; a short list of what failed, if anything.
 8. **Review checklist (tutor):**
-   - The learner's suite count matches the expected total of 57 tests when `test_market.py` is complete.
-   - The learner names the environment (Python version, OS) with the result.
-   - Each of the five Verify items has a recorded result.
-   - Any failure has a root cause written down, not only a fix.
-   - The learner did not copy the `.env` file into the clean checkout.
-
-9. **Common mistakes:**
-   - Running the suite in the old virtual environment and calling it clean. Spot a run with no fresh `venv` step.
-   - Recording "all tests pass" with no count. Spot a claim without the `passed` line.
-   - Editing a reference fixture to fix a failing test. Spot a changed value in `tests/fixtures/`.
-
-10. **Verify:** from `code/` in a new venv, run `python -m pytest -q`. The last line should read `57 passed`, with no skipped or errored tests. Then run `python -m app.evals` and confirm the two rows are 8 of 8.
-
-11. **Known reference issues:** all five items under `code/README.md:94-98` (Verify on first install) are unconfirmed. The reviewer read them statically, and nothing was run. Each is listed in the stage that uses it: `ChatAnthropic` in Stage 0.1, `BaseTool` and `KeyError` in Stage 2.2, the callback and recorder in Stage 4.2 and 5.1, and `START`, `END` and the path list in Stage 6.3.
-
+   - No test needs `.env`.
+   - The README steps match the commands that were run.
+   - Any failure is recorded as *Untested* or *Read statically*, not hidden.
+9. **Common mistakes:** running in an old venv; writing "passed" without the count; a README that skips the `cd code` step.
+10. **Verify:** `python -m pytest -q` and `python -m app.evals` from a fresh venv.
+11. **Known reference issues:** nothing has been run on any machine. The first run is the test of this build.
 12. **Recall questions after the stage:**
-
-    <details><summary>Recall questions and answer points (tutor only)</summary>
-    1. What is the expected test total, and how do you count it? Points: 57 across the thirteen test files; each parametrised case counts as one.
-    2. Why is a clean checkout a stronger proof than a warm one? Points: no leftover state, no hidden `.env`, no cached packages.
-    3. Which of the Verify items would cause the most damage if wrong? Points: the tool's `KeyError` (the loop would crash on an unknown ratio) and the `ChatAnthropic` names (no model would be built).
+    1. Why is a clean run a stronger claim than a passing local run? *(Points: no hidden state.)*
+    2. What goes in the ledger's *Untested* list? *(Points: what was not run, with the reason.)*
+    3. What does the eval table not show? *(Points: the live model's quality.)*
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: no local state; reproducible.
+    2. Points: live calls, the network, anything not executed.
+    3. Points: live rubric and rationale quality.
     </details>
-
-13. **Done when:** the clean run shows `57 passed` and the learner has a recorded result for all five Verify items.
+13. **Done when:** the clean-venv run is recorded in the learner's README with the counts.
 
 ### Stage 8.2: Learner README, linked ADRs and the evidence ledger
 
-1. **Goal:** the learner's own README describes setup, the offline tests, the live run by variable names only, and the limits. DESIGN.md links ADR-001, ADR-002 and ADR-003. The evidence ledger is written.
-2. **Files the learner creates or edits:** `code/README.md` (learner's own), `docs/DESIGN.md` (add links to the three ADRs), `docs/adr/ADR-001` to `ADR-003` (learner's own words, if not already written).
-3. **Reference:** `code/README.md:1-40` (layout), `code/README.md:42-59` (setup and offline tests), `code/README.md:75-90` (live run, names only), `code/README.md:102-116` (decisions, not tested here), `docs/DESIGN.md:97-118` (components), `docs/adr/ADR-002-episodic-store-interface.md:13-14`, `docs/adr/ADR-003-stance-from-python-thresholds.md:13-14`.
-4. **Concepts to look up:** the README as a reviewer document, an evidence ledger (*Ran & Passed*, *Read statically*, *Untested*), ADR structure (Status, Context, Options, Decision, Consequences), `grep -n "ADR-00" docs/DESIGN.md` as a check.
+1. **Goal:** the learner's README describes setup, the offline tests, the live run by variable names only, and the limits. DESIGN.md links ADR-001 to ADR-007. The evidence ledger is written.
+2. **Files the learner creates or edits:** the learner's `code/README.md`; the ADR links in `docs/DESIGN.md`.
+3. **Reference:** `code/README.md` "Decisions" and "Not tested here"; `code/docs/adr/` (seven files).
+4. **Concepts to look up:** the README as a reviewer document; an evidence ledger (*Ran & Passed*, *Read statically*, *Untested*); ADR structure (Status, Context, Options, Decision, Consequences); `grep -n "ADR-00" docs/DESIGN.md` as a check.
 5. **Concept questions before coding:**
-   - Which claim in your README is *Untested*, and how do you say so?
-   - Why link the ADRs from the design doc and not only from the README?
-   - What must a README never contain, even in a sample command?
-
+   1. Why does the README list variable names and never values?
+   2. Why does an ADR list options you rejected?
    <details><summary>Answer key (tutor only)</summary>
-   Any live quality claim, the yfinance path, the Postgres store, and restart behaviour are untested. Say so next to the claim. The design doc is where a reviewer looks for decisions, so the ADRs are linked there. Never put secret values, or a real key name with a value, in a README (AGENTS.md, secrets rule).
+   1. Names are safe to publish; values are secrets (AGENTS.md).
+   2. A reviewer must see the trade-off, not only the choice. A rejected option is evidence that you considered it.
    </details>
-
 6. **Pseudocode:**
-   1. Write the README sections: what it does (the six steps and the memo), layout, setup, offline tests (with the recorded `passed` line), live run (variable names only, with the rule to never commit `.env`), decisions (links to the three ADRs), not tested here (live quality, yfinance, UI, Postgres, restart), and the `max_tokens` issue from Stage 7.2.
-   2. Add a line in `DESIGN.md` that links each ADR at the decision row it supports.
-   3. Write the evidence ledger in the README as three short lists.
-   4. Check with a search that the three ADR names appear in `DESIGN.md`, and that no `.env` value appears in any markdown file.
-
-7. **Learner writes:** the README, the three links in `DESIGN.md`, and the ledger.
-
+   1. Write the README sections: what it does, layout, setup, offline tests, live run (names only), decisions, not tested.
+   2. Check each ADR is named in DESIGN.md with `grep -n "ADR-00" docs/DESIGN.md`.
+   3. Write the ledger as three short lists.
+7. **Learner writes:** the README; the ledger; the ADR check.
 8. **Review checklist (tutor):**
-   - The live-run section names the three variables and says never to commit `.env`. It contains no value.
-   - The offline section shows the real `passed` count from Stage 8.1.
-   - "Not tested here" lists at least the live quality, yfinance, Postgres and restart items.
-   - DESIGN.md links ADR-001, ADR-002 and ADR-003.
-   - Every ADR has a Status line and a Consequences section with a trade-off.
-   - The ledger uses the three exact headings.
-
-9. **Common mistakes:**
-   - Writing "tested" next to a live quality claim. Spot the word near a live row.
-   - Copying a real key or endpoint into the README as an example. Spot any value.
-   - Linking the ADRs only from the README. Spot a DESIGN.md with no ADR link.
-
-10. **Verify:** from the learner folder, run `grep -n "ADR-00" docs/DESIGN.md` and confirm three distinct ADR names appear. Then run `grep -rn "KEY\|TOKEN\|=" --include=*.md .` and check each match is a name, not a value. Read the README against the checklist.
-
-11. **Known reference issues:** `code/README.md:106-108` lists the ADRs as decisions. The reference ADRs are consistent with the code, but ADR-002 says the design "matches the Trip Buddy BaseStore shape", while the code uses its own protocol. Say that plainly in your DESIGN.md. Also `docs/DESIGN.md:4` cites the learner design path, which the learner should check exists in their own repo.
-
+   - No value from `.env` appears in any file (`grep` for the key names only).
+   - Every ADR from ADR-001 to ADR-007 appears in DESIGN.md.
+   - The ledger has three lists, and *Untested* is not empty.
+9. **Common mistakes:** a README that claims a live result; an ADR without options; a ledger that moves untested items to *Ran & Passed*.
+10. **Verify:** `grep -c "ADR-00" docs/DESIGN.md` returns at least seven hits; `grep -rn "AZURE_API_KEY=" --include=*.md .` returns nothing with a value after the equals sign.
+11. **Known reference issues:** `DESIGN.md` section 4 cites ADR-004 to ADR-006; section 12 cites ADR-005 for the live search adapter.
 12. **Recall questions after the stage:**
-
-    <details><summary>Recall questions and answer points (tutor only)</summary>
-    1. Which of your claims is the weakest, and how does the README say so? Points: live quality, untested, named in the ledger.
-    2. Why must the ADR list in DESIGN.md match the files? Points: a reviewer follows links; a missing ADR breaks the decision trail.
-    3. What is the one place a secret could leak in this project? Points: `.env`; the README and the logs must show names only.
+    1. What is the difference between *Read statically* and *Untested*? *(Points: read means the code was checked by reading; untested means it was never executed.)*
+    2. Why keep the scope table in DESIGN.md? *(Points: every site item has a file or a reason; a reviewer can check the claim.)*
+    3. What is the one thing the README must never contain? *(Points: a secret value.)*
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: reading versus running.
+    2. Points: traceable coverage and honest exclusions.
+    3. Points: secret values.
     </details>
+13. **Done when:** the README, the ledger and the ADR check are complete, and the learner can defend the four interview answers in Phase 8's closing block.
 
-13. **Done when:** the README passes the review checklist, DESIGN.md links all three ADRs, and the ledger is written with the three headings.
+<details><summary>Phase 8 end: Evidence Ledger and interview questions (tutor only)</summary>
 
-**Phase 8 end**
-
-- **Evidence Ledger prompt:** the final ledger. *Ran & Passed*: the 57-test count and the evals table. *Read statically*: the graph edges, the adapter, the placeholder paths. *Untested*: the live model's JSON adherence, the live summary quality, the yfinance adapter, the restart behaviour.
+- **Evidence Ledger prompt:** the final ledger. *Ran & Passed*: the offline test count and the eval table, once the learner has run them. *Read statically*: the graph edges, the adapter, the news rules, the guardrails. *Untested*: the live model's JSON adherence, the live summary and rationale quality, the yfinance adapter, the restart behaviour, the vector cabinet (not built).
 - **Four senior interview questions:**
-
-  1. What is still untested in this project, and what would you measure first in a live run? Hint: DESIGN section 10 live rows: rubric passes on at least 2 of 3 calls; rationale numbers match the ratio set; latency p95 under 45 s; cost per run.
-
-     <details><summary>Answer hint</summary>Rubric pass rate and rationale faithfulness first, because they decide whether the summary and the call can be trusted. Latency and cost come after.</details>
-
-  2. If an LLM writes a wrong number in the rationale, what is the blast radius? Hint: the stance is still right; the words are wrong; a number check is a live eval (ADR-003 consequences).
-
-     <details><summary>Answer hint</summary>The decision is safe because the stance is code; the explanation can mislead. Add a number check and report the rate.</details>
-
-  3. Walk through a restart. What is lost, and is that acceptable for Part 1? Hint: in-memory notes; ADR-002; the Postgres store is the next phase.
-
-     <details><summary>Answer hint</summary>All episodic notes, and it is acceptable for an offline Part 1 that is documented. It is not acceptable in production.</details>
-
-  4. How would you move this from a CLI to a service with per-user auth? Hint: `user_id` from the authenticated request (`X-User-Id`, then `Depends(get_current_user)`, then config), never from the model (AGENTS.md invariants).
-
-     <details><summary>Answer hint</summary>Keep the graph unchanged. The router sets `user_id` from the verified caller and passes it through config. Every query filters by it. Critique the answer: name what breaks if the header can be forged.</details>
+  1. What would you measure first before trusting the live memo? Hint: rubric pass rate and rationale claims first, because they decide whether the summary and the call can be trusted. Latency and cost come after.
+  2. The stance is code, but the reasons are the model's. What is the risk, and what is the mitigation? Hint: the reasons can mislead. The output guardrail checks numbers; a live eval checks claims.
+  3. Episodic memory is a list per user. What breaks at scale, and what would you change? Hint: all notes are read on every run; move to a store with a `user_id` filter and similarity search.
+  4. Where would a second developer break this design first? Hint: the import order and the live-only paths; the phase-by-phase test files are the guard.
+</details>

@@ -6,19 +6,23 @@ A five-agent NPS analyst for a fictional bank: three analysts run in parallel, t
 
 ```
 app/
-  config.py            thresholds, churn scenarios, themes, env readers
+  config.py            thresholds, churn scenarios, themes, risk-verdict cut-offs, env readers
   schemas.py           Pydantic contracts (*Narrative = LLM output; *Report = typed node output)
   state.py             NPSState (TypedDict)
-  tools/               pandas hands: survey, themes, risk, whatif, guard (never_raise)
-  alert.py             RED/AMBER/GREEN from numbers, pure Python
-  fact_check.py        expected figures, regex check, retry route
+  tools/               pandas hands: survey, themes, risk, whatif, guard (never_raise, require_ok)
+  alert.py             RED/AMBER/GREEN from numbers, and churn_verdict (HIGH/MEDIUM/LOW), pure Python
+  fact_check.py        expected figures, label-aware check, retry route
   nodes/analysts.py    settings card + score, voice of customer, churn analysts
   nodes/team.py        planner, alert, writer, fact check, approval gate, save
   prompts.py           one system prompt per agent (ROLE:<node> markers)
   core/llminfo.py      get_llm (fail fast), enquire_llm / enquire_text (LangChain only)
   store.py             SQLAlchemy 2.0 models: nps_runs, nps_callbacks
   graph.py             fixed-edge StateGraph wiring
+  trace.py             LangChain callback: CALL and OUTPUT lines per model call
+  cli.py               terminal run: answers both cards on stdin; --trace, --verbose, --log-dir, --survey
   api.py, main.py      FastAPI router and create_app factory
+nps_by_hand.py         M0: NPS in plain pandas, no app code
+try_tools.py           M1: every tool's result, printed
 tests/                 offline pytest; fixtures/nps_survey_fictional.csv is FICTIONAL (40 rows)
 ```
 
@@ -41,7 +45,27 @@ python -m pytest
 
 The tests use `tests/fixtures/nps_survey_fictional.csv`, a fictional 40-row file. `tests/fakes.py` provides `RoutedFakeChat`, which picks a reply by a marker in the prompt (parallel analysts make a plain FIFO fake unreliable). SQLite in `tmp_path` stands in for `DATABASE_URL`.
 
-What the tests cover: NPS maths against hand counts, alert boundaries, the fact check catching a wrong sign, the retry and banner, the three analysts running by role before the planner, the assumptions line above every brief, save only after approve, stale approval payload, invalid input returning error dicts, bad LLM output saving nothing (graph level and a 502 at the API), and per-user run listing.
+Test files follow the phases, so a phase's file collects with the phases before it:
+
+| File | Phase | What it covers |
+|---|---|---|
+| `test_nps_maths.py` | P1 | overall counts, NPS +7.5, MOE, monthly values, error dicts for a bad file |
+| `test_hands.py` | P2 | segments, revenue at risk (Decimal), login fix, themes, callbacks, mismatches, invalid input |
+| `test_analysts.py` | P3, P4 | the score analyst copies the tool numbers; a bad reply raises; churn report carries segment NPS and `risk_verdict` |
+| `test_alert.py` | P4 | alert boundaries, churn verdict boundaries |
+| `test_fact_check.py` | P5 | sign, Unicode minus, label-aware matching, retry route |
+| `test_graph_flow.py` | P4 to P6 | pause on cards, save only after approve, retry, banner, stale and reject |
+| `test_api.py` | P7 | 401 without the header, round trip, per-user runs, 502 on bad output |
+| `test_scripts.py` | P8 | M0 and M1 scripts on the fixture |
+| `test_cli.py` | P8 | approve and reject through the CLI, trace order, log file |
+
+## Terminal run (needs real values in .env, or a model you pass in tests)
+
+```bash
+python -m app.cli --trace --log-dir logs --survey path/to/nps_survey.csv
+```
+
+The CLI asks the settings card (scenario, focus) and the approval card (`y` to send, default `n`) on the terminal. `--trace` prints `CALL <node>` and `OUTPUT <node>` for each model call. `--log-dir` writes the trace to a new file in that folder.
 
 ## Live run (needs real values in .env)
 
@@ -58,7 +82,8 @@ Then answer the input card and the approval card with `POST /nps/resume`. The ap
 - **Not built:** a Postgres checkpointer. The checkpointer is in-memory (`MemorySaver`), so a restart loses open approvals. This is the production swap (DESIGN section 4, C4).
 - **Not built:** follow-up Q&A on a finished brief (learner's N7). See DESIGN section 4, C3.
 - **Not built:** per-user memory (`BaseStore`).
-- **Not run:** the live run on the course CSV and the live eval table. Those need real values in `.env`.
+- **Not built:** `--stream` (token streaming, DESIGN C7), the M5 slide, and the stretch picks beyond the two chosen (DESIGN section 0, S35, S41, S43 to S46).
+- **Not run:** the live run on the course CSV, the live eval table, the trace file from a live run and the latency and cost numbers. Those need real values in `.env`.
 - Gradio, Streamlit and React screens are not part of this code and are not tested.
 
 ## Verify on first install
@@ -66,8 +91,9 @@ Then answer the input card and the approval card with `POST /nps/resume`. The ap
 These are the lines I could not confirm by reading alone. If one fails on import or construction, check the installed version first.
 
 - `ChatAnthropic(model=..., api_key=..., base_url=..., max_tokens=...)` in `app/core/llminfo.py`: the constructor takes these as field aliases in langchain-anthropic 0.3.x.
-- `from langgraph.types import Command, interrupt` in `app/nodes/` and `app/api.py`: needs langgraph 0.2.57 or later (`requirements.txt` pins 0.2.60+).
+- `from langgraph.types import Command, interrupt` in `app/nodes/`, `app/api.py` and `app/cli.py`: needs langgraph 0.2.57 or later (`requirements.txt` pins 0.2.60+).
 - `from sqlalchemy import Engine` in `app/store.py`: SQLAlchemy 2.0 exports it at the top level.
+- `app/trace.py` reads the node name from the callback metadata key `langgraph_node`. If `python -m app.cli --trace` prints `?` instead of a node name, the installed LangGraph uses another key: print the metadata of one `on_chat_model_start` call and update `TraceHandler._node`.
 - LangGraph rejects a node whose name equals a state key. `ask_settings` and `check_facts` were renamed for this reason, so keep node names different from `NPSState` keys.
 
 ## Review pass (26 Nov 2026, static read only; nothing was run)
@@ -78,12 +104,31 @@ These are the lines I could not confirm by reading alone. If one fails on import
 - `tests/test_graph_flow.py`: new test that the three analysts run by role and the planner waits for all three.
 - `tests/test_api.py`: new test that bad model output gives a 502 and saves nothing.
 - `docs/DESIGN.md`: C1 marked as a change from learner N3; diagram node names updated; retention and money claims corrected to match the code; open question 9 added (quotes in the saved brief).
-- `docs/PHASES.md`: node names updated; "Not built" section lists the checkpointer, `BaseStore`, N7 and the live half of P8.
-- Fixture figures recomputed by hand from `tests/fixtures/nps_survey_fictional.csv` (overall +7.5 on 17/9/14, monthly +40.0, +8.3, -30.8, MOE 27.5, Sept Mobile App -57.1, house 29.25 lakh, login fix +15.0, top 10 callbacks 84.9 lakh). All matched the docs; no number changed.
+- Fixture figures recomputed by hand from `tests/fixtures/nps_survey_fictional.csv`. All matched the docs; no number changed.
 
-**Open issues**
-- Quotes from comments can appear in the saved brief (DESIGN open question 9).
-- Live run, eval table and latency and cost numbers are not done (PHASES P8).
-- Postgres checkpointer, `BaseStore` memory and N7 follow-ups are not built (PHASES).
+## Fix pass (27 Nov 2026, static read only; nothing was run)
+
+One line per change:
+
+- `app/fact_check.py`: label-aware check (`LABEL_ANCHORS`). A figure counts only on the line that holds its label. Fixes the audit's P3 bug (a right figure elsewhere passed a wrong labelled figure). Tests: `test_fact_check.py`.
+- `app/alert.py`, `app/config.py`, `app/tools/risk.py`, `app/schemas.py`, `app/nodes/analysts.py`: churn risk verdict HIGH, MEDIUM or LOW from the share of revenue at risk (`RISK_SHARE_HIGH` 10%, `RISK_SHARE_MEDIUM` 5%). `get_revenue_at_risk` now returns `total_revenue_lakh`.
+- `app/nodes/analysts.py`, `app/schemas.py`, `app/prompts.py`: the churn analyst reads segment NPS by product (`get_nps_by_segment("product")`) so the brief can compare complaints with money.
+- `app/trace.py` (new): callback that writes CALL and OUTPUT lines with the node name.
+- `app/cli.py` (new): terminal run with `--question`, `--survey`, `--trace`, `--verbose`, `--log-dir`, `--user`. Answers both cards on stdin. `--stream` is not built.
+- `nps_by_hand.py`, `try_tools.py` (new): site M0 and M1 scripts.
+- `tests/conftest.py`: the store import moved inside the `sessions` fixture, so Phase 0 to 5 tests collect alone.
+- `tests/test_nps_maths.py` now holds only the P1 tests; P2 tests moved to `tests/test_hands.py`; `tests/test_alert_and_fact_check.py` split into `tests/test_alert.py` and `tests/test_fact_check.py`.
+- `tests/test_analysts.py` (new): score analyst numbers equal the tool output; a bad reply raises; churn report carries segment NPS and the verdict.
+- `tests/test_scripts.py`, `tests/test_cli.py` (new): M0 and M1 on the fixture; CLI approve, reject, trace order and log file.
+- `docs/DESIGN.md`: section 0 scope table (54 rows); F8, F9, C2 changed, C7 added, failure and test rows, open question 10.
+- `docs/PHASES.md`: P8 (scripts and terminal run) added, ship phase renumbered to P9, milestone map M0 to M5, import order, not-built list.
+- `docs/adr/ADR-004` (LangGraph instead of the Agents SDK), `ADR-005` (Claude Haiku on Azure instead of gpt-4o).
+- `docs/STAGES.md`: test references and line ranges updated for the changed files; Stage 3.2, 4.1, 4.2, 5.1, 5.2 fixed; Stage 5.3 (label-aware check) added; Phase 8 (scripts and CLI, Stages 8.1 and 8.2) added; old Phase 8 is Phase 9 (Stages 9.1 and 9.2).
+
+## Open items
+- Live run, trace file, eval table, latency and cost are not run (DESIGN section 10, PHASES P9).
+- Postgres checkpointer, `BaseStore` memory and N7 follow-ups are not built.
 - `X-User-Id` is still trusted as given (DESIGN section 8).
 - Provider timeouts and retries are still open (DESIGN open question 2).
+- Label anchors in `fact_check.py` are a heuristic (STAGES 5.3).
+- Churn thresholds (10%, 5%) are house assumptions (DESIGN open question 10).

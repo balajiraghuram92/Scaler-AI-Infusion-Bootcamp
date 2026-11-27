@@ -15,6 +15,20 @@ Rule: each phase ends with something runnable that is covered by offline tests. 
 | 8 Bicep deploy and teardown **(extra)** | `deploy/main.bicep`: registry, Container Apps environment, app, Key Vault reference by name only | `test_no_secret_values_or_key_like_literals`; `test_key_vault_is_referenced_by_name_not_by_url_or_value` (static check, the file is not compiled) | Bicep basics, managed identity, Key Vault secret references, scale to zero (ADR-001) | 1.5 days |
 | 9 Ship and retro (+ optional reviewer page) | Optional Streamlit reviewer page: **not built in this batch, untested**. Retro: what broke, what to measure next, and 4 senior interview questions answered | `pytest` passes offline (all tests); Evidence Ledger written; retro lists the live numbers still missing (latency, cost, decision agreement, clause recall) | evidence ledger, live evals as the next step | 1 day |
 
+
+## Fix pass rows (27 Nov 2026)
+
+These rows come from the site pages (DESIGN.md section 0 has the full table). They keep the numbers F1 to F6 so the original phase numbers do not move.
+
+| Phase | Build | Done when (testable) | Concepts | Time |
+|---|---|---|---|---|
+| F1 Durable state across restarts **(extra)** | `store.py` on SQLite, `main.py` with `SqliteSaver` on the same file (ADR-007), `tests/helpers.py` lazy imports | `test_waiting_claim_survives_a_restart` (simulation); `test_checkpoint_file_is_sqlite_not_memory` | SQLite, checkpointer over a file, what a restart does to state | 1 day |
+| F2 Intake normalisation **(extra)** | `domain/normalise.py`: `to_iso_date` (day first), `to_24h`, `to_rupees` | `tests/test_normalise.py` (the site's 21/10/2026, 6:40 PM, Rs. 22,500 examples) | `Decimal` from text, day-first dates, 12-hour to 24-hour | 0.5 day |
+| F3 Line depreciation, deductible, total loss **(extra)** | `domain/motor.py`: `assess_lines`, `metal_rate`, `deductible_for`, `assess_claim` | `test_clm_1001_payable_is_exactly_12050`; `test_clm_1010_is_a_total_loss_paid_at_idv_minus_deductible` | per-line rates, percentages, IDV cap, total-loss ratio | 1 day |
+| F4 Policy check, scored fraud and three queues **(extra)** | `domain/policy_check.py`, `domain/motor_fraud.py` (site points), `domain/motor_route.py` (25, 50, 50,000 thresholds) | `test_clean_comprehensive_claim_has_no_issues`; `test_clm_1019_scores_70_and_reaches_siu_inputs`; `test_fraud_score_bands`; `test_override_of_the_ai_needs_a_written_note` | pure rules, explained points, routing as data | 2 days |
+| F5 Letter and scorecard **(extra)** | `domain/letter.py` (template, ADR-008), `evals/scorecard.py` (metrics and wrong answers) | `test_approval_letter_states_the_exact_payable_and_breakdown`; `test_scorecard_metrics_on_four_rows` | labelled evaluation, precision and recall, zero division | 1 day |
+| F6 Dockerfile and wiring (not built) | `deploy/Dockerfile` (static check only). Graph wiring of F4 and F5, the override check in the API and the list endpoint are **not written** | `test_dockerfile_runs_the_api_factory_on_port_8000` (static); the wiring is stage 6.2 in STAGES.md | container basics, no key in image | 1 day |
+
 ## Total
 
-About 12 working days for one learner, at the pace in the table. Phase 8 is written, not deployed. Persistence beyond memory (PostgreSQL repository and checkpointer) is not in these phases, and DESIGN.md sections 9 and 12 say so.
+About 12 working days for one learner, at the pace in the table. Phase 8 is written, not deployed. Claims and checkpoints are in SQLite (F1, ADR-007). PostgreSQL is not in these phases, and DESIGN.md sections 9 and 12 say so.

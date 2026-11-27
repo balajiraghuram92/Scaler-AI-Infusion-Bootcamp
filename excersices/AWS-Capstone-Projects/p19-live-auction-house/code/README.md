@@ -45,9 +45,51 @@ Every test uses a SQLite file in `tmp_path`, a fake payment provider (`tests/fak
 | `tests/test_checkout.py` | Repeated checkout charges once. A lost response is retried with the same key. Provider outage keeps the order pending. Non-winner is refused. Two concurrent checkouts charge once |
 | `tests/test_worker.py` | One worker tick closes an ended auction and publishes its events. A failed tick does not stop the loop. A set stop event runs no tick |
 | `tests/test_money.py` | Minimum-bid arithmetic. Paise do not drift. Settings fail fast. Payment stub needs a key |
-| `tests/test_api.py` | HTTP status codes and reason codes. Bidder comes from the header, not the body. Checkout is winner-only |
+| `tests/test_api.py` | HTTP status codes and reason codes. Bidder comes from the header, not the body. Checkout is winner-only. Health is 200, and 503 when the database is down. Bid history is newest first. A 409 carries the minimum |
+| `tests/test_bid_deadline.py` | A bid that waits for the lock past the end is rejected. The clock is not read while the lock is held. Boundary: 1 ms before accepted; at and after the end rejected |
+| `tests/test_webhooks.py` | Signed webhook marks paid once. Replay is a duplicate. A second event is a no-op. Bad, missing or tampered signatures change nothing. Mismatched order fields are refused. Malformed or unexpected events are refused |
+| `tests/test_notifications.py` | Redelivery is a duplicate. A failed notification rolls back so the redelivery is handled once. A resend after a lost confirm is notified once. Malformed messages are refused |
+| `tests/test_traceparent.py` | W3C format and parse. Nested spans share a trace id. The bid's traceparent reaches the broker header. No tracing, no header |
 
 Fixtures: `tests/fixtures/auctions.json` (fictional sellers and bidders only).
+
+## Fix pass (27 Nov 2026, static: read and edited, nothing run)
+
+One line per change. Scope table: `docs/DESIGN.md` "Scope from the site page". Decisions: ADR-004, ADR-005, ADR-006.
+
+- Bug 1, fixed: `app/services/closing.py` writes `winning_amount_minor` as NULL when there is no highest bidder. A no-bid auction closes with no winner and no amount. Test: `tests/test_closing.py::test_auction_without_bids_closes_with_no_winner`.
+- Bug 2, fixed: `app/services/bidding.py` takes `SELECT ... FOR UPDATE`, then calls `clock()`, inside the transaction. `place_bid` takes `clock=` instead of `now=`. `app/api/routes.py` passes `container.clock`. Test: `tests/test_bid_deadline.py`.
+- Bid rejection is raised after the `bid.place` span closes, so it is an outcome, not a span error.
+- 409 bodies carry `minimum_minor` for `below_minimum` (`app/services/errors.py`, `bidding.py`, `routes.py`).
+- `GET /api/auctions/{id}/bids`: history, newest first (`bidding.py::list_bids`, `schemas.py::BidHistoryOut`). Test: `tests/test_api.py`.
+- `GET /api/health` runs `SELECT 1`; 503 when it fails. Test: `tests/test_api.py::test_health_is_503_when_the_database_is_down`.
+- Publisher confirms: `Broker.wait_for_confirms()` (`app/adapters/broker.py`); the relay publishes a batch, confirms, then marks (`app/services/relay.py`). Test: `tests/test_relay.py::test_missing_confirm_sends_again_and_consumers_see_the_same_id`.
+- Trace context: `app/observability/traceparent.py` (new); `Tracer.current_traceparent()` in `tracing.py`; `outbox_events.traceparent` column; the relay sends it as the `traceparent` header. Test: `tests/test_traceparent.py`.
+- Proof of payment: `app/services/webhooks.py` (new), `payment_webhook_events` table. Test: `tests/test_webhooks.py`.
+- Notification consumer with an inbox: `app/services/notifications.py` (new), `consumed_events` table. Test: `tests/test_notifications.py`.
+- Import order: `tests/conftest.py`, `tests/test_money.py`, `tests/test_api.py` and `tests/test_bidding_race.py` no longer import later-phase modules at the top. `tests/helpers.py` gets `fixed_clock`.
+- Added the three equal-bid test (`tests/test_bidding_race.py`) and the boundary test (`tests/test_bid_deadline.py`).
+
+**Verify on first install** (run from this `code/` folder, in this order):
+
+1. `pip install -r requirements.txt`, then `pytest tests/test_money.py tests/test_api.py::test_health_is_ok` (Phase 0 and 1 checks).
+2. `pytest tests/test_closing.py::test_auction_without_bids_closes_with_no_winner` (bug 1: expect pass; it failed before this pass).
+3. `pytest tests/test_bid_deadline.py` (bug 2: the waiting-bid test must pass; if it hangs, check the SQLite busy timeout in `app/db/session.py`).
+4. `pytest tests/test_bidding_race.py` (200 rounds, plus the three-bid test).
+5. `pytest` (everything). Then `pytest -q --co` to confirm the collection count changed.
+6. Read `docs/DESIGN.md` scope table once and check that every "Added" row points at a file that exists (`ls app/services app/observability tests`).
+
+**Remaining open items (not built here)**
+
+- The Phase 1 API test needs the container, and `app/api/routes.py` and `app/container.py` import later phases. A Phase 1 learner needs a thin container first.
+- `app/services/bidding.py` imports the Phase 3 outbox helper and the Phase 7 tracer at the top (see `docs/PHASES.md` build-order note).
+- Trace context is on the outbox row only (DESIGN section 12, item 12).
+- The `PubSub` envelope carries the full payload, not a doorbell (DESIGN section 12, item 13).
+- No dead-letter queue, no retry limit (item 14). No role-based payment view (item 15). No timestamped webhook signatures (item 16).
+- Hosted checkout session creation and the provider's webhook endpoint are not wired to HTTP. `apply_paid_webhook` is tested as a function.
+- `RabbitMQBroker` publishing, durable exchange and persistent messages are stubs (live phase).
+- `FOR UPDATE SKIP LOCKED` for the close claim is live-only. Offline the close uses a conditional update.
+- Nothing has been run. The first run may show errors in the new code.
 
 ## Environment variable names
 
@@ -104,4 +146,4 @@ It runs the close sweep, the scheduler and the outbox relay once per tick. Stop 
 - Broker, pub/sub and payment provider are in-memory or stubs until Phase 5 (DESIGN section 12, item 8).
 - The in-memory scheduler forgets its jobs on restart. The sweep covers closes (DESIGN section 12, item 9).
 - The live PostgreSQL race has not been run (Phase 8, DESIGN section 12, item 10).
-- ADR-002's file name was not confirmed by this pass (DESIGN section 12, item 11).
+- ADR-002's file name is confirmed in the fix pass (DESIGN section 12, item 11).

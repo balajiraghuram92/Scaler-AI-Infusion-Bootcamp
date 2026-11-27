@@ -12,7 +12,7 @@ from app.container import Container, build_container
 from app.services.auctions import create_auction
 from app.services.bidding import place_bid
 from app.worker import TickResult, run_loop, run_tick
-from tests.helpers import auction_row, unpublished_count
+from tests.helpers import auction_row, fixed_clock, unpublished_count
 
 MEERA = "bidder-fictional-meera"
 
@@ -39,7 +39,7 @@ def _open_auction_with_bid(container: Container, tracer, now: datetime) -> int:
         now=now,
     )
     place_bid(container.session_factory, tracer, auction_id=auction_id, bidder_id=MEERA,
-              amount_minor=110_000, expected_version=0, now=now)
+              amount_minor=110_000, expected_version=0, clock=fixed_clock(now))
     return auction_id
 
 

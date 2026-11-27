@@ -1,4 +1,4 @@
-"""Pydantic v2 contracts for the planner reply, search and fetch results, extracted claims and page records."""
+"""Pydantic v2 contracts for the planner reply, the company profile, search and fetch results, claims and page records."""
 from datetime import date
 from typing import Literal
 
@@ -11,13 +11,13 @@ class CheckSpec(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: str = Field(pattern=r"^c[1-9][0-9]*$")
-    key: str = Field(pattern=r"^[a-z][a-z0-9_]{2,40}$")
+    key: str = Field(pattern=r"^[a-z][a-z0-9_]{2,40}$")  # field name; picks the freshness half-life
     description: str = Field(min_length=5, max_length=300)  # also used as the search query
     asserted_value: str = Field(min_length=1, max_length=120)
 
 
 class DiligencePlan(BaseModel):
-    """The planner's JSON reply. Any number of checks parses here; the planner node caps them at MAX_CHECKS."""
+    """The planner's JSON reply. Any number of checks parses here; the planner node caps them."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -30,6 +30,19 @@ class DiligencePlan(BaseModel):
         if len(set(ids)) != len(ids):
             raise ValueError("check ids must be unique")
         return checks
+
+
+class EntityAnchor(BaseModel):
+    """The company under research: the identity anchors a page must match, and the look-alikes to exclude."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=2, max_length=80)
+    city: str = Field(min_length=2, max_length=60)
+    country: str = Field(min_length=2, max_length=60)
+    industry: list[str] = Field(min_length=1)
+    official_domain: str = Field(min_length=3, max_length=120)
+    lookalikes: list[str] = Field(default_factory=list)
 
 
 class SearchHit(BaseModel):
@@ -68,19 +81,22 @@ class ClaimReply(BaseModel):
 
 
 class PageRecord(BaseModel):
-    """What the run did with one fetched page. Kept for the sources list and the injection count."""
+    """What the run did with one fetched page: used, quarantined or rejected by the identity gate."""
 
     check_id: str
     url: str
     domain: str
     fetched: date
     published: date | None
-    stripped: int = 0  # instruction-like lines removed from this page
+    status: Literal["used", "quarantined", "identity_rejected"] = "used"
+    identity: float = 1.0  # identity score in [0, 1]; 1.0 when the gate is off
+    stripped: int = 0  # instruction-like items removed from this page
     stripped_samples: list[str] = Field(default_factory=list)  # first few, truncated, for the audit log
+    shingles: frozenset[str] = frozenset()  # 5-word shingles of the cleaned text, for copy detection
 
 
 class Claim(BaseModel):
-    """A grounded claim on one check. Code sets source_id, freshness and superseded_by after extraction."""
+    """A grounded claim on one check. Code sets source_id, origin, freshness and superseded_by after extraction."""
 
     check_id: str
     value: str  # normalised with normalize_value()
@@ -88,7 +104,9 @@ class Claim(BaseModel):
     url: str
     source_id: str = ""  # S1, S2 ... assigned by merge
     domain: str
+    origin: str = ""  # domain of the origin page; copies carry their origin's domain
     tier: Literal[1, 2, 3]
     published: date | None
     freshness: Literal["fresh", "stale", "undated", "future"]
+    freshness_score: float = 0.0  # 0.5 ** (age / half-life); 0.0 when undated or future
     superseded_by: str | None = None  # source_id of the newer claim that replaced this one

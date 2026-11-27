@@ -1,11 +1,11 @@
-"""Claim extraction. Parse the model reply, keep only claims whose quote appears in the cleaned page text,
-and attach the tier and freshness. A claim the page does not contain is dropped and counted."""
+"""Claim extraction helpers: parse the model reply, keep only claims whose quote appears in the cleaned page text,
+and build Claim objects. A claim the page does not contain is dropped and counted (ADR-003)."""
 import re
 
 from pydantic import ValidationError
 
-from app.checks.verdicts import normalize_value
 from app.schemas import Claim, ClaimReply, FetchedPage
+from app.text import normalize_value, squash
 
 FENCE_RE = re.compile(r"^\s*```(?:json)?\s*|\s*```\s*$")
 
@@ -22,13 +22,9 @@ def parse_claims(raw: str) -> ClaimReply:
         raise ReplyError(f"extraction reply is not valid ({exc.error_count()} error(s))") from exc
 
 
-def _squash(text: str) -> str:
-    return " ".join(text.split()).casefold()
-
-
 def quote_is_grounded(quote: str, clean_text: str) -> bool:
     """True when the quote appears word for word in the cleaned page (spacing and case ignored)."""
-    return _squash(quote) in _squash(clean_text)
+    return squash(quote) in squash(clean_text)
 
 
 def build_claims(
@@ -38,6 +34,7 @@ def build_claims(
     page: FetchedPage,
     tier: int,
     freshness: str,
+    freshness_score: float,
 ) -> tuple[list[Claim], int]:
     """Returns the grounded claims and the number of claims dropped as ungrounded."""
     claims: list[Claim] = []
@@ -56,6 +53,7 @@ def build_claims(
                 tier=tier,
                 published=page.published,
                 freshness=freshness,
+                freshness_score=freshness_score,
             )
         )
     return claims, dropped

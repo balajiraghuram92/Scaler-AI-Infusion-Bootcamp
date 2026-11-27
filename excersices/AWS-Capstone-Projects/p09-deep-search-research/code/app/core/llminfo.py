@@ -12,7 +12,8 @@ def _env(name: str) -> str:
     return (os.getenv(name) or "").strip()
 
 
-def get_llm(max_tokens: int = 500) -> BaseChatModel:
+def get_llm(max_tokens: int = 500, temperature: float = 0.0) -> BaseChatModel:
+    """Temperature 0 by default: the same question gives the same plan and the same memo wording as far as the model allows."""
     endpoint = _env("AZURE_HAIKU_ENDPOINT").rstrip("/").removesuffix("/v1/messages")
     api_key = _env("AZURE_API_KEY")
     model = _env("AZURE_HAIKU_MODEL_NAME")
@@ -21,4 +22,6 @@ def get_llm(max_tokens: int = 500) -> BaseChatModel:
             "LLM endpoint, API key or model name is missing: set AZURE_HAIKU_ENDPOINT, "
             "AZURE_API_KEY and AZURE_HAIKU_MODEL_NAME in .env (see .env.example)."
         )
-    return ChatAnthropic(model=model, api_key=api_key, base_url=endpoint, max_tokens=max_tokens)
+    return ChatAnthropic(
+        model=model, api_key=api_key, base_url=endpoint, max_tokens=max_tokens, temperature=temperature
+    )

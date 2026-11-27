@@ -1,4 +1,8 @@
-"""Shared test helpers. Fictional fixtures, a scripted fake model, no network."""
+"""Shared test helpers. Fictional fixtures, a scripted fake model, no network.
+
+Import order: only the standard library and langchain_core at module level. App modules are imported inside the
+functions that need them, so a Phase 1 test collects when only Phase 1 files exist (PHASES.md).
+"""
 
 import json
 from pathlib import Path
@@ -6,12 +10,6 @@ from typing import Any
 
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
-from langgraph.checkpoint.memory import InMemorySaver
-
-from app.domain.policy import load_policy
-from app.graph.build import build_claim_graph
-from app.graph.deps import Deps
-from app.store import ClaimRepository
 
 FIXTURES = Path(__file__).parent / "fixtures"
 POLICY_PATH = FIXTURES / "policy.json"
@@ -53,12 +51,23 @@ def fake_llm(*replies: str) -> GenericFakeChatModel:
     return GenericFakeChatModel(messages=iter([AIMessage(content=reply) for reply in replies]))
 
 
-def make_deps(llm: GenericFakeChatModel) -> Deps:
-    return Deps(llm=llm, repo=ClaimRepository(), policies=load_policy(POLICY_PATH))
+def make_deps(llm: GenericFakeChatModel, db_path: str = ":memory:"):
+    from app.domain.policy import load_policy
+    from app.graph.deps import Deps
+    from app.store import ClaimRepository
+
+    return Deps(llm=llm, repo=ClaimRepository(db_path), policies=load_policy(POLICY_PATH))
 
 
-def make_graph(deps: Deps, checkpointer: InMemorySaver | None = None):
-    return build_claim_graph(deps, checkpointer or InMemorySaver())
+def make_graph(deps, checkpointer=None, db_path: str = ":memory:"):
+    import sqlite3
+
+    from langgraph.checkpoint.sqlite import SqliteSaver
+
+    from app.graph.build import build_claim_graph
+
+    saver = checkpointer or SqliteSaver(sqlite3.connect(db_path, check_same_thread=False))
+    return build_claim_graph(deps, saver)
 
 
 def config_for(fixture: dict[str, Any]) -> dict[str, Any]:
@@ -70,7 +79,7 @@ def reviewer_config_for(fixture: dict[str, Any]) -> dict[str, Any]:
     return {"configurable": {"thread_id": fixture["claim_id"], "user_id": REVIEWER_ID}}
 
 
-def start_claim(graph, deps: Deps, fixture: dict[str, Any]) -> dict[str, Any]:
+def start_claim(graph, deps, fixture: dict[str, Any]) -> dict[str, Any]:
     """Create the repository row, then run the graph the way the API does."""
     deps.repo.create(claim_id=fixture["claim_id"], user_id=fixture["user_id"], claim=claim_input(fixture))
     return graph.invoke({"claim_id": fixture["claim_id"], "claim": claim_input(fixture)}, config_for(fixture))

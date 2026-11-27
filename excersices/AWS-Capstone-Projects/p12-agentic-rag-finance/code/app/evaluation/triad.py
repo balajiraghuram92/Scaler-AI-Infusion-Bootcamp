@@ -75,5 +75,9 @@ def aggregate(scores: TriadScores, thresholds: TriadThresholds | None = None) ->
 
 
 def verdict(result: Result, report: TriadReport) -> tuple[str, ...]:
-    """Every failed check: the failing judges, then "citations" when the deterministic citation gate fails."""
-    return report.failed + (() if result.citations_valid else ("citations",))
+    """Every failed check: the failing judges, then "citations" when the citation gate fails,
+    then "figures" when a number in the answer is in no context (the figure gate, DESIGN section 8)."""
+    gates = (() if result.citations_valid else ("citations",)) + (
+        ("figures",) if result.unsupported_figures else ()
+    )
+    return report.failed + gates

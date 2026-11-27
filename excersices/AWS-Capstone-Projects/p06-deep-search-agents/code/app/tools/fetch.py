@@ -1,4 +1,5 @@
-"""Fetch interface. Production uses httpx.AsyncClient (plain REST, not an LLM call); tests use a stub with the same method."""
+"""Fetch interface. Production uses httpx.AsyncClient (plain REST, not an LLM call). The SSRF guard runs before the first
+request and again on every request in a redirect chain (ADR-008). Tests use a stub with the same method."""
 import re
 from datetime import date
 from typing import Protocol
@@ -6,6 +7,7 @@ from typing import Protocol
 import httpx
 
 from app.schemas import FetchedPage
+from app.security.ssrf import check_url
 from app.sources.domains import TrustConfig
 
 MAX_CHARS = 300_000
@@ -23,6 +25,10 @@ class FetchTool(Protocol):
     async def fetch(self, url: str, today: date) -> FetchedPage: ...
 
 
+async def _guard_request(request: httpx.Request) -> None:
+    await check_url(str(request.url))
+
+
 class HttpxFetchTool:
     """Fetches one page. The published date is not known here; the worker takes it from the search hit."""
 
@@ -31,8 +37,14 @@ class HttpxFetchTool:
         self._timeout_s = timeout_s
 
     async def fetch(self, url: str, today: date) -> FetchedPage:
-        async with httpx.AsyncClient(timeout=self._timeout_s, follow_redirects=True, max_redirects=3) as client:
-            response = await client.get(url, headers={"User-Agent": "due-diligence-agent/0.1"})
+        await check_url(url)
+        async with httpx.AsyncClient(
+            timeout=self._timeout_s,
+            follow_redirects=True,
+            max_redirects=3,
+            event_hooks={"request": [_guard_request]},
+        ) as client:
+            response = await client.get(url, headers={"User-Agent": "due-diligence-agent/0.2"})
             response.raise_for_status()
         raw = response.text[:MAX_CHARS]
         is_html = "html" in response.headers.get("content-type", "")

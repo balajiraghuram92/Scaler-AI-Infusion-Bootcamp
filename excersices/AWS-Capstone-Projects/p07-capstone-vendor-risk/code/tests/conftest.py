@@ -4,13 +4,11 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
-from langgraph.checkpoint.memory import MemorySaver
 
-from app.graph.orchestrate import build_review_graph
-from app.policy.store import InMemoryPolicyStore
-from app.research.search import StubSearchClient
-from app.schemas import Budget, Requirement, Vendor
-from tests.fakes import AS_OF, make_model
+from app.schemas import Requirement, Vendor
+
+# Phase rule: this file imports only app.schemas at the top. Graph, policy and fake modules come from later phases,
+# so each fixture imports them when it runs. A Phase 1 test must collect when only Phase 1 files exist.
 
 
 @pytest.fixture
@@ -68,6 +66,14 @@ def high_requirements() -> list[Requirement]:
 @pytest.fixture
 def make_graph() -> Callable[..., Any]:
     def _make(*, model: Any = None, store: Any = None, search: Any = None) -> Any:
+        from langgraph.checkpoint.memory import MemorySaver
+
+        from app.graph.orchestrate import build_review_graph
+        from app.policy.store import InMemoryPolicyStore
+        from app.research.search import StubSearchClient
+        from app.schemas import Budget
+        from tests.fakes import AS_OF, make_model
+
         return build_review_graph(
             model=make_model() if model is None else model,
             policy_store=InMemoryPolicyStore() if store is None else store,

@@ -2,6 +2,95 @@
 
 **Status:** written, not run. **Scope of this pass: the Python backend core only** (FastAPI and SQLAlchemy 2.0). **There is no React UI in this pass.** The course stack (React, PostgreSQL, Redis, RabbitMQ, Jaeger, Socket.IO, Stripe-style checkout) is mapped to small interfaces (adapters). Each interface has an in-memory or fake version for offline tests and a stub for the real service. The UI, live Socket.IO transport and real brokers come later.
 
+**Fix pass, 27 Nov 2026.** Two correctness bugs fixed (no-bid close, bid deadline read after the lock). The scope table below was added from the site page, and the gaps it names were closed in code where they are backend work. Nothing has been run.
+
+## Scope from the site page
+
+Source: the three site pages for Live Auction House (Parts 1 to 8): `balajiraghuram92.github.io/AWS-Capstone/live-auction-setup/`, `live-auction-build/` and `live-auction-ship/`. Each row is one deliverable, check or stretch item from those pages. **Covered** means code and an offline test here. **Added** means this pass wrote it. **Out of scope** gives the reason: UI, a paid third-party service, live infrastructure, a process step, or a decision recorded in an ADR. ADR-006 explains the stack swaps.
+
+| # | Site page and item | Where we cover it | Status |
+|---|---|---|---|
+| 1 | Part 1: install tools, pick an agent, throwaway first build | Process, not code. STAGES.md stage 0 | Covered (docs) |
+| 2 | Part 1: AGENTS.md rules and grilling, decisions written down | Section 1 and section 4 here; ADR-006 | Covered (docs) |
+| 3 | Part 1: npm workspaces monorepo, one `npm start` | Python project; no Node workspace | Out of scope: Node stack (ADR-006) |
+| 4 | Part 1: PostgreSQL in Docker, only infrastructure in Docker | SQLite offline; PostgreSQL in Phase 8 | Out of scope: live infrastructure (ADR-006) |
+| 5 | Part 1: `GET /api/health` runs `SELECT 1`; 503 when the database is down | `app/api/routes.py` `health`; `tests/test_api.py` 503 test | Added |
+| 6 | Part 1: OpenTelemetry console baseline, request IDs in logs | `Tracer` port (`app/observability/tracing.py`). No OTel SDK, no request-ID middleware | Out of scope: SDK needs a live exporter (ADR-005, ADR-006) |
+| 7 | Part 1: checkpoint, `npm test` passes | `pytest` suite (not run) | Covered |
+| 8 | Part 2: catalogue read from the database, six seeded lots | `tests/fixtures/auctions.json` seeds the offline tests. No catalogue page | Out of scope: catalogue page is UI |
+| 9 | Part 2: ten demo users, footer switcher, per-tab user | `X-User-Id` header is the stand-in (section 8). No switcher | Out of scope: switcher is UI |
+| 10 | Part 2: money as integer cents | `app/core/money.py`, minor units; `tests/test_money.py` | Covered |
+| 11 | Part 2: listing fields: title, category, description, condition, location, starting price, closing time | Title, starting price, increment and closing time in `CreateAuctionIn`. Other fields are form fields | Out of scope: category, description, condition and location are UI and search fields |
+| 12 | Part 2: listings publish at once; seller is the active user | `create_auction` with seller from the header | Covered |
+| 13 | Part 2: closing times in UTC | Naive UTC in the database; `CreateAuctionIn` converts aware input | Covered |
+| 14 | Part 2: pictures chosen by category | None | Out of scope: UI assets |
+| 15 | Part 2: anyone except the seller may bid; API enforces | `seller_id != bidder` in the CAS predicate; `tests/test_bidding_race.py::test_seller_cannot_bid` | Covered |
+| 16 | Part 2: bid at least $1 above the current amount; API enforces | `minimum_next_bid`; 409 `below_minimum` with `minimum_minor`; `test_api` and `test_minimum_boundary_is_exact` | Covered (INR paise, ADR-006) |
+| 17 | Part 2: ended auctions stay visible and reject bids | `auction_ended` reason; `GET /api/auctions/{id}` still answers | Covered |
+| 18 | Part 2: each accepted bid stored with bidder, amount and time | `bids` table, `created_at` = decision time (ADR-004) | Covered |
+| 19 | Part 2: bid history, newest first | `GET /api/auctions/{id}/bids`; `list_bids`; `test_api::test_rejected_below_minimum...` | Added |
+| 20 | Part 2: 201 for accepted; 409 with a readable error and the minimum | 201 `BidOut`; 409 `{"reason", "minimum_minor"}`. Readable text is left to the page | Covered (reason codes, ADR-006) |
+| 21 | Part 2: the five tries (own bid, low bid, exact minimum, stale minimum, after close) | `tests/test_bidding_race.py` and `tests/test_api.py` cover each rule | Covered (offline, not clicked) |
+| 22 | Part 2: simultaneous bids deferred to Part 3 | Built together here: the lock is in the first version of the bid path | Covered (scope moved earlier) |
+| 23 | Part 2: the four-window headed bidding war (Edge, Playwright) | Threaded race, `tests/test_bidding_race.py` | Out of scope: browser UI. The offline race covers the invariant |
+| 24 | Part 2: one commit per slice | Repository process | Out of scope: repository workflow |
+| 25 | Part 3: `SELECT ... FOR UPDATE` on the auction row, then read the price | `app/services/bidding.py` step 1 and 2 | Covered (ADR-004) |
+| 26 | Part 3: serialized bids per auction; other auctions do not block | Row lock is per auction id; bids on other auctions use other rows | Covered (SQLite-serialized offline, PostgreSQL row lock live) |
+| 27 | Part 3: three equal bids give one 201 and two refusals | `test_three_equal_bids_at_once_give_exactly_one_winner`. Refusals are `stale_version` because all three saw version 0 | Added |
+| 28 | Part 3: accepted history strictly increasing by at least $1 | CAS minimum predicate; `test_minimum_boundary_is_exact` | Covered |
+| 29 | Part 3: clock injected into the app, tests control it | `clock` callable on `place_bid`; `clock` in `build_container` | Covered |
+| 30 | Part 3: clock boundary: 1 ms before accepted, at the deadline rejected, after rejected | `tests/test_bid_deadline.py::test_clock_boundary...` (parametrized) | Added |
+| 31 | Part 3: a bid that waited for the lock past 6:00 pm is rejected | `tests/test_bid_deadline.py::test_bid_that_waits_past_the_end_time_is_rejected` | Added (bug fix) |
+| 32 | Part 3: 409 codes with current price, minimum and end time | Minimum returned. Current price and end time are read again by the page | Out of scope: the page re-reads `GET` after a 409 (site rule kept in UI) |
+| 33 | Part 3: page refreshes on conflict, keeps the typed amount, never resubmits | Backend never retries a bid | Out of scope: UI |
+| 34 | Part 3: open page switches to Ended at the deadline | API rejects after the deadline; the timer is UI | Out of scope: UI timer |
+| 35 | Part 3: no idempotency key for bids | Decided on the site and recorded there. Checkout uses a server key (ADR-003) | Out of scope (site decision) |
+| 36 | Part 3: concurrency API test and flipped bidding war | Offline race and three-bid test; the flipped browser test is UI | Covered (backend) / Out of scope (browser) |
+| 37 | Part 4: Socket.IO live updates in the browser | `PubSub` port; relay publishes after commit | Out of scope: transport and UI (ADR-006) |
+| 38 | Part 4: Redis as a backplane for several API copies | `PubSub` port is the seam; `RedisPubSub` stub | Out of scope: live infrastructure |
+| 39 | Part 4: events sent only after COMMIT; rejected bids publish nothing | Relay reads committed outbox rows; `test_rejected_bid_writes_no_outbox_row` | Covered |
+| 40 | Part 4: a publish failure never fails the bid | Relay runs after the bid commits; `test_broker_failure_leaves_rows_unpublished` | Covered |
+| 41 | Part 4: the event carries only `{slug, bidId}` (doorbell) | Envelope carries the full payload | Out of scope for now: open item (section 12, item 13) |
+| 42 | Part 4: re-fetch after reconnect; Redis starts before the API | Socket and UI behaviour | Out of scope: UI and live infrastructure |
+| 43 | Part 4: live Playwright test in two windows | None | Out of scope: browser UI |
+| 44 | Part 5: hidden-defect hunt with a fresh agent | Process exercise. The tests that would catch the planted bug (lock order, no-bid close) exist | Out of scope: process exercise for a second agent |
+| 45 | Part 6: close worker polls and records winner or "no bids" | `app/services/closing.py`, `app/worker.py`; `test_auction_without_bids_closes_with_no_winner` | Covered (bug fix: no-bid winning amount) |
+| 46 | Part 6: the deadline is the bidding cutoff | Bids judged at decision time; close only after `ends_at` | Covered |
+| 47 | Part 6: winner is the highest committed bid; ties go to the earlier bid | Each accepted bid beats the last by at least the increment, so ties cannot happen | Covered (by construction) |
+| 48 | Part 6: close and outbox row in one transaction | `close_auction` and `add_outbox_event` in one `session.begin()` | Covered |
+| 49 | Part 6: two close workers claim disjoint sets with `FOR UPDATE SKIP LOCKED` | Conditional `UPDATE ... WHERE status = 'open'`; concurrent closes publish once | Covered with a substitute (ADR-006). SKIP LOCKED is live-only |
+| 50 | Part 6: publisher with durable exchange, persistent messages and confirms | Confirms and mark-after-confirm in `OutboxRelay`; `test_missing_confirm...` | Added (confirms). Durable exchange and persistence: out of scope (RabbitMQ stub) |
+| 51 | Part 6: notification consumer, one delivery per event, idempotent | `NotificationConsumer` with `consumed_events` inbox; `tests/test_notifications.py` | Added |
+| 52 | Part 6: redelivery, duplicate events and ordering | `tests/test_notifications.py` (redelivery, lost confirm) | Added |
+| 53 | Part 6: pop-ups to the seller and the winner by user room | Socket room and pop-up are UI | Out of scope: UI and live transport |
+| 54 | Part 6: pop-up wording | UI copy | Out of scope: UI |
+| 55 | Part 6: offline users get nothing later | The inbox keeps the record; delivery is a UI decision | Out of scope: UI delivery rule |
+| 56 | Part 6: auction page shows the final outcome after close | `AuctionOut` carries `winner_id` and `winning_amount_minor` | Covered (page is UI) |
+| 57 | Part 6: dead-letter queue and retry backoff (stretch) | None. The site defers both | Out of scope: stretch, open item (section 12, item 14) |
+| 58 | Part 6 working-like-a-team: GitHub issues, worktrees, goals, PRs | Repository workflow | Out of scope: repository process |
+| 59 | Part 7: winner-only checkout, only after the close exists | `_reserve_in` checks `closed` and winner; `test_checkout::test_non_winner_cannot_checkout` | Covered |
+| 60 | Part 7: the server sets the amount; the browser sends no amount | Amount from `winning_amount_minor`; request body has no amount | Covered |
+| 61 | Part 7: proof of payment is a signed webhook only | `app/services/webhooks.py`; `tests/test_webhooks.py` | Added |
+| 62 | Part 7: duplicate and replayed webhooks change nothing | `payment_webhook_events` primary key; `test_replayed_event_changes_nothing` | Added |
+| 63 | Part 7: repeated clicks give one purchase | `orders` unique `auction_id`; `test_repeated_checkout_does_not_double_charge` | Covered |
+| 64 | Part 7: no provider call inside an open transaction | `checkout.py` (reserve, charge, mark) | Covered (ADR-003) |
+| 65 | Part 7: declines and cancels as business states | Hosted page is the provider's. Orders stay `pending` | Out of scope: hosted page and paid third-party surface |
+| 66 | Part 7: Mock Stripe service, test cards, its eight fixes | Separate Node service | Out of scope: paid third-party surface (mock is not in this repo) |
+| 67 | Part 7: mock restarts and forgets a session; checkout recovers | Session creation is outside this pass | Out of scope: hosted session (paid third-party) |
+| 68 | Part 7: seller sees "Awaiting payment" or "Paid"; others see nothing | No role-based payment view | Out of scope: UI view. Open item (section 12, item 15) |
+| 69 | Part 7: timestamped webhook signatures (stretch) | Signature covers the raw body only | Out of scope: stretch, open item (section 12, item 16) |
+| 70 | Part 8: Jaeger UI, four services, one trace | `Tracer` port; no exporter | Out of scope: live infrastructure (ADR-005, ADR-006) |
+| 71 | Part 8: span names `auction.*`, `winner.*`, `mock-stripe.*` | Our names: `bid.place`, `auction.close`, `checkout.winner`, `outbox.relay` | Covered with our names (ADR-006) |
+| 72 | Part 8: trace context across the time gaps (auction, close, message, session) | `outbox_events.traceparent`, relay headers, `tests/test_traceparent.py`. Auction, close and session rows: open item (section 12, item 12) | Added (outbox and broker only) |
+| 73 | Part 8: business-only sampling; no health, polling, transaction or SQL spans | `Tracer` only opens business spans; no SQL spans exist | Covered by design (the sampler is live) |
+| 74 | Part 8: no SQL text, bodies, card data, names or handles in traces | Span attributes carry IDs and amounts only | Covered |
+| 75 | Part 8: a decline or a rejected bid is an outcome, not an error | `BidRejected` is raised after the span closes | Added (fix in this pass) |
+| 76 | Part 8: read-only telemetry for agents | Operations policy | Out of scope: operations |
+| 77 | Part 8: redactor matches the database name (stretch) | None | Out of scope: stretch |
+| 78 | Site: quiz, checkpoints, watch lists, "what to remember" | Teaching material on the site | Out of scope: site presentation |
+
+**Totals:** 78 rows. Covered: 33. Added in this pass: 12. Out of scope: 33, each with a reason. Open items that the out-of-scope rows point to are in section 12 (items 12 to 16).
+
 ## Questions to answer before building (grill step)
 
 Answer these first. Section 4 records the choice made for each one.
@@ -68,7 +157,12 @@ A live auction site must never let two bids both win the same price. The winner 
 
 | Decision | Alternatives | Chosen | Why |
 |---|---|---|---|
-| How to stop two bids both winning | `SELECT ... FOR UPDATE`; Redis lock; SERIALIZABLE isolation; optimistic compare-and-set (CAS) | **Optimistic CAS** in offline and first live version. `FOR UPDATE` is the production option | One conditional `UPDATE` decides the race. No lock held across the app. See ADR-002 |
+| How to stop two bids both winning | `SELECT ... FOR UPDATE`; Redis lock; SERIALIZABLE isolation; optimistic compare-and-set (CAS) | **Lock, then CAS.** `SELECT ... FOR UPDATE` on the auction row first, then the clock, then one conditional `UPDATE`. Amended 27 Nov 2026 | The lock queues bids with no retry; the CAS predicate still decides. See ADR-002 and ADR-004 |
+| When the bid deadline is read | In the route, before the call; after the lock | **After the lock**, inside the transaction, through an injected clock | A bid that waited past the end is rejected. Stored `created_at` is the same reading. See ADR-004 |
+| Proof of payment for hosted checkout | Browser redirect; the sync charge response; signed webhook | **Signed webhook only**, verified over the raw body, deduplicated by event id | A redirect proves nothing; a replayed webhook changes nothing. See ADR-005 |
+| Consumer duplicates | Dedupe in memory; a "seen" query; an inbox table | **Inbox table** keyed by outbox event id, written in the same transaction as the notification | Survives restarts; a failed notification rolls back so the redelivery is handled. See ADR-005 |
+| Publish-to-broker safety | Mark published after publish; after a confirm | **After the broker confirms the batch** | A lost confirm means a resend, never a loss. See ADR-005 |
+| Trace across the wait between bid and close | One span open for hours; no context | **W3C traceparent on the outbox row**, forwarded as a broker header | No span stays open while waiting. See ADR-005 |
 | Bid row and event consistency | Publish after commit; publish inside the transaction; outbox table | **Outbox table** in the same transaction, relayed | A crash cannot leave a bid without its event, or an event without its bid. See ADR-001 |
 | Delivery guarantee | Exactly-once; at-least-once | **At-least-once**, consumers dedupe by `event_id` | Exactly-once across a broker needs more machinery than this scope. See ADR-001 |
 | Broker | RabbitMQ; Azure Service Bus (Azure equivalent) | **RabbitMQ interface**, in-memory broker in tests, stub adapter | Matches the course. Azure Service Bus would fit the Azure path |
@@ -141,7 +235,12 @@ flowchart LR
 | `GET /api/auctions/{id}` | none | 200 `AuctionOut` |
 | `POST /api/auctions/{id}/bids` | `BidIn` (amount_minor, expected_version) | 201 `BidOut` (auction_id, version, amount_minor) or 4xx with reason |
 | `POST /api/auctions/{id}/checkout` | none | 200 `OrderOut`; 403 not the winner; 404; 502 provider failed |
-| `GET /api/health` | none | 200 `{"status": "ok"}` |
+| `GET /api/auctions/{id}/bids` | none | 200 list of `BidHistoryOut` (bidder_id, amount_minor, created_at), newest first; 404 unknown auction |
+| `GET /api/health` | none | 200 `{"status": "ok", "db": "ok"}`; 503 `{"status": "down", "db": "down"}` when `SELECT 1` fails |
+
+A 409 bid body is `{"reason": ...}`, plus `"minimum_minor"` when the reason is `below_minimum`. The minimum is the smallest amount accepted on the fresh view.
+
+Webhook route (hosted checkout, not wired to HTTP yet): `apply_paid_webhook(session_factory, raw_body, signature, secret, now)` returns `paid`, `noop` or `duplicate`, and raises `WebhookRejected` with `bad_signature`, `does_not_match_order`, `malformed` or `unexpected_type`.
 
 **Outbox envelope** (what the relay sends to the broker and to pub/sub):
 
@@ -151,6 +250,8 @@ flowchart LR
 ```
 
 - `event_id` is the outbox primary key. It is the dedupe key for consumers.
+- The relay sends the envelope as the message body, with `message_id` = `event_id` and, when the row has one, the header `traceparent` (W3C, `00-<32 hex>-<16 hex>-01`). A consumer reads it with `parse_traceparent`, which ignores malformed values.
+- Broker publish is confirmed per batch: `wait_for_confirms()` runs after the last publish and before any row is marked.
 - `bid.placed`: auction_id, bidder_id, amount_minor, version.
 - `auction.closed`: auction_id, winner_id (may be null), winning_amount_minor (may be null).
 - `order.paid`: auction_id, order_id, amount_minor, provider_charge_id.
@@ -161,8 +262,10 @@ flowchart LR
 |---|---|---|
 | `auctions` | id, title, seller_id, status, starting_price_minor, current_price_minor, min_increment_minor, highest_bidder_id, version, ends_at, winner_id, winning_amount_minor, closed_at | `status` in (open, closed). `version` starts at 0 |
 | `bids` | id, auction_id, bidder_id, amount_minor, version, created_at | **Unique (auction_id, version).** A second bid at the same version fails at the database, even if the app has a bug |
-| `outbox_events` | id, aggregate_type, aggregate_id, event_type, payload (JSON text), created_at, published_at | Index on `published_at`. Relay reads `published_at IS NULL` in id order |
+| `outbox_events` | id, aggregate_type, aggregate_id, event_type, payload (JSON text), created_at, published_at, traceparent | Index on `published_at`. Relay reads `published_at IS NULL` in id order. `traceparent` is nullable (no tracing, no value) |
 | `orders` | id, auction_id, buyer_id, amount_minor, currency, status, idempotency_key, provider_charge_id, created_at | **Unique auction_id** (one order per auction). **Unique idempotency_key.** `status` in (pending, paid) |
+| `payment_webhook_events` | id (provider event id), order_id, received_at | **Primary key on id**: a replayed event is refused by the database. Only recorded after the signature and the order match |
+| `consumed_events` | event_id (outbox id), consumed_at | **Primary key on event_id**: the inbox. A second delivery of a handled event is a duplicate |
 
 **Where the per-user filter sits.** There is no per-user memory store. Each user-scoped read filters by the id from the request:
 
@@ -205,6 +308,19 @@ No table is shared across users in a way that leaks data. Money is never compute
 | Cross-user checkout | `winner_id != user_id` raises `CheckoutDenied`. API returns 403 | `tests/test_checkout.py::test_non_winner_cannot_checkout` |
 | Money drift (floats, rounding) | Integer minor units only. Pydantic rejects non-positive amounts | `tests/test_money.py::test_minimum_next_bid_is_exact` |
 | Missing config (`DATABASE_URL`, `PAYMENT_API_KEY`) | `ValueError` at startup. No silent default | `tests/test_money.py` covers `load_settings` |
+| Bid waits for the lock past the end time | Clock read after the lock. Rejected as `auction_ended` (ADR-004) | `tests/test_bid_deadline.py::test_bid_that_waits_past_the_end_time_is_rejected` |
+| Bid one millisecond before, at, and after the end | Rule is `ends_at > now`. Exactly at the end is too late | `tests/test_bid_deadline.py::test_clock_boundary_one_millisecond_before_at_and_after_the_end` |
+| Three equal bids at once | One winner. Two refused as `stale_version` | `tests/test_bidding_race.py::test_three_equal_bids_at_once_give_exactly_one_winner` |
+| Auction with no bids closes | No winner and no winning amount (the starting price is not a sale). Bug fixed in the fix pass | `tests/test_closing.py::test_auction_without_bids_closes_with_no_winner` |
+| Broker does not confirm a batch | Rows stay pending. The next run sends them again with the same `message_id` | `tests/test_relay.py::test_missing_confirm_sends_again_and_consumers_see_the_same_id` |
+| Notification fails after the inbox insert | Inbox row rolls back. Redelivery is handled once | `tests/test_notifications.py::test_failed_notification_rolls_back_so_the_redelivery_is_handled` |
+| Redelivered outbox event | Second delivery is `duplicate` (inbox primary key) | `tests/test_notifications.py::test_redelivery_after_success_is_a_duplicate` |
+| Malformed broker message | `MalformedMessage`. Nothing recorded | `tests/test_notifications.py::test_malformed_message_is_refused_and_not_recorded` |
+| Webhook with a bad, missing or tampered signature | `bad_signature`, before any database work. Order stays pending | `tests/test_webhooks.py::test_missing_or_wrong_signature...`, `test_tampered_body...` |
+| Signed webhook for another order, amount or currency | `does_not_match_order`. Not recorded as seen | `tests/test_webhooks.py::test_signed_but_mismatched_event_does_not_mark_paid` |
+| Replayed webhook, or a second event for a paid order | `duplicate` or `noop`. One `order.paid` event | `tests/test_webhooks.py::test_replayed_event_changes_nothing`, `test_second_event_for_a_paid_order_is_a_noop` |
+| Bid rejected | Span closes normally; the rejection is raised after it, so it is an outcome, not a span error. Code order is the guard. No automated test reads span status (open) | `tests/test_outbox_atomic.py::test_rejected_bid_writes_no_outbox_row` (no event on rejection) |
+| Database down at health check | `SELECT 1` fails. 503 | `tests/test_api.py::test_health_is_503_when_the_database_is_down` |
 
 ## 10. Evaluation plan
 
@@ -219,6 +335,12 @@ No table is shared across users in a way that leaks data. Money is never compute
 | Worker tick: close and relay in one pass | 1 ended auction, 1 bid | Tick 1: 1 close and 2 events published. Tick 2: nothing |
 | Checkout no-double-charge | 3 calls, plus 1 lost response | 1 provider charge |
 | Money exactness | 1-paise increments up to 1,000 | 0 drift |
+| Waiting bid past the end (fake clock moved while the lock is held) | 1 bid, held 0.3 s | Rejected `auction_ended`, clock read once, after the lock |
+| Clock boundary | Ends minus 1 ms, exactly the end, plus 1 ms | Accepted, rejected, rejected |
+| Three equal bids, three threads | 1 round | 1 winner, 2 `stale_version` |
+| Lost broker confirm | 1 bid, confirm fails once | Row pending after the failure; second run sends it again with the same id |
+| Notification redelivery | 2 deliveries, 1 failed notification | 1 notification; the failed one leaves no inbox row |
+| Webhook replay and mismatch | 1 valid, 1 replay, 4 mismatched fields, 1 bad signature | 1 `paid`, 1 `duplicate`, 0 changes for the rest |
 
 The offline tests are the real acceptance for this pass. They use a SQLite file, which serializes writers. They are weaker than PostgreSQL for concurrency.
 
@@ -247,7 +369,12 @@ The offline tests are the real acceptance for this pass. They use a SQLite file,
 8. The worker uses the in-memory broker, pub/sub and payment provider, so a separate worker process relays events that no consumer sees. It also needs `PAYMENT_API_KEY`, because it shares the API's container. Phase 5 should build adapters per process, so the worker does not need the payment key.
 9. The in-memory scheduler forgets its jobs on restart. The database sweep covers closes. Decide in Phase 5 whether to keep the scheduler port.
 10. The SQLite race test is weaker than PostgreSQL (section 10). The live 50-thread PostgreSQL race is Phase 8 and has not been run.
-11. ADR-002 (compare-and-set) is cited here and in `bidding.py`. The review pass could not confirm its file name under `docs/adr/`, so the file needs checking.
+11. ADR-002 (compare-and-set) is cited here and in `bidding.py`. Resolved in the fix pass: the file is `docs/adr/ADR-002-optimistic-cas-vs-select-for-update.md`.
+12. Trace context is stored only on the outbox row. The site also stores it on the auction, the close row and the provider session, so the trace can join across the close and the checkout. Decide the columns in the live phase.
+13. The `PubSub` envelope carries the full payload. The site sends a doorbell (`{slug, bidId}`) and makes the page re-fetch. Decide which one the live page uses before the UI exists.
+14. Dead-letter queue and retry limit for a message that always fails. The site defers both. Design as ADR-007 before the live phase.
+15. The seller should see only "pending" or "paid" for an order, and the winner the checkout actions. No role-based view exists. Needs an API decision before the UI.
+16. Webhook signatures cover the body only. Real providers also sign a timestamp and reject old events. Add when the hosted checkout is wired.
 
 ## 13. Four senior interview questions
 

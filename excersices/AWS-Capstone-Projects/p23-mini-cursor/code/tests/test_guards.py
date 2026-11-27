@@ -1,4 +1,4 @@
-"""Path guards and the file listing: refused paths, allowed paths, symlinks, hidden secret names."""
+"""Phase 1 path guards: refused paths, allowed paths, symlink escapes, secret names. Only app.guards is imported here."""
 
 from __future__ import annotations
 
@@ -7,11 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from app.config import DEFAULT_LIMITS
 from app.errors import GuardError
-from app.guards import Workspace
-from app.state import RunLog, ToolContext
-from app.tools.files import list_files, read_file, write_file
+from app.guards import Workspace, is_hidden
 
 # Names the README says are refused, plus Windows tricks: a trailing dot or space, and a colon (alternate streams).
 DOCUMENTED_SECRETS = [
@@ -29,6 +26,7 @@ DOCUMENTED_SECRETS = [
     ".env.",
     ".env ",
     ".git.",
+    ".ssh/known_hosts_backup",
     ".env::$DATA",
     "notes.txt:hidden",
 ]
@@ -37,6 +35,10 @@ REFUSED = [
     "../outside.txt",
     "a/../../outside.txt",
     "/etc/passwd",
+    "~/.ssh/id_rsa",  # ~ is not expanded, but the .ssh part is still refused
+    ".ssh",
+    ".aws/credentials",
+    "config/.aws/credentials",
     ".env",
     ".env.local",
     "config/.env",
@@ -46,7 +48,7 @@ REFUSED = [
     "",
     "bad\x00name",
 ]
-ALLOWED = ["calc.py", "tests/test_calc.py", "./calc.py", "README.md", ".gitignore"]
+ALLOWED = ["bill_splitter.py", "tests/test_bill.py", "./bill_splitter.py", "NOTES.md", "README.md", ".gitignore"]
 
 
 @pytest.mark.parametrize("raw", REFUSED)
@@ -61,6 +63,12 @@ def test_allowed_paths_stay_inside_the_root(workspace: Path, raw: str) -> None:
     assert resolved.is_relative_to(workspace.resolve())
 
 
+@pytest.mark.parametrize("raw", DOCUMENTED_SECRETS)
+def test_documented_secret_names_are_refused(workspace: Path, raw: str) -> None:
+    with pytest.raises(GuardError):
+        Workspace(workspace).resolve(raw)
+
+
 def test_symlink_pointing_outside_is_refused(workspace: Path, tmp_path: Path) -> None:
     outside = tmp_path / "outside_notes.txt"
     outside.write_text("outside\n", encoding="utf-8")
@@ -70,16 +78,6 @@ def test_symlink_pointing_outside_is_refused(workspace: Path, tmp_path: Path) ->
         pytest.skip("this system cannot create symlinks")
     with pytest.raises(GuardError, match="escapes"):
         Workspace(workspace).resolve("link.txt")
-
-
-def test_listing_hides_secret_names(workspace: Path) -> None:
-    (workspace / ".env").write_text("SAMPLE_VALUE=1\n", encoding="utf-8")
-    (workspace / ".git").mkdir()
-    (workspace / ".git" / "config").write_text("[core]\n", encoding="utf-8")
-    listing = list_files(Workspace(workspace))
-    assert "calc.py" in listing
-    assert ".env" not in listing
-    assert ".git" not in listing
 
 
 def test_symlinked_folder_pointing_outside_is_refused(workspace: Path, tmp_path: Path) -> None:
@@ -92,7 +90,6 @@ def test_symlinked_folder_pointing_outside_is_refused(workspace: Path, tmp_path:
         pytest.skip("this system cannot create symlinks")
     with pytest.raises(GuardError, match="escapes"):
         Workspace(workspace).resolve("linked/leak.txt")
-    assert "leak.txt" not in list_files(Workspace(workspace))  # the listing does not walk through the link
 
 
 def test_innocent_name_linking_to_a_secret_file_is_refused(workspace: Path) -> None:
@@ -103,24 +100,13 @@ def test_innocent_name_linking_to_a_secret_file_is_refused(workspace: Path) -> N
         pytest.skip("this system cannot create symlinks")
     with pytest.raises(GuardError, match="denylist"):  # checked on the real name after the link is followed
         Workspace(workspace).resolve("notes.txt")
-    assert "notes.txt" not in list_files(Workspace(workspace)).splitlines()
 
 
-@pytest.mark.parametrize("raw", DOCUMENTED_SECRETS)
-def test_documented_secret_names_are_refused(workspace: Path, raw: str) -> None:
-    with pytest.raises(GuardError):
-        Workspace(workspace).resolve(raw)
+@pytest.mark.parametrize("name", ["ledger.txt", "bill_splitter.py", "README.md"])
+def test_is_hidden_passes_ordinary_names(name: str) -> None:
+    assert is_hidden(name) is False
 
 
-def test_planted_temp_name_link_cannot_redirect_a_write(workspace: Path, tmp_path: Path) -> None:
-    outside = tmp_path / "outside_target.txt"
-    outside.write_text("untouched\n", encoding="utf-8")
-    try:
-        os.symlink(outside, workspace / "calc.py.mini-cursor.tmp")
-    except (OSError, NotImplementedError):
-        pytest.skip("this system cannot create symlinks")
-    ctx = ToolContext(ws=Workspace(workspace), log=RunLog(), limits=DEFAULT_LIMITS)
-    read_file(ctx, "calc.py")  # a complete read, so the write is allowed
-    write_file(ctx, "calc.py", "def add(a, b):\n    return a + b\n")
-    assert outside.read_text(encoding="utf-8") == "untouched\n"  # the link was not followed
-    assert "return a + b" in (workspace / "calc.py").read_text(encoding="utf-8")
+@pytest.mark.parametrize("name", [".env", ".ssh/id_rsa", ".aws/credentials", "keys/x.pem"])
+def test_is_hidden_flags_secret_names(name: str) -> None:
+    assert is_hidden(name) is True

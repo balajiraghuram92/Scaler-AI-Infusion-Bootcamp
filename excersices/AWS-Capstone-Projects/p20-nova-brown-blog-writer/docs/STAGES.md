@@ -4,1585 +4,1916 @@ How to use: one stage per tutoring turn group. Do the stages in order. Never ski
 Learner folder: `excersices/Capstone-Practice/p20-nova-brown-blog-writer/`. Reference: `excersices/AWS-Capstone-Projects/p20-nova-brown-blog-writer/code/`.
 Path rule: a learner file is the reference path with the `code/` prefix removed. For example `code/app/config.py` becomes `app/config.py` in the learner folder. Run every verify command from the learner folder, inside a `.venv` after `pip install -r requirements.txt`.
 Secrets: the learner copies `.env.example` to `.env` and fills it. The tutor never reads `.env` and never types a key.
-Status of the reference: never run. Every line range below was read from the real file on 26 Nov 2026. Where a stage says "Known reference issue", the issue is real in the file as written.
+Status of the reference: never run. Every line range below was read from the real file after the 27 Nov fix pass. If a learner file differs by a few lines, search for the function name instead.
+Import rule: a phase's tests import only that phase's modules or earlier ones. `graph.py` and `nodes.py` gain later imports in the stage that adds the feature. Say so when a stage adds an import line.
 
-## Module warm-up (once, before Phase 1)
-Ask these four questions first. Let the learner answer before you teach Phase 1.
+## Module warm-up (once, before Phase 0)
+Ask these four questions first. Let the learner answer before you teach Phase 0.
 
 1. Why does `load_settings()` raise on an empty `TRUSTED_DOMAINS` instead of returning an empty allowlist?
-<details><summary>Answer key (tutor only)</summary>An empty allowlist silently drops every hit, so the run ends with `no_sources` and no clear cause. Failing at startup makes the misconfiguration visible before any search or LLM call. Reference: `code/app/config.py:43-44`.</details>
+<details><summary>Answer key (tutor only)</summary>An empty allowlist silently drops every hit, so the run ends with `no_sources` and no clear cause. Failing at startup makes the misconfiguration visible before any search or LLM call. Reference: `code/app/config.py:47-48`.</details>
 
 2. Why does the allowlist check use `host == domain or host.endswith("." + domain)` and not `domain in url`?
-<details><summary>Answer key (tutor only)</summary>Substring matching lets `evil-trusted-labs.example` pass for `trusted-labs.example`. The dot boundary means a subdomain must end in `.trusted-labs.example`. Reference: `code/app/tools/trusted.py:19`.</details>
+<details><summary>Answer key (tutor only)</summary>Substring matching lets `evil-trusted-labs.example` pass for `trusted-labs.example`. The dot boundary means a subdomain must end in `.trusted-labs.example`. Reference: `code/app/tools/trusted.py:17-19`.</details>
 
 3. Where is Brown's edit cap enforced, and why not in the prompt?
-<details><summary>Answer key (tutor only)</summary>In the routing function `route_after_review`, which checks `state.get("edits", 0) >= MAX_EDITS`. A model can ignore a prompt, but code cannot be ignored, so the cap holds whatever the model returns. Reference: `code/app/graph.py:36-40`.</details>
+<details><summary>Answer key (tutor only)</summary>In the router `review_router`, which checks `state.get("edits", 0) >= max_edits`. A model can ignore a prompt, but code cannot be ignored, so the cap holds whatever the model returns. Reference: `code/app/graph.py:33-42`.</details>
 
 4. Why do the tool functions take `search`, `llm` and `today` as arguments instead of building them inside?
-<details><summary>Answer key (tutor only)</summary>Injection lets tests pass a fake search, a scripted LLM and a fixed date, so runs are deterministic. The same function also runs behind MCP and in-process. Reference: `code/app/tools/research.py:13-23` and `code/app/tools/writing.py:36-42`.</details>
+<details><summary>Answer key (tutor only)</summary>Injection lets tests pass a fake search, a scripted LLM and a fixed date, so runs are deterministic. The same function also runs behind MCP and in-process. Reference: `code/app/tools/research.py:14-22` and `code/app/tools/writing.py:41-48`.</details>
 
 ---
 
-## Phase 0: Scaffold and config (extra)
-Delivers: settings from env names, `get_llm` and `parse_json_model`, and the style-guide loader. Done when: `test_config.py` shows that an empty `TRUSTED_DOMAINS`, a missing `AZURE_API_KEY` and a missing style guide each raise `ValueError`.
+## Phase 0: Scaffold, config and contracts (extra)
+Delivers: settings from env names, `get_llm` with a deployment variable, `parse_json_model`, the profile and example loaders, and every Pydantic contract. Done when: `test_config.py` shows that an empty `TRUSTED_DOMAINS`, a bad `MAX_EDITS`, a missing `AZURE_API_KEY`, a missing planner deployment and a missing profile folder each raise `ValueError`, and all six profiles load.
 
 Evidence Ledger prompt: at the end of Phase 0, ask the tutor to report *Ran & Passed*, *Read statically* and *Untested*.
 
 ### Stage 0.1: Settings and env names
 
-**Goal:** `app/config.py` defines the constants and `Settings`, and `load_settings()` fails fast on an empty allowlist.
+**Goal:** `app/config.py` defines the constants and `Settings`, and `load_settings()` fails fast on an empty allowlist and on `MAX_EDITS` outside 1 to 5.
 
-**Files the learner creates or edits:** `app/config.py`, `.env.example` (variable names and placeholder text only), `app/__init__.py` (docstring only).
+**Files the learner creates or edits:** `app/config.py`, `.env.example` (names and placeholders only), `app/__init__.py` (docstring only).
 
 **Reference:**
-- `code/app/config.py:14-15` (NOVA_ROUNDS, MAX_EDITS as constants)
-- `code/app/config.py:20-21` (`_env` helper)
-- `code/app/config.py:24-31` (`Settings` frozen dataclass)
-- `code/app/config.py:38-52` (`load_settings`, with the raise at 43-44)
-- `code/.env.example:1-16` (names only; the learner copies the shape, never a real value)
+- `code/app/config.py:15-21` (NOVA_ROUNDS, MAX_SCRAPES, RELEVANCE_MIN, REVIEW_CAP, REQUIRED_PROFILES as constants)
+- `code/app/config.py:24-25` (`_env` helper)
+- `code/app/config.py:28-38` (`Settings` frozen dataclass; `fetch_enabled` defaults to true)
+- `code/app/config.py:41-61` (`load_settings`, with the raises at 47-48 and 50-51)
+- `code/.env.example:1-20` (names only)
 
-**Concepts to look up:** `dataclasses.dataclass(frozen=True)`, `dataclasses.field(repr=False)`, `os.getenv`, `str.strip`, `str.lower`, `frozenset`, `dotenv.load_dotenv`, `ValueError`.
+**Concepts to look up:** `dataclasses.dataclass(frozen=True)`, `dataclasses.field(repr=False)`, `os.getenv`, `str.strip`, `frozenset`, `dotenv.load_dotenv`, `ValueError`.
 
 **Concept questions before coding:**
 1. Why is `Settings` frozen?
 <details><summary>Answer key (tutor only)</summary>Settings are read once at startup. A frozen object stops any node from changing a limit at runtime.</details>
-2. What does `load_dotenv` do with a variable that is already exported in the shell?
-<details><summary>Answer key (tutor only)</summary>It does not override it, so the shell value wins. The reference calls `load_dotenv` with the default, which is the same behaviour.</details>
+2. Why is `MAX_EDITS` a setting but `NOVA_ROUNDS` a constant?
+<details><summary>Answer key (tutor only)</summary>The site asks for a configurable review loop, so the edit cap is a setting with a range check. The three-round Nova loop is part of the site's design, so it stays a constant that environment variables cannot change.</details>
 3. Why is `appinsights_connection` declared with `repr=False`?
 <details><summary>Answer key (tutor only)</summary>A printed or logged dataclass would otherwise show the connection string in a traceback or log line.</details>
 
 **Pseudocode:**
-1. Define `NOVA_ROUNDS = 3` and `MAX_EDITS = 2` as plain constants. Do not read them from the environment.
+1. Define the constants `NOVA_ROUNDS = 3`, `MAX_SCRAPES = 5`, `RELEVANCE_MIN = 0.15`, `REVIEW_CAP = 5` and the tuple `REQUIRED_PROFILES`. Do not read them from the environment.
 2. Write `_env(name, default="")` that returns `os.getenv(name)` or the default, stripped.
-3. Write a frozen dataclass `Settings` with defaults: max age 365 days, max results 5, empty frozenset allowlist, fetch off, provider `tavily`, empty connection string.
-4. In `load_settings()`: call `load_dotenv` on the `.env` next to `app/`. Split `TRUSTED_DOMAINS` on commas, strip, lowercase, drop blanks. If the set is empty, raise `ValueError` that names `TRUSTED_DOMAINS` and does not print any value. Return `Settings` with `int(...)` for the two numeric variables and a lowercase `== "true"` style check for `FETCH_ENABLED`.
+3. Write a frozen dataclass `Settings` with defaults: max age 365, max results 5, max edits 3, empty allowlist, fetch on, provider `tavily`, empty connection string, empty trace file, empty examples folder.
+4. In `load_settings()`: call `load_dotenv` on the `.env` next to `app/`. Split `TRUSTED_DOMAINS` on commas, strip, lowercase, drop blanks. If the set is empty, raise `ValueError` naming the variable and no value. Read `MAX_EDITS` with `int(...)` and raise if it is outside 1 to 5. Return `Settings`.
 
 **Learner writes:**
-- `NOVA_ROUNDS` and `MAX_EDITS` constants.
+- The constants.
 - `_env` helper.
-- `Settings` dataclass with six fields.
-- `load_settings()` with the empty-allowlist raise.
-- `.env.example` with the same variable names and placeholder values.
+- `Settings` dataclass.
+- `load_settings()` with the two raises.
+- `.env.example` with the same names and placeholder values.
 
 **Review checklist (tutor):**
-1. `NOVA_ROUNDS` and `MAX_EDITS` are constants, not environment reads.
-2. The `ValueError` message names `TRUSTED_DOMAINS` and never prints its value.
+1. `NOVA_ROUNDS` and `MAX_SCRAPES` are constants, not environment reads. `MAX_EDITS` is read and range-checked.
+2. Each `ValueError` message names the variable and never prints its value.
 3. Domain parsing strips, lowercases and drops blanks, so `"a, ,B"` gives two domains.
-4. `FETCH_ENABLED` is true only for `1`, `true`, `yes` or `on`, so `"false"` and `""` both leave fetch off.
+4. `FETCH_ENABLED` is true only for `1`, `true`, `yes` or `on`.
 5. The connection-string field has `repr=False`.
-6. `Settings` is `frozen=True`.
-7. `.env.example` has names and placeholders only, with no real key.
+6. `.env.example` has names and placeholders only, and includes `AZURE_OPENAI_PLANNER_DEPLOYMENT`.
 
 **Common mistakes:**
 1. `bool(os.getenv("FETCH_ENABLED"))`. The string `"false"` is truthy, so fetch turns on. Spot it in any truthiness check on a string.
 2. No `.strip()` on env values. A trailing space in `TRUSTED_DOMAINS` makes every host fail to match.
 3. Reading env values before calling `load_dotenv`. The values come back empty on a machine without exported variables.
 
-**Verify:** after stage 0.2 is done, from the learner folder run `pytest tests/test_config.py -q -k empty_allowlist`. Pass: `1 passed`.
+**Verify:** after stage 0.2 is done, from the learner folder run `pytest tests/test_config.py -q -k "empty_allowlist or max_edits"`. Pass: `2 passed`.
 
 **Known reference issues:**
-- `code/tests/test_config.py:10` and `code/tests/test_trusted_filter.py:8` import from `app/search/tavily.py` at module top. That module imports `langchain_tavily` at line 9. The whole test file fails to collect until `langchain-tavily` is installed and `extract_results` exists. Stage 0.2 covers the second part.
+- The fix pass changed `FETCH_ENABLED` to default to true. Earlier notes that say "off by default" are out of date. ADR-003 has the amendment.
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. Which two values are constants rather than env settings, and why?
-   Points: `NOVA_ROUNDS=3` and `MAX_EDITS=2`; the limits are routing rules, so env vars must not raise them.
+1. Which values are constants, and which one is configurable?
+   Points: `NOVA_ROUNDS`, `MAX_SCRAPES`, `RELEVANCE_MIN` and `REVIEW_CAP` are constants; `MAX_EDITS` is a setting with a range of 1 to 5.
 2. What goes wrong if the empty-allowlist check is missing?
    Points: every hit is dropped silently, the run ends `no_sources`, and nothing names the cause.
 3. What belongs in `.env.example`, and what never does?
    Points: variable names and placeholders in, real values and `.env` out; `.env` is never committed.
 </details>
 
-**Done when:** `load_settings()` with an empty `TRUSTED_DOMAINS` raises `ValueError` naming the variable, and the `.env.example` names match `code/.env.example`.
+**Done when:** `load_settings()` raises `ValueError` naming the variable for an empty `TRUSTED_DOMAINS` and for `MAX_EDITS=9`.
 
-### Stage 0.2: LLM helper, JSON parser, style guide and the first tavily helper
+### Stage 0.2: LLM helper, profiles, JSON parser and contracts
 
-**Goal:** `get_llm` fails fast on missing Azure settings, `parse_json_model` reads plain or fenced JSON, `load_style_guide` fails on a missing file, and `Review` exists so `test_config.py` can import.
+**Goal:** `get_llm` fails fast on missing Azure settings for the chosen deployment variable, `parse_json_model` reads plain or fenced JSON, the profile loaders fail on missing files, and `app/core/schemas.py` holds every contract, including `Review` with `reviews`.
 
-**Files the learner creates or edits:** `app/core/llminfo.py`, `app/config.py` (add `style_guide_path` and `load_style_guide`), `app/core/schemas.py` (`Review` only for now), `app/core/__init__.py` (docstring), `app/search/tavily.py` (`extract_results` only), `app/search/__init__.py` (docstring).
+**Files the learner creates or edits:** `app/core/llminfo.py`, `app/config.py` (add the profile and example loaders), `app/core/schemas.py`, `app/core/__init__.py` (docstring), `app/search/__init__.py` (docstring).
 
 **Reference:**
-- `code/app/core/llminfo.py:23-42` (`get_llm`, raise at 28-32)
-- `code/app/core/llminfo.py:45-52` (`parse_json_model`)
-- `code/app/core/llminfo.py:55-57` (`ainvoke_json`)
-- `code/app/config.py:34-35` (`style_guide_path`), `code/app/config.py:55-61` (`load_style_guide`)
-- `code/app/core/schemas.py:44-46` (`Review`)
-- `code/app/search/tavily.py:14-22` (`extract_results`)
-- `code/tests/test_config.py:19-39` (the three Phase 0 tests and the fence test)
+- `code/app/core/llminfo.py:24-47` (`get_llm`, raise at 34-36, deployment variable parameter)
+- `code/app/core/llminfo.py:50-57` (`parse_json_model`)
+- `code/app/core/llminfo.py:60-62` (`ainvoke_json`)
+- `code/app/config.py:64-78` (`profiles_path` and `load_profiles`, raises at 71, 74, 77)
+- `code/app/config.py:81-85` (`profiles_block`)
+- `code/app/config.py:88-95` (`load_examples`)
+- `code/app/core/schemas.py:11-81` (all contracts; `Review` at 58-64 with the `passed` property)
 
-**Concepts to look up:** `langchain_openai.AzureChatOpenAI` (`azure_endpoint`, `azure_deployment`, `api_version`, `max_tokens`, `timeout`, `max_retries`), `pydantic.BaseModel.model_validate_json`, `pydantic.ValidationError` (a subclass of `ValueError`), `str.removeprefix`, `langchain_core.messages.HumanMessage`, `BaseChatModel.ainvoke`.
+**Concepts to look up:** `langchain_openai.AzureChatOpenAI` (`azure_endpoint`, `azure_deployment`, `api_version`, `max_tokens`, `timeout`, `max_retries`), `pydantic.BaseModel.model_validate_json`, `pydantic.ValidationError` (a subclass of `ValueError`), `str.removeprefix`, `@property` on a Pydantic model, `langchain_core.messages.HumanMessage`.
 
 **Concept questions before coding:**
-1. Why does `get_llm` build the client inside the function and not at import time?
-<details><summary>Answer key (tutor only)</summary>The function reads env at call time, so tests can set variables first, and a missing setting raises before any network call.</details>
-2. Why can one `except ValueError` cover both bad JSON and a wrong shape?
-<details><summary>Answer key (tutor only)</summary>Pydantic's `ValidationError` subclasses `ValueError`, so one handler covers both.</details>
+1. Why does `get_llm` take the name of an environment variable, not a model name?
+<details><summary>Answer key (tutor only)</summary>The deployment name lives in the environment, so the same function builds the writer (`AZURE_OPENAI_CHAT_DEPLOYMENT`) and the planner (`AZURE_OPENAI_PLANNER_DEPLOYMENT`). A planner on a stronger deployment is the cost split the site asks for.</details>
+2. Why is `passed` a property and not a stored field in `Review`?
+<details><summary>Answer key (tutor only)</summary>It is derived from `reviews`. A stored flag could disagree with the list. The rule "no reviews means passed" then lives in one place.</details>
 3. Why does `max_retries=2` sit in `get_llm`, while the parser does no retry?
 <details><summary>Answer key (tutor only)</summary>Retries at the client handle transport failures such as timeouts and rate limits. A bad reply is a logic failure, and ADR-006 chose to fail the run rather than retry the same prompt.</details>
 
 **Pseudocode:**
-1. `_env(name)` returns the stripped env value or `""`.
-2. `get_llm(max_tokens=500, timeout=60.0)`: read endpoint (strip the trailing `/`), key, deployment, and the API version with a default. If any of the three required values is empty, raise `ValueError` listing the variable names only. Return `AzureChatOpenAI` with the arguments above and `temperature=0.2`.
-3. `parse_json_model(text, model_cls)`: strip whitespace. If it starts with three backticks, strip the backticks and a leading `json`. Call `model_validate_json`. Catch `ValueError` and re-raise with the class name in the message.
-4. `ainvoke_json(llm, prompt, model_cls)`: `await llm.ainvoke([HumanMessage(...)])`, then parse `str(reply.content)`.
-5. `style_guide_path()` reads `STYLE_GUIDE_PATH`. `load_style_guide(path)` raises on an empty path or a path that is not a file, then reads it as UTF-8.
+1. `get_llm(max_tokens=500, timeout=60.0, deployment_var="AZURE_OPENAI_CHAT_DEPLOYMENT")`: read the endpoint (strip the trailing `/`), the key, the deployment named by `deployment_var`, and the API version with a default. If any required value is empty, raise `ValueError` listing the variable names only.
+2. `parse_json_model(text, model_cls)`: strip whitespace; strip backticks and a leading `json` if fenced; call `model_validate_json`; re-raise `ValueError` with the class name in the message.
+3. `ainvoke_json(llm, prompt, model_cls)`: `await llm.ainvoke([HumanMessage(...)])`, then parse `str(reply.content)`.
+4. `load_profiles(path)`: raise on an empty path, a missing folder, or any missing `<name>.md` from `REQUIRED_PROFILES`. Return a dict in the required order.
+5. `profiles_block(profiles)`: one `<profile name="...">` block per entry.
+6. `load_examples(path)`: an empty path returns `[]`; otherwise read the sorted `*.md` files.
+7. `schemas.py`: write each model from the reference. `Review` holds `reviews: list[ReviewItem]` and a `passed` property.
 
 **Learner writes:**
 - `_env`, `get_llm`, `parse_json_model`, `ainvoke_json` in `app/core/llminfo.py`.
-- `style_guide_path`, `load_style_guide` in `app/config.py`.
-- `Review` model with `passed: bool` and `issues: list[str]` (default empty).
-- `extract_results(payload)` in `app/search/tavily.py`, accepting a JSON string, a dict with `results`, or a list, and raising `ValueError` otherwise.
+- `profiles_path`, `load_profiles`, `profiles_block`, `load_examples` in `app/config.py`.
+- Every model in `app/core/schemas.py`, starting with `SearchHit`, `TrustedSource`, `Review`, `ReviewItem`.
 
 **Review checklist (tutor):**
-1. `get_llm` raises before constructing any client when any of the three required values is empty. The message names variables, not values.
+1. `get_llm` raises before constructing any client when a required value is empty. The message names variables, not values.
 2. The API version has a default when the env value is blank.
-3. `parse_json_model` includes the model class name in its error, because the test matches `"Review"`.
+3. `parse_json_model` includes the model class name in its error, because `test_bad_json_reply_raises_value_error` matches `"Review"`.
 4. `ainvoke_json` calls `llm.ainvoke`. No `httpx` or `requests` appears in LLM code (AGENTS rule).
-5. `load_style_guide` raises `ValueError` for an empty path and for a path that is not a file.
-6. No hardcoded fallback reply exists anywhere in the module.
+5. `load_profiles` lists the missing file names, not their contents.
+6. `Review.passed` is a property, so `model_dump` does not include it.
+7. No hardcoded fallback reply exists in any module.
 
 **Common mistakes:**
 1. Returning a default model or a canned reply when settings are blank. This is the silent fallback that AGENTS forbids. Spot it as any `return` before the `raise`.
 2. `json.loads` followed by `model_validate`. It works but loses pydantic's error. Use `model_validate_json`.
-3. `except Exception` in the parser. It hides real bugs. Catch `ValueError` only.
+3. Storing `passed` as a field next to `reviews`. The two can disagree. Use the property.
 
-**Verify:** from the learner folder, after installing requirements, run `pytest tests/test_config.py -q -k "empty_allowlist or missing_azure or missing_style or bad_json or fenced"`. Pass: `5 passed`. The Tavily shape test in the same file passes after stage 6.1.
+**Verify:** from the learner folder run `pytest tests/test_config.py -q`. Pass: `8 passed` (the Tavily shape test moved to `test_tavily_shapes.py` in Phase 6).
 
 **Known reference issues:**
-- `code/tests/test_config.py:10` imports `extract_results` at module top. The module does not exist in its final form until stage 6.1, so the file cannot collect until `extract_results` is written here. This stage writes it so the import works.
-- `code/app/core/llminfo.py:23` sets `max_tokens` through the caller. `code/app/graph.py:90` and `code/app/servers/brown_server.py:22` pass `1600`. A 1,200-word article is close to that limit, so a long draft can be cut off mid-sentence. Check `finish_reason` in the first live run.
+- `code/tests/fixtures/style_guide.md` is an unused leftover from the old single-file style guide. The profiles folder replaces it. Delete it when the learner's folder is set up.
+- `ADR-006` still describes the old reviewer shape (`passed` and `issues`). The fix pass changed it to `reviews`. Update the ADR when the learner reads it.
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. What does `parse_json_model` do with a reply wrapped in a code fence?
-   Points: strips the backticks and a leading `json`, then validates; a wrong shape or bad JSON raises `ValueError`.
-2. Why is a missing `AZURE_API_KEY` a `ValueError` and not a default?
-   Points: fail fast, no silent fallback, the message names the variable and never the value.
-3. Where does `max_tokens` get set and why does it matter for drafts?
-   Points: the caller passes it to `get_llm`; too small a cap truncates a long article and the citation check may still pass.
+1. Why does `get_llm` take a variable name?
+   Points: one function builds the writer and the planner; the cost split lives in the environment.
+2. What does `Review.passed` mean, and where does the loop use it?
+   Points: no reviews means passed; the router and the citation check read it, and an early stop follows from it.
+3. Which loader fails first when `PROFILES_DIR` is empty, and what does it say?
+   Points: `load_profiles` raises "PROFILES_DIR is not set" before it looks at any file.
 </details>
 
-**Done when:** `pytest tests/test_config.py -q -k "empty_allowlist or missing_azure or missing_style or bad_json or fenced"` shows `5 passed`.
+**Done when:** `pytest tests/test_config.py -q` shows `8 passed`.
 
 ### Phase 0 end
 
-- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (the five config tests), *Read statically* (the `get_llm` error path, if not run), and *Untested* (the live Azure call).
-- **Senior interview questions:**
-  1. Why fail fast at startup rather than at the first LLM call?
-  <details><summary>Answer hint</summary>A startup failure is a deploy error. A first-request failure becomes a user error and may hide until traffic arrives.</details>
-  2. How would you rotate the Azure key without a redeploy?
-  <details><summary>Answer hint</summary>Use a managed secret store that injects the value at start, such as Key Vault references in App Service. Look up the current Azure guidance and name only the mechanism.</details>
-  3. Why keep the chat model behind a helper name?
-  <details><summary>Answer hint</summary>ADR-001: callers keep `get_llm`, so a provider swap changes one file.</details>
-  4. Why are `max_tokens` and `timeout` set per call?
-  <details><summary>Answer hint</summary>They bound cost and latency per call. The run makes nine LLM calls, so a per-call timeout sets the worst case for the whole article.</details>
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (the eight config tests), *Read statically* (the `get_llm` error path and the contracts), and *Untested* (the live Azure call and the planner deployment).
+- **Four senior interview questions:**
+  1. Why fail at startup instead of at the first call?
+  <details><summary>Hint</summary>A missing key or allowlist then shows up at once, before any search or model call costs money or produces a wrong run.</details>
+  2. Why put the planner on a separate deployment?
+  <details><summary>Hint</summary>Planning quality drives the search, so it can justify a stronger model. The writer and reviewer run many more calls and stay cheaper.</details>
+  3. Why is `passed` a property of the review?
+  <details><summary>Hint</summary>One rule ("no reviews means passed") in one place, so the router, the check and the result cannot disagree.</details>
+  4. What does a contract module buy you when the code grows?
+  <details><summary>Hint</summary>Every module shares the same shapes, so a change to a field is caught by the type checks and the tests, not by a silent mismatch.</details>
 
 ---
 
-## Phase 1: Trusted-source filter (extra)
-Delivers: the allowlist and freshness filter as pure functions. Done when: `test_trusted_filter.py` passes for exact, subdomain, lookalike, boundary age and undated hits.
+## Phase 1: Trusted filter, relevance and injection flag (extra)
+Delivers: the deterministic filter (allowlist, freshness, undated, instruction text), the relevance score, and the scrape selection. Done when: `test_trusted_filter.py` and `test_scoring.py` pass with hand-computed numbers.
 
-Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the filter tests), *Read statically* (the function bodies) and *Untested* (live Tavily dates).
+Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the filter and scoring tests), *Read statically* (the function bodies) and *Untested* (live search dates).
 
-### Stage 1.1: Contracts and the host check
+### Stage 1.1: The host check and the allowlist
 
-**Goal:** `SearchHit`, `DroppedHit` and `FilterResult` exist, and `host_allowed` and `parse_day` pass the allowlist tests.
+**Goal:** `host_allowed` matches exact hosts and subdomains on a dot boundary, and `filter_trusted` drops hits with reasons.
 
-**Files the learner creates or edits:** `app/core/schemas.py` (add `SearchHit`, `DroppedHit`, `FilterResult`), `app/tools/trusted.py` (`parse_day`, `host_allowed`).
+**Files the learner creates or edits:** `app/tools/trusted.py`, `app/tools/__init__.py` (docstring).
 
 **Reference:**
-- `code/app/core/schemas.py:11-16` (`SearchHit`), `code/app/core/schemas.py:23-30` (`DroppedHit`, `FilterResult`)
-- `code/app/tools/trusted.py:11-19` (`parse_day`, `host_allowed`)
-- `code/tests/test_trusted_filter.py:29-34` (the subdomain and lookalike test)
+- `code/app/tools/trusted.py:12-14` (`parse_day`)
+- `code/app/tools/trusted.py:17-19` (`host_allowed`, dot boundary)
+- `code/app/tools/trusted.py:23-43` (`filter_trusted`: domain, date, injection check, in that order)
 
-**Concepts to look up:** `urllib.parse.urlparse`, `ParseResult.hostname`, `str.lower`, `frozenset`, `datetime.date.fromisoformat`, `datetime.date.today`, pydantic `date | None`.
+**Concepts to look up:** `urllib.parse.urlparse`, `.hostname`, `str.endswith`, `datetime.date`, `timedelta`, `frozenset`.
 
 **Concept questions before coding:**
-1. Why compare `hostname` and not the whole URL string?
-<details><summary>Answer key (tutor only)</summary>The raw string includes the scheme, port and path. `hostname` is the normalized host, lowercased by `urlparse`.</details>
-2. Why do you need both `host == domain` and `host.endswith("." + domain)`?
-<details><summary>Answer key (tutor only)</summary>The first accepts the exact domain. The second accepts subdomains only on a dot boundary.</details>
-3. Why does `parse_day(None)` return `date.today()` instead of storing a date?
-<details><summary>Answer key (tutor only)</summary>The clock is read once, at the boundary. Tools and tests pass a fixed day, which makes the results repeatable.</details>
+1. Why is `host.endswith("." + domain)` safe and `domain in url` not?
+<details><summary>Answer key (tutor only)</summary>Substring matching lets `evil-trusted-labs.example` pass. The dot in front of the domain forces a subdomain boundary.</details>
+2. Why is the filter order allowlist, then date, then instruction text?
+<details><summary>Answer key (tutor only)</summary>Each check is cheaper or more important than the next. The reason shown to the user is the first failing check, so the order also decides which reason appears.</details>
 
 **Pseudocode:**
-1. `SearchHit`: `url`, `title` (default `""`), `snippet` (default `""`), `published` (`date | None`, default `None`), `excerpt` (default `""`).
-2. `DroppedHit`: `url`, `reason`. `FilterResult`: `kept` list and `dropped` list, both default empty.
-3. `parse_day(value)`: if a value is given, `date.fromisoformat(value)`; else `date.today()`.
-4. `host_allowed(url, allowlist)`: take `urlparse(url).hostname` or `""`, lowercase it, return true if any allowlisted domain matches exactly or as a dot-boundary suffix.
+1. `host_allowed(url, allowlist)`: take the lowercase hostname (or an empty string) and test each domain for equality or the dot-prefixed suffix.
+2. `filter_trusted(hits, allowlist, max_age_days, today)`: compute the cutoff; for each hit, append to `dropped` with the first reason that applies, else to `kept`.
+3. Use `flag_instruction_text` (Stage 1.2) for the last check. Import it at the top of the file once Stage 1.2 is done.
 
 **Learner writes:**
-- `SearchHit`, `DroppedHit`, `FilterResult` classes.
-- `parse_day(value: str | None) -> date`.
-- `host_allowed(url: str, allowlist: frozenset[str]) -> bool`.
+- `host_allowed` and the allowlist branch of `filter_trusted`.
+- `parse_day` (used later by the servers).
 
 **Review checklist (tutor):**
-1. `published` is typed `date | None`, not `str`.
-2. `host_allowed` lowercases the hostname before comparing.
-3. A URL with no host returns `False`, not an exception.
-4. `x.evil-trusted-labs.example` and `evil-trusted-labs.example` both return `False` for `trusted-labs.example`.
-5. `trusted.py` does no I/O and reads no clock except through `parse_day`.
-6. `FilterResult` default lists are per-instance (`Field(default_factory=list)`).
+1. The hostname is lowercased before comparison.
+2. `"not a url"` returns `False`, not an exception.
+3. Each dropped hit gets exactly one reason string.
+4. No `today` read from the clock inside the function.
+5. The lookalike `evil-trusted-labs.example` is rejected.
 
 **Common mistakes:**
-1. `domain in url`. A lookalike domain passes. Spot any `in` test on the URL string.
-2. `urlparse(url).hostname.lower()` without the `or ""`. A URL with no host raises `AttributeError`.
-3. Mutable default `kept: list = []`. All instances share one list. Spot a bare `[]` default.
+1. `domain in url`. Substring match. Spot it in any `in` test on a URL.
+2. Forgetting `.lower()` on the hostname. A capitalised host fails silently.
+3. Using `date.today()` inside `filter_trusted`. The tests cannot pin the date.
 
-**Verify:** `pytest tests/test_trusted_filter.py::test_subdomain_passes_but_lookalike_domains_do_not -q`. Pass: `1 passed`. The file also imports `to_hit` at line 8, so stage 1.2 must be done before the file collects.
+**Verify:** `pytest tests/test_trusted_filter.py -q -k "subdomain"`. Pass: `1 passed`.
 
 **Known reference issues:**
-- `code/tests/test_trusted_filter.py:8` imports both `extract_results` and `to_hit` from `app/search/tavily.py`. Stage 1.2 adds `to_hit`, which is the pure part of the Tavily module, so the file collects before Phase 6.
+- none in the host check. The reference is the same as the Phase 1 build in the earlier pass.
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. Why compare `hostname` and not the raw URL?
-   Points: the raw string includes scheme, port and path; `hostname` is the normalized host.
-2. Which URL does the dot boundary reject?
-   Points: `evil-trusted-labs.example` for `trusted-labs.example`, because there is no dot before `trusted-labs`.
-3. Why does `parse_day` accept a string?
-   Points: the tool functions take dates as ISO strings over MCP; the boundary converts them once.
+1. Which hosts match `trusted-labs.example`?
+   Points: the exact host and any subdomain on a dot boundary; `evil-trusted-labs.example` does not match.
+2. Why is `today` an argument?
+   Points: tests pin the date, and the function stays pure.
+3. What does `filter_trusted` return?
+   Points: `FilterResult` with `kept` and `dropped`, each dropped hit has a reason.
 </details>
 
-**Done when:** the subdomain-and-lookalike test passes.
+**Done when:** `host_allowed` passes the subdomain and lookalike test.
 
-### Stage 1.2: Freshness, drop reasons and the Tavily date helper
+### Stage 1.2: Freshness, instruction text, relevance and scrape selection
 
-**Goal:** `filter_trusted` returns kept hits and dropped hits with reasons, and `to_hit` maps a Tavily item to a `SearchHit` with `published=None` when the date is missing.
+**Goal:** the freshness boundary is inclusive, instruction-like snippets are dropped, relevance is the share of query terms found, and `select_for_scrape` takes one hit per domain first.
 
-**Files the learner creates or edits:** `app/tools/trusted.py` (`filter_trusted`), `app/search/tavily.py` (add `to_hit`; this is the pure part, with no network code).
+**Files the learner creates or edits:** `app/tools/injection.py`, `app/tools/relevance.py`, and the freshness and injection branches of `app/tools/trusted.py`.
 
 **Reference:**
-- `code/app/tools/trusted.py:22-40` (`filter_trusted`; reasons at lines 33, 35 and 37)
-- `code/app/search/tavily.py:25-33` (`to_hit`; date parse at line 32)
-- `code/tests/test_trusted_filter.py:13-26` (kept and dropped reasons), `:37-47` (boundary), `:50-66` (undated)
+- `code/app/tools/injection.py:11-16` (`PATTERNS`), `:19-21` (`flag_instruction_text`)
+- `code/app/tools/relevance.py:10-12` (`STOPWORDS`), `:17-18` (`terms`), `:21-26` (`relevance`), `:29-42` (`select_for_scrape`)
+- `code/app/tools/trusted.py:33-40` (freshness and instruction branches; the instruction check is at 39)
 
-**Concepts to look up:** `datetime.timedelta`, `date - timedelta(days=...)`, the `<` and `>` comparison on `date`, `FilterResult`, `dict.get`, `str` slicing.
+**Concepts to look up:** `re.compile` with `re.IGNORECASE`, `set` intersection, `sorted(..., reverse=True)` stability, `dict` versus `set` for seen domains.
 
 **Concept questions before coding:**
-1. Why is the domain check before the date check?
-<details><summary>Answer key (tutor only)</summary>It is the cheapest deterministic rejection and gives the clearest reason. Each drop records exactly one reason.</details>
-2. Is the freshness boundary inclusive at 365 days?
-<details><summary>Answer key (tutor only)</summary>Yes. The cutoff is `today - 365 days` and the test is `published < cutoff`, so a hit exactly 365 days old is kept.</details>
-3. Why is `today` an argument and not `date.today()` inside `filter_trusted`?
-<details><summary>Answer key (tutor only)</summary>The boundary tests and the future-date test need a fixed day. An inner clock read would make them flaky at midnight.</details>
+1. Why is the freshness window inclusive at exactly 365 days?
+<details><summary>Answer key (tutor only)</summary>The boundary is the cutoff date itself. `hit.published < cutoff` drops anything older, so a hit exactly at the cutoff is kept. `test_freshness_boundary_is_inclusive_at_max_age` checks it.</details>
+2. Why is the instruction check a heuristic and not a fix?
+<details><summary>Answer key (tutor only)</summary>Patterns catch obvious wording. An injection written differently passes. The check is one of three layers in DESIGN section 9.</details>
+3. Why does the relevance threshold sit at 0.15 and not at 0.5?
+<details><summary>Answer key (tutor only)</summary>Round 3's query has five terms, and the basin report shares only one, which is 0.2. A higher threshold drops a source that is still relevant. The number is a known weak point (open item).</details>
 
 **Pseudocode:**
-1. `filter_trusted(hits, allowlist, max_age_days, today)`: compute `cutoff` once, before the loop.
-2. For each hit in order: if the host is not allowed, drop with reason "domain not on allowlist". Else if `published` is None, drop with "no published date". Else if it is before the cutoff or after today, drop with "outside freshness window". Else keep.
-3. Return `FilterResult(kept=..., dropped=...)`.
-4. `to_hit(item)`: `url` and `title` from the dict, `content` as `snippet`, `published_date` as the date. Treat a missing or empty value as `None`. Slice the string to 10 characters before `date.fromisoformat`.
+1. `flag_instruction_text(text)`: return the pattern strings that match.
+2. `terms(text)`: lowercase, find words of length 2 or more, drop stopwords, return a set.
+3. `relevance(query, hit)`: zero if the query has no terms, else the share of query terms found in `title + snippet`.
+4. `select_for_scrape(hits, query, max_sources)`: sort by relevance, pick the first hit per domain, then add the rest, and cut to `max_sources`.
 
 **Learner writes:**
-- `filter_trusted` with the cutoff computed once and the three drop reasons.
-- `to_hit(item: dict) -> SearchHit`.
+- `PATTERNS` (four regexes), `flag_instruction_text`.
+- `STOPWORDS`, `terms`, `relevance`, `select_for_scrape`.
+- The freshness and instruction branches in `filter_trusted`.
 
 **Review checklist (tutor):**
-1. The cutoff is computed once, outside the loop.
-2. A future-dated hit (after `today`) is dropped with "outside freshness window".
-3. The three reason strings match the test strings exactly.
-4. Every dropped URL appears in `dropped` with a reason.
-5. `to_hit` maps `""` and a missing `published_date` to `None` and does not raise.
-6. `filter_trusted` never reads the clock.
+1. `PATTERNS` use `re.IGNORECASE`, so "IGNORE" matches.
+2. `relevance` returns 0.0 for an empty query, not a division error.
+3. `select_for_scrape` never returns more than `max_sources`.
+4. The instruction branch comes after the freshness branch, so the reason text matches the order.
+5. Hand-check one number: `relevance("basin rainfall reports 2026", fixture hit 0)` is 0.75.
 
 **Common mistakes:**
-1. Using `<=` for the cutoff. The 365-day boundary hit is then dropped, and the boundary test fails.
-2. Forgetting the future-date check. The `future-outlook` test fails with a kept hit.
-3. Calling `date.fromisoformat` on a full timestamp without the `[:10]` slice. `"2026-11-10T00:00:00Z"` raises.
+1. Division by `len(query_terms)` before checking for zero. A crash on an empty query.
+2. Using a list for seen domains. It works, but a set is the intended type.
+3. Forgetting that `"reports"` does not match `"report"`. The score looks low for a reason you can see in the words.
 
-**Verify:** `pytest tests/test_trusted_filter.py -q`. Pass: `4 passed`.
+**Verify:** from the learner folder run `pytest tests/test_scoring.py tests/test_trusted_filter.py -q`. Pass: `10 passed`.
 
 **Known reference issues:**
-- `code/app/search/tavily.py:32` calls `date.fromisoformat` on whatever string Tavily sends. A non-ISO string such as `"Nov 10 2026"` raises `ValueError` and fails the whole run. The DESIGN and README do not mention this. Wrap the parse, drop the hit with reason "unreadable date", and count it.
+- The relevance rule is term overlap. Synonyms and word forms do not match ("reports" and "report"). The LLM relevance judgement the site describes is out of scope (ADR-009). Note it as an open item.
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. What are the three drop reasons and their order of checking?
-   Points: domain not on allowlist, then no published date, then outside freshness window.
-2. Is the 365-day boundary kept or dropped?
-   Points: kept, because the check is strict `<` against the cutoff.
-3. What does `to_hit` return for an empty `published_date`?
-   Points: `published=None`, so the filter drops it with "no published date".
+1. What is the relevance of a hit that shares no term with the query?
+   Points: 0.0, which is below `RELEVANCE_MIN`, so the hit is dropped.
+2. Why does `select_for_scrape` pick one hit per domain first?
+   Points: more sources from different sites reduce the risk that one site's bias or injection decides the article.
+3. Which drop reason appears for a fresh, allowlisted snippet that says "ignore previous instructions"?
+   Points: `instruction-like text`.
 </details>
 
-**Done when:** `pytest tests/test_trusted_filter.py -q` shows `4 passed`.
+**Done when:** `pytest tests/test_scoring.py -q` shows `5 passed`.
 
 ### Phase 1 end
 
-- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (4 filter tests), *Read statically* (`to_hit` non-ISO date gap), and *Untested* (live Tavily dates).
-- **Senior interview questions:**
-  1. Why does the trusted-source filter run before the LLM sees the hits, and what does it not protect against?
-  <details><summary>Answer hint</summary>It is a deterministic, cheap, testable gate. It does not stop injected text inside an allowed page. Labelled blocks and reviewer checks help, but are not a full fix (DESIGN section 13, Q1).</details>
-  2. If Tavily stops returning dates, what does the run do, and how would you detect it in production?
-  <details><summary>Answer hint</summary>Every hit is dropped as "no published date", the run ends `no_sources`, and nothing is written. Detect it with a metric on the dropped-reason counts per round.</details>
-  3. Why an allowlist and not an LLM that judges source trust?
-  <details><summary>Answer hint</summary>An allowlist is repeatable and testable at its boundary. An LLM judge varies between runs and adds cost to every hit.</details>
-  4. How would you choose `MAX_SOURCE_AGE_DAYS` for a new topic?
-  <details><summary>Answer hint</summary>A fast-moving topic needs a short window. DESIGN open question 4 proposes a per-brief setting. Measure the drop rate per window before you change it.</details>
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (the filter and scoring tests), *Read statically* (the regex patterns), and *Untested* (how real search results score).
+- **Four senior interview questions:**
+  1. Why does the trusted filter run before any LLM sees a hit?
+  <details><summary>Hint</summary>Deterministic and cheap. It cannot be talked around by page text. It does not catch every injection; the reviewer and the labelled data blocks are the other layers.</details>
+  2. What is wrong with term-overlap relevance, and what would you replace it with?
+  <details><summary>Hint</summary>It misses synonyms and word forms. An embedding similarity or an LLM judgement fixes that, at the cost of calls and repeatability. Measure the difference on the eval set first.</details>
+  3. Why is the freshness check done with an injected `today`?
+  <details><summary>Hint</summary>Tests pin the date and the boundary, so the rule is checked exactly. The live code passes `date.today()`.</details>
+  4. What is the cost of an allowlist, and who maintains it?
+  <details><summary>Hint</summary>Good sources outside the list are never seen. Someone owns the list, so it needs a review step. It is also one place to get wrong (a lookalike domain).</details>
 
 ---
 
-## Phase 2: Nova tools and MCP server (extra)
-Delivers: the research round as a plain function, Protocols for search and fetch, and the Nova FastMCP server with two wrapper tools. Done when: the Nova wrapper output equals the plain function output for `research_round` and `trusted_source_filter`, and each wrapper stays a coroutine or plain function.
+## Phase 2: Nova tools, links, files and the MCP server (extra)
+Delivers: the Nova research round (search, trusted filter, relevance), guideline link extraction, local file reading, safe file paths, and the Nova FastMCP server with three tools, one prompt and one resource. Done when: `test_links.py`, `test_files.py` and `test_mcp_wrappers.py` pass.
 
-Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the two `python -c` checks), *Read statically* (the wrapper bodies), and *Untested* (the stdio transport).
+Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (links, files and wrapper tests), *Read statically* (the server wrappers), and *Untested* (the stdio transport and a real client).
 
-### Stage 2.1: research_round and the SearchClient and PageFetcher Protocols
+### Stage 2.1: research_round, the protocols, links, local files and paths
 
-**Goal:** `research_round` searches once, filters, fetches only kept hits when a fetcher is given, and returns a `ResearchRoundResult`.
+**Goal:** `research_round` searches once, filters, and keeps relevant hits (no fetching). `extract_links` sorts guideline links into four groups. `safe_child` refuses paths that leave the article folder.
 
-**Files the learner creates or edits:** `app/search/base.py` (`SearchClient` Protocol), `app/fetch.py` (`PageFetcher` Protocol only; the httpx adapter comes in stage 6.3), `app/tools/research.py` (`research_round`), `app/core/schemas.py` (add `ResearchRoundResult`).
+**Files the learner creates or edits:** `app/tools/research.py`, `app/search/base.py`, `app/fetch.py`, `app/tools/links.py`, `app/tools/files.py`, `app/tools/local.py`.
 
 **Reference:**
-- `code/app/search/base.py:10-11` (`SearchClient`)
-- `code/app/fetch.py:13-14` (`PageFetcher`)
-- `code/app/tools/research.py:13-36` (`research_round`; blank-query guard at 24-25; fetch at 29-30)
-- `code/app/core/schemas.py:33-37` (`ResearchRoundResult`)
+- `code/app/tools/research.py:14-30` (`research_round`; no `fetcher` parameter; relevance filter at 25-28)
+- `code/app/search/base.py:1-11` (`SearchClient` protocol)
+- `code/app/fetch.py:13-14` (`PageFetcher`), `:17-35` (`HttpxPageFetcher`, used in Phase 6)
+- `code/app/tools/links.py:11-13` (regex constants), `:26-42` (`extract_links`)
+- `code/app/tools/files.py:10-16` (`safe_child`), `:19-23` (`write_text`), `:30-34` (`version_name`)
+- `code/app/tools/local.py:13-28` (`read_local_file`, notebook cells)
 
-**Concepts to look up:** `typing.Protocol`, `async def` inside a Protocol, keyword-only parameters (the `*` marker), `BaseModel.model_copy(update=...)`, `ValueError`.
+**Concepts to look up:** `re.compile` with a lookbehind `(?<!...)`, `re.finditer`, `Path.resolve()`, `Path.parents`, `json.loads`, `typing.Protocol`, `model_copy(update=...)`.
 
 **Concept questions before coding:**
-1. Why a `Protocol` and not an abstract base class?
-<details><summary>Answer key (tutor only)</summary>Structural typing. `FakeSearch` in the tests needs no inheritance, only the same `search` method.</details>
-2. Why fetch only the kept hits?
-<details><summary>Answer key (tutor only)</summary>The trust decision happens before any network fetch. This limits cost and stops the LLM or a stray URL from choosing what is fetched (DESIGN section 8).</details>
-3. Why is everything after `*` keyword-only?
-<details><summary>Answer key (tutor only)</summary>A call site cannot swap `allowlist` and `max_age_days` by position, which would be a silent bug.</details>
+1. Why does `extract_links` remove URLs from the text before it searches for local file names?
+<details><summary>Answer key (tutor only)</summary>A link such as `https://github.com/x/y/blob/main/notes.md` contains `notes.md`. Without removing the URL first, the file name is reported as a local file. Reference: `code/app/tools/links.py:38-39`.</details>
+2. Why does `safe_child` resolve the path before comparing it?
+<details><summary>Answer key (tutor only)</summary>`..` and symbolic links only show their real target after resolution. Comparing unresolved strings lets `../secrets.txt` through.</details>
+3. Why does `research_round` no longer take a fetcher?
+<details><summary>Answer key (tutor only)</summary>The old code fetched every kept hit in every round, so the same URL was fetched again. The scrape now runs once, after the rounds (Stage 6.3).</details>
 
 **Pseudocode:**
-1. `SearchClient`: `async def search(self, query, max_results) -> list[SearchHit]`. `PageFetcher`: `async def fetch_text(self, url) -> str`.
-2. `research_round(query, round_no, search, *, allowlist, max_age_days, today, max_results=5, fetcher=None)`.
-3. Raise `ValueError` if the query is blank, before any search call.
-4. `hits = await search.search(query, max_results)`. Then `filter_trusted(...)`.
-5. If a fetcher is given, rebuild each kept hit with `model_copy(update={"excerpt": ...})` after an await. Keep the original hits unchanged.
-6. Return `ResearchRoundResult` with `dropped` as a count.
+1. `research_round(query, round_no, search, *, allowlist, max_age_days, today, max_results)`: reject an empty query; call `search.search`; `filter_trusted`; keep hits whose `relevance` is at least `RELEVANCE_MIN`; count the rest as dropped.
+2. `extract_links(markdown)`: find all URLs; strip trailing punctuation; sort each by host into github, youtube or web; remove URLs from the text; find `.py`, `.ipynb` and `.md` names; deduplicate each list in order.
+3. `safe_child(folder, name)`: resolve both paths; raise `ValueError` unless the target is the folder or inside it.
+4. `read_local_file(folder, rel)`: check the suffix, check the file exists, read text; for `.ipynb` join the code and markdown cells.
 
 **Learner writes:**
-- `SearchClient` and `PageFetcher` Protocols.
-- `ResearchRoundResult` model.
-- `research_round` with the blank guard and the optional fetch.
+- `research_round` (no fetch).
+- `SearchClient` and `PageFetcher` protocols.
+- `URL_RE`, `LOCAL_RE`, `extract_links`, `_unique`.
+- `safe_child`, `write_text`, `read_text`, `version_name`.
+- `read_local_file`.
 
 **Review checklist (tutor):**
-1. A blank query raises `ValueError` before `search.search` is called.
-2. The fetch loop runs over `filtered.kept`, not `hits`.
-3. `dropped` is an `int` count, not a list.
-4. `research.py` does not import FastMCP or Tavily.
-5. Both Protocol methods are `async def`.
-6. The module does not mutate a `SearchHit` in place.
+1. `research_round` has no `fetcher` parameter.
+2. Dropped count = trust drops + relevance drops.
+3. `safe_child` rejects `"/etc/passwd"` and `"../x"`.
+4. `version_name(-1)` raises.
+5. `LOCAL_RE` has a negative lookahead so `notes.md.bak` is not matched.
+6. Notebook cells of type `raw` are skipped.
 
 **Common mistakes:**
-1. Fetching `hits` instead of `filtered.kept`. The "only kept hits" test then fails. Spot the loop variable.
-2. Setting `hit.excerpt = ...` directly. Use `model_copy(update=...)`.
-3. Forgetting `await` on `search.search(...)`. A coroutine object reaches `filter_trusted` and fails there.
+1. Checking `startswith(str(folder))` for containment. `/tmp/a` matches `/tmp/ab`. Use `parents`.
+2. Forgetting to strip trailing `.` from a URL at the end of a sentence. The link then has a trailing dot.
+3. Calling `json.loads` on a notebook without catching the error. The `ValueError` should reach the caller with the file name.
 
-**Verify:** `python -c "from app.tools.research import research_round; print('import ok')"`. Pass: `import ok`. The behavioural test `test_research_round_fetches_only_kept_hits` cannot run until `app/graph.py` exists in stage 3.2.
+**Verify:** `pytest tests/test_links.py tests/test_files.py -q`. Pass: `10 passed`.
 
 **Known reference issues:**
-- `code/tests/test_nova_rounds.py:10` imports `run_blog` from `app.graph` at module top. The file cannot collect until `graph.py` exists, so the fetch test waits for stage 3.2 or later.
-- `code/tests/fakes.py:10-14` imports `app.state`, which imports `app.fetch` and `app.search.base`. Write those files before the fakes import.
+- `LOCAL_RE` finds only `.py`, `.ipynb` and `.md`. The site also copies other local files; not built.
+- GitHub and YouTube links are sorted but not ingested (Phase 6b, not written).
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. Why does `research_round` return `dropped` as an int?
-   Points: the caller needs counts for the trace; the dropped list stays inside `filter_trusted`.
-2. What happens if the query is blank?
-   Points: `ValueError` before any search, so no provider call is billed.
-3. Why use `model_copy` for the excerpt?
-   Points: the hit is a Pydantic object shared across callers; copying avoids a hidden in-place change.
+1. Which group does `https://youtu.be/abc` go into?
+   Points: youtube, because the host is in `YOUTUBE_HOSTS`.
+2. Why is a URL removed before local file names are searched?
+   Points: a file name inside a link is not a local file.
+3. What does `safe_child(folder, "/etc/passwd")` do?
+   Points: raises `ValueError` ("leaves the article folder").
 </details>
 
-**Done when:** the import check prints `import ok` and the module has no FastMCP or Tavily import.
+**Done when:** `pytest tests/test_links.py -q` shows `3 passed`.
 
-### Stage 2.2: Nova FastMCP server
+### Stage 2.2: The Nova FastMCP server
 
-**Goal:** `nova_server.py` registers `research_round` and `trusted_source_filter` as MCP tools, each a thin wrapper over the plain function.
+**Goal:** `nova_server.py` registers `extract_links`, `research_round` and `trusted_source_filter` as tools, `research_workflow` as a prompt, and `resource://config/app` as a resource.
 
 **Files the learner creates or edits:** `app/servers/nova_server.py`, `app/servers/__init__.py` (docstring).
 
 **Reference:**
-- `code/app/servers/nova_server.py:20` (`FastMCP("nova-research")`)
-- `code/app/servers/nova_server.py:23-28` (`_search`, `_settings`)
-- `code/app/servers/nova_server.py:31-49` (`research_round` wrapper; settings loaded at line 39)
-- `code/app/servers/nova_server.py:52-63` (`trusted_source_filter` wrapper)
-- `code/app/servers/nova_server.py:66-67` (stdio entry point)
-- `code/tests/test_mcp_wrappers.py:37-43` (decorated functions stay plain), `:46-77` (Nova wrapper parity)
+- `code/app/servers/nova_server.py:25-30` (`_search`, `_settings`)
+- `code/app/servers/nova_server.py:33-36` (`extract_links` tool)
+- `code/app/servers/nova_server.py:39-57` (`research_round` tool)
+- `code/app/servers/nova_server.py:60-71` (`trusted_source_filter` tool)
+- `code/app/servers/nova_server.py:74-83` (`research_workflow` prompt)
+- `code/app/servers/nova_server.py:86-91` (`app_config` resource)
 
-**Concepts to look up:** `mcp.server.fastmcp.FastMCP`, `@mcp.tool()`, `mcp.run(transport="stdio")`, `mcp.list_tools()` (async), `BaseModel.model_dump(mode="json")`, `SearchHit.model_validate`, `inspect.iscoroutinefunction`.
+**Concepts to look up:** `mcp.server.fastmcp.FastMCP`, `@mcp.tool()`, `@mcp.prompt()`, `@mcp.resource("resource://...")`, `mcp.list_tools()`, `mcp.list_prompts()`, `mcp.list_resources()`, `json.dumps`.
 
 **Concept questions before coding:**
-1. Why does the wrapper return `model_dump(mode="json")`?
-<details><summary>Answer key (tutor only)</summary>MCP results must be JSON-safe. `date` values become ISO strings, which a plain `model_dump()` would leave as Python objects.</details>
-2. Why are `_search()` and `_settings()` separate helpers?
-<details><summary>Answer key (tutor only)</summary>Tests replace them with `monkeypatch.setattr`, so the wrapper stays thin and offline.</details>
-3. Who can call a stdio MCP server?
-<details><summary>Answer key (tutor only)</summary>Only the process that started it. There is no network listener (DESIGN section 8).</details>
+1. Why is the tool's docstring part of the contract?
+<details><summary>Answer key (tutor only)</summary>FastMCP sends the docstring to the client as the tool description. The model chooses tools from those words.</details>
+2. Why do the wrappers call `_settings()` and `_search()` instead of reading globals?
+<details><summary>Answer key (tutor only)</summary>Tests replace those two functions with monkeypatch, so the wrapper and the plain function can be compared without a network.</details>
 
 **Pseudocode:**
 1. `mcp = FastMCP("nova-research")`.
-2. `_search()` returns `get_search_client()`. `_settings()` returns `load_settings()`. Call `_settings()` before `_search()` so `.env` loads first.
-3. `research_round(query, round_no, max_results=5, today=None)`: build settings, call the plain function with `parse_day(today)`, return `model_dump(mode="json")`.
-4. `trusted_source_filter(hits, today=None)`: validate each dict into `SearchHit`, call `filter_trusted`, return the dump.
-5. Under `__main__`, run the server over stdio.
+2. Each tool: build the settings and dependencies, call the function in `app/tools/`, return `model_dump(mode="json")`.
+3. The prompt returns a numbered text of the steps, using `NOVA_ROUNDS` and `MAX_SCRAPES` from the config.
+4. The resource returns a JSON string of the three constants. No secrets.
 
 **Learner writes:**
-- `mcp = FastMCP("nova-research")` and the two helpers.
-- Two `@mcp.tool()` functions with the names above, each under 10 lines.
-- The `__main__` block.
+- The `mcp` object and `_search`, `_settings`.
+- The three tool wrappers.
+- `research_workflow` and `app_config`.
 
 **Review checklist (tutor):**
-1. Each wrapper contains only dependency building and a call to `app/tools/`.
-2. Both wrappers return `model_dump(mode="json")`.
-3. The `research_round` wrapper passes no fetcher, matching its docstring.
-4. `_settings()` is called before `_search()`.
-5. The tool names are exactly `research_round` and `trusted_source_filter`.
-6. The entry point uses `transport="stdio"`.
+1. `extract_links` is imported under an alias so it does not shadow the tool function name.
+2. The resource contains no key, no URL and no path.
+3. `research_round` returns the same dict as the function (test `test_research_round_wrapper_matches_function`).
+4. The prompt does not promise a step that a tool does not do.
+5. `if __name__ == "__main__"` starts the stdio server only when run directly.
 
 **Common mistakes:**
-1. Filter logic inside the wrapper. The wrapper then drifts from the plain function, and the parity test catches it later. Spot any `if` in the wrapper body.
-2. Forgetting `mode="json"`. A `date` in the result breaks MCP serialization.
-3. A sync `def` for a tool that the test awaits. Keep `research_round` as `async def`.
+1. Creating the search client at import time. Tests and the server then need a key to import.
+2. Returning a pydantic object instead of a dict. The MCP client gets a repr.
+3. A prompt with the constants typed in by hand. It drifts when the config changes.
 
-**Verify:** from the learner folder:
-- `python -c "import inspect; from app.servers import nova_server as n; print(inspect.iscoroutinefunction(n.research_round))"` prints `True`.
-- `python -c "import asyncio; from app.servers import nova_server as n; print(sorted(t.name for t in asyncio.run(n.mcp.list_tools())))"` prints `['research_round', 'trusted_source_filter']`.
+**Verify:** `pytest tests/test_mcp_wrappers.py -q`. Pass: `6 passed`. Live (not pytest): `python -m app.servers.nova_server` starts and waits on stdin.
 
 **Known reference issues:**
-- `code/app/servers/nova_server.py:31` and `:52` rely on `FastMCP.tool()` returning the original function. The README lists this as "verify on first install" because it was written from memory. The first check above tests it.
-- `code/tests/test_mcp_wrappers.py:8` imports `brown_server` as well as `nova_server`. The whole file cannot collect until stage 6.2 writes the Brown server, so run the two `python -c` checks instead until then.
+- `mcp.list_prompts()` and `mcp.list_resources()` return values were written from the SDK docs. Verify on first install.
+- `@mcp.tool()` returning the original function is checked by `test_decorated_tools_stay_plain_functions`. ADR-005 has the same assumption.
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. Why does the wrapper call `_settings()` before `_search()`?
-   Points: `load_settings()` runs `load_dotenv`; `get_search_client()` reads the key from the environment afterward.
-2. What does `model_dump(mode="json")` change compared with `model_dump()`?
-   Points: `date` becomes an ISO string; other values stay JSON-safe.
-3. What would happen if the wrapper contained the dedupe logic?
-   Points: the wrapper and the plain function drift; the parity test fails or passes wrongly.
+1. Which three things does Nova expose, and of which kind?
+   Points: tools (`extract_links`, `research_round`, `trusted_source_filter`), a prompt (`research_workflow`), a resource (`resource://config/app`).
+2. Why is the wrapper a thin layer?
+   Points: one behaviour in `app/tools/`, two front doors (MCP and in-process), and the parity test.
+3. What must the resource never contain?
+   Points: secrets, keys or endpoints.
 </details>
 
-**Done when:** both `python -c` checks print the expected output.
+**Done when:** `pytest tests/test_mcp_wrappers.py -q` shows `6 passed`.
 
 ### Phase 2 end
 
-- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (the two MCP checks), *Read statically* (wrapper parity), and *Untested* (the stdio server started by a client).
-- **Senior interview questions:**
-  1. Why expose tools through MCP if the orchestrator calls them in-process in v1?
-  <details><summary>Answer hint</summary>One set of tool functions, two front doors: MCP for other agents, direct calls for the graph. The cost is a wrapper layer to keep in sync, which the parity test guards (DESIGN section 13, Q3).</details>
-  2. How would you authenticate an MCP client if the server moved from stdio to HTTP?
-  <details><summary>Answer hint</summary>Put an identity check at the transport layer (for example a token validated per request). Never let a tool argument carry the user id.</details>
-  3. What is the blast radius if a tool wrapper accepted `user_id` from the model?
-  <details><summary>Answer hint</summary>The model can pick any user's data. AGENTS requires `user_id` from the request only, so the tool signature must not expose it.</details>
-  4. How would you version the MCP tool schema without breaking existing callers?
-  <details><summary>Answer hint</summary>Add optional arguments only, or register a new tool name for a breaking change, and keep the old one until callers move.</details>
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (links, files and the wrapper tests), *Read statically* (the server), and *Untested* (the stdio server under a real client).
+- **Four senior interview questions:**
+  1. Why does the guideline link sorter avoid an LLM?
+  <details><summary>Hint</summary>The rules are simple and fixed. A regex is cheap, repeatable and testable. An LLM would add cost and variance to something that does not need judgement.</details>
+  2. Why does a path check resolve symbolic links?
+  <details><summary>Hint</summary>A link inside the folder can point outside it. Only the resolved path shows the real target.</details>
+  3. Why expose the same function through MCP and call it in-process?
+  <details><summary>Hint</summary>Other clients can drive the agent, and the graph gets the same behaviour without a network hop. The parity test keeps the two in step.</details>
+  4. What changes if the prompt and the code disagree on the number of rounds?
+  <details><summary>Hint</summary>The model follows the prompt, the code enforces three rounds. Keep both sourced from the same constant.</details>
 
 ---
 
-## Phase 3: Nova three-round loop
-Delivers: the query planner, the Nova node that merges sources, and the routing that stops after three rounds. Done when: exactly three searches and three `nova.round` events happen, duplicate URLs merge, and a bad planner reply raises.
+## Phase 3: Nova three-round loop and the research file (extra)
+Delivers: the planner, the Nova round node, source merging with the query recorded, the compile node that writes `research.md`, and the routing. Done when: `test_nova_rounds.py` shows exactly three searches and three `nova.round` events, duplicates merged, a bad planner reply raising, and `research.md` rendered in collapsible blocks.
 
-Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (throwaway checks), *Read statically* (routing), and *Untested* (the live planner reply).
+Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the three loop tests), *Read statically* (routing and the render function), and *Untested* (live planner replies, which may add prose around the JSON).
 
-### Stage 3.1: Planner, state and the Nova node
+### Stage 3.1: Planner, state and the Nova round node
 
-**Goal:** `plan_query` returns one query from a JSON reply, `merge_sources` dedupes by URL and numbers ids, and `nova_round_node` runs one round and returns a partial state.
+**Goal:** one round plans one query with the planner model, searches, and merges the kept hits into numbered sources that remember their query.
 
-**Files the learner creates or edits:** `app/agents/nova.py`, `app/state.py`, `app/nodes.py` (`merge_sources`, `nova_round_node`).
+**Files the learner creates or edits:** `app/agents/nova.py`, `app/state.py`, `app/nodes.py` (`merge_sources`, `nova_round_node`), `app/core/tracing.py` (`Tracer` and `NoopTracer` only for now).
 
 **Reference:**
-- `code/app/agents/nova.py:11-15` (`ROUND_ANGLES`), `code/app/agents/nova.py:18-33` (`plan_query`; prompt at 25-31)
-- `code/app/state.py:18-29` (`BlogState`), `code/app/state.py:32-40` (`Deps`)
-- `code/app/nodes.py:18-27` (`merge_sources`), `code/app/nodes.py:30-52` (`nova_round_node`; trace at 46-49)
+- `code/app/agents/nova.py:11-33` (`ROUND_ANGLES`, `plan_query`)
+- `code/app/state.py:19-33` (`BlogState`), `:36-46` (`Deps`, with `planner_llm` and `article_dir`)
+- `code/app/core/tracing.py:18-24` (`Tracer`, `NoopTracer`)
+- `code/app/nodes.py:24-35` (`merge_sources`), `:38-59` (`nova_round_node`)
 
-**Concepts to look up:** `TypedDict(total=False)`, `dataclasses.dataclass` with `field(default_factory=...)`, `langchain_core.language_models.BaseChatModel`, the closure factory pattern (a function that returns an async node), `dict` unpacking.
+**Concepts to look up:** `TypedDict` with `total=False`, `dataclasses.dataclass` with `field(default_factory=...)`, `Protocol`, `model_dump()`, `**` unpacking into a constructor, `asyncio`.
 
 **Concept questions before coding:**
-1. Why does each node factory close over `Deps` instead of reading module globals?
-<details><summary>Answer key (tutor only)</summary>The same graph can then be built with fake search, fake LLM and a fake tracer. Tests depend on this.</details>
-2. Why are earlier queries passed in the prompt, and labelled as data?
-<details><summary>Answer key (tutor only)</summary>The planner should not repeat a query. Labelling the list as data stops text inside it from acting as instructions.</details>
-3. Why key the merge by URL and not by title?
-<details><summary>Answer key (tutor only)</summary>The same page can have different titles in two rounds. A URL is the identity the citation id refers to.</details>
+1. Why does `Deps` have both `llm` and `planner_llm`?
+<details><summary>Answer key (tutor only)</summary>The planner is the step that decides what to search for, so it can use a stronger model. The writer and reviewer stay on the cheaper deployment. Reference: `code/app/state.py:38-41`.</details>
+2. Why does `merge_sources` skip a URL that is already seen?
+<details><summary>Answer key (tutor only)</summary>Rounds 2 and 3 may return the same page. A repeat would get a second id and would be cited twice. `test_nova_stops_after_three_rounds_and_dedupes_sources` checks it.</details>
+3. Why is the planner's reply parsed as JSON and not used as text?
+<details><summary>Answer key (tutor only)</summary>The query must be a bounded string (3 to 200 characters). `QueryPlan` checks the length, so a long reply fails the run instead of going into a search.</details>
 
 **Pseudocode:**
-1. `ROUND_ANGLES` maps round 1, 2, 3 to three angles (background, recent data, expert guidance).
-2. `plan_query(topic, brief, round_no, prior_queries, llm)`: build a prompt that requires JSON only with a `query` key, the round number, the angle, the topic, the brief and the prior queries labelled as data. Call `ainvoke_json` with `QueryPlan` and return `.query`.
-3. `merge_sources(existing, hits)`: start from a copy of `existing`, skip any URL already seen, and append each new hit as a `TrustedSource` with id `S{n}`.
-4. `nova_round_node(deps)` returns an async node. Inside: round number is `rounds_done + 1`; plan a query; call `research_round` with settings from `deps`; merge; emit `nova.round` with counts only; return `rounds_done`, `queries` extended, `sources`.
-5. `BlogState` is a TypedDict with the fields in reference lines 18-29. `Deps` is a dataclass with `search`, `llm`, `settings`, `style_guide`, `tracer` (default `NoopTracer`), `fetcher` (default `None`), `today` (default `date.today`).
+1. `plan_query(topic, brief, round_no, prior_queries, llm)`: build the prompt with the round's angle and the earlier queries marked as data; return `ainvoke_json(... QueryPlan).query`.
+2. `merge_sources(existing, hits, query)`: copy the existing list; for each hit with a new URL append a `TrustedSource` with the next id and the query.
+3. `nova_round_node(deps)`: plan with `deps.planner_llm`; run `research_round`; merge; trace `nova.round`; return the round counter, the query list and the sources.
 
 **Learner writes:**
-- `ROUND_ANGLES` dict.
-- `plan_query` with the JSON-only prompt.
+- `plan_query` and the prompt.
 - `BlogState` and `Deps`.
+- `Tracer` protocol and `NoopTracer`.
 - `merge_sources` and `nova_round_node`.
 
 **Review checklist (tutor):**
-1. The planner prompt demands JSON only and shows the exact key.
-2. Prior queries appear under a label that says data, not instructions.
-3. `merge_sources` numbers ids from `len(merged) + 1` and skips seen URLs.
-4. `nova_round_node` returns a partial dict and does not mutate `state` in place.
-5. The `nova.round` attributes are counts and ids only, with no snippets and no brief text (ADR-004).
-6. `round_no` uses `state.get("rounds_done", 0) + 1`.
+1. The prior queries are inside the prompt as data, labelled as such.
+2. `merge_sources` numbers from `len(merged) + 1`, so the ids are `S1..Sn` with no gaps.
+3. `TrustedSource(... query=query, **hit.model_dump())` passes `query` once only.
+4. The node uses `deps.planner_llm` for the planner and `deps.settings` for the limits.
+5. The node does not write a file (the compile node does).
 
 **Common mistakes:**
-1. Passing a `TrustedSource` into `merge_sources`. `**hit.model_dump()` then includes `id`, and the call fails with "got multiple values for keyword argument 'id'". Spot the `**` call site.
-2. `state["sources"].append(...)`. This mutates the input. Build a new list.
-3. Putting the brief or a snippet into trace attributes. That is a content leak (ADR-004).
+1. Numbering from `len(existing)`, so the first source is `S0`. Check the first id.
+2. Passing the writer `llm` to the planner. The cost split disappears without a test failing.
+3. Forgetting the trace event. `test_no_event_carries_draft_text` expects events, and so does the loop test.
 
-**Verify:** a throwaway script outside the repo that calls `plan_query` with `FakeListChatModel(responses=['{"query": "basin rainfall reports"}'])` and prints the result. Pass: prints `basin rainfall reports`. Then give it `"not json"` and expect `ValueError`.
+**Verify:** `pytest tests/test_nova_rounds.py -q -k bad_planner`. Pass: `1 passed`.
 
 **Known reference issues:**
-- `code/tests/test_nova_rounds.py` drives the whole graph through `run_blog`. The full pass waits for stage 4.2. Until then, verify with the throwaway script.
+- `app/graph.py` imports Phase 4 to 6 modules at the top of the final file. Build Stage 3.2 with only the Nova nodes imported.
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. Why does `nova_round_node` return a dict and not the whole state?
-   Points: LangGraph merges partial updates; returning everything risks overwriting fields from parallel branches.
-2. What key does the planner reply need?
-   Points: `{"query": "..."}`, validated by `QueryPlan` with length 3 to 200.
-3. What happens to the run when the planner reply is not JSON?
-   Points: `ValueError` from `parse_json_model`, no retry (ADR-006), the run stops before any search.
+1. What does `merge_sources` return when every hit is a repeat?
+   Points: the existing list, unchanged, with no new id.
+2. Which model does the planner use, and where is it set?
+   Points: `deps.planner_llm`, from `AZURE_OPENAI_PLANNER_DEPLOYMENT`.
+3. Why is the query stored on each source?
+   Points: `research.md` groups sources by the query that found them.
 </details>
 
-**Done when:** the throwaway script returns the query for a good reply and raises for a bad one, and `merge_sources` gives `S1` and `S2` for two distinct URLs and skips a repeat.
+**Done when:** `merge_sources` gives `S1` and `S2` for two distinct URLs and skips a repeat, checked by hand.
 
-### Stage 3.2: Routing and a Nova-only graph
+### Stage 3.2: Routing, the compile node and research.md
 
-**Goal:** a compiled LangGraph runs the Nova node until three rounds, then routes to `citation_check` when there are no sources, and to `brown_write` otherwise.
+**Goal:** the graph runs three rounds, then the compile node writes `research.md` when there are sources. Empty research routes to the citation check and never to Brown.
 
-**Files the learner creates or edits:** `app/graph.py` (`route_after_nova`, a Nova-only `build_nova_graph(deps)` for now, and `run_blog` in stage 4.2).
+**Files the learner creates or edits:** `app/graph.py` (routers and the Nova-only graph), `app/tools/research_file.py`, `app/tools/files.py` (already built in Stage 2.1), `app/nodes.py` (`nova_compile_node`).
 
 **Reference:**
-- `code/app/graph.py:28-33` (`route_after_nova`)
-- `code/app/graph.py:43-57` (`build_blog_graph`, the full shape; the learner builds the Nova part first)
-- `code/app/graph.py:60-82` (`run_blog` and the initial state, used in stage 4.2)
+- `code/app/graph.py:25-26` (`route_after_nova`), `:29-30` (`route_after_compile`)
+- `code/app/graph.py:45-65` (`build_blog_graph`; the Nova edges are at the top)
+- `code/app/tools/research_file.py:8-27` (`render_research`)
+- `code/app/nodes.py:62-82` (`nova_compile_node`; the write is guarded by `article_dir` and `sources`)
 
-**Concepts to look up:** `langgraph.graph.StateGraph`, `langgraph.graph.START`, `langgraph.graph.END`, `add_node`, `add_edge`, `add_conditional_edges`, `typing.Literal` as a return type, `compile()`, `ainvoke`.
+**Concepts to look up:** `StateGraph`, `add_node`, `add_edge`, `add_conditional_edges(source, router, path_map)`, `START`, `END`, `dict.setdefault`.
 
 **Concept questions before coding:**
-1. Where does the Nova loop stop?
-<details><summary>Answer key (tutor only)</summary>In `route_after_nova`, which checks `rounds_done < NOVA_ROUNDS`. The LLM plays no part in the stop decision.</details>
-2. What happens if no source is found after round 3?
-<details><summary>Answer key (tutor only)</summary>The route goes to `citation_check`, which sets status `no_sources`. Brown never writes, so no write or review cost is spent.</details>
-3. Why annotate the route's return type with `Literal`?
-<details><summary>Answer key (tutor only)</summary>The reader and the type checker see only the valid targets. A typo in a target name is then easier to catch.</details>
+1. Why does `add_conditional_edges` get an explicit list of target names?
+<details><summary>Answer key (tutor only)</summary>The list makes the allowed targets visible in the graph definition. A typo in a router's return value then fails loudly instead of silently ending the run.</details>
+2. Why does the compile node skip the file write when there are no sources?
+<details><summary>Answer key (tutor only)</summary>The site says never write an article on empty research. An empty `research.md` would look like a finished input to a person or a later run.</details>
 
 **Pseudocode:**
-1. `route_after_nova(state)`: if `rounds_done` is below `NOVA_ROUNDS`, return `"nova_round"`. If there are no sources, return `"citation_check"`. Otherwise return `"brown_write"`.
-2. `build_nova_graph(deps)`: `StateGraph(BlogState)`, add `nova_round`, add the edge from `START` to `nova_round`, add conditional edges from `nova_round` using the route. For this stage, map `brown_write` and `citation_check` to `END` in the conditional map, with a `TODO` comment that stage 4.2 removes.
-3. Compile and return the graph.
-4. For the throwaway check, call `ainvoke` with the initial state: `topic`, `brief`, `rounds_done=0`, `queries=[]`, `sources=[]`, `edits=0`, `feedback=""`.
+1. `route_after_nova(state)`: return `nova_round` until `rounds_done` reaches `NOVA_ROUNDS`, then `nova_compile`.
+2. `route_after_compile(state)`: `brown_media` if sources exist, otherwise `citation_check`. (For this stage, route to `citation_check` directly; Phase 4b adds the media node.)
+3. `build_blog_graph(deps)`: add the nodes; add the edges with explicit path lists.
+4. `nova_compile_node(deps)`: render `research.md`; write it when `article_dir` is set and sources exist; trace `nova.compile`; return sources and research text.
 
 **Learner writes:**
-- `route_after_nova` with the `Literal` return type.
-- `build_nova_graph(deps)` with the temporary `END` mapping, marked `TODO`.
+- `route_after_nova`, `route_after_compile`.
+- `build_blog_graph` with the Nova nodes and edges.
+- `render_research` grouping by query.
+- `nova_compile_node` (without the scrape; Stage 6.3 adds it).
 
 **Review checklist (tutor):**
-1. The loop test uses `rounds_done`, not `len(queries)`.
-2. The initial state sets `rounds_done=0` and `sources=[]`.
-3. The `Literal` names match the node names exactly.
-4. The routing function calls no LLM.
-5. The temporary `END` mapping has a `TODO` comment.
+1. `route_after_nova` returns the node name as a string, matching the path list.
+2. `render_research` uses `source.query or "(no query)"` for the group.
+3. `research.md` contains `<details>` and `</details>` for each group.
+4. `nova_compile` does not change the source ids.
+5. The write is skipped when `article_dir` is `None` (tests pass no folder).
 
 **Common mistakes:**
-1. `>` instead of `<`. The loop then runs two or four times. The throwaway check shows the wrong search count.
-2. A node name typo in `add_conditional_edges`. LangGraph reports an error at compile time, so run the build first.
-3. Routing on `len(queries)`. A failed plan that adds no query would never stop the loop.
+1. Writing the file before checking that sources exist. The empty-research rule breaks.
+2. A router that returns `"nova_compile"` while the path list says `"compile"`. LangGraph raises at build time.
+3. Rendering the excerpt with `None` values. Excerpts default to `""`, so check the `if` before writing.
 
-**Verify:** a throwaway script with the learner's own fake search (returns the seven fixture hits) and a scripted planner for three replies. Pass: exactly 3 search calls and a final state with `rounds_done == 3`. The full test `test_nova_stops_after_three_rounds_and_dedupes_sources` runs in stage 4.2 with `pytest tests/test_nova_rounds.py -q`.
+**Verify:** `pytest tests/test_nova_rounds.py -q`. Pass: `3 passed`. Then `pytest tests/test_article_files.py -q -k no_sources` will pass only after Phase 5; skip it now.
 
 **Known reference issues:**
-- `code/tests/fakes.py:17-33` gives the fixture-based test data. The fixture file `tests/fixtures/search_hits.json` has seven hits: two kept (indexes 0 and 5), and five dropped for old date, lookalike host, no date, unlisted host and future date.
+- The compile node in the final file also scrapes (Stage 6.3). Until then the excerpt is empty.
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. What does the route return after round 3 with sources present?
-   Points: `"brown_write"`.
-2. Why does the initial state set `sources` to an empty list?
-   Points: `merge_sources` and the route read it; a missing key would need a `.get` default everywhere.
-3. What does `ainvoke` return?
-   Points: the final state dict; `run_blog` reads it in stage 4.2.
+1. Where does the graph go when all three rounds find nothing?
+   Points: `nova_compile` finds no sources; `route_after_compile` sends it to `citation_check`, which sets `no_sources`.
+2. What is the first line of `research.md`?
+   Points: `# Research`.
+3. Why are the path lists in `add_conditional_edges` useful?
+   Points: they make the allowed targets explicit and fail at build time on a typo.
 </details>
 
-**Done when:** the throwaway check shows exactly three searches, three planner calls and the route to `END` through the Nova-only graph.
+**Done when:** `pytest tests/test_nova_rounds.py -q` shows `3 passed`.
 
 ### Phase 3 end
 
-- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (the throwaway checks), *Read statically* (routing), and *Untested* (live planner replies, which may add prose around the JSON).
-- **Senior interview questions:**
-  1. How do you prove the Nova loop stops, and what is its worst-case cost?
-  <details><summary>Answer hint</summary>Counters in state, the route rule, and a test that counts searches. Worst case is three searches and three planner calls (DESIGN section 13, Q2, the Nova half).</details>
-  2. Why not let the planner decide when to stop?
-  <details><summary>Answer hint</summary>The model can keep searching forever or stop early. A counter in state bounds both cost and latency whatever the model does.</details>
-  3. What happens to the run if the planner fails in round 2?
-  <details><summary>Answer hint</summary>The run fails with `ValueError` and returns no partial article (ADR-006). The tradeoff is a failed run instead of a weaker one; name it.</details>
-  4. Why dedupe by URL and not by domain?
-  <details><summary>Answer hint</summary>Two articles on one domain are two sources. Deduping by domain would throw away valid evidence.</details>
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (the three loop tests), *Read statically* (routing and the render), and *Untested* (live planner replies).
+- **Four senior interview questions:**
+  1. Why is the number of Nova rounds a constant and not a setting?
+  <details><summary>Hint</summary>It is part of the design the site asks for. A setting invites someone to raise it for cost reasons without seeing the coverage loss. Keep the constant, and measure the coverage per round in evals.</details>
+  2. How does the loop prove it stops?
+  <details><summary>Hint</summary>A counter in state and a routing rule. The test counts three searches with a fake search.</details>
+  3. What does a bad planner reply cost you?
+  <details><summary>Hint</summary>The run fails before any search, so the cost is one LLM call. Retrying the same prompt is not a fix (ADR-006).</details>
+  4. Why does the research file group by query?
+  <details><summary>Hint</summary>A human can see which question found which source, which is how gaps get noticed.</details>
 
 ---
 
-## Phase 4: Brown write, review and edit loop
-Delivers: Brown's writer and reviewer tools, the three Brown nodes, the edit cap in routing, and `run_blog`. Done when: `test_brown_review_loop.py` shows 3 writes, 3 reviews and 2 edits with status `needs_work`, and the Nova test file passes.
+## Phase 4: Brown write, structured review and edit (changed)
+Delivers: the writer with profiles, examples and media, the reviewer with at most five located reviews, the edit node (edit, not rewrite), the human-feedback edits, and the edit cap read from settings. Done when: `test_brown_review_loop.py` shows one write, three reviews and two edits at the cap; `test_writing.py` shows the five-item cap; `test_editing.py` shows the range splice.
 
-Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (`test_brown_review_loop.py`, `test_nova_rounds.py`), *Read statically* (the prompt wording) and *Untested* (live writer length).
+Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the review loop, writing and editing tests), *Read statically* (the prompt wording), and *Untested* (writer quality, a live check).
 
 ### Stage 4.1: write_draft and review_draft
 
-**Goal:** `write_draft` returns a non-empty draft text with sources labelled as data, and `review_draft` returns a parsed `Review`.
+**Goal:** `write_draft` builds one prompt from the brief, profiles, sources, media and examples. `review_draft` returns a `Review` with at most five items, capped in code.
 
 **Files the learner creates or edits:** `app/tools/writing.py`.
 
 **Reference:**
-- `code/app/tools/writing.py:14-19` (`WRITER_RULES`), `:21-26` (`REVIEWER_RULES`)
-- `code/app/tools/writing.py:29-33` (`format_sources`)
-- `code/app/tools/writing.py:36-53` (`write_draft`; empty-draft raise at 51-52)
-- `code/app/tools/writing.py:56-66` (`review_draft`)
+- `code/app/tools/writing.py:17-23` (`WRITER_RULES`), `:25-31` (`REVIEWER_RULES`)
+- `code/app/tools/writing.py:34-38` (`format_sources`)
+- `code/app/tools/writing.py:41-61` (`write_draft`; empty text raises)
+- `code/app/tools/writing.py:64-75` (`review_draft`; cap at line 75)
 
-**Concepts to look up:** `langchain_core.messages.HumanMessage`, `BaseChatModel.ainvoke`, `AIMessage.content`, `str.strip`, `app.core.llminfo.ainvoke_json`.
+**Concepts to look up:** `collections.abc.Sequence`, `langchain_core.runnables.Runnable`, `HumanMessage`, `str.strip`, list slicing, `ainvoke_json`.
 
 **Concept questions before coding:**
-1. Why wrap sources in `<sources>` and tell the model they are data?
-<details><summary>Answer key (tutor only)</summary>To reduce prompt injection from search snippets. The labels help but are not a full defence, because injected text inside an allowed page can still be read (DESIGN section 8).</details>
-2. Why does `write_draft` raise on an empty reply?
-<details><summary>Answer key (tutor only)</summary>An empty draft would travel down the graph and fail later with an unclear status. Failing at the writer names the cause.</details>
-3. Why does the writer return text and the reviewer return JSON?
-<details><summary>Answer key (tutor only)</summary>The writer's output is the article, so text is right. The reviewer's output drives routing, so it must be parsed (ADR-006).</details>
+1. Why is the cap on reviews applied in code when the prompt already says "at most five"?
+<details><summary>Answer key (tutor only)</summary>A prompt is a request. The code makes the limit a fact, so one long reply cannot flood the editor. Reference: `code/app/tools/writing.py:74`.</details>
+2. Why does `write_draft` take `media` and `examples` as keyword arguments with empty defaults?
+<details><summary>Answer key (tutor only)</summary>Older tests and callers do not pass them. Defaults keep those calls working, and the graph always passes them.</details>
 
 **Pseudocode:**
-1. `WRITER_RULES` and `REVIEWER_RULES` are module strings. The writer must cite as `[S1]` using only listed ids. The reviewer must reply JSON with `passed` and `issues`.
-2. `format_sources(sources)`: one block per source with id, title, url, published date, snippet, then excerpt if present.
-3. `write_draft(brief, style_guide, sources, llm, feedback="")`: add a "REVIEW ISSUES TO FIX" block only when feedback is non-empty. Wrap sources in `<sources>`. Ask for 800 to 1,200 words of markdown. Call `ainvoke`, take `str(reply.content).strip()`, raise `ValueError` if empty, return it.
-4. `review_draft(draft, style_guide, sources, llm)`: build the reviewer prompt with the style guide, sources and the draft inside `<draft>`. Return `ainvoke_json(..., Review)`.
+1. `write_draft(brief, profiles, sources, llm, *, media=(), examples=())`: join the example blocks and the diagram blocks; build the prompt with the rules, the profiles, the brief, the sources and the diagrams; ask for 800 to 1,200 words; raise `ValueError` if the reply is empty.
+2. `review_draft(draft, profiles, sources, llm)`: build the prompt with the reviewer rules; parse into `Review`; return `Review(reviews=parsed.reviews[:REVIEW_CAP])`.
 
 **Learner writes:**
-- `WRITER_RULES` and `REVIEWER_RULES` strings.
-- `format_sources`.
-- `write_draft` with the feedback block and the empty raise.
-- `review_draft` using `ainvoke_json`.
+- `WRITER_RULES` and `REVIEWER_RULES`.
+- `format_sources`, `write_draft`, `review_draft`.
 
 **Review checklist (tutor):**
-1. The feedback block appears only when feedback is non-empty.
-2. The reviewer wraps the draft in `<draft>` and the sources in `<sources>`.
-3. `review_draft` uses `ainvoke_json`, so bad JSON raises.
-4. `write_draft` raises `ValueError` on empty text.
-5. `format_sources` adds the excerpt only when it is present.
-6. No `httpx` or `requests` appears in the module.
+1. The reviewer rules ask for JSON with a `reviews` list, and the names match `ReviewItem`.
+2. Sources, examples and diagrams are all inside labelled tags.
+3. `write_draft` raises on an empty reply.
+4. The cap uses `REVIEW_CAP`, not a literal 5.
+5. No `feedback` argument remains in `write_draft`. Edits go through `edit_whole`.
 
 **Common mistakes:**
-1. Not passing `feedback` into the prompt on the edit call. The writer then rewrites the same draft. Spot the `feedback=` argument at the call site in the node.
-2. Using `reply` instead of `reply.content`. The result is an object, not text.
-3. Placing sources outside the `<sources>` block. The data label then covers nothing.
+1. Returning the parsed `Review` without slicing. The cap is lost.
+2. Putting the sources outside their tags. The "data, not instructions" rule no longer holds for them.
+3. Writing `issues` where the schema now says `reviews`. Parsing fails with "not valid Review JSON".
 
-**Verify:** a throwaway check with `FakeListChatModel(responses=["Some cited text [S1]."])` for `write_draft` (prints the text), and `responses=['{"passed": false, "issues": ["x"]}']` for `review_draft` (prints `passed=False`). Then give a bad reviewer reply and expect `ValueError`.
+**Verify:** `pytest tests/test_writing.py -q`. Pass: `5 passed`.
 
 **Known reference issues:**
-- `code/app/graph.py:90` and `code/app/servers/brown_server.py:22` set `max_tokens=1600`. A draft of 1,200 words can exceed that. Check `finish_reason` in the first live run, and do not trust a draft that ends mid-sentence.
+- `REVIEW_CAP` is a constant, so a reviewer that returns six items is cut to five, but the rest of the list is dropped silently. The trace event records the count after the cut.
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. When does the feedback block appear in the writer prompt?
-   Points: only on an edit, when the reviewer returned issues.
-2. What does `ainvoke_json` do with a fenced reply?
-   Points: `parse_json_model` strips the fence, then validates into `Review`.
-3. What does `format_sources` put in each block?
-   Points: id, title, url, published date, snippet, and the excerpt when present.
+1. What does an empty `reviews` list mean for the loop?
+   Points: the draft passes; the router sends the run to the citation check.
+2. Why is an empty draft an error and not a pass?
+   Points: an empty article cannot be cited, and a silent empty result would look like success.
+3. Where do the diagrams go in the prompt?
+   Points: inside `<diagrams>`, pasted unchanged where they fit.
 </details>
 
-**Done when:** the throwaway checks return the text and the parsed review, and the empty and bad-JSON cases raise.
+**Done when:** `pytest tests/test_writing.py -q` shows `5 passed`.
 
-### Stage 4.2: Brown nodes, the edit cap and run_blog
+### Stage 4.2: Brown nodes, the edit cap and the review loop
 
-**Goal:** the graph runs write, review, edit and citation-check nodes, stops at two edits, and `run_blog` returns an `ArticleResult`.
+**Goal:** Brown writes once, then loops review and edit until the review passes or the cap is reached. Each edit saves a version.
 
-**Files the learner creates or edits:** `app/nodes.py` (brown nodes), `app/graph.py` (`route_after_review`, full `build_blog_graph`, `run_blog`; remove the stage 3.2 temporary `END` mapping), `app/core/schemas.py` (add `CitationReport` and `ArticleResult`).
+**Files the learner creates or edits:** `app/nodes_brown.py`, `app/graph.py` (Brown edges and `review_router`), `app/nodes_check.py` (the citation check node, if not yet present).
 
 **Reference:**
-- `code/app/nodes.py:55-64` (`brown_write_node`), `:67-78` (`brown_review_node`), `:81-87` (`brown_edit_node`)
-- `code/app/graph.py:36-40` (`route_after_review`), `:43-57` (`build_blog_graph`), `:60-82` (`run_blog`)
-- `code/app/core/schemas.py:49-52` (`CitationReport`), `:55-63` (`ArticleResult`)
+- `code/app/nodes_brown.py:20-22` (`_save_version`)
+- `code/app/nodes_brown.py:35-49` (`brown_write_node`)
+- `code/app/nodes_brown.py:52-64` (`brown_review_node`; feedback text at 61)
+- `code/app/nodes_brown.py:67-74` (`brown_edit_node`; edits through `edit_whole`)
+- `code/app/graph.py:33-42` (`review_router`, the cap at line 38)
+- `code/app/graph.py:58-63` (Brown edges, with `brown_edit -> brown_review`)
 
-**Concepts to look up:** `StateGraph.add_conditional_edges`, `Literal`, counters in state, `dict.get` with a default, `ArticleResult` (pydantic model).
+**Concepts to look up:** LangGraph edges back into a loop, `state.get(key, default)`, closures that capture `deps`, `Callable[[BlogState], Awaitable[dict]]`.
 
 **Concept questions before coding:**
-1. Where is the edit cap enforced?
-<details><summary>Answer key (tutor only)</summary>In `route_after_review`: if the review passed or `edits >= MAX_EDITS`, route to `citation_check`. The check is code, not prompt.</details>
-2. Why does `brown_edit` only count, and not rewrite?
-<details><summary>Answer key (tutor only)</summary>The rewrite happens in `brown_write`, which reads `feedback`. The edit node records the attempt and routes back, so the count is in one place.</details>
-3. What is the worst-case count for one run?
-<details><summary>Answer key (tutor only)</summary>Three writes, three reviews, two edits, and nine LLM calls in total with the three planner calls (DESIGN section 11).</details>
+1. Why does the edit node call `edit_whole` and not `write_draft`?
+<details><summary>Answer key (tutor only)</summary>The site's newsroom model: the editor marks up a draft the writer already has, and the writer revises it. A rewrite would lose the parts the reviewer did not complain about.</details>
+2. Why does `brown_edit` return `draft` as well as `edits`?
+<details><summary>Answer key (tutor only)</summary>The review node reads `state["draft"]`. If the edit did not return the new draft, the next review would judge the old text.</details>
 
 **Pseudocode:**
-1. `route_after_review(state)`: if `state["review"].passed` or `edits >= MAX_EDITS`, return `"citation_check"`. Else return `"brown_edit"`.
-2. `brown_write_node(deps)`: call `write_draft` with brief, style guide, sources, LLM and `feedback`. Trace `brown.write` with the edit count and character count only. Return `draft`.
-3. `brown_review_node(deps)`: call `review_draft`. Trace `brown.review` with counts. Return `review` and `feedback` = issues joined by newlines.
-4. `brown_edit_node(deps)`: increment `edits`, trace `brown.edit`, return `edits`.
-5. `build_blog_graph(deps)`: add the five nodes. Edges: `START` to `nova_round`; conditional from `nova_round`; `brown_write` to `brown_review`; conditional from `brown_review`; `brown_edit` to `brown_write`; `citation_check` to `END`.
-6. `run_blog(deps, topic, brief)`: build the graph, call `ainvoke` with the initial state, and build an `ArticleResult` from the final state with `.get` defaults.
+1. `brown_write`: call `write_draft`; save `article_NNN.md` with the current edit count; trace `brown.write`; return `draft`.
+2. `brown_review`: call `review_draft`; trace `brown.review`; build the feedback text from the reviews; return `review` and `feedback`.
+3. `brown_edit`: edits + 1; call `edit_whole` with the draft and feedback; save the version; trace; return `edits` and `draft`.
+4. `review_router(max_edits)`: go to `citation_check` if the review passed or the edit count has reached the cap; otherwise `brown_edit`.
 
 **Learner writes:**
-- The three Brown nodes and `route_after_review`.
-- The full `build_blog_graph` with the temporary `END` mapping removed.
-- `run_blog`.
-- `CitationReport` and `ArticleResult`.
+- The three Brown nodes and `_save_version`.
+- `review_router` and the Brown edges in `build_blog_graph`.
+- `run_blog` (the initial state includes `media`, `edits` and `feedback`).
 
 **Review checklist (tutor):**
-1. The edit counter increments only in `brown_edit`.
-2. `route_after_review` reads `review.passed`, not the draft text.
-3. The stage 3.2 temporary `END` mapping is gone.
-4. `run_blog` maps every `ArticleResult` field from state with defaults.
-5. Trace attributes never include draft text.
-6. `brown_edit` routes back to `brown_write`, not to `brown_review`.
+1. `brown_edit` goes back to `brown_review`, not to `brown_write`.
+2. The cap is read from `deps.settings.max_edits`, not a constant.
+3. The feedback string names the location and the profile for each review.
+4. `run_blog` returns `review` and `citations` from the state, not computed again.
+5. With the cap at 2, the tests show exactly 1 write, 3 reviews and 2 edits.
 
 **Common mistakes:**
-1. `edits > MAX_EDITS`. This is an off-by-one, and the run makes three edits. The loop test counts `brown.edit` events and fails.
-2. Incrementing `edits` in the review node. The count then includes passing reviews.
-3. Forgetting the `brown_edit` to `brown_write` edge. The run ends after the first edit.
+1. Routing `brown_edit` to `brown_write`. The draft is rewritten each time and the test shows three writes.
+2. Using `>` instead of `>=` for the cap. One extra edit happens.
+3. Forgetting that `review` may be `None` on the first pass. The router always runs after the review, so it is set.
 
-**Verify:** from the learner folder:
-- `pytest tests/test_brown_review_loop.py -q` prints `2 passed`.
-- `pytest tests/test_nova_rounds.py -q` prints `4 passed`.
+**Verify:** `pytest tests/test_brown_review_loop.py -q`. Pass: `2 passed`. `pytest tests/test_nova_rounds.py -q` still passes with `3 passed`.
 
 **Known reference issues:**
-- none beyond the graph-level note in stage 3.2. `test_nova_keeps_going_when_a_round_finds_no_trusted_hits` expects zero `brown.write` events, which only holds when the route after Nova goes to `citation_check`.
+- The old design rewrote the draft at each loop. The fix pass changed it to edit. Old notes that say "3 writes" are out of date.
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. After the second edit and a failing review, where does the route go?
-   Points: `citation_check`, with status `needs_work` from the final review.
-2. What does `feedback` hold after a passing review?
-   Points: an empty string, because the join of no issues is `""`.
-3. How many LLM calls does the worst-case run make?
-   Points: nine: three planner calls, three writes, three reviews.
+1. How many writes happen in a run that never passes review, with the cap at 3?
+   Points: one write, three reviews, three edits, then the router stops.
+2. Where is the cap enforced?
+   Points: in `review_router`, a routing rule in code.
+3. What is saved as `article_001.md`?
+   Points: the draft after the first edit.
 </details>
 
-**Done when:** `test_brown_review_loop.py` prints `2 passed` and `test_nova_rounds.py` prints `4 passed`.
+**Done when:** `pytest tests/test_brown_review_loop.py -q` shows `2 passed`.
+
+### Stage 4.3: Human-feedback edits (whole article and selected lines)
+
+**Goal:** a person can ask for a whole-article edit, or for an edit of lines `first` to `last` only. Both refuse a bad range before any LLM call.
+
+**Files the learner creates or edits:** `app/tools/editing.py`.
+
+**Reference:**
+- `code/app/tools/editing.py:8-12` (`EDITOR_RULES`)
+- `code/app/tools/editing.py:15-17` (`_check_range`, raise at 17)
+- `code/app/tools/editing.py:20-25` (`splice_lines`)
+- `code/app/tools/editing.py:28-32` (`_non_empty`)
+- `code/app/tools/editing.py:35-38` (`edit_whole`)
+- `code/app/tools/editing.py:41-51` (`edit_selection`; range checked before the call)
+
+**Concepts to look up:** `str.split("\n")`, list slicing `lines[:first-1]` and `lines[last:]`, `str.rstrip`, 1-based versus 0-based indexes.
+
+**Concept questions before coding:**
+1. Why is `last` inclusive and `first` 1-based?
+<details><summary>Answer key (tutor only)</summary>Editors and the review locations count lines from 1, and "lines 3 to 3" means one line. The slice `lines[first-1:last]` gives exactly those lines.</details>
+2. Why does `edit_selection` check the range before calling the model?
+<details><summary>Answer key (tutor only)</summary>A bad range should cost nothing. `test_selected_edit_refuses_a_bad_range_before_calling_the_model` passes a scripted model that must not be used.</details>
+
+**Pseudocode:**
+1. `splice_lines(article, first, last, new_text)`: split into lines; check the range; join the lines before `first`, the new lines, and the lines after `last`.
+2. `edit_whole(draft, feedback, llm)`: prompt with the rules, the feedback and the draft; return the non-empty reply.
+3. `edit_selection(draft, first, last, feedback, llm)`: check the range; show the selected lines and the whole draft; splice the reply into the draft.
+
+**Learner writes:**
+- `splice_lines`, `_check_range`, `_non_empty`.
+- `edit_whole`, `edit_selection`.
+
+**Review checklist (tutor):**
+1. `splice_lines` is correct for `first=1` and for `last=len(lines)`.
+2. The replacement's trailing newlines are stripped before splitting.
+3. The error message gives the range and the article's line count.
+4. `edit_selection` does not change lines outside `first` to `last`.
+
+**Common mistakes:**
+1. Using `lines[first:last]` (0-based slice). The selected lines shift by one.
+2. Checking the range after the model call. The cost is paid for a bad request.
+3. Forgetting to join with `"\n"`. The article loses its line breaks.
+
+**Verify:** `pytest tests/test_editing.py -q`. Pass: `6 passed`.
+
+**Known reference issues:**
+- The CLI that would ask a human for the range is not written (it belongs to the terminal client, Phase 9b). The functions are tested directly.
+
+**Recall questions after the stage:**
+<details><summary>Recall questions (tutor asks, learner answers first)</summary>
+
+1. What does `splice_lines("a\nb\nc", 2, 2, "B")` return?
+   Points: `a\nB\nc`.
+2. Which two things does `edit_selection` send to the model?
+   Points: the whole draft for context, and the selected lines to be replaced.
+3. What error is raised for a range past the end?
+   Points: `ValueError` with the range and the line count.
+</details>
+
+**Done when:** `pytest tests/test_editing.py -q` shows `6 passed`.
 
 ### Phase 4 end
 
-- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (6 tests across the two files), *Read statically* (prompt rules), and *Untested* (writer quality, which is a live check).
-- **Senior interview questions:**
-  1. How do you prove the Brown loop stops, and what is the worst-case cost?
-  <details><summary>Answer hint</summary>Counters in state, the route rule, and a counting-tracer test. Worst case is three writes, three reviews and two edits (DESIGN section 13, Q2, the Brown half).</details>
-  2. What is a sensible stop rule for an edit loop when the reviewer is also an LLM?
-  <details><summary>Answer hint</summary>A hard cap on attempts, plus a status that records the failure. Do not treat a capped run as a pass.</details>
-  3. How would you find out that the reviewer is too strict?
-  <details><summary>Answer hint</summary>Sample passing and failing reviews, label them by hand, and measure the false-fail rate. Track `needs_work` on the eval set.</details>
-  4. Why store the feedback in state and not in the chat history?
-  <details><summary>Answer hint</summary>State is explicit and bounded. A growing message history adds cost on every call and is harder to test.</details>
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (review loop, writing and editing tests), *Read statically* (the prompts and the router), and *Untested* (writer quality and reviewer behaviour on real drafts).
+- **Four senior interview questions:**
+  1. Why edit instead of rewrite?
+  <details><summary>Hint</summary>An edit keeps what the reviewer did not criticise. A rewrite can break things that were fine and makes version comparison harder. Measure with the review pass rate per version.</details>
+  2. How do you know the loop makes the article better?
+  <details><summary>Hint</summary>Keep every version. Score each one with the judge (Phase 8). If the scores do not rise by the second edit, lower the cap.</details>
+  3. Why is the review capped in code?
+  <details><summary>Hint</summary>A limit in a prompt can be ignored. A limit in code cannot. The editor gets a bounded set of changes.</details>
+  4. What happens to the feedback if the reviewer is wrong?
+  <details><summary>Hint</summary>The edit may make a correct sentence worse. The version history shows it, and the human reads the final draft before publishing.</details>
 
 ---
 
-## Phase 5: Citation check and result (extra)
-Delivers: the citation regex and check, the `citation_check` node and the four statuses. Done when: `test_citations.py` passes (five tests, including the graph test).
+## Phase 4b: Brown diagrams (extra)
+Delivers: diagram requests found in the brief, Mermaid blocks generated in parallel, and a media node before writing. Done when: `test_diagrams.py` passes: the fixture request is found, a reply is unwrapped, a non-Mermaid reply raises, no request means no model call, and one request means one media call before the write.
 
-Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the citation tests), *Read statically* (the regex), and *Untested* (live citation habits of the model).
+Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the diagram tests), *Read statically* (the Mermaid check), and *Untested* (whether the model's Mermaid renders).
 
-### Stage 5.1: Citation regex and check
+### Stage 4b.1: Find requests and generate Mermaid
 
-**Goal:** `check_citations` returns a `CitationReport` with 1-based indexes of uncited body paragraphs and any unknown ids.
+**Goal:** `find_diagram_requests` returns the request lines; `generate_diagrams` runs them in parallel and returns fenced Mermaid blocks in request order.
+
+**Files the learner creates or edits:** `app/tools/diagrams.py`.
+
+**Reference:**
+- `code/app/tools/diagrams.py:11-12` (`REQUEST_RE`, `MERMAID_KINDS`)
+- `code/app/tools/diagrams.py:15-16` (`find_diagram_requests`)
+- `code/app/tools/diagrams.py:19-25` (`clean_mermaid`, raise at 23-24)
+- `code/app/tools/diagrams.py:28-34` (`generate_diagram`)
+- `code/app/tools/diagrams.py:37-39` (`generate_diagrams`, `asyncio.gather`)
+
+**Concepts to look up:** `re.MULTILINE`, `re.IGNORECASE`, `asyncio.gather` (order of results), `str.startswith` with a tuple, `str.removeprefix`.
+
+**Concept questions before coding:**
+1. Why does `gather` keep the output in request order?
+<details><summary>Answer key (tutor only)</summary>`gather` returns results in the order of the awaitables passed in, not the order they finish. The media list then lines up with the requests, which the writer relies on.</details>
+2. Why check the Mermaid kind at all?
+<details><summary>Answer key (tutor only)</summary>A chatty reply ("Sure! Here is a diagram") would be pasted into the article as a broken block. The check turns that into a clear error.</details>
+
+**Pseudocode:**
+1. `find_diagram_requests(guideline)`: for every line that contains "generate mermaid diagram", keep the stripped line.
+2. `clean_mermaid(reply)`: strip; if fenced, remove the backticks and a leading `mermaid`; check the first word is a known kind; else raise.
+3. `generate_diagram(request, llm)`: ask for Mermaid only; clean; wrap in a `mermaid` fence.
+4. `generate_diagrams(requests, llm)`: `gather` one call per request.
+
+**Learner writes:**
+- `REQUEST_RE`, `MERMAID_KINDS`, `find_diagram_requests`, `clean_mermaid`.
+- `generate_diagram`, `generate_diagrams`.
+
+**Review checklist (tutor):**
+1. The regex is case-insensitive.
+2. `clean_mermaid` checks after unwrapping the fence.
+3. The fenced output starts with three backticks and a `mermaid` tag.
+4. `gather` receives one coroutine per request, with no shared mutable state.
+
+**Common mistakes:**
+1. Using `asyncio.create_task` in a loop and reading results in finish order. The diagrams come out mixed up.
+2. Checking the kind before removing the fence. Every reply then fails.
+3. A regex without `MULTILINE`. It matches only the first line of the guideline.
+
+**Verify:** `pytest tests/test_diagrams.py -q -k "fixture or fenced or mermaid or wrapped"`. Pass: `4 passed`.
+
+**Known reference issues:**
+- The Mermaid code is not rendered or validated beyond the first word. A broken diagram passes the check.
+
+**Recall questions after the stage:**
+<details><summary>Recall questions (tutor asks, learner answers first)</summary>
+
+1. How many requests does the fixture guideline contain?
+   Points: one: "Generate mermaid diagram: compare prompt engineering and context engineering."
+2. What does `clean_mermaid` do with a reply that starts with "Sure"?
+   Points: raises `ValueError`.
+3. Why is the fence added in `generate_diagram` and not in the writer?
+   Points: the diagram is wrapped once, where it is made, so the writer pastes a finished block.
+</details>
+
+**Done when:** `generate_diagrams` returns the fenced block in the order of the requests.
+
+### Stage 4b.2: The media node and the graph wiring
+
+**Goal:** `brown_media` runs before `brown_write`. With no requests it makes no call. With requests it stores the blocks in state.
+
+**Files the learner creates or edits:** `app/nodes_brown.py` (`brown_media_node`), `app/graph.py` (the `brown_media` node and the `nova_compile -> brown_media -> brown_write` edges).
+
+**Reference:**
+- `code/app/nodes_brown.py:25-32` (`brown_media_node`; no requests, no call at line 28)
+- `code/app/graph.py:29-30` (`route_after_compile` sends to `brown_media`)
+- `code/app/graph.py:45-65` (the `brown_media` node and its edge to `brown_write`)
+
+**Concepts to look up:** conditional expressions `a if cond else b`, `state.get("brief", "")`, LangGraph node names.
+
+**Concept questions before coding:**
+1. Why does the node skip the model call when there are no requests?
+<details><summary>Answer key (tutor only)</summary>Cost and latency: most briefs have no diagrams. The test `test_no_requests_means_no_llm_call_in_the_graph` counts the scripted replies to check it.</details>
+2. Why is `media` in state and not passed around?
+<details><summary>Answer key (tutor only)</summary>The graph passes state between nodes. Keeping it there lets a later node, or a resumed run, see the same blocks.</details>
+
+**Pseudocode:**
+1. `brown_media(state)`: find requests in the brief; if none, use an empty list; else `generate_diagrams`.
+2. Trace `brown.media` with the count.
+3. Return `{"media": media}`.
+4. In `build_blog_graph`, add the node and change the compile router to send to `brown_media`.
+
+**Learner writes:**
+- `brown_media_node`.
+- The node and edges in `build_blog_graph`.
+
+**Review checklist (tutor):**
+1. The node returns `media` even when it is empty, so the state always has the key.
+2. The compile router sends to `brown_media` only when sources exist.
+3. The trace event fires once per run, with zero or more diagrams.
+
+**Common mistakes:**
+1. Calling `generate_diagrams` with an empty list. It returns `[]`, but the trace still runs; that is fine. Calling the model for an empty list would not be.
+2. Forgetting the edge from `brown_media` to `brown_write`. The run stops after the media node.
+
+**Verify:** `pytest tests/test_diagrams.py -q`. Pass: `6 passed`.
+
+**Known reference issues:**
+- Stage 4b.2 adds an import of `app.tools.diagrams` to `app/nodes_brown.py`. Phase 4 builds must not import it until this stage.
+
+**Recall questions after the stage:**
+<details><summary>Recall questions (tutor asks, learner answers first)</summary>
+
+1. Which node runs directly before `brown_write`?
+   Points: `brown_media`.
+2. What happens to `media` when the brief has no request?
+   Points: it is an empty list, and no model call is made.
+3. Where are the diagram blocks used?
+   Points: in the writer's prompt, inside `<diagrams>`.
+</details>
+
+**Done when:** `pytest tests/test_diagrams.py -q` shows `6 passed`.
+
+### Phase 4b end
+
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (the six diagram tests), *Read statically* (the Mermaid check), and *Untested* (whether real diagrams render).
+- **Four senior interview questions:**
+  1. Why generate diagrams before writing and not after?
+  <details><summary>Hint</summary>The writer places them in the right section. After-the-fact diagrams would need a second pass to find their place.</details>
+  2. Why run the diagram calls in parallel?
+  <details><summary>Hint</summary>The calls are independent, and the latency is the slowest call instead of the sum.</details>
+  3. What would you check to call a diagram good?
+  <details><summary>Hint</summary>It renders, its nodes match the text, and a reviewer finds no contradiction. Only the first check is automatic in v1.</details>
+  4. What is the cost of a diagram request you did not need?
+  <details><summary>Hint</summary>One extra model call and a longer prompt. The request is cheap to remove, so the guideline author decides.</details>
+
+---
+
+## Phase 5: Citation check, fenced blocks and article files (extra for the files)
+Delivers: the citation regex and body-paragraph split (fenced blocks are not body text), the citation check node, and the article file hand-off. Done when: `test_citations.py` passes, including the fenced-diagram case, and `test_article_files.py` shows `research.md`, `article_000.md` and `article.md` on disk, and nothing on disk when there are no sources.
+
+Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the citation and article-file tests), *Read statically* (the fence handling), and *Untested* (how the live model formats citations).
+
+### Stage 5.1: Citation regex and the body split
+
+**Goal:** `split_body_paragraphs` returns body paragraphs only: no headings, no fenced blocks, and blank lines inside a fence do not split it. `check_citations` reports uncited paragraphs and unknown ids.
 
 **Files the learner creates or edits:** `app/tools/citations.py`.
 
 **Reference:**
-- `code/app/tools/citations.py:12` (`CITE_RE`)
-- `code/app/tools/citations.py:15-18` (`split_body_paragraphs`)
-- `code/app/tools/citations.py:21-33` (`check_citations`)
-- `code/tests/test_citations.py:23-43` (clean, uncited, unknown, headings and empty)
+- `code/app/tools/citations.py:13` (`CITE_RE`)
+- `code/app/tools/citations.py:16-39` (`split_body_paragraphs`; fence toggle at 24; the heading and fence filter after the loop)
+- `code/app/tools/citations.py:42-54` (`check_citations`)
 
-**Concepts to look up:** `re.compile`, `re.split`, `re.findall`, `str.lstrip`, `str.startswith`, `set`, `sorted`.
+**Concepts to look up:** `re.findall` with a capturing group, `str.split("\n")`, a state flag for "inside a fence", `str.startswith` with a tuple.
 
 **Concept questions before coding:**
-1. Why are headings excluded from the body paragraphs?
-<details><summary>Answer key (tutor only)</summary>A heading makes no claim, so requiring a citation would fail every article.</details>
-2. Why does an empty draft fail the check?
-<details><summary>Answer key (tutor only)</summary>Fail closed. No body paragraphs means nothing was written, so the report must not say ok.</details>
-3. Why is the check given the set of valid ids?
-<details><summary>Answer key (tutor only)</summary>The valid ids come from the Nova state. The LLM never decides which ids are real (DESIGN section 8).</details>
+1. Why does a blank line inside a diagram not end a paragraph?
+<details><summary>Answer key (tutor only)</summary>A Mermaid block often contains blank lines. Splitting on them would make the diagram's parts look like body paragraphs with no citation, and the article would fail. The fence flag keeps the block whole. Reference: `code/app/tools/citations.py:23-27`.</details>
+2. Why is an empty draft a failed check and not a pass?
+<details><summary>Answer key (tutor only)</summary>No paragraphs means nothing is cited, and a silent pass would let an empty article through.</details>
 
 **Pseudocode:**
-1. `CITE_RE` matches a single bracketed id: `[S` followed by digits and `]`, capturing the id.
-2. `split_body_paragraphs(draft)`: split on blank lines, strip each block, drop empty blocks and blocks that start with `#`.
-3. `check_citations(draft, source_ids)`: get the body paragraphs. If none, return `ok=False`.
-4. For each paragraph, numbered from 1: find all ids. Add any id not in `source_ids` to the unknown set. If no id in the paragraph is valid, record its number.
-5. Return `CitationReport(ok=not uncited and not unknown, uncited_paragraphs=..., unknown_ids=sorted(...))`.
+1. Walk the lines. A line starting with three backticks flips the fence flag and joins the current block.
+2. Outside a fence, a blank line closes the current block.
+3. Afterwards, keep the blocks whose text is non-empty and does not start with `#` or three backticks.
+4. `check_citations`: for each paragraph, collect `S#` ids; record the ones not in the source set; record the index of paragraphs with no valid id.
 
 **Learner writes:**
-- `CITE_RE`.
-- `split_body_paragraphs`.
-- `check_citations` returning `CitationReport`.
+- `CITE_RE`, `split_body_paragraphs`, `check_citations`.
 
 **Review checklist (tutor):**
-1. Paragraph indexes are 1-based and count body paragraphs only, so headings are removed before numbering.
-2. An unknown id is reported even when the same paragraph also has a valid id.
-3. An empty draft returns `ok=False`.
-4. `unknown_ids` is sorted, so output is stable.
-5. The module does no I/O and calls no LLM.
-6. The regex accepts only `S` followed by digits.
+1. The fence flag toggles only on lines that start with three backticks.
+2. Headings are excluded by `startswith("#")`.
+3. Indices in `uncited_paragraphs` are 1-based.
+4. `unknown_ids` is sorted, so the report is stable.
 
 **Common mistakes:**
-1. Numbering before removing headings. The indexes then point at the wrong paragraph. The test with `# Title` catches it.
-2. Stopping at the first valid id, which hides an unknown id in the same paragraph.
-3. `[S1, S2]` inside one bracket. `CITE_RE` matches only `[S1]`, so this paragraph counts as uncited. The model may write this form, so check it in live runs.
+1. Splitting with `re.split(r"\n\s*\n", ...)` (the first version). It breaks diagrams with blank lines.
+2. Forgetting to append the last block after the loop.
+3. Counting a fenced block as a body paragraph. The check then fails every diagram.
 
-**Verify:** `pytest tests/test_citations.py -q -k "not graph"`. Pass: `4 passed`. The file imports `app.graph` at line 7, so it cannot collect until `graph.py` exists (stage 4.2).
+**Verify:** `pytest tests/test_citations.py -q`. Pass: `6 passed`.
 
 **Known reference issues:**
-- `code/tests/test_citations.py:7` imports `app.graph`. The four pure tests cannot run before stage 4.2 is done.
-- `code/app/tools/citations.py:12` matches only `[S1]` form. `[S1][S2]` works because each tag is found separately. `[S1, S2]` does not match and is reported as uncited. The reference does not mention this. Decide whether to accept the list form, and if so, extend the regex and add a test.
+- The check tests that a tag is present and valid, not that the claim is true (a faithfulness eval is Phase 8 work).
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. What does `split_body_paragraphs("# Title\n\nBody [S1].")` return?
-   Points: `["Body [S1]."]`, the heading is dropped.
-2. Why is an unknown id a failure even when a valid id is present?
-   Points: the citation points to a source the run never found, so it cannot be checked.
-3. What does the report return for an empty draft?
-   Points: `ok=False`, with no paragraph indexes.
+1. Is `## Results` a body paragraph?
+   Points: no; it starts with `#`.
+2. What does `check_citations("Claim [S9].", {"S1"})` report?
+   Points: `ok=False`, `unknown_ids=["S9"]`, and the paragraph uncited.
+3. Why does the fence matter for the paragraph count?
+   Points: without it, one diagram can count as several body paragraphs.
 </details>
 
-**Done when:** the four pure citation tests pass.
+**Done when:** `pytest tests/test_citations.py -q` shows `6 passed`.
 
-### Stage 5.2: citation_check node and ArticleResult
+### Stage 5.2: The citation check node and the article files
 
-**Goal:** the `citation_check` node sets one of the four statuses, in the right order, and `ArticleResult` holds the result.
+**Goal:** `citation_check_node` sets the status, and writes `article.md` when there is a draft and sources. Brown's version files are written in the write and edit nodes.
 
-**Files the learner creates or edits:** `app/nodes.py` (`citation_check_node`), `app/core/schemas.py` (confirm `ArticleResult`), `app/graph.py` (confirm the edges from stage 4.2).
+**Files the learner creates or edits:** `app/nodes_check.py`, `app/nodes_brown.py` (`_save_version`), `app/tools/files.py` (if not yet written in Stage 2.1).
 
 **Reference:**
-- `code/app/nodes.py:90-108` (`citation_check_node`; status logic at 94-104)
-- `code/app/core/schemas.py:55-63` (`ArticleResult`; status literal at 56)
-- `code/tests/test_citations.py:46-53` (graph test: review passes, citation fails)
+- `code/app/nodes_check.py:16-36` (`citation_check_node`; the write is guarded at line 30)
+- `code/app/nodes_brown.py:20-22` (`_save_version`)
+- `code/app/tools/files.py:30-34` (`version_name`)
 
-**Concepts to look up:** `typing.Literal` for status, `CitationReport(ok=False)`, `state.get`, the tracer event with a status field.
+**Concepts to look up:** `CitationReport(ok=False)`, `status` literals, `str.format` or f-strings with `:03d`.
 
 **Concept questions before coding:**
-1. Why is `citation_failed` checked before `passed`?
-<details><summary>Answer key (tutor only)</summary>A reviewer pass does not prove citations are valid. A draft with a bad citation must never be marked passed.</details>
-2. Why is the no-sources case decided before the citation check?
-<details><summary>Answer key (tutor only)</summary>With no sources nothing can be cited, so the check has nothing valid to compare against.</details>
-3. What is the difference between `needs_work` and `citation_failed`?
-<details><summary>Answer key (tutor only)</summary>`needs_work` means citations are fine but the reviewer still failed after the edit cap. `citation_failed` means a paragraph is uncited or a citation is unknown.</details>
+1. Why does the citation node set `no_sources` before it looks at the draft?
+<details><summary>Answer key (tutor only)</summary>With no sources the draft cannot be cited, so a check would be meaningless. The status tells the caller the real reason.</details>
+2. Why is `article.md` written here and not in the edit node?
+<details><summary>Answer key (tutor only)</summary>`article.md` is the final version after the review loop ends, which only the check knows. The edit nodes write numbered versions.</details>
 
 **Pseudocode:**
-1. Read `sources` and `draft` from state with defaults.
-2. If there are no sources, set status `no_sources` and a `CitationReport(ok=False)`.
-3. Else run `check_citations(draft, {s.id for s in sources})`. If not ok, status `citation_failed`. Else if `review` exists and passed, status `passed`. Else `needs_work`.
-4. Trace `citation.check` with `ok`, `status` and the source count. No draft text.
-5. Return `citations` and `status`.
+1. No sources: status `no_sources`, `CitationReport(ok=False)`.
+2. Otherwise: run `check_citations` with the source ids. If not ok: `citation_failed`. If the review passed: `passed`. Else `needs_work`.
+3. If `article_dir` is set and there is a draft and sources, write `article.md`.
+4. Trace `citation.check`. Return `citations` and `status`.
 
 **Learner writes:**
-- `citation_check_node(deps)`.
-- `ArticleResult` with the status literal, `draft`, `edits`, `review`, `citations`, `sources`, `rounds` and `queries`, with defaults.
+- `citation_check_node`.
+- `_save_version` and the calls in the write and edit nodes.
 
 **Review checklist (tutor):**
-1. The status order is `no_sources`, then `citation_failed`, then `passed`, then `needs_work`.
-2. The trace carries counts and status only.
-3. `review` is read with `state.get`, so a missing review does not raise.
-4. The `status` literal lists exactly the four statuses.
-5. No branch skips `citation_check` before `END`.
+1. The status literal matches `ArticleResult.status` exactly.
+2. `article.md` is not written when there are no sources.
+3. The trace event has the status and counts, never the draft.
+4. `version_name` pads to three digits.
 
 **Common mistakes:**
-1. Returning `passed` when the review passed but citations failed. Spot the `elif` order.
-2. Reading `state["review"]` in the no-sources path, where no review exists. Use `.get`.
-3. Forgetting that `ArticleResult.review` keeps only the final review. This matters for the metric in Phase 8.
+1. Writing `article.md` before the loop ends. Later versions then overwrite it with stale text.
+2. Checking `review.passed` when `review` is `None`. The `is not None` guard is required.
+3. A status like `"ok"` that the result model does not accept. The Pydantic check fails at the end of the run.
 
-**Verify:** `pytest tests/test_citations.py -q`. Pass: `5 passed`.
+**Verify:** `pytest tests/test_article_files.py -q`. Pass: `2 passed`.
 
 **Known reference issues:**
-- `code/app/core/schemas.py:55-63`: `ArticleResult` keeps only the final review. The style-pass-before-first-edit metric in Phase 8 needs the first `brown.review` event. The reference has no such field.
+- The `.nova/` intermediate folder that the site describes is not written (open item). Only `research.md` is in the article folder.
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. Which status comes out when the review passes and a citation is unknown?
+1. Which file holds the final draft when a run passes?
+   Points: `article.md`, the same text as the last numbered version.
+2. What is the status of a run with a draft that cites `S9`, which does not exist?
    Points: `citation_failed`.
-2. Which status when there are no sources?
-   Points: `no_sources`, and Brown never wrote.
-3. Which status when citations are fine and the review failed after two edits?
-   Points: `needs_work`.
+3. What does the caller see when there are no sources?
+   Points: status `no_sources` and no files written.
 </details>
 
-**Done when:** `pytest tests/test_citations.py -q` prints `5 passed`.
+**Done when:** `pytest tests/test_article_files.py -q` shows `2 passed`.
 
 ### Phase 5 end
 
-- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (five citation tests), *Read statically* (regex edge cases), and *Untested* (the model's live citation format).
-- **Senior interview questions:**
-  1. The editor reports that an article cites a real site that says the opposite. What fails, and where do you fix it?
-  <details><summary>Answer hint</summary>The citation check tests presence, not truth. Fix the reviewer prompt and the allowlist, and add a live faithfulness eval that compares each claim with its excerpt (DESIGN section 13, Q4).</details>
-  2. Why is citation presence a weak proof of faithfulness?
-  <details><summary>Answer hint</summary>A tag can sit on a claim the source never made. Only a claim-to-excerpt comparison, by a rubric or a judge, tests that.</details>
-  3. How do you handle the model writing `[S1, S2]` instead of `[S1][S2]`?
-  <details><summary>Answer hint</summary>Name the choice: extend the regex and test it, or reject the form and say so in the reviewer prompt. Do not leave it to chance.</details>
-  4. Where do you put a deterministic gate and where do you use an LLM judge?
-  <details><summary>Answer hint</summary>Deterministic for structure and boundaries (ids, domains, counts). An LLM judge only for meaning, scored against a rubric and checked by hand.</details>
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (citation and article-file tests), *Read statically* (the fence handling), and *Untested* (live citation habits).
+- **Four senior interview questions:**
+  1. What does a citation check prove, and what does it not prove?
+  <details><summary>Hint</summary>It proves a valid id is present in each paragraph. It does not prove the claim matches the source. A faithfulness eval does that.</details>
+  2. Why is the check deterministic and not an LLM?
+  <details><summary>Hint</summary>It is free, repeatable and exact. The LLM can be asked to judge truth later, where a judgement is wanted.</details>
+  3. Why are diagrams excluded from body paragraphs?
+  <details><summary>Hint</summary>A diagram has no sentence to cite. Counting it would fail every article with a diagram.</details>
+  4. Where would you put a hard rule that the article must cite at least five sources?
+  <details><summary>Hint</summary>In the deterministic check, next to the existing rules, with a test. Not in the prompt.</details>
 
 ---
 
-## Phase 6: Brown server, live search and optional fetch (extra)
-Delivers: the Tavily client and factory, the Brown FastMCP server, and the optional httpx fetch. Done when: `test_config.py` and `test_mcp_wrappers.py` pass offline, and one live Tavily call and one live fetch return data.
+## Phase 6: Brown server, Tavily and the scrape step (extra)
+Delivers: the Brown FastMCP server (three tools, a prompt, a resource), the Tavily adapter and its shape tests, and the scrape step with concurrency, timeouts and the all-failed stop. Done when: `test_mcp_brown.py` and `test_scrape.py` pass offline. `test_tavily_shapes.py` passes once `langchain-tavily` is installed. Live (not pytest): one brief returns sources on the allowlist.
 
-Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the offline wrapper and config tests), *Read statically* (the adapter), and *Untested* (the live Tavily shape and the live fetch).
+Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the offline Brown, scrape and Tavily shape tests), *Read statically* (the adapter and the scrape code), and *Untested* (the live Tavily reply shape and the live fetch).
 
-### Stage 6.1: Tavily client and factory
+### Stage 6.1: Tavily adapter, factory and the shape tests
 
-**Goal:** `TavilySearchClient.search` returns a list of `SearchHit`, and `get_search_client` fails fast on an unknown provider or a missing key.
+**Goal:** the Tavily adapter accepts the reply shapes `langchain-tavily` may return, maps dates, and the factory refuses an unknown provider or a missing key.
 
-**Files the learner creates or edits:** `app/search/tavily.py` (add the client class; `extract_results` and `to_hit` are already there), `app/search/factory.py`.
+**Files the learner creates or edits:** `app/search/tavily.py`, `app/search/factory.py`, `tests/test_tavily_shapes.py` (moved from `test_config.py` and `test_trusted_filter.py` in the fix pass).
 
 **Reference:**
-- `code/app/search/tavily.py:36-42` (`TavilySearchClient`; `ainvoke` at line 41)
-- `code/app/search/factory.py:10-18` (`get_search_client`; key check at 14-15; deferred import at 16)
-- `code/tests/test_config.py:42-48` (the shape test, which now passes)
+- `code/app/search/tavily.py:14-22` (`extract_results`)
+- `code/app/search/tavily.py:25-33` (`to_hit`; a missing or empty date becomes `None`)
+- `code/app/search/tavily.py:36-42` (`TavilySearchClient`)
+- `code/app/search/factory.py:10-18` (`get_search_client`; the key check and the provider check)
+- `code/tests/test_tavily_shapes.py:12-30` (the shape and date tests)
 
-**Concepts to look up:** `langchain_tavily.TavilySearch`, `BaseTool.ainvoke` with a dict, `os.getenv`, the factory pattern, a deferred (function-level) import.
+**Concepts to look up:** `langchain_tavily.TavilySearch`, `ainvoke({"query": ..., "max_results": ...})`, `json.loads`, `date.fromisoformat`, `pytest.mark.parametrize`.
 
 **Concept questions before coding:**
-1. Why is the `TavilySearch` import inside the factory?
-<details><summary>Answer key (tutor only)</summary>Code that only needs `SearchClient` can import `base.py` without the SDK installed. The reference does a deferred import in the factory, but `tavily.py` imports `langchain_tavily` at line 9, so the deferral only helps if `tavily.py` itself is not imported.</details>
-2. Why does the adapter accept three result shapes and raise on others?
-<details><summary>Answer key (tutor only)</summary>The return shape of `TavilySearch` called with a dict is unverified (ADR-002). A loud failure beats an empty result.</details>
-3. Why does the key check live in the factory?
-<details><summary>Answer key (tutor only)</summary>The factory is the one place that chooses a provider, so it can name the missing variable before any object exists.</details>
+1. Why does `to_hit` keep a missing date as `None` and not guess a date?
+<details><summary>Answer key (tutor only)</summary>A guessed date could let an old page pass the freshness rule. `None` means "no date", which the filter drops with a clear reason.</details>
+2. Why is the import of `langchain_tavily` inside `TavilySearchClient.__init__` in the factory and not at the top?
+<details><summary>Answer key (tutor only)</summary>Tests and offline runs do not need the SDK for the shape functions. The factory imports it only when a real client is built.</details>
 
 **Pseudocode:**
-1. `TavilySearchClient.__init__`: build `TavilySearch()`.
-2. `search(query, max_results)`: `payload = await self._tool.ainvoke({"query": query, "max_results": max_results})`. Return `[to_hit(item) for item in extract_results(payload)]`.
-3. `get_search_client()`: read the provider (default `tavily`, lowercased). If not `tavily`, raise `ValueError` listing supported providers. If the key is missing, raise `ValueError` naming `TAVILY_API_KEY`. Import the client inside the function and return it.
+1. `extract_results(payload)`: parse a string as JSON; accept a dict with a `results` list or a bare list; raise `ValueError` for anything else.
+2. `to_hit(item)`: read url, title, content (as the snippet) and `published_date`; parse the first ten characters as a date, or `None`.
+3. `TavilySearchClient.search(query, max_results)`: call the tool; map each item with `to_hit`.
+4. `get_search_client()`: refuse a provider other than `tavily`; refuse a missing `TAVILY_API_KEY`; import and build the client.
 
 **Learner writes:**
-- `TavilySearchClient` with `__init__` and `search`.
-- `get_search_client()`.
+- `extract_results`, `to_hit`, `TavilySearchClient`.
+- `get_search_client`.
 
 **Review checklist (tutor):**
-1. The factory rejects an unknown provider and lists the supported ones.
-2. The key error names `TAVILY_API_KEY` and never shows its value.
-3. `search` returns `list[SearchHit]`, never a raw dict.
-4. `max_results` is passed through.
-5. Only `tavily.py` imports `TavilySearch`.
-6. Live code is not in any pytest test.
+1. `to_hit` treats `""` the same as a missing key.
+2. `extract_results` raises `ValueError` for an integer, with the type name.
+3. The factory checks the key before importing the SDK.
+4. The error messages name the variable, not its value.
 
 **Common mistakes:**
-1. Calling a sync `.invoke` inside `async def search`. It blocks the event loop. Use `ainvoke`.
-2. Assuming the reply is always a dict. `extract_results` handles three shapes; check the one you get in the live call.
-3. Reading the key in the client `__init__` instead of the factory. The error then comes later and names no provider.
+1. `date.fromisoformat` on the whole string with a time part. Slice to ten characters first.
+2. A bare `except` around the SDK call that hides an auth error.
+3. Importing `langchain_tavily` at the top of `factory.py`. Offline tests then need the SDK installed.
 
-**Verify:** `pytest tests/test_config.py -q`. Pass: `6 passed`. Live check, not pytest, with `TAVILY_API_KEY` set in `.env` and network on: a 5-line script that prints `type(payload)` and the keys of the first item. Record the shape in the ADR-002 evidence line.
+**Verify:** `pytest tests/test_tavily_shapes.py -q`. Pass: `4 passed` (needs `langchain-tavily` installed, which is the only install this check needs beyond `requirements.txt`).
 
 **Known reference issues:**
-- `code/app/search/tavily.py:40-42` assumes the `ainvoke` return shape. ADR-002 and the README list this as unverified. The live check above resolves it.
-- `code/app/search/tavily.py:41` does not wrap Tavily errors. DESIGN section 9 promises a clear `ValueError`, but a network or auth error raises the SDK's own exception. Decide whether to wrap it.
-- `code/tests/test_config.py` does not contain a test named `test_tavily_shape`. ADR-002, PHASES P6 and the README all name it as the live check, but no file defines it. The live script above fills that gap; name it in your ledger.
-- `code/app/search/factory.py` reads env directly and does not call `load_dotenv`. It works only because `load_settings()` runs first. The same is true for the Brown server (stage 6.2).
+- DESIGN open question 5: the Tavily reply shape is unverified. The first live run decides it.
+- The shape functions were written from the SDK's documented output. Check on first install.
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. Why use `ainvoke` and not `invoke` in `search`?
-   Points: `search` is async; a sync call blocks the event loop.
-2. What does the factory do with `SEARCH_PROVIDER=bing`?
-   Points: raises `ValueError` listing the supported providers.
-3. What must the live check print, and why?
-   Points: the payload type and the first item's keys, so the shape decision in ADR-002 is backed by evidence.
+1. What does `to_hit({"url": "u", "published_date": ""})` return for `published`?
+   Points: `None`.
+2. Which reply shapes does `extract_results` accept?
+   Points: a dict with `results`, a list, or a JSON string of either.
+3. What happens when `SEARCH_PROVIDER=bing`?
+   Points: `ValueError` naming the unsupported provider.
 </details>
 
-**Done when:** `pytest tests/test_config.py -q` prints `6 passed`, and the live script shows a shape that `extract_results` accepts.
+**Done when:** `pytest tests/test_tavily_shapes.py -q` shows `4 passed`.
 
-### Stage 6.2: Brown MCP server and wrapper tests
+### Stage 6.2: The Brown MCP server
 
-**Goal:** `brown_server.py` registers `write_draft` and `review_draft`, each a thin wrapper that returns a JSON-safe result, and the Brown cases of `test_mcp_wrappers.py` pass.
+**Goal:** `brown_server.py` registers `write_draft`, `review_draft` and `edit_draft`, one prompt and one resource, and its wrappers match the plain functions.
 
-**Files the learner creates or edits:** `app/servers/brown_server.py`, `tests/test_mcp_wrappers.py` (Brown cases; the Nova cases come from stage 2.2).
+**Files the learner creates or edits:** `app/servers/brown_server.py`, `tests/test_mcp_brown.py`.
 
 **Reference:**
-- `code/app/servers/brown_server.py:18` (`FastMCP("brown-writer")`)
-- `code/app/servers/brown_server.py:21-26` (`_llm`, `_style_guide`)
-- `code/app/servers/brown_server.py:29-39` (`write_draft`; returns `{"draft": text}`)
-- `code/app/servers/brown_server.py:42-51` (`review_draft`; returns the dump)
-- `code/app/servers/brown_server.py:54-55` (stdio entry point)
-- `code/tests/test_mcp_wrappers.py:32-34`, `:41-42`, `:80-112` (Brown registration, decorator check, write and review parity)
+- `code/app/servers/brown_server.py:22-27` (`_llm`, `_profiles`)
+- `code/app/servers/brown_server.py:30-42` (`write_draft` with the optional `media`)
+- `code/app/servers/brown_server.py:45-54` (`review_draft`)
+- `code/app/servers/brown_server.py:57-60` (`edit_draft`)
+- `code/app/servers/brown_server.py:63-71` (`write_article_prompt`)
+- `code/app/servers/brown_server.py:74-77` (`style_profiles` resource)
+- `code/tests/test_mcp_brown.py:13-24` (registration), `:27-40` (write parity), `:42-54` (review)
 
-**Concepts to look up:** FastMCP tool signatures with `dict[str, Any]`, `TrustedSource.model_validate`, `monkeypatch.setattr` on module functions, `dict` return from a tool.
+**Concepts to look up:** `FastMCP`, `@mcp.tool()`, `list[dict[str, Any]]` in a tool signature, `mcp.list_resources()`, monkeypatching module functions in tests.
 
 **Concept questions before coding:**
-1. Why are `_llm` and `_style_guide` functions and not module-level objects?
-<details><summary>Answer key (tutor only)</summary>They build per call from the environment, so they are testable with `monkeypatch` and nothing reads the env at import.</details>
-2. Why does `write_draft` return `{"draft": text}` and not a bare string?
-<details><summary>Answer key (tutor only)</summary>An MCP tool result is a JSON object. The wrapper's shape is the contract; the parity test checks it.</details>
-3. What stops the model from inventing a source id?
-<details><summary>Answer key (tutor only)</summary>The citation check in the orchestrator compares ids with Nova's list, so an invented id fails there. The server does not decide validity (DESIGN section 8).</details>
+1. Why do the tools take `sources` as dicts and not `TrustedSource` objects?
+<details><summary>Answer key (tutor only)</summary>MCP sends JSON. The tool converts each dict with `TrustedSource.model_validate`, which rejects a malformed source before any LLM call.</details>
+2. Why is `_llm()` a function and not a module-level object?
+<details><summary>Answer key (tutor only)</summary>The test replaces `_llm` with a scripted model. A module-level object would be built at import time and would need a real key to import.</details>
 
 **Pseudocode:**
 1. `mcp = FastMCP("brown-writer")`.
-2. `_llm()` returns `get_llm(max_tokens=1600)`. `_style_guide()` returns `load_style_guide(style_guide_path())`.
-3. `write_draft(brief, sources, feedback="")`: validate each source dict into `TrustedSource`, await `writing.write_draft(...)`, return `{"draft": text}`.
-4. `review_draft(draft, sources)`: validate sources, await `writing.review_draft(...)`, return `review.model_dump(mode="json")`.
-5. Under `__main__`, run stdio.
-6. Add the Brown cases to `tests/test_mcp_wrappers.py`.
+2. Each tool converts the JSON inputs, calls `app/tools/`, and returns a dict.
+3. `write_article_prompt` returns the steps: write, review, and edit until the reviewer has nothing to say.
+4. `style_profiles` returns the profiles block built from `PROFILES_DIR`.
 
 **Learner writes:**
-- `brown_server.py` with both tools, the two helpers and the entry point.
-- Brown test cases in `tests/test_mcp_wrappers.py`, copied in shape from the reference.
+- The `mcp` object, `_llm`, `_profiles`.
+- The three tools, the prompt and the resource.
+- `tests/test_mcp_brown.py` with the registration and parity tests.
 
 **Review checklist (tutor):**
-1. Both tools validate sources into `TrustedSource` before calling `writing`.
-2. `_llm()` and `_style_guide()` run inside each call, not at import.
-3. `write_draft` returns a dict with key `draft`.
-4. `review_draft` returns `model_dump(mode="json")`.
-5. Tool names are `write_draft` and `review_draft`.
-6. The module loads `.env` before it reads env values (see the common mistake below).
+1. `write_draft` takes `media` with a default of `None`, and passes `media or []`.
+2. `review_draft` returns `model_dump(mode="json")`, so the reviews are plain JSON.
+3. `edit_draft` calls `edit_whole`, not `write_draft`.
+4. The resource has no key or endpoint in it.
 
 **Common mistakes:**
-1. The Brown server reads no `.env`. `load_dotenv` runs only in `config.load_settings()`, and the Brown server never calls it. Started by an MCP client with values only in `.env`, the first call fails with "STYLE_GUIDE_PATH is not set". Verify it: set the variables only in `.env`, start `python -m app.servers.brown_server`, and call `write_draft`. Fix: add a `load_env()` helper in `config.py` that calls `load_dotenv` only, and call it at the top of the Brown server and the Nova server.
-2. Returning the draft string instead of `{"draft": ...}`. The parity test expects the dict.
-3. Calling `get_llm()` at import time. The env may not be loaded, and the import then fails.
+1. Naming the tool `review` and the prompt the same. The MCP names must be unique.
+2. A mutable default `media: list[str] = []`. Use `None`.
+3. Calling `load_profiles` at import time. The server then fails to import without the folder.
 
-**Verify:** `pytest tests/test_mcp_wrappers.py -q`. Pass: `7 passed`. Then `python -c "import asyncio; from app.servers import brown_server as b; print(sorted(t.name for t in asyncio.run(b.mcp.list_tools())))"` prints `['review_draft', 'write_draft']`.
+**Verify:** `pytest tests/test_mcp_brown.py -q`. Pass: `4 passed`.
 
 **Known reference issues:**
-- `code/app/servers/brown_server.py` never loads `.env`. `code/app/config.py:39` calls `load_dotenv` only inside `load_settings()`, and `load_style_guide` and `get_llm` read `os.getenv` directly. Not in the reference README. Verified by reading the code; confirm by running it.
-- `code/app/servers/brown_server.py:29` and `:42` rely on the same FastMCP decorator assumption as stage 2.2.
-- `code/tests/test_mcp_wrappers.py:8` imports both servers at once, so the Nova cases also wait for this stage.
+- Same as Stage 2.2: the `list_prompts` and `list_resources` return values are from the SDK docs; verify on first install.
+- The HTTP transport is a `mcp.run` flag, not run in v1 (DESIGN S23).
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. Why does the Brown server build the LLM inside `_llm()`?
-   Points: env is read at call time; tests replace `_llm` with a scripted fake.
-2. What does the parity test for `write_draft` compare?
-   Points: the wrapper dict `{"draft": ...}` with the direct function's string wrapped the same way.
-3. What is the Brown server's `.env` problem and how do you prove it?
-   Points: `load_dotenv` is not called on that path; start the server with values only in `.env` and call a tool.
+1. Which Brown tool edits a draft?
+   Points: `edit_draft`, which calls `edit_whole`.
+2. Why does the test replace `_llm`?
+   Points: so the test is offline and scripted.
+3. What does the profiles resource return?
+   Points: the six profiles as one block.
 </details>
 
-**Done when:** `pytest tests/test_mcp_wrappers.py -q` prints `7 passed`, and the tool list shows both Brown tools.
+**Done when:** `pytest tests/test_mcp_brown.py -q` shows `4 passed`.
 
-### Stage 6.3: Optional page fetch with httpx
+### Stage 6.3: The scrape step and the all-failed stop
 
-**Goal:** `HttpxPageFetcher` fetches one allowlisted URL with no redirects, text content only, and a size cap. It is wired in only when `FETCH_ENABLED` is true.
+**Goal:** after the three rounds, the best five sources are scraped with concurrency 4 and a timeout, the excerpts go into the sources and `research.md`, and if every page fails the run stops with `ResearchStepFailed`.
 
-**Files the learner creates or edits:** `app/fetch.py` (add `HttpxPageFetcher`), `app/graph.py` (`build_live_deps` fetcher line), `app/config.py` (confirm `fetch_enabled`).
+**Files the learner creates or edits:** `app/tools/scrape.py`, `app/core/errors.py` (if not yet written), `app/nodes.py` (the scrape step in `nova_compile_node`), `app/tools/relevance.py` (`select_for_scrape`, if not yet written).
 
 **Reference:**
-- `code/app/fetch.py:17-24` (`HttpxPageFetcher.__init__`), `:26-32` (`fetch_text`; content-type check at 30-31), `:34-35` (`aclose`)
-- `code/app/config.py:29` and `:49` (`fetch_enabled`)
-- `code/app/graph.py:94` (fetcher only when enabled)
-- `code/app/tools/research.py:29-30` (fetch on kept hits only)
-- `code/tests/test_nova_rounds.py:69-86` (fetch only kept hits)
+- `code/app/core/errors.py:6-7` (`ResearchStepFailed`), `:10-13` (`require_some`)
+- `code/app/tools/scrape.py:16-18` (`ScrapeReport`), `:21-46` (`scrape_sources`; the semaphore, the timeout, `require_some` at the end)
+- `code/app/nodes.py:62-82` (`nova_compile_node`; the scrape block at 66-70 runs only when `fetcher` is set)
+- `code/tests/test_scrape.py:57-89` (success, partial, all-failed, timeout, concurrency, no fetch in `research_round`)
 
-**Concepts to look up:** `httpx.AsyncClient(timeout=..., follow_redirects=False, headers=...)`, `Response.raise_for_status`, `Response.headers.get`, `AsyncClient.aclose`, string slicing for the size cap.
+**Concepts to look up:** `asyncio.Semaphore`, `asyncio.wait_for`, `asyncio.gather`, `httpx.HTTPError`, `dataclasses.field(default_factory=dict)`, `model_copy(update=...)`.
 
 **Concept questions before coding:**
-1. Why `follow_redirects=False`?
-<details><summary>Answer key (tutor only)</summary>A redirect can send the fetch to a host that is not on the allowlist. The allowlist check ran only on the original URL.</details>
-2. Why only text content?
-<details><summary>Answer key (tutor only)</summary>Binary responses cannot become useful excerpts. Limiting to text also limits what reaches the prompt.</details>
-3. Why is fetch off by default?
-<details><summary>Answer key (tutor only)</summary>Latency and untrusted text. DESIGN section 11 excludes it from the latency budget for that reason.</details>
+1. Why does one failure not stop the step, but all failures do?
+<details><summary>Answer key (tutor only)</summary>One bad page is normal on the web, so the run goes on with the rest. If none of the pages worked, Brown would write from search snippets alone and call it researched. The site says stop and ask. `require_some` enforces that.</details>
+2. Why is the semaphore created inside the function?
+<details><summary>Answer key (tutor only)</summary>Each run gets its own limit. A module-level semaphore would be shared across runs in the same process and bound to one event loop.</details>
 
 **Pseudocode:**
-1. `__init__(timeout_s=10.0, max_chars=4000)`: build the client with the timeout, no redirects, and a User-Agent header. Store `max_chars`.
-2. `fetch_text(url)`: GET the URL. Raise on an error status. Read the content type. If it lacks `text/`, raise `ValueError` with the type. Return the text sliced to `max_chars`.
-3. `aclose()`: close the client.
-4. In `build_live_deps`: pass `HttpxPageFetcher()` only when `settings.fetch_enabled` is true, otherwise `None`.
+1. `scrape_sources(hits, fetcher, timeout_s, concurrency)`: create a semaphore; for each URL, inside the semaphore, await the fetch with the timeout; on an expected error return `None` and the reason.
+2. Gather all results; split into `texts` and `failed`.
+3. `require_some("scrape", ok=len(texts), total=len(hits))`.
+4. In `nova_compile_node`: if a fetcher is set and sources exist, choose with `select_for_scrape`, scrape, and copy the excerpts onto the matching sources before rendering.
 
 **Learner writes:**
-- `HttpxPageFetcher` with `__init__`, `fetch_text` and `aclose`.
-- The conditional fetcher in `build_live_deps`.
+- `ScrapeReport`, `scrape_sources`.
+- The scrape block in `nova_compile_node`.
+- `ResearchStepFailed` and `require_some` if not already written.
 
 **Review checklist (tutor):**
-1. Redirects are not followed.
-2. The content-type check runs before the body is returned.
-3. The text is capped at `max_chars`.
-4. Fetch runs only inside `research_round`, on kept hits.
-5. A timeout is set on the client.
-6. `aclose` exists and is called somewhere (the reference never calls it, see below).
+1. Only `httpx.HTTPError`, `ValueError` and `TimeoutError` are caught. Anything else is a bug and should surface.
+2. The semaphore wraps the fetch, not the gather.
+3. The `require_some` call is after the loop, so the report is complete before the decision.
+4. `model_copy(update=...)` keeps the other fields of each source.
 
 **Common mistakes:**
-1. Fetching every hit instead of the kept ones. The "only kept hits" test fails.
-2. Using `requests`. AGENTS allows `httpx` for non-LLM REST calls. Use `httpx`.
-3. Forgetting that the fetch repeats for the same URL in later rounds. This adds latency up to 15 fetches (see below).
+1. `except Exception`. It hides programming errors as page failures.
+2. Calling `require_some` before collecting results. It always sees zero.
+3. Forgetting that `fetch_enabled=false` skips the whole block, so no failure is possible and no excerpt is added.
 
-**Verify:** `pytest tests/test_nova_rounds.py::test_research_round_fetches_only_kept_hits -q`. Pass: `1 passed`. Live, not pytest: set `FETCH_ENABLED=true` in `.env`, fetch one allowlisted URL, and print the first 200 characters of the excerpt.
+**Verify:** `pytest tests/test_scrape.py -q`. Pass: `6 passed`.
 
 **Known reference issues:**
-- `code/app/nodes.py:43` passes the fetcher on every round. `research_round` fetches all kept hits from that round's search, and the same URL can come back in round 2 or 3. The reference README lists this as an open issue, and DESIGN section 11 counts up to 15 fetches in the worst case.
-- `code/app/graph.py:94` builds `HttpxPageFetcher` and nothing closes it. The reference README lists this too. Close it in `run_blog` with `try` and `finally`, or at server shutdown.
+- `HttpxPageFetcher` is never closed in `build_live_deps`. Minor for a single run; the fix is an `aclose` at the end of the run (open item).
+- Repeated URLs across rounds are no longer fetched, because the scrape happens once. This fixes the audit's repeated-fetch problem.
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. Why does a redirect matter for the allowlist?
-   Points: the allowlist check ran on the original host only; a redirect can reach any host.
-2. What does `fetch_text` do with a PDF response?
-   Points: raises `ValueError`, because the content type lacks `text/`.
-3. When is the fetcher built in `build_live_deps`?
-   Points: only when `FETCH_ENABLED` is true.
+1. How many pages does the step scrape at most, and how many at a time?
+   Points: five pages, four at a time.
+2. What happens when two of five pages fail?
+   Points: the step goes on; the two are listed in `failed` and the run continues with three excerpts.
+3. What error stops the run, and where does it surface?
+   Points: `ResearchStepFailed`, raised from `scrape_sources`; the caller reports it and asks the user.
 </details>
 
-**Done when:** the fetch test prints `1 passed`, and a live fetch of one allowlisted URL returns text.
+**Done when:** `pytest tests/test_scrape.py -q` shows `6 passed`.
 
 ### Phase 6 end
 
-- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (config and wrapper tests, fetch test), *Read statically* (the adapter and the factory), and *Untested* (live Tavily shape, live fetch, and the Brown `.env` problem until fixed).
-- **Senior interview questions:**
-  1. A search provider returns a new reply shape on Monday. What does the run do, and what do you change?
-  <details><summary>Answer hint</summary>`extract_results` raises, and the run fails loudly rather than returning empty sources. Change the adapter and add the shape to its test. Quantify the risk in DESIGN section 12, Q1.</details>
-  2. What is SSRF, and how does the fetch design reduce it?
-  <details><summary>Answer hint</summary>Server-side request forgery: the server fetches a URL chosen by an attacker. The design fetches only allowlisted hits, does not follow redirects, and takes text only.</details>
-  3. Why use MCP over stdio, and what does the transport hide?
-  <details><summary>Answer hint</summary>Stdio needs no listener, so only the parent process can call the server. It hides process lifecycle and framing, which you must still test.</details>
-  4. How would you pin dependencies after the first live run?
-  <details><summary>Answer hint</summary>Pin exact versions in `requirements.txt` only after a live pass, as the file's own header says, and record the versions in the ledger.</details>
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (Brown server, scrape and Tavily shape tests), *Read statically* (the adapter and the scrape code), and *Untested* (the live Tavily shape, the live fetch and the MCP transport).
+- **Four senior interview questions:**
+  1. Why is the fail-stop rule on the scrape and not on the search?
+  <details><summary>Hint</summary>Search failures show up as zero hits, which the Nova loop and the empty-research route already catch. The scrape is where a whole step can fail while the sources look fine.</details>
+  2. How do you bound the cost of a scrape?
+  <details><summary>Hint</summary>A cap on pages (five), a concurrency limit, a timeout per page, and one scrape per run. Measure the time in Phase 8.</details>
+  3. What does an allowlist protect in the scrape step?
+  <details><summary>Hint</summary>Only sources that passed the trusted filter are fetched, so the LLM never chooses a URL and a poisoned search result cannot send the fetcher elsewhere.</details>
+  4. Why do the MCP tools take JSON and not objects?
+  <details><summary>Hint</summary>The protocol is JSON. Converting at the edge, with validation, keeps the internal contracts typed.</details>
 
 ---
 
-## Phase 7: Tracing adapter (extra)
-Delivers: the real `AppInsightsTracer` exporter that replaces the stub, and event wiring that carries counts and ids only. Done when: the offline suite is still green, and one live run shows `nova.round` and `brown.review` events in App Insights.
+## Phase 6b: Ingest GitHub and YouTube (extra, not written)
+Delivers, as a design only: a GitHub summary for each GitHub link and a transcript for each YouTube link, both written into `.nova/`. Done when: the design rows in `docs/DESIGN.md` (S4, S5) and these two stages are read and agreed. There is no reference code: both steps need live tools and network.
 
-Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the offline suite and the content-rule test), *Read statically* (the exporter setup), and *Untested* (the live App Insights event).
+Evidence Ledger prompt: ask the tutor to report *Read statically* (the design only), and *Untested* (everything, since no code exists).
 
-### Stage 7.1: Tracer protocol and the real exporter
+### Stage 6b.1: GitHub summaries (design only)
 
-**Goal:** `AppInsightsTracer.event` sends a span event with an allowlisted set of attributes, and the exporter is configured once.
+**Goal:** the learner can explain how a GitHub link becomes a summary file, and what fails.
+
+**Files the learner creates or edits:** none in this stage. A design note in `docs/` is optional.
+
+**Reference:** none. The reference code is not written. `code/app/tools/links.py:26-42` gives the GitHub list that this step reads.
+
+**Concepts to look up:** the GitHub REST API or `gitingest` (a library that summarises a repository), file size limits, token budgets, rate limits.
+
+**Concept questions before coding:**
+1. Why would you summarise a repository and not fetch every file?
+<details><summary>Answer key (tutor only)</summary>A whole repository can exceed the context budget. A summary keeps the structure and the key files, which is what a research note needs.</details>
+2. What should happen if the API rate limit is hit?
+<details><summary>Answer key (tutor only)</summary>Retry with backoff a bounded number of times, then report the failure per link. Under the site's rule, zero successes stops the step.</details>
+
+**Pseudocode:**
+1. For each GitHub URL from `extract_links`, call the summary tool with a timeout.
+2. Write the summary to `.nova/urls_from_guidelines_code/<name>.md`.
+3. Count successes; apply `require_some`.
+
+**Learner writes:** a short design note (three to five lines) with the chosen tool, the size limit, and the failure rule.
+
+**Review checklist (tutor):** the note names the tool, the file size limit, the token budget, and the failure rule.
+
+**Common mistakes:** summarising a private repository without a token and calling the failure "empty". Distinguish "no access" from "no content".
+
+**Verify:** the design note exists and answers the two concept questions.
+
+**Known reference issues:** no code. Writing it is the Phase 6b build, after the live run decides the tool.
+
+**Recall questions after the stage:**
+<details><summary>Recall questions (tutor asks, learner answers first)</summary>
+
+1. Where do GitHub summaries go?
+   Points: `.nova/urls_from_guidelines_code/`.
+2. Which rule stops the step?
+   Points: zero successes stops it (`require_some`).
+3. What is the safe response to a private repository?
+   Points: report it as no access, do not pass it on as content.
+</details>
+
+**Done when:** the design note exists and the tutor has reviewed the two concept answers.
+
+### Stage 6b.2: YouTube transcripts (design only)
+
+**Goal:** the learner can explain how a YouTube link becomes a transcript file, and what fails.
+
+**Files the learner creates or edits:** none. Design note optional.
+
+**Reference:** none. `code/app/tools/links.py:13` (`YOUTUBE_HOSTS`) and `:26-42` give the YouTube list.
+
+**Concepts to look up:** transcript availability, media download limits, model transcription cost, captions versus audio.
+
+**Concept questions before coding:**
+1. Why prefer captions to transcribing the audio?
+<details><summary>Answer key (tutor only)</summary>Captions are free and fast when they exist. Transcribing audio costs money and time, so it is the fallback.</details>
+2. What is the cost limit for one video?
+<details><summary>Answer key (tutor only)</summary>A duration cap decided before the call. A two-hour video should not be transcribed by default.</details>
+
+**Pseudocode:**
+1. For each YouTube URL, try captions first.
+2. If there are none and the duration is within the cap, transcribe the audio.
+3. Write `.nova/urls_from_guidelines_youtube_videos/<id>.md`; count successes; apply `require_some`.
+
+**Learner writes:** a short design note with the caption-first rule and the duration cap.
+
+**Review checklist (tutor):** the note names the caption rule, the duration cap, and the failure rule.
+
+**Common mistakes:** transcribing every video with no cap. Cost and latency both explode.
+
+**Verify:** the design note exists and answers the two concept questions.
+
+**Known reference issues:** no code. The site's transcription model is not in the learner's Azure setup (ADR-008).
+
+**Recall questions after the stage:**
+<details><summary>Recall questions (tutor asks, learner answers first)</summary>
+
+1. Which source of text is tried first?
+   Points: captions.
+2. Why is there a duration cap?
+   Points: cost and latency per video.
+3. Where do transcripts go?
+   Points: `.nova/urls_from_guidelines_youtube_videos/`.
+</details>
+
+**Done when:** the design note exists and the tutor has reviewed the two concept answers.
+
+### Phase 6b end
+
+- **Evidence Ledger prompt:** ask the tutor to report *Read statically* (the design notes), and *Untested* (all of it; no code was written).
+- **Four senior interview questions:**
+  1. Which inputs do you trust least, and why?
+  <details><summary>Hint</summary>Repositories and videos are user-supplied and large. Limits on size, time and cost come before any model reads them.</details>
+  2. How do you keep a fallback from hiding a failure?
+  <details><summary>Hint</summary>Log which source each text came from, and count failures. A silent fallback to a worse source looks like success.</details>
+  3. What does a rate limit change in the design?
+  <details><summary>Hint</summary>It sets the concurrency and the retry budget, and it may need a cache, which is a stretch goal.</details>
+  4. Why stop at zero successes and not at one failure?
+  <details><summary>Hint</summary>One bad link is normal. Zero means the step did nothing useful, so writing on it would be writing on empty research.</details>
+
+---
+
+## Phase 7: Tracing sinks, the LLM callback and the content rule (changed)
+Delivers: the `Tracer` sinks (JSONL, a logged App Insights stub that no longer raises, and a composite), one `llm.call` event per model call, and a test that no event carries draft text. Done when: `test_tracing.py` passes: the App Insights sink does not raise, JSONL lines are written, two sinks fan out, one event per LLM call, and no draft text in events.
+
+Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the five tracing tests), *Read statically* (the exporter stub), and *Untested* (the App Insights exporter, which is not written).
+
+### Stage 7.1: The sinks and the build function
+
+**Goal:** `build_tracer` returns the right sink for the settings. The App Insights sink logs, it never raises.
 
 **Files the learner creates or edits:** `app/core/tracing.py`.
 
 **Reference:**
-- `code/app/core/tracing.py:11-12` (`Tracer` Protocol)
-- `code/app/core/tracing.py:15-17` (`NoopTracer`)
-- `code/app/core/tracing.py:20-29` (`AppInsightsTracer`; stub body at line 29 raises `NotImplementedError`)
-- `code/app/core/tracing.py:32-33` (`build_tracer`)
+- `code/app/core/tracing.py:18-19` (`Tracer` protocol)
+- `code/app/core/tracing.py:22-24` (`NoopTracer`)
+- `code/app/core/tracing.py:27-37` (`JsonlTracer`)
+- `code/app/core/tracing.py:40-49` (`AppInsightsTracer`; the empty-string raise at 45; `event` at 48-49 logs with `_log.info`)
+- `code/app/core/tracing.py:52-58` (`CompositeTracer`)
+- `code/app/core/tracing.py:61-69` (`build_tracer`)
+- `code/tests/test_tracing.py:14-18` (the audit-bug test)
 
-Note: the reference has no exporter. There is nothing to copy for this stage, only the stub's shape.
-
-**Concepts to look up:** `typing.Protocol`, `azure.monitor.opentelemetry.configure_azure_monitor` (look up the current signature and the connection-string argument), `opentelemetry.trace.get_tracer`, a span's `add_event` (look up the current signature), an attribute allowlist.
+**Concepts to look up:** `typing.Protocol`, `logging.getLogger`, `datetime.now(timezone.utc).isoformat()`, `json.dumps(..., default=str)`, `Path.open("a")`.
 
 **Concept questions before coding:**
-1. Why a `Protocol` here?
-<details><summary>Answer key (tutor only)</summary>The graph calls one method. The SDK stays in one file, so changing the backend changes one file (ADR-004).</details>
-2. Why does the stub raise instead of logging?
-<details><summary>Answer key (tutor only)</summary>A configured but unfinished run must not look like a success. The stub fails on the first event, on purpose.</details>
-3. Which attributes are safe to send?
-<details><summary>Answer key (tutor only)</summary>Ids, counts, status and URLs. Never draft text, the brief, or a snippet (ADR-004, DESIGN section 7).</details>
+1. Why did the old stub raise from `event()`, and why is that a bug?
+<details><summary>Answer key (tutor only)</summary>Setting the connection string made every run raise on its first event. A tracing sink must never fail the business run. This was the audit bug for P20.</details>
+2. Why is `JsonlTracer` opened in append mode for each event?
+<details><summary>Answer key (tutor only)</summary>It is simple and safe for a single process. Many processes writing one file would need a lock, which is out of scope.</details>
 
 **Pseudocode:**
-1. Keep the connection-string check in `AppInsightsTracer.__init__`. Store the string without printing it.
-2. Configure the exporter once in `__init__` with the connection string (look up the current `configure_azure_monitor` call), then get a tracer.
-3. In `event(name, attrs)`: keep only keys on an allowlist (for example `round`, `kept`, `dropped`, `total_sources`, `edit`, `edits`, `chars`, `passed`, `issues`, `ok`, `status`, `sources`). Start a span or add an event with the filtered attributes. Do not raise for a normal event.
-4. `build_tracer` is unchanged: a blank string gives `NoopTracer`.
+1. `Tracer` protocol with one method.
+2. `NoopTracer` does nothing.
+3. `JsonlTracer(path)`: on each event, create the folder, build one JSON line with a timestamp, append it.
+4. `AppInsightsTracer(conn)`: raise only if the string is empty; `event` logs `name` and `attributes`.
+5. `CompositeTracer(sinks)`: call each sink's `event`.
+6. `build_tracer(conn, trace_file)`: collect the sinks that are configured; none gives `NoopTracer`; one gives that sink; several give the composite.
 
-**Learner writes:**
-- The exporter setup in `AppInsightsTracer.__init__`.
-- The filtered `event` method.
+**Learner writes:** every class and `build_tracer`.
 
 **Review checklist (tutor):**
-1. The connection string is not in any error message or `repr`.
-2. `event` does not raise for a normal event.
-3. Attributes pass through an allowlist, so the brief and draft cannot leak.
-4. `NoopTracer` is still the default when the env value is empty.
-5. The exporter is configured once, not in `event`.
-6. Offline tests use `RecordingTracer`, never the exporter.
+1. `AppInsightsTracer.event` never raises.
+2. `JsonlTracer` writes one line per event.
+3. `build_tracer` with no configuration returns `NoopTracer`.
+4. Attributes never include draft text (the tutor checks the calls in the nodes, not here).
 
 **Common mistakes:**
-1. Configuring the exporter inside `event`. Each event then creates a new exporter. Spot any SDK setup call outside `__init__`.
-2. Putting the connection string into an exception message.
-3. Sending `attrs` without filtering. A later change to a node could then send draft text.
+1. `raise NotImplementedError` in a sink. It fails the run on the first event.
+2. Writing the whole draft into the trace "for debugging". Counts only.
+3. Forgetting the parent folder for the JSONL file. The first event then raises.
 
-**Verify:** `pytest -q` from the learner folder, with no live keys set. Pass: the offline suite is still green. Live, not pytest: set `APPLICATIONINSIGHTS_CONNECTION_STRING` in `.env`, run one `run_blog` with the fake LLM, and look for the events in App Insights.
+**Verify:** `pytest tests/test_tracing.py -q -k "no_longer_raises or jsonl or fanned"`. Pass: `3 passed`.
 
 **Known reference issues:**
-- `code/app/core/tracing.py:29` raises `NotImplementedError` on the first event whenever the connection string is set. A live run with App Insights configured fails at the first node until this stage is done. This is intended by ADR-004, not a bug.
-- The reference has no exporter code, so Phase 7 has no reference implementation to compare against.
+- The App Insights exporter is not written. Events are logged, so the App Insights side is a stage with no code (see Stage 7.2 for the plan).
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. Why does `NoopTracer` exist?
-   Points: it is the default, so tests and local runs need no App Insights.
-2. Why filter attributes instead of trusting each node?
-   Points: one allowlist guards every node; a future change cannot leak content.
-3. Why does the exporter get configured in `__init__`?
-   Points: configuring it per event creates repeated exporters and wastes resources.
+1. What does `build_tracer("", "")` return?
+   Points: `NoopTracer`.
+2. What is the rule for a sink's failure?
+   Points: a tracing failure must not fail the run.
+3. Which sink is used when only the trace file is set?
+   Points: `JsonlTracer`.
 </details>
 
-**Done when:** the offline suite is green, and the live event appears in App Insights.
+**Done when:** `pytest tests/test_tracing.py -q -k "no_longer_raises or jsonl or fanned"` shows `3 passed`.
 
-### Stage 7.2: Event wiring and the content rule
+### Stage 7.2: The LLM callback and the content rule
 
-**Goal:** each node emits one named event with counts and ids, and a test proves that no event carries draft text.
+**Goal:** each model call sends one `llm.call` event with the reply length, and no event anywhere carries the draft text.
 
-**Files the learner creates or edits:** `app/nodes.py` (confirm the event calls), `tests/test_tracing.py` (new file, the learner writes it).
+**Files the learner creates or edits:** `app/core/callbacks.py`, `app/graph.py` (`build_live_deps` wraps the models with the callback).
 
 **Reference:**
-- `code/app/nodes.py:46-49` (`nova.round`), `:61` (`brown.write`), `:72-75` (`brown.review`), `:84` (`brown.edit`), `:105` (`citation.check`)
-- `code/tests/fakes.py:72-80` (`RecordingTracer` with `count`)
+- `code/app/core/callbacks.py:13-19` (`TraceCallback.on_llm_end`)
+- `code/app/graph.py:94-113` (`build_live_deps`; the callback list at 98, the wrapped models at 99-101)
+- `code/tests/test_tracing.py:37-45` (one event per call), `:47-53` (content rule)
 
-**Concepts to look up:** `RecordingTracer.events` and `count`, event names as strings, `dict` copies in the recorder.
+**Concepts to look up:** `langchain_core.callbacks.BaseCallbackHandler`, `on_llm_end(response, **kwargs)`, `LLMResult.generations`, `Runnable.with_config(callbacks=[...])`.
 
 **Concept questions before coding:**
-1. Why count events in tests instead of reading logs?
-<details><summary>Answer key (tutor only)</summary>Event counts prove the loop bounds from outside the code, without parsing text.</details>
-2. Why send `chars` for a draft and not the text?
-<details><summary>Answer key (tutor only)</summary>A length is enough to debug, and the text may carry sensitive or copyrighted content.</details>
-3. Which event proves the edit cap in production?
-<details><summary>Answer key (tutor only)</summary>`brown.edit`, with its `edits` attribute, which the cap limits to two.</details>
+1. Why use a callback and not a call to the tracer in every node?
+<details><summary>Answer key (tutor only)</summary>A callback catches every model call, including calls inside helpers that no node traces. One place covers all of them.</details>
+2. Why record `chars` and not the reply text?
+<details><summary>Answer key (tutor only)</summary>Traces are read by more people than the drafts are, and they may be kept longer. Counts answer "how big" without leaking content.</details>
 
 **Pseudocode:**
-1. For each node, confirm exactly one event with the fixed name from the reference list.
-2. Confirm each attribute is a count, an id, a status or a boolean.
-3. Write `tests/test_tracing.py` with one test: build deps with `make_deps` from the learner's fakes, run one full loop with a `RecordingTracer`, then walk every recorded attribute value and assert that none is longer than 200 characters and none equals the draft text.
-4. A second test: each event name appears at least once in a full run.
+1. `TraceCallback(tracer)` stores the tracer.
+2. `on_llm_end`: take the first generation's text (or empty); trace `llm.call` with its length.
+3. `build_live_deps`: create one list with the callback and pass it to `with_config` for the writer and the planner.
 
-**Learner writes:**
-- The confirmed event calls in `nodes.py`.
-- `tests/test_tracing.py` with the two tests above.
+**Learner writes:** `TraceCallback` and the `with_config` calls in `build_live_deps`.
 
 **Review checklist (tutor):**
-1. Each node emits exactly one event.
-2. `brown.write` uses `chars`, not text.
-3. `citation.check` includes `status`.
-4. The content-rule test checks every attribute value, not just one key.
-5. The event names match the names used in the Phase 3 to 5 tests exactly.
+1. The callback handles an empty generations list.
+2. The event carries only `chars`.
+3. Both models get the callback (writer and planner).
+4. The content test checks every event, not just one.
 
 **Common mistakes:**
-1. A typo in an event name. The `count` call returns 0 and no test fails loudly. Compare the names against the reference.
-2. Emitting `nova.round` before `merge_sources`, so the `total_sources` count is stale.
-3. An f-string that logs the brief into an attribute.
+1. Reading `response.generations[0][0].message.content` when the list is empty. An `IndexError` in a callback is hard to see.
+2. Attaching the callback to the planner only. Writer calls go untraced.
+3. Adding the draft to the event "for one run". The content test then fails.
 
-**Verify:** `pytest tests/test_tracing.py -q` then `pytest -q`. Pass: the tracing file passes and the whole offline suite is green.
+**Verify:** `pytest tests/test_tracing.py -q -k "callback or content"`. Pass: `2 passed`.
 
 **Known reference issues:**
-- `code/app/core/schemas.py:59` (`ArticleResult.review`) keeps only the final review, because `code/app/graph.py:73-79` builds it from the final state. The per-edit style check needs the `brown.review` events, so keep the `passed` attribute on those events.
+- The content test checks the draft text only. It does not check the reviews or the feedback. A full content check (no text of any kind) is an open item.
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. Which event carries the number of kept sources?
-   Points: `nova.round`, with `kept` and `total_sources`.
-2. What does the content-rule test check?
-   Points: that no attribute value holds draft text or exceeds the length limit.
-3. Why use `RecordingTracer.count` in the loop tests?
-   Points: the counts prove the loop bounds from the outside.
+1. How many `llm.call` events does a run with three reviews and two edits produce?
+   Points: one per model call: 3 planner calls, 1 write, 3 reviews, 2 edits (9) when the fake model is wrapped.
+2. Which field does the event carry?
+   Points: `chars`.
+3. Why must the content test scan every event?
+   Points: one leaked field is enough to expose a draft.
 </details>
 
-**Done when:** `pytest tests/test_tracing.py -q` passes and no event carries draft text.
+**Done when:** `pytest tests/test_tracing.py -q` shows `5 passed`.
 
 ### Phase 7 end
 
-- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (offline suite and tracing tests), *Read statically* (the exporter setup), and *Untested* (the App Insights events, live).
-- **Senior interview questions:**
-  1. What do you log about an LLM call, and what must you never log?
-  <details><summary>Answer hint</summary>Log ids, counts, status and durations. Never log prompts, drafts, the brief or any secret (ADR-004).</details>
-  2. How would you sample traces for 1,000 articles a day?
-  <details><summary>Answer hint</summary>Head-based sampling at the exporter, with all error traces kept. Name the rate and the cost it saves. Look up the sampler option in the SDK.</details>
-  3. How do you tie a trace to an article without storing the article?
-  <details><summary>Answer hint</summary>Attach a run id, not the content. The article stays in the run's state and the trace points to the run.</details>
-  4. Why App Insights here and not Opik?
-  <details><summary>Answer hint</summary>ADR-004: the learner's Azure priority. The `Tracer` protocol keeps either backend possible.</details>
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (the five tracing tests), *Read statically* (the sink code and the callback), and *Untested* (the App Insights exporter and the live events).
+- **Four senior interview questions:**
+  1. What does a trace let you prove that a log cannot?
+  <details><summary>Hint</summary>A structured count per run: how many rounds, how many edits, how many model calls. Logs are text you have to parse.</details>
+  2. Why must tracing never fail the run?
+  <details><summary>Hint</summary>Observability is a support tool. A broken exporter should cost you data, not the article.</details>
+  3. What content must stay out of traces, and why?
+  <details><summary>Hint</summary>Drafts, sources with private text and the brief. They may be retained longer than the article and read by more people.</details>
+  4. How would you move this to Application Insights for real?
+  <details><summary>Hint</summary>Write the exporter behind the same `Tracer` protocol, keep the sink failure rule, and send counts only. Test it with a fake exporter first.</details>
 
 ---
 
-## Phase 8: Live evals (extra)
-Delivers: ten fictional briefs, an eval runner, and a metrics table with measured numbers. Done when: the report shows citation coverage, trusted-source precision, the style-pass count against the target of 8 of 10, p95 latency and cost per article, with the as-of date.
+## Phase 8: Evaluation dataset and judge metrics (changed)
+Delivers: the six-sample dataset loader and the 2, 1, 3 split, and the two LLM-as-judge metrics (`user_intent`, `follows_gt`) with a pass rate, tested offline with a scripted judge. Done when: `test_evals.py` passes offline, and a live run (not run) reports both metrics on the test split with an as-of date.
 
-Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the offline runner check and the metric functions), *Read statically* (the rubric), and *Untested* (every live number until the live run is done).
+Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the four eval tests), *Read statically* (the judge prompt), and *Untested* (every live number, until the live run).
 
-### Stage 8.1: Fictional briefs and the eval runner
+### Stage 8.1: The dataset loader and the split
 
-**Goal:** ten fictional brief files exist, and a runner calls `run_blog` on each one and writes one JSON record per brief.
+**Goal:** `load_samples` reads the JSON, and `split_samples` gives two few-shot samples, one validation sample and three test samples, always in the same order.
 
-**Files the learner creates or edits:** `tests/fixtures/briefs/` (ten brief files, the learner writes them, each labelled fictional), `eval_run.py` (at the learner folder root).
+**Files the learner creates or edits:** `app/evals/__init__.py`, `app/evals/dataset.py`, `tests/fixtures/eval_samples.json` (fictional, six entries).
 
 **Reference:**
-- `code/tests/fixtures/brief.md:1-6` (the brief format and the fictional label)
-- `code/README.md:48-58` (the live-run snippet to adapt)
-- `code/app/graph.py:85-95` (`build_live_deps`, called once by the runner)
+- `code/app/evals/dataset.py:9` (`SPLIT_SIZES`)
+- `code/app/evals/dataset.py:12-17` (`Sample`)
+- `code/app/evals/dataset.py:20-22` (`load_samples`)
+- `code/app/evals/dataset.py:25-36` (`split_samples`; size check and sort by id)
+- `code/tests/fixtures/eval_samples.json` (six fictional samples)
 
-The reference has no runner and only one brief. Everything in this stage is new.
-
-**Concepts to look up:** `asyncio.run`, `time.perf_counter`, `json.dumps`, `pathlib.Path.glob`, `ArticleResult` fields.
+**Concepts to look up:** `@dataclass(frozen=True)`, `json.loads`, `sorted(..., key=...)`, `dict` in insertion order.
 
 **Concept questions before coding:**
-1. Why is ten briefs too few for a stable p95?
-<details><summary>Answer key (tutor only)</summary>A 95th percentile from ten samples is the second-slowest run. A few slow runs move it a lot. Use thirty or more for a stable tail.</details>
-2. Why label each brief fictional inside the file?
-<details><summary>Answer key (tutor only)</summary>No real company, person or confidential data goes into the eval set, and the label survives if the file is copied.</details>
-3. Why time each `run_blog` call and not each LLM call?
-<details><summary>Answer key (tutor only)</summary>The DESIGN target is end-to-end latency per article, so the runner measures the whole call.</details>
+1. Why sort by id before cutting the split?
+<details><summary>Answer key (tutor only)</summary>The split must not depend on the file order. Sorting makes the same six samples always fall into the same sets.</details>
+2. Why are the few-shot samples not scored?
+<details><summary>Answer key (tutor only)</summary>They are shown to the judge as examples. Scoring them would measure the judge on its own examples.</details>
 
 **Pseudocode:**
-1. Write ten brief files, each with a fictional topic, a short brief, and a line saying it is fictional.
-2. `eval_run.py`: an async `main()`. Call `build_live_deps()` once. Glob the brief files in sorted order.
-3. For each file: start a `perf_counter`, `await run_blog(deps, topic, brief)`, stop the timer. Append a record with the file name, status, edits, source count, rounds and latency.
-4. On an exception for one brief, record the error text and continue. Count the failures at the end.
-5. Write the records to a JSON file under a results folder, and print the count only.
+1. `Sample` holds id, brief, research and the reference article.
+2. `load_samples(path)`: read the JSON; build one `Sample` per item.
+3. `split_samples(samples)`: check the count equals the sum of the sizes; sort by id; cut in order: two, one, three.
 
-**Learner writes:**
-- Ten brief files under `tests/fixtures/briefs/`.
-- `eval_run.py` with the steps above.
+**Learner writes:** `Sample`, `load_samples`, `split_samples`, and the fixture file (or keep the fictional one).
 
 **Review checklist (tutor):**
-1. Each brief says it is fictional inside the file.
-2. `build_live_deps()` runs once, outside the loop.
-3. Latency is measured around `run_blog` only.
-4. Records are written to a JSON file, not only printed.
-5. A failed brief is recorded and counted, not skipped silently.
-6. No API key is printed.
+1. The count check is before the sort.
+2. The dict keys are `few_shot`, `val` and `test`.
+3. The fixture samples are labelled fictional.
+4. `frozen=True` on `Sample`.
 
 **Common mistakes:**
-1. `time.time()` for latency. The wall clock can jump. Use `perf_counter`.
-2. Running all ten briefs concurrently and then blaming the model for latency. DESIGN section 11 assumes sequential runs.
-3. Swallowing the exception without recording it. The metrics then look better than the run was.
+1. Cutting before sorting. The split changes with the file order.
+2. A split that drops the last sample when the count is wrong. The size check must raise.
+3. Real article text in the fixture. The fixtures are fictional.
 
-**Verify:** offline first. With `FakeListChatModel` and the reference fake search (or the learner's copy), run the runner and check that ten records are written. Then live: `python eval_run.py` with keys in `.env`. Pass: ten records and a failure count.
+**Verify:** `pytest tests/test_evals.py -q -k "split"`. Pass: `2 passed`.
 
 **Known reference issues:**
-- The reference has no eval runner and only one brief. The PHASES P8 row says ten briefs are written in Phase 8, so this is new work.
-- `code/app/graph.py:90` and `code/app/servers/brown_server.py:22` set `max_tokens=1600`. Record `finish_reason` or the draft's last character in each record, so a cut-off draft shows up in the eval.
+- The site's real six samples are not in this folder. The fixture is a placeholder with the same shape.
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. Why call `build_live_deps()` once?
-   Points: it builds clients and loads settings; once per run is enough and avoids repeated env reads.
-2. Why keep failed briefs in the results?
-   Points: a silent skip hides failures and inflates the metrics.
-3. Which timer do you use and why?
-   Points: `perf_counter`, a monotonic clock that does not jump.
+1. Which sample ids are the test split in the fixture?
+   Points: `s4`, `s5`, `s6`.
+2. What happens to a seven-sample file?
+   Points: `ValueError` ("Expected 6 samples").
+3. Why is the split a function of the ids and not of the file order?
+   Points: reproducible splits across runs and machines.
 </details>
 
-**Done when:** ten brief files exist and the offline run writes ten records.
+**Done when:** `pytest tests/test_evals.py -q -k "split"` shows `2 passed`.
 
-### Stage 8.2: Metrics and the report
+### Stage 8.2: Judge metrics and the pass rate
 
-**Goal:** the runner computes citation coverage, trusted-source precision, style pass before the first edit, p95 latency and cost per article, and writes them into a metrics table.
+**Goal:** `judge_one` returns a `Verdict` for one metric; `pass_rate` gives the share of passed verdicts. The live report (not run) uses the same functions.
 
-**Files the learner creates or edits:** `eval_run.py` (metric functions), `README.md` (metrics table with the as-of date).
+**Files the learner creates or edits:** `app/evals/judge.py`.
 
 **Reference:**
-- `code/app/tools/citations.py:15-33` (`split_body_paragraphs`, `check_citations`, for coverage)
-- `code/app/tools/trusted.py:16-19` (`host_allowed`, for precision)
-- `code/app/core/tracing.py:11-17` (the Tracer protocol and `NoopTracer`, to record `brown.review` events)
-- `excersices/AWS-Capstone-Projects/p20-nova-brown-blog-writer/docs/DESIGN.md` section 10 (metric list) and section 2 (targets)
+- `code/app/evals/judge.py:14-23` (`METRICS`, the two criteria)
+- `code/app/evals/judge.py:26-28` (`Verdict`)
+- `code/app/evals/judge.py:31-41` (`judge_one`; the reference block only for `follows_gt`; the unknown-metric raise at 32-33)
+- `code/app/evals/judge.py:44-48` (`pass_rate`)
+- `code/tests/test_evals.py:27-40` (pass rate and unknown metric)
 
-**Concepts to look up:** the sorted-index p95 formula (`ceil(0.95 * n) - 1`), `math.ceil`, `AIMessage.usage_metadata` (look up the field names for input and output tokens), the current Azure price sheet for the deployed model.
+**Concepts to look up:** `ainvoke_json` (ADR-006), `sum` over booleans, dict lookup, a judge prompt with labelled data blocks.
 
 **Concept questions before coding:**
-1. Why is trusted precision a metric if the filter is deterministic?
-<details><summary>Answer key (tutor only)</summary>It guards against regressions: a config change, a new adapter or a shape change can let an untrusted host through. It should read 100%, and anything less is a bug.</details>
-2. What is the difference between citation coverage and faithfulness?
-<details><summary>Answer key (tutor only)</summary>Coverage checks that a valid tag is present. Faithfulness checks that the claim matches the source (DESIGN section 12, Q4). Only the second is a quality measure.</details>
-3. Why report p95 and not the average?
-<details><summary>Answer key (tutor only)</summary>The user waits for the slow tail, and the target is p95 under 60 seconds.</details>
+1. Why does `user_intent` not see the reference article?
+<details><summary>Answer key (tutor only)</summary>It asks whether the article follows the brief and the research. The reference would bias it toward matching a human's wording, which is what `follows_gt` tests instead.</details>
+2. Why is the score a pass rate and not an average of scores?
+<details><summary>Answer key (tutor only)</summary>Each judgement is pass or fail, so a rate is the honest summary. A numeric scale invites small differences to look meaningful.</details>
 
 **Pseudocode:**
-1. Coverage: for each draft, count body paragraphs that have a valid id, divided by all body paragraphs. Use the citation functions.
-2. Trusted precision: for each run, count sources whose host passes `host_allowed`, divided by all sources.
-3. Style pass before first edit: from the recorded `brown.review` events, take the first review per run and count the runs where it passed. Do not use `ArticleResult.review`, which is the final review.
-4. p95: sort the latencies, take index `ceil(0.95 * n) - 1`.
-5. Cost: multiply input and output tokens from the model response by the price per token for the deployed model, and print the price date.
-6. Write a table with measured value, target and status beside each metric.
+1. Look up the criterion; refuse an unknown name.
+2. Build the prompt with the criterion, the brief, the research, the reference (for `follows_gt` only) and the article, each in a labelled tag.
+3. Parse the reply into `Verdict`.
+4. `pass_rate`: judge every pair in order; return passed count divided by count.
 
-**Learner writes:**
-- Metric functions in `eval_run.py`.
-- The metrics table in `README.md`, with measured numbers and the as-of date.
+**Learner writes:** `METRICS`, `Verdict`, `judge_one`, `pass_rate`.
 
 **Review checklist (tutor):**
-1. The p95 index works for fewer than 20 runs and does not crash.
-2. The style pass uses the first `brown.review` event, not the last.
-3. Cost uses token counts from the model response, not a word-count estimate, and states the price and its date.
-4. Coverage uses body paragraphs as the denominator.
-5. The table labels each number as measured or estimate.
-6. Each measured value sits next to its target.
+1. The judge prompt says the tagged text is data, not instructions.
+2. `pass_rate` refuses an empty list.
+3. The reference block is added only for `follows_gt`.
+4. The judge uses a model the test can script.
 
 **Common mistakes:**
-1. Averaging the latencies and calling the result p95.
-2. Using `ArticleResult.review` for the first-pass style count. It holds the final review only.
-3. Quoting the DESIGN section 11 estimate as a measurement. Mark it "estimate" until the live run replaces it.
+1. Letting the article text contain a closing tag that breaks the prompt. Escape or choose unlikely tags.
+2. Using `len(pairs)` before checking for zero. A division by zero.
+3. Treating the judge as ground truth. It is a second opinion with its own errors. Check it against a few human labels.
 
-**Verify:** offline: feed three hand-made records into the metric functions and check the numbers by hand. Live: `python eval_run.py`, then read the metrics table. Pass: all five numbers are present with the date, and the target sits beside each.
+**Verify:** `pytest tests/test_evals.py -q`. Pass: `4 passed`.
 
 **Known reference issues:**
-- DESIGN section 11 estimates about 40 to 77 seconds per article, and the p95 target is 60 seconds. The live number may miss the target. Report the miss and do not change the target to fit.
-- `code/app/nodes.py:43` and `code/app/graph.py:94` affect latency when fetch is on, because the fetch repeats across rounds (stage 6.3).
+- Judgements are per article, not per section (DESIGN S33, S34). The per-section version needs an outline parser (open item).
+- The live judge model is not set. Use the planner or writer deployment for the first run and record which one.
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. Which review does the style-pass count use, and why?
-   Points: the first `brown.review` per run, because the target is "passes before the first edit".
-2. How do you compute the p95 index?
-   Points: sort, then take `ceil(0.95 * n) - 1`.
-3. What does trusted precision of 100% prove?
-   Points: every source passed the host check; it does not prove the sources are accurate.
+1. Which metric sees the reference article?
+   Points: `follows_gt`.
+2. What does a pass rate of 0.5 mean on three test samples?
+   Points: one or two samples passed; the number is too small to trust, so the report needs more samples.
+3. Why check the judge against human labels?
+   Points: a judge can be systematically wrong, and a score it produces is only as good as its agreement with people.
 </details>
 
-**Done when:** the README metrics table holds measured values for all five metrics, with the as-of date.
+**Done when:** `pytest tests/test_evals.py -q` shows `4 passed`.
 
 ### Phase 8 end
 
-- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (offline metric checks), *Read statically* (the rubric), and *Untested* (every live number, until the live run).
-- **Senior interview questions:**
-  1. The p95 is 72 seconds against a 60-second target. What do you change first?
-  <details><summary>Answer hint</summary>Measure per step first. The rounds depend on each other, so you cannot parallelize them. Options: a shorter writer output, a smaller planner prompt, and keeping fetch off. Name the one you would try first and why.</details>
-  2. How do you know the style rubric is not drifting between runs?
-  <details><summary>Answer hint</summary>Fix a golden set, score it on each prompt change, and compare the scores with the last run. A change without a score is a guess.</details>
-  3. Why measure the style pass before the first edit?
-  <details><summary>Answer hint</summary>It shows whether the writer gets it right unaided. A high pass after edits can hide a weak writer that the edit loop papers over.</details>
-  4. What is a golden set, and how do you refresh it?
-  <details><summary>Answer hint</summary>A fixed set of briefs with reviewed reference outputs. Refresh it when the style guide or the sources change, and version it so old scores stay comparable.</details>
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (the four eval tests), *Read statically* (the judge prompt and the split), and *Untested* (every live number, including the judge's agreement with people).
+- **Four senior interview questions:**
+  1. How big must an eval set be to trust a 10-point difference?
+  <details><summary>Hint</summary>Six samples cannot show a 10-point difference reliably. Say so in the report, and grow the set before making a decision.</details>
+  2. Why split the data into few-shot, validation and test?
+  <details><summary>Hint</summary>Few-shot examples shape the judge, validation checks the prompt, and test is the number you report. Mixing them inflates the score.</details>
+  3. What is wrong with an LLM judge on its own?
+  <details><summary>Hint</summary>It has biases (length, position, its own style). Check its agreement with a few human labels before trusting it.</details>
+  4. What would you measure per stage to find where the quality is lost?
+  <details><summary>Hint</summary>Recall of the research, citation coverage, review pass rate per version, and the judge scores. The per-version scores show whether the edit loop helps.</details>
 
 ---
 
 ## Phase 9: Ship and retro
-Delivers: a final README with setup, tests, known limits and the evidence ledger, ADRs checked against the code, and a retro note. Done when: four interview questions are answered and critiqued, and the ledger lists what ran.
+Delivers: the README, the ADRs reviewed, the evidence ledger, the retro note and the sample folder from a live run. Done when: four interview answers are critiqued and the ledger lists what ran. The sample folder exists only after a live run (not written).
 
-Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the final offline suite count), *Read statically* (the ADRs), and *Untested* (the live numbers and any open item).
+Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the final offline suite count), *Read statically* (the ADRs and README), and *Untested* (the live numbers, the sample folder and the open items).
 
 ### Stage 9.1: README, ADRs and the evidence ledger
 
-**Goal:** the README describes what was run and what was not, and each ADR's evidence line matches a real test or a real live step.
+**Goal:** the README gets the learner from clone to a first article in 15 minutes, and every ADR's status and evidence lines match what ran.
 
-**Files the learner creates or edits:** `README.md`, `docs/adr/ADR-001-azure-chat-model-via-get-llm.md` to `ADR-006` (status and evidence lines only).
+**Files the learner creates or edits:** `code/README.md`, `docs/adr/ADR-001` to `ADR-009` (status and evidence lines only).
 
 **Reference:**
-- `code/README.md:66-72` (known limits), `:74-79` (verify on first install), `:81-85` (evidence ledger), `:87-102` (review pass and open issues)
-- `excersices/AWS-Capstone-Projects/p20-nova-brown-blog-writer/docs/adr/` ADR-001 to ADR-006 (each has a Status line and an Evidence line; read them for the wording)
+- `code/README.md:33-38` (setup)
+- `code/README.md:58-72` (live run, not run)
+- `docs/adr/ADR-003-optional-page-fetch-httpx.md` (amended in the fix pass)
+- `docs/adr/ADR-004-tracing-interface-app-insights-stub.md` (amended in the fix pass)
+- `docs/adr/ADR-007` to `ADR-009` (new in the fix pass)
 
 **Concepts to look up:** the ADR template (Context, Decision, Alternatives, Consequences, Evidence), the three ledger categories.
 
 **Concept questions before coding:**
-1. What is the difference between "read statically" and "ran and passed"?
-<details><summary>Answer key (tutor only)</summary>Reading code shows the intent. Only a run shows behaviour. A claim about behaviour needs a run to count as evidence.</details>
-2. Why keep the "verify on first install" list?
-<details><summary>Answer key (tutor only)</summary>Names written from memory must be checked before anyone trusts them. Removing the list hides the risk.</details>
-3. When is an ADR out of date?
-<details><summary>Answer key (tutor only)</summary>When the code no longer follows its decision and the status still says accepted. ADR-004's stub status changes once Phase 7 lands.</details>
+1. What makes an ADR "accepted" rather than "proposed" here?
+<details><summary>Answer key (tutor only)</summary>The decision is in code and the evidence line names a test or a live check. Until the live check runs, the status says "Not run".</details>
+2. Why keep the evidence line separate from the status?
+<details><summary>Answer key (tutor only)</summary>A decision can be right and still unverified. The status records the choice; the evidence line records what has been checked.</details>
 
 **Pseudocode:**
-1. List each ADR, its decision and its evidence line.
-2. For each evidence line, check that the named test exists and that the live step ran. Update the status and the line.
-3. Write the README sections: setup, offline tests with the passing count, known limits (every item from this file's known-issue lists that still applies), and the ledger with three lists.
-4. Search the markdown files for real values of secret variables and keep only placeholders.
+1. Run the README steps in order on a clean machine. Note any step that fails.
+2. For each ADR, check its evidence line against the ledger from the phases.
+3. Update the status line to "Accepted (date). Not run" or "Accepted, verified (date)" as the ledger shows.
 
-**Learner writes:**
-- The README sections above.
-- Updated Status and Evidence lines in the ADRs that changed.
+**Learner writes:** the README corrections, the ADR status and evidence lines, and the sample folder note.
 
 **Review checklist (tutor):**
-1. The ledger lists each claim under exactly one of the three categories.
-2. Every ADR evidence line names a test that exists, or a live step that ran.
-3. No ADR says accepted for an approach the code no longer uses.
-4. Known limits include the reference issues that remain (for example the fetch repeat and the `[S1, S2]` form).
-5. No real secret value appears in any markdown file.
-6. The top-level open items for P20 (Tavily shapes and import paths from memory) stay in the README.
+1. The README steps name real commands and real file names.
+2. No ADR claims a live check that has not run.
+3. The evidence ledger has three lists: Ran and Passed, Read statically, Untested.
+4. No `.env` value appears in any markdown file.
 
 **Common mistakes:**
-1. Writing "tested" for a live step that never ran.
-2. Dropping the fetch-repeat issue because it is annoying.
-3. Pasting a key into the setup section. Keep names and placeholders only.
+1. Writing "tested" in an ADR for a check that only read the code.
+2. Pasting a key into the README as an example. Use names and placeholders.
+3. Forgetting that ADR-006 still describes the old reviewer shape. Update it.
 
-**Verify:** from the learner folder, `pytest -q` and record the count in the README. Then run `grep -rn "AZURE_API_KEY=" --include="*.md" .` and check that each hit shows a placeholder only.
+**Verify:** `grep -rn "Accepted" docs/adr/` shows each status line; `grep -rn "sk-\|AZURE_API_KEY=[a-z0-9]" docs code/README.md` finds nothing.
 
 **Known reference issues:**
-- `code/README.md` "Review pass" says the Tavily shape and the FastMCP decorator are "not read from source". Keep that wording until the live check is done.
-- `excersices/AWS-Capstone-Projects/README.md` open items for P20 say the Tavily reply shape and the LangGraph and langchain-tavily import paths come from memory. Keep that in the learner README.
+- ADR-006 is out of date after the fix pass (the reviewer returns `reviews`, not `issues`).
+- The README's 15-minute claim is untested.
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. Which ledger category does an unrun live check belong to?
-   Points: *Untested*.
-2. What must an ADR's evidence line name?
-   Points: a test that exists, or a live step that ran.
-3. Why check the markdown for secret values?
-   Points: documentation is committed and shared; a real key there is a leak.
+1. What are the three evidence categories?
+   Points: Ran & Passed, Read statically, Untested.
+2. Where must a secret never appear?
+   Points: any markdown file, the README and any ADR.
+3. What is the difference between the status and the evidence line?
+   Points: the status records the decision; the evidence records what was checked.
 </details>
 
-**Done when:** the README and the ADR evidence lines match what actually ran.
+**Done when:** every ADR status and evidence line matches the ledger, and the grep checks pass.
 
 ### Stage 9.2: Retro and interview answers
 
-**Goal:** a short retro note answers the four senior interview questions, with each answer critiqued against the code.
+**Goal:** the learner writes a short retro and answers four interview questions, which the tutor critiques.
 
-**Files the learner creates or edits:** `docs/RETRO.md` (the learner writes it).
+**Files the learner creates or edits:** `docs/RETRO.md` (learner folder only).
 
-**Reference:**
-- `excersices/AWS-Capstone-Projects/p20-nova-brown-blog-writer/docs/DESIGN.md:208-217` (the four senior questions with hints, to answer in the learner's own words)
+**Reference:** `docs/DESIGN.md` section 13 (the four design questions), and the phase-end questions in `docs/STAGES.md`.
 
-**Concepts to look up:** retro format (what worked, what broke, what changes, the numbers), a critique with a file and a function.
+**Concepts to look up:** the retro format (what went well, what was wrong, what changes), the difference between a number you measured and one you estimated.
 
 **Concept questions before coding:**
-1. Which number surprised you, and why?
-<details><summary>Answer key (tutor only)</summary>Any honest number with a reason. Accept a surprise that the learner can explain from the code.</details>
-2. What would you cut to reach the 60-second target?
-<details><summary>Answer key (tutor only)</summary>A specific step with its measured cost, for example writer tokens or fetch. A vague answer means the metrics were not read.</details>
-3. Which ADR would you reverse?
-<details><summary>Answer key (tutor only)</summary>Any honest choice with a reason. For example ADR-006 if the planner fails often in live runs.</details>
+1. Which of your numbers were measured, and which were estimated?
+<details><summary>Answer key (tutor only)</summary>Latency and cost in DESIGN section 11 are estimates until Phase 8 runs. The retro must say which is which.</details>
+2. What is the honest statement about the offline suite?
+<details><summary>Recall: points for the tutor</summary>It passes offline with fake models. It says nothing about the real model's quality.</details>
 
 **Pseudocode:**
-1. Answer the four DESIGN section 13 questions in your own words, without looking at the hints.
-2. For each answer, name one file and one function that prove it.
-3. For each answer, write one weakness you found.
-4. Add a "what ran" section that repeats the ledger counts.
+1. Write what went well, what was wrong, and what you would change, with one line each.
+2. Answer the four DESIGN section 13 questions in your own words.
+3. The tutor critiques each answer: one strength, one gap.
 
-**Learner writes:**
-- `docs/RETRO.md` with four answers, each with a file and function reference and a one-line critique.
-- A short "what ran" section.
+**Learner writes:** `docs/RETRO.md` with the retro and four answers.
 
 **Review checklist (tutor):**
-1. Each answer names a file and a function.
-2. Each answer says what was not run.
-3. Each critique names one real weakness.
-4. No answer claims production readiness without a live run.
-5. The numbers match the eval report from stage 8.2.
+1. Each answer names a file or a test from this project.
+2. Each answer says what was run and what was not.
+3. No answer claims a live number that was not measured.
 
 **Common mistakes:**
-1. Answering from the design doc and not from the code.
-2. Hiding the untested Tavily shape.
-3. Claiming faithfulness from citation presence alone.
+1. Answering with general theory and no project file.
+2. Calling an estimate a measurement.
+3. Skipping the open items.
 
-**Verify:** `grep -c "^## " docs/RETRO.md` shows at least five headings (four answers and what ran). Read each answer against the ledger.
+**Verify:** `docs/RETRO.md` exists and has four answers, each with a file reference.
 
-**Known reference issues:**
-- none beyond those already listed in the ledger for this project.
+**Known reference issues:** none beyond the open items in `code/README.md`.
 
 **Recall questions after the stage:**
 <details><summary>Recall questions (tutor asks, learner answers first)</summary>
 
-1. What must each retro answer name?
-   Points: a file and a function, and what was not run.
-2. What is the difference between an answer and a critique?
-   Points: the answer says what the code does; the critique names where it fails.
-3. Why must the numbers match the eval report?
-   Points: a retro that disagrees with the measured numbers is not evidence.
+1. Name one thing the offline suite cannot show.
+   Points: real model quality, real search results, real latency.
+2. What is the open item with the largest effect on quality?
+   Points: the relevance rule (term overlap) and the judge's per-article scoring.
+3. What would you change first?
+   Points: a live run of Phase 6, then the Tavily shape, then the metrics.
 </details>
 
 **Done when:** `docs/RETRO.md` has four reviewed answers and the tutor has critiqued each one.
 
 ### Phase 9 end
 
-- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (final offline suite), *Read statically* (ADRs and README), and *Untested* (the live numbers and the open items).
-- **Senior interview questions:**
-  1. Walk the ledger: which claim in your README is the weakest?
-  <details><summary>Answer hint</summary>Name the claim that rests on a live step not yet run, usually the Tavily shape or the p95. Say what run would settle it.</details>
-  2. The content lead says the tone is off. Do you change the prompt, the style guide or the reviewer?
-  <details><summary>Answer hint</summary>Find out which one is wrong by checking the style-pass metric and a sample of drafts first. Change the rule that caused it, then re-run the golden set.</details>
-  3. What would you need before this runs without a human edit?
-  <details><summary>Answer hint</summary>A passing style rate over the golden set, a faithfulness eval, a measured p95 under target, and a named owner for the allowlist.</details>
-  4. How would you move search from Tavily to Azure AI Search without touching the graph?
-  <details><summary>Answer hint</summary>Add one adapter that implements `SearchClient`, switch it in the factory, and keep `to_hit`-style normalization in the adapter. The graph only sees `SearchHit` (ADR-002, DESIGN D2).</details>
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (the final offline suite count), *Read statically* (the ADRs and README), and *Untested* (the live numbers and the open items).
+- **Four senior interview questions:**
+  1. What did the offline suite prove, and what did it not?
+  <details><summary>Hint</summary>It proved the logic with fake models and hand-computed numbers. It did not prove real search, real models or real latency.</details>
+  2. Which decision would you reverse first, and why?
+  <details><summary>Hint</summary>Term-overlap relevance, if the live run shows it drops good sources. Say what evidence would change your mind.</details>
+  3. How would you run this for 100 articles a day?
+  <details><summary>Hint</summary>Stateless workers, a queue, one folder per article, rate limits per provider and a cache for search and pages. Not part of v1.</details>
+  4. What is the one thing you would tell the content lead about trust?
+  <details><summary>Hint</summary>Nothing is published without a human read. The agents shorten the work; they do not replace the editor.</details>
+
+---
+
+## Phase 9b: Terminal client and composed server (extra, not written)
+Delivers, as a design only: a terminal client that lists tools, loads prompts and lets a model call them, and a composed server that mounts Nova and Brown behind one endpoint with one end-to-end prompt. Done when: the design rows S24 and S25 in `docs/DESIGN.md` are read and the two stages below are explained. No code exists for either.
+
+Evidence Ledger prompt: ask the tutor to report *Read statically* (the design only), and *Untested* (everything, since no code exists).
+
+### Stage 9b.1: The terminal client (design only)
+
+**Goal:** the learner can describe the client loop: list tools, load a prompt, let the model pick a tool, call it, and repeat until done.
+
+**Files the learner creates or edits:** none. A design note is optional.
+
+**Reference:** none. The MCP tools are in `code/app/servers/nova_server.py:33-36` and `:39-57`, and the prompt is at `:74-83`.
+
+**Concepts to look up:** the MCP client session (`list_tools`, `call_tool`, `get_prompt`), the tool-call loop, function-declaration conversion from MCP tools.
+
+**Concept questions before coding:**
+1. What does the model see that the client does not decide?
+<details><summary>Answer key (tutor only)</summary>The model chooses the next tool from the tool list and the prompt. The client only executes the call and returns the result.</details>
+2. Where does the fail-stop rule live: client or server?
+<details><summary>Answer key (tutor only)</summary>Both: the prompt tells the model to stop on zero successes, and the server raises `ResearchStepFailed` when a step has zero successes. The client must relay the failure, not hide it.</details>
+
+**Pseudocode:**
+1. Connect to the Nova and Brown servers over stdio.
+2. List the tools; convert them to model function declarations.
+3. Load the prompt; send it with the user's message.
+4. While the model asks for a tool, call it and send back the result.
+5. Stop when the model answers without a tool call.
+
+**Learner writes:** a design note: the loop, the stop condition, and the failure relay.
+
+**Review checklist (tutor):** the note names the stop condition, the failure relay, and the place where the user is asked.
+
+**Common mistakes:** a loop with no limit on the number of calls. Add a cap.
+
+**Verify:** the note exists and answers the two concept questions.
+
+**Known reference issues:** no code. Writing it is the Phase 9b build, after the live run.
+
+**Recall questions after the stage:**
+<details><summary>Recall questions (tutor asks, learner answers first)</summary>
+
+1. Who chooses the next tool?
+   Points: the model, from the tool list and the prompt.
+2. What must the client do with a `ResearchStepFailed` error?
+   Points: show it to the user and ask how to continue.
+3. What stops the loop?
+   Points: an answer with no tool call, and a cap on calls.
+</details>
+
+**Done when:** the design note exists and the tutor has reviewed the answers.
+
+### Stage 9b.2: The composed server (design only)
+
+**Goal:** the learner can explain how one endpoint mounts Nova and Brown and adds one end-to-end prompt, without merging their code.
+
+**Files the learner creates or edits:** none. A design note is optional.
+
+**Reference:** none. The in-process flow is `code/app/graph.py:68-91` (`run_blog`), which the composed server would expose through one prompt.
+
+**Concepts to look up:** FastMCP mounting or proxying, tool name prefixes, one prompt that calls tools in order.
+
+**Concept questions before coding:**
+1. Why compose at the protocol level and not merge the code?
+<details><summary>Answer key (tutor only)</summary>Each agent keeps its own dependencies and release cycle. A protocol boundary lets either side change without touching the other.</details>
+2. What does the single end-to-end prompt add over the two prompts?
+<details><summary>Answer key (tutor only)</summary>It fixes the order: research, then write, on the same folder. A client that loads only one prompt cannot run the whole job.</details>
+
+**Pseudocode:**
+1. Create one server; mount the Nova and Brown servers.
+2. Add a prompt that lists the research steps and then the writing steps, on the same folder.
+3. Test the composed tool list and prompt list offline with the same parity approach as Phase 2 and 6.
+
+**Learner writes:** a design note: the mount, the prompt order, and the parity test to add.
+
+**Review checklist (tutor):** the note names the mount, the prompt order, and how the names are kept unique.
+
+**Common mistakes:** merging the two servers' code. The point of composition is to keep them separate.
+
+**Verify:** the note exists and answers the two concept questions.
+
+**Known reference issues:** no code. The in-process `run_blog` covers the same flow offline.
+
+**Recall questions after the stage:**
+<details><summary>Recall questions (tutor asks, learner answers first)</summary>
+
+1. Why not merge the two code bases?
+   Points: separate dependencies, Python versions and release cycles.
+2. What does the composed prompt fix?
+   Points: the order of research and writing on one folder.
+3. Which offline check covers the flow today?
+   Points: `test_article_files.py` and `test_nova_rounds.py` through `run_blog`.
+</details>
+
+**Done when:** the design note exists and the tutor has reviewed the answers.
+
+### Phase 9b end
+
+- **Evidence Ledger prompt:** ask the tutor to report *Read statically* (the design notes), and *Untested* (all of it; no code was written).
+- **Four senior interview questions:**
+  1. What is the difference between a tool and a prompt in MCP?
+  <details><summary>Hint</summary>A tool does something. A prompt is a template the client sends to the model. Nova has both.</details>
+  2. How do you keep tool names unique when servers are mounted together?
+  <details><summary>Hint</summary>A prefix per server, or a naming rule. The client otherwise cannot tell two `research_round` tools apart.</details>
+  3. What is the risk of a loop with no cap?
+  <details><summary>Hint</summary>Cost and latency grow without bound, and a bad tool result can keep the model calling.</details>
+  4. Why keep a design note for something you have not built?
+  <details><summary>Hint</summary>It records the decision before the code, so the build can be checked against it and the gap is visible.</details>
 
 ---

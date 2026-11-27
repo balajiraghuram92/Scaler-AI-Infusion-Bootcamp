@@ -12,13 +12,8 @@ from app.graph.nodes_answer import (
     refuse,
     verify_citations,
 )
-from app.graph.nodes_route import (
-    direct_answer,
-    grade_documents,
-    retrieve,
-    route_question,
-    web_search,
-)
+from app.graph.nodes_route import direct_answer, grade_documents, retrieve, route_question
+from app.graph.nodes_web import web_search
 from app.graph.state import AgentState
 
 

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
+from pathlib import Path
 from typing import TypedDict
 
-from langchain_core.language_models import BaseChatModel
+from langchain_core.runnables import Runnable
 
 from app.config import Settings
 from app.core.schemas import CitationReport, Review, TrustedSource
@@ -20,11 +21,13 @@ class BlogState(TypedDict, total=False):
     brief: str
     rounds_done: int              # Nova loop counter; the graph stops at NOVA_ROUNDS
     queries: list[str]
-    sources: list[TrustedSource]  # deduplicated by URL, ids S1..Sn
-    feedback: str                 # Brown's review issues, used by the next write
+    sources: list[TrustedSource]  # deduplicated by URL, ids S1..Sn, excerpt filled by the scrape step
+    research: str                 # the text of research.md
+    media: list[str]              # Mermaid blocks made before writing
+    feedback: str                 # Brown's review comments, used by the next edit
     draft: str
     review: Review
-    edits: int                    # Brown's edit counter; the graph stops at MAX_EDITS
+    edits: int                    # Brown's edit counter; the graph stops at settings.max_edits
     citations: CitationReport
     status: str
 
@@ -32,9 +35,12 @@ class BlogState(TypedDict, total=False):
 @dataclass
 class Deps:
     search: SearchClient
-    llm: BaseChatModel
+    llm: Runnable                 # writer, reviewer, editor and diagrams
+    planner_llm: Runnable         # Nova's query planner (a stronger model in the live config)
     settings: Settings
-    style_guide: str
+    style_guide: str              # the profiles block, built by app/config.py
+    examples: list[str] = field(default_factory=list)
     tracer: Tracer = field(default_factory=NoopTracer)
-    fetcher: PageFetcher | None = None
+    fetcher: PageFetcher | None = None  # None means the scrape step is skipped
     today: date = field(default_factory=date.today)
+    article_dir: Path | None = None     # where research.md and article_NNN.md are written

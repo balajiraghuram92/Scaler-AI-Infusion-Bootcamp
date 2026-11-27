@@ -44,3 +44,9 @@ def test_invalid_reply_stops_the_loop_with_a_warning_and_keeps_the_lookups_so_fa
     update = ratio_lookups(ratio_state(), llm=scripted(LOOKUP_ROE, "no", "no"))
     assert update["lookups"] == ["roe FY2025 = 0.1167"]
     assert update["warnings"][0].startswith("ratio lookups stopped: ")
+
+
+def test_malformed_year_becomes_an_observation_not_a_crash():
+    bad_year = json.dumps({"action": "get_ratio", "name": "roe", "year": "2025"})
+    update = ratio_lookups(ratio_state(), llm=scripted(bad_year, FINISH_REPLY))
+    assert update["lookups"][0].startswith("error: '2025' is not a fiscal year")

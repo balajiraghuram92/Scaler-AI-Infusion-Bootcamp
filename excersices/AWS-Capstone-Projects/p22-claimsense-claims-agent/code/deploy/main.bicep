@@ -106,7 +106,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
       ]
       scale: {
         minReplicas: 0
-        maxReplicas: 2
+        maxReplicas: 1  // one SQLite file: keep one replica until PostgreSQL (ADR-007)
       }
     }
   }

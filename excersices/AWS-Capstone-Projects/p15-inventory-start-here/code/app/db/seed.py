@@ -27,8 +27,9 @@ class SeedRow(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     supplier: str = Field(min_length=1, max_length=120)
     unit_cost: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
-    reorder_point: int = Field(ge=0)
-    order_quantity: int = Field(gt=0)
+    avg_daily_demand: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
+    lead_time_days: int = Field(ge=0)
+    safety_stock: int = Field(ge=0)
     opening_qty: int = Field(ge=0)
 
 
@@ -47,8 +48,9 @@ def load_seed(session_factory: sessionmaker[Session], rows: list[SeedRow]) -> in
             product.name = row.name
             product.supplier = row.supplier
             product.unit_cost = row.unit_cost
-            product.reorder_point = row.reorder_point
-            product.order_quantity = row.order_quantity
+            product.avg_daily_demand = row.avg_daily_demand
+            product.lead_time_days = row.lead_time_days
+            product.safety_stock = row.safety_stock
             first_movement_id = session.scalar(
                 select(StockMovement.id).where(StockMovement.sku == row.sku).limit(1)
             )

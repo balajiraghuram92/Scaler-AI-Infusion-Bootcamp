@@ -77,5 +77,16 @@ def test_failed_gate_fails_the_verdict_even_when_the_judges_pass(retriever, mode
     passing = aggregate(TriadScores(context_relevance=0.9, groundedness=0.9, answer_relevance=0.9))
     bad = _finish(retriever, model, "Close in 2 days [made-up-policy#9].", [])
     good = _finish(retriever, model, "INSUFFICIENT_EVIDENCE: nothing found.", [])
-    assert verdict(bad, passing) == ("citations",)
+    # "2" is in no retrieved context (there are none), so the figure gate also fails. Both gates are named.
+    assert verdict(bad, passing) == ("citations", "figures")
     assert verdict(good, passing) == ()
+
+
+def test_a_number_in_no_retrieved_context_fails_the_figure_gate(docs, retriever, model):
+    chunks = [_chunk(docs, "trade-surveillance-policy#1")]
+    # The surveillance policy never says 7, so an answer that says "7 business days" has an unsupported figure.
+    result = _finish(retriever, model, "Escalate within 7 business days [trade-surveillance-policy#1].", chunks)
+    assert result.unsupported_figures == ["7"]
+    assert result.citations_valid  # the citation is real; only the figure is unsupported
+    passing = aggregate(TriadScores(context_relevance=0.9, groundedness=0.9, answer_relevance=0.9))
+    assert verdict(result, passing) == ("figures",)

@@ -1,9 +1,12 @@
-"""Supersession. For one check, the newest dated claim with a different value supersedes older claims that disagree with it.
-Superseded claims stay in the record with superseded_by set. A tie on the newest date supersedes nothing;
-the verdict then reports the conflict as unknown. Nothing is silently dropped."""
+"""Supersession and unresolved conflicts. For one check, the newest dated claim is the winner. If a claim with a different
+value is dated within CONFLICT_WINDOW_DAYS of the winner, nothing is superseded: the conflict is unresolved and the verdict
+says so. Otherwise older claims with a different value are superseded by the winner. Superseded claims stay in the record."""
 from collections import defaultdict
+from datetime import timedelta
 
 from app.schemas import Claim
+
+CONFLICT_WINDOW_DAYS = 30
 
 
 def resolve_conflicts(claims: list[Claim]) -> list[Claim]:
@@ -21,17 +24,22 @@ def _supersede(group: list[Claim]) -> list[Claim]:
     if not dated:
         return group
     newest = max(c.published for c in dated)
-    newest_claims = [c for c in dated if c.published == newest]
-    if len({c.value for c in newest_claims}) > 1:
-        return group  # same-day conflict: nobody wins, the verdict reports it
-    winner = newest_claims[0]
+    # the lowest source id wins a tie, so reruns agree whatever order the parallel workers finished in
+    winner = min((c for c in dated if c.published == newest), key=lambda c: c.source_id)
+    close = [
+        c
+        for c in dated
+        if c.value != winner.value and newest - c.published <= timedelta(days=CONFLICT_WINDOW_DAYS)
+    ]
+    if close:
+        return group  # unresolved: nothing is superseded, the verdict reports the conflict
     updated: list[Claim] = []
     for claim in group:
-        is_older_conflict = (
+        older = (
             claim.published is not None
             and claim.freshness != "future"
             and claim.published < newest
             and claim.value != winner.value
         )
-        updated.append(claim.model_copy(update={"superseded_by": winner.source_id}) if is_older_conflict else claim)
+        updated.append(claim.model_copy(update={"superseded_by": winner.source_id}) if older else claim)
     return updated

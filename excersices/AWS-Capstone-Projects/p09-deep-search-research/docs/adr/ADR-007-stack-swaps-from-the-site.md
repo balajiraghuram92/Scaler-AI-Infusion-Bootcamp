@@ -1,0 +1,21 @@
+# ADR-007: Stack swaps from the site's lab (OpenAI SDK and PydanticAI to LangChain on Azure)
+
+- **Status:** Accepted, 27 Nov 2026. Not yet run.
+- **Context:** The site's lab uses the OpenAI SDK (`AsyncOpenAI`, `chat.completions.parse`, `gpt-4o`), PydanticAI `Agent` objects for the lab version, and `httpx` for Financial Datasets and SEC EDGAR. The learner's rules (AGENTS.md) say every LLM call goes through LangChain or LangGraph, the model is Azure Haiku, and the model factory is `get_llm`, which fails fast.
+- **Options:**
+  - (a) Follow the site: OpenAI SDK and PydanticAI.
+  - (b) LangChain `ChatAnthropic` through the Azure endpoint, via `get_llm()`, with structured output as JSON text parsed into Pydantic (ADR-003), and `FakeListChatModel` in tests.
+  - (c) PydanticAI with a LangChain model underneath.
+- **Decision:** (b), with these swaps. Each one is listed so it can be reviewed.
+  - **Model:** `get_llm(temperature=0.0)`, not `gpt-4o` with `temperature=0`. The same temperature-0 rule holds.
+  - **Structured output:** JSON text parsed by `PlanReply.model_validate_json` and `CompanyMetrics`-style models. This is the ADR-003 decision. The OpenAI `parse()` call is replaced by the same parser the offline tests use.
+  - **PydanticAI retries:** replaced by a single parse, with `PlanError` on failure. No retry in v1 (ADR-003 "revisit when").
+  - **Tools:** Financial Datasets and EDGAR are plain REST calls through `httpx`, which AGENTS.md allows for non-LLM services (`app/fin/live.py`). Tavily goes through `langchain-tavily` with `include_domains`, as the site does.
+  - **Reference code not run:** the live clients are reference code. Their field names (`fiscal_year`, `period_end`) and the Tavily `include_domains` argument are assumptions to check on the first live run (`code/README.md`, "Verify on first install").
+  - **Lab version:** PydanticAI is not used. The site's lab says that only the LLM calls change, and the same change is made here through `get_llm`. The dry run with `TestModel` is replaced by `FakeListChatModel`.
+- **Consequences:**
+  - The LangChain stack and the Azure endpoint stay the same as the news track, so one model factory serves both tracks.
+  - Behaviour differs from the site: no PydanticAI retry, and no `gpt-4o` cost table. Section 11 of DESIGN gives the cost estimate for the Azure model instead.
+  - Any reader who compares this code with the site must read this ADR first.
+- **Tests:** `tests/test_llminfo.py` (missing settings), `tests/test_fin_plan.py` (parse, fences, prose, extra keys), `tests/test_fin_live.py` (fail-fast keys).
+- **Revisit when:** the Azure endpoint's structured-output mode is reliable enough to replace the JSON parser, or a live run shows the parser failing on more than 5% of replies.

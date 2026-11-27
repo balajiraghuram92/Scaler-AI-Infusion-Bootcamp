@@ -6,6 +6,9 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
 
+Status = Literal["active", "archived"]
+
+
 class SourceDoc(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -14,6 +17,8 @@ class SourceDoc(BaseModel):
     title: str
     url: str
     markdown: str
+    access: list[str] = Field(default_factory=lambda: ["public"])
+    status: Status = "active"
 
 
 class Chunk(BaseModel):
@@ -27,6 +32,8 @@ class Chunk(BaseModel):
     heading_path: list[str]
     ordinal: int
     text: str
+    access: list[str] = Field(default_factory=lambda: ["public"])
+    status: Status = "active"
 
 
 class Hit(BaseModel):
@@ -48,6 +55,7 @@ class AskRequest(BaseModel):
 
 
 class AnswerResult(BaseModel):
+    trace_id: str
     answer: str
     grounded: bool
     citations: list[Citation]

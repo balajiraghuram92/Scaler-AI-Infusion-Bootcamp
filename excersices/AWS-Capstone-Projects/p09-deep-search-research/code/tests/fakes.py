@@ -6,7 +6,6 @@ from datetime import date
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 
 from app.budget import Budget
-from app.graph.deps import Deps
 from app.schemas import SearchHit
 
 AS_OF = date(2026, 11, 20)
@@ -59,7 +58,9 @@ def make_deps(
     budget: Budget | None = None,
     clock=None,
     fail_on: frozenset[str] = frozenset(),
-) -> tuple[Deps, StubSearchTool]:
+) -> tuple["Deps", StubSearchTool]:
+    from app.graph.deps import Deps  # imported here: planner tests can use make_reply before Phase 2 exists
+
     search = StubSearchTool(hits, fail_on)
     deps = Deps(
         llm=FakeListChatModel(responses=[make_reply(r) for r in replies]),

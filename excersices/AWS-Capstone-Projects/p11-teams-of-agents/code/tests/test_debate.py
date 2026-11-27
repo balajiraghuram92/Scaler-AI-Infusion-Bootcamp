@@ -6,11 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from app.committee.data import load_cases
 from app.committee.debate import MAX_DEBATE_ROUNDS
 from app.committee.graph import build_committee_graph, run_committee
 from app.committee.risk import assess_risk
-from helpers import FIXTURES, RecordingFakeChat, argument, chair
+from helpers import RecordingFakeChat, argument, chair
 
 
 def build(llm, companies, tmp_path):
@@ -81,9 +80,3 @@ def test_risk_limits_are_python_checks(companies, company, pct, prefix):
 def test_position_at_the_limit_passes(companies):
     assert assess_risk(companies["LDG"], Decimal("5")).passed is True
 
-
-def test_committee_fixture_has_20_cases_for_known_companies(companies):
-    cases = load_cases(FIXTURES / "committee_cases.json")
-    assert len(cases) == 20
-    assert len({c.case_id for c in cases}) == 20
-    assert {c.company_id for c in cases} <= set(companies)

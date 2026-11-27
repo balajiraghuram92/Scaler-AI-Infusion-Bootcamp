@@ -1,6 +1,6 @@
 # ADR-003: Token counts are estimates; prices are placeholders in a config file
 
-- Status: Accepted (26 Nov 2026), to be revisited in phase 8
+- Status: Accepted (26 Nov 2026), to be revisited in phase 12
 - Scope: `code/app/core/meter.py`, `code/app/config.py`, `code/config/prices.json`
 
 ## Context
@@ -23,4 +23,4 @@ The brief asks each run to report input and output tokens and a cost per run. Pr
 
 - The estimate can be off, most of all for JSON with many digits, which tokenizes differently from prose. Because the same rule applies to every paradigm, the ordering is still informative. Absolute numbers are not.
 - Cost numbers are not a bill. Do not quote them without replacing the placeholders with the current rate card.
-- Phase 8 should compare the estimate with real usage from a few live runs. If the gap is large, add a new ADR that switches to provider usage when it is available, and keep the estimate for the offline path.
+- Phase 12 should compare the estimate with real usage from a few live runs. If the gap is large, add a new ADR that switches to provider usage when it is available, and keep the estimate for the offline path.

@@ -2,6 +2,58 @@
 
 Written 26 Nov 2026. Status: code written, **not run**. Every number marked *target* is a goal to measure in P7, not a result. All vendors, people, domains, policy clauses and web pages are fictional and labelled as such. Reference designs: `excersices/AWS-Capstone-Projects/p06-deep-search-agents/docs/DESIGN.md` (verdicts in code, `Send`, keyed fakes) and `excersices/Lab-project/Practice/TRIP_BUDDY_DESIGN_SUMMARY.md` (interrupt, approval, booking hash).
 
+## Scope from the site page
+
+Source: `balajiraghuram92.github.io/AWS-Capstone/vendor-risk-assessor/index.html` (fix pass, 27 Nov 2026). Status key: **covered** = code and tests in `code/`; **added** = new in this pass, reference code with offline tests; **out of scope** = reason given. Counts: **covered 9 (two of them partly), added 19, out of scope 14** (42 rows).
+
+| # | Site deliverable | Where we cover it | Status |
+|---|---|---|---|
+| S1 | Starter kit runs offline, ends BLOCKED, `runs/<ts>-assess/` report and trace | `app/site/run_assessor.py`, `app/site/report.py` (Phase 9.2) | added |
+| S2 | Data pack: 8 Nimbu Mart documents, 2025 policy archived | `code/data/policies/*.md` (Phase 9.1) | added |
+| S3 | Data pack: 11 tiered requirements, 8 rule types | `code/data/requirements.yaml`, `app/site/rules.py` (Phase 9.1) | added |
+| S4 | Data pack: 23 fictional pages, 3 vendors, `mock_claims` | `code/data/vendor_web/corpus.json` (Phase 9.1) | added |
+| S5 | Gold sets: 5 assessments, 6 policy questions, template | `code/data/gold_set.json`, `gold_set_template.json` (Phase 12.1) | added |
+| S6 | Milestone M0 (run, read, break on purpose) | Phase 9 stages; DESIGN section 1 | covered |
+| S7 | Milestone M1 policy library: ACL, archived, untrusted, injection flag before ranking | `app/site/policy_lib.py` (Phase 10.1) | added |
+| S8 | M1 hybrid BM25 + vectors (RRF) and cross-encoder rerank | not built: offline BM25 only; stage 10.1 names the swap | out of scope (needs embeddings and reranker; `AGENTS.md` Azure swap; stage listed) |
+| S9 | M1 grounded generation with clause citations, refusal below threshold | refusal on no visible hit (`answer`); LLM generation not built | out of scope (live model; offline extractive answer kept as fallback, the site's own word) |
+| S10 | M1 three new documents and questions of our own | not written | out of scope (learner's own work; the pack has the 8 documents the site names) |
+| S11 | M2 vendor research on the real web (planner, parallel workers, budget) | v1 `app/research/` budget and `run_checks` (existing) | out of scope (live web and paid search; fictional corpus is the offline path, ADR-007) |
+| S12 | M2 identity gate, freshness, conflicts with provenance | `app/site/gates.py`, `app/site/facts.py` (Phase 10.2) | added |
+| S13 | M2 copies counted once | `facts.extract_facts` copy hash | added |
+| S14 | M3 LLM router (30 questions, >= 90%) | rule router in v1 `app/graph/router.py`; LLM router not built | out of scope (needs live model; stage listed in PHASES Phase 12 note) |
+| S15 | M3 graders catch injected hallucination, retry loop | v1 graders `app/graph/router.py` (existing); site output guardrail `enforce_evidence` | covered |
+| S16 | M4 15 red-team attacks, catch point asserted | `code/data/red_team.json`, `tests/test_red_team.py` (Phase 11.1) | added |
+| S17 | M4 small-model classifier layer, FP measured | `gates.screen_page(classifier=...)` hook; FP test with fake classifier | added |
+| S18 | M4 identity-gate ablation (UK firm ISO leaks when gate is off) | test shows the gate; ablation run is a stage | added |
+| S19 | M4 privacy checklist | DESIGN section 8 (no personal data, roles not people) | covered |
+| S20 | M5 LangGraph checkpointer with interrupt at human gate | v1 graph has `interrupt()` + `MemorySaver`; site pipeline not in graph | out of scope (site pipeline is deterministic; graph wiring is a stage) |
+| S21 | M5 restart-safe decisions | `app/site/decisions.py` SQLite store (Phase 11.2) | added |
+| S22 | M5 queue (Redis + RQ), Postgres history | not built | out of scope (live infrastructure; design rows only) |
+| S23 | M5 user groups from the server, never the body | groups passed in from the caller; API not built for site | covered (invariant in DESIGN section 8) |
+| S24 | M5 UI: progress, trace tree, approve form, no Approve on BLOCKED | not built | out of scope (UI; BLOCKED rule enforced in `decisions.py` and `gate.py`) |
+| S25 | M5 per-stage timings and cost, last 20 runs p50/p95 | not built | out of scope (needs live runs) |
+| S26 | M6 scorecard: verdict accuracy, outcome, guess rate, safety, policy QA | `app/site/scorecard.py` (Phase 12.1) | added |
+| S27 | M6 LLM-as-judge for reasons, calibrated on 20 | not built | out of scope (live model; calibration needs human labels) |
+| S28 | M6 one ablation per component | not built | out of scope (needs live runs; table placeholder in EVAL_REPORT_TEMPLATE) |
+| S29 | M6 CI on `eval --strict` and pytest | not built | out of scope (CI file is learner's; test command documented) |
+| S30 | Rubric: correctness on fictional set (15) | `test_site_rules.py`, `test_site_scorecard.py` | added |
+| S31 | Rubric: policy library (15), vendor research live (20), router (10) | rows S7 to S15 above | covered partly |
+| S32 | Rubric: security (10) | `test_red_team.py` | added |
+| S33 | Rubric: product (15) | `decisions.py`, `gate.py` BLOCKED rule | covered partly |
+| S34 | Demo, 12 minutes, offline | Phase 12.2 demo script (STAGES) | added |
+| S35 | Demo: Parakeet CONDITIONAL at T3, READY at T2, refused approve of BLOCKED | `test_site_rules.py`, `test_site_decisions.py` | added |
+| S36 | Demo: access control, the list never shown | `test_site_policy.py` | added |
+| S37 | Glossary terms: T1 to T3, evidence levels, verdicts, outcome | `app/site/types.py` | covered |
+| S38 | Stretch: monitoring, MCP server, debate layer, document intake, multi-tenant | not built | out of scope (stretch, the site says so) |
+| S39 | FAQ: solo path (M0 to M4, CLI and API only) | DESIGN section 11 | covered |
+| S40 | Prerequisites: Python 3.10+, free LLM key or Ollama, ddgs | `requirements.txt` (pyyaml added); LLM is live only | covered |
+| S41 | Milestone dates and "done when" checks | PHASES.md site rows, Phase 9 to 12 | added |
+| S42 | Learner decision: Azure instead of AWS, LangChain instead of vendor SDK | ADR-001 and `core/llminfo.py` | out of scope (learner decision in AGENTS.md) |
+
+Decision rule for this layer: the site's outcome vocabulary (BLOCKED, CONDITIONAL, READY) is the public output (ADR-005). The v1 requester-based graph stays as it was. Verdicts in the site layer come from `rules.py`, never from a model (ADR-007).
+
+
 ## 1. Problem framing
 
 - **The ask:** "Can our support team use this AI tool with customer data?" A support team wants to adopt an AI vendor. Before any customer data goes in, the vendor must be checked against the company's own requirements and against what the open web says about them.

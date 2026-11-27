@@ -17,6 +17,8 @@ class Applicant(BaseModel):
     document_expiry: date
     declared_address: str = Field(min_length=5, max_length=200)
     document_address: str = Field(min_length=5, max_length=200)
+    # Free text from the customer. It is stored for the record but never reaches the LLM prompt (ADR-001, DESIGN section 8).
+    customer_notes: str = Field(default="", max_length=500)
 
 
 class RuleFinding(BaseModel):

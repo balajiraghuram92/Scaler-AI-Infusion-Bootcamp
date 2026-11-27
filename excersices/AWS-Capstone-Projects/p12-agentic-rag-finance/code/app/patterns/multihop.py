@@ -2,15 +2,14 @@
 
 from langchain_core.language_models import BaseChatModel
 
-from app.config import MAX_HOPS
+from app.config import HOP_K, MAX_HOPS
 from app.llm.outputs import QueryList
 from app.llm.prompts import answer_prompt, decompose_prompt
 from app.patterns.common import Run, dedupe, usable_queries
 from app.retrieval.base import Retriever
 from app.schemas import Chunk, Result
 
-PATTERN = "4-multihop"
-HOP_K = 2  # chunks per hop; the final answer sees the union of all hops
+PATTERN = "4-multihop"  # HOP_K (chunks per hop) lives in config.py with the other caps
 
 
 def answer(question: str, retriever: Retriever, model: BaseChatModel) -> Result:

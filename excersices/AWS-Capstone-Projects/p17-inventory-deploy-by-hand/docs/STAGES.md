@@ -4,10 +4,10 @@ How to use: one stage per tutoring turn group. Do the stages in order. Never ski
 
 - Learner folder: `excersices/Capstone-Practice/p17-inventory-deploy-by-hand/`. Mirror the reference layout inside it: `code/deploy/`, `code/deploy/docker/`, `code/tests/`. All "Files" paths are relative to the learner folder.
 - Reference: `excersices/AWS-Capstone-Projects/p17-inventory-deploy-by-hand/code/`. All "Reference" paths and line numbers are relative to that folder. The reference was never run, so it can be wrong. Check the "Known reference issues" line of each stage before the learner runs anything.
-- The app is p15's. Its code is at `excersices/AWS-Capstone-Projects/p15-inventory-start-here/code/` (or the learner's own copy).
+- The app is p15's. Its code is at `excersices/AWS-Capstone-Projects/p15-inventory-start-here/code/` (or the learner's own copy beside this project). Script 01 finds it, or `APP_CODE_DIR` overrides it.
 
-**Cost rule (read before every stage).** Billing starts with the first billable resource: the Container Registry (Basic, a daily fee), the PostgreSQL Flexible Server (B1ms, the largest cost, billed hourly while it exists), Log Analytics (per GB ingested), and Key Vault (per operation, small). Container Apps are near free while scaled to zero. Stages 2.2, 3.3, 4.1, 4.2, 6.1 to 6.3 and 7.2 create or run billable resources. Price check on the day: DESIGN section 11 (`docs/DESIGN.md:157-162`) is an estimate.
-- Every stage ends with `bash code/deploy/99-teardown.sh` when the learner stops working. Stages before 02 have no group yet, so they end with `az group exists --name "$RG_NAME"`, which must print `false`.
+**Cost rule (read before every stage).** Billing starts with the first billable resource: the Container Registry (Basic, a daily fee), the PostgreSQL Flexible Server (B1ms, the largest cost, billed hourly while it exists), Log Analytics (per GB ingested), and Key Vault (per operation, small). Container Apps are near free while scaled to zero, but stage 7.1 keeps one api replica running for the test. Stages 2.2, 3.3, 4.1, 4.2, 5.2, 6.1 to 6.3, 7.1, 7.2, 9.1 to 9.3 and 10.2 create or run billable resources. Stage 10.1 stops PostgreSQL, which saves compute but not storage. Price check on the day: DESIGN section 11 is an estimate.
+- Every stage ends with `bash code/deploy/99-teardown.sh` when the learner stops working. Stages before 02 have no group yet, so they end with `az group exists --name "$RG_NAME"`, which must print `false`. Phases 9 to 11 need the platform up, so end them with teardown only when the learner is done with the whole project.
 - Teardown deletes the group, so the next session starts again at stage 2.1. Key Vault keeps its name for 90 days after the group is deleted. Before re-running 03, either purge the vault (`az keyvault purge --name "$KV_NAME"`) or change `KV_NAME` in `01-env.sh`.
 - Never run 03 twice in one group. Its header says it is not idempotent.
 
@@ -20,7 +20,7 @@ How to use: one stage per tutoring turn group. Do the stages in order. Never ski
 
 <details><summary>Answer key (tutor only)</summary>
 
-1. One place for names (no drift between scripts). Placeholders and blanks stop the run before any billable call (`01-env.sh:29-42`).
+1. One place for names (no drift between scripts). Placeholders and blanks stop the run before any billable call (`01-env.sh:45-58`).
 2. The value stays in Key Vault. The revision stores a reference, and the managed identity reads the value at start. Rotation needs no redeploy (ADR-002, `docs/adr/ADR-002-key-vault-references-not-env-values.md`).
 3. `-e` stops on the first failing command, `-u` stops on an unset variable, `pipefail` makes a pipe fail if any part fails. `-o tsv` gives a plain value with no quotes or JSON, so it can go into a variable.
 4. Deleting the group removes every resource inside it, so nothing is left billing (DESIGN D8).
@@ -29,7 +29,7 @@ How to use: one stage per tutoring turn group. Do the stages in order. Never ski
 
 ## Phase 0: Prerequisites (not scripted)
 
-Delivers: an Azure subscription you can bill-check, Docker running, and a budget alert. Done when: `az account show --query name -o tsv` prints your subscription, `docker info` works, and the budget is listed in Cost Management.
+Delivers: an Azure subscription you can bill-check, Docker running, `psql` installed, and a budget alert. Done when: `az account show --query name -o tsv` prints your subscription, `docker info` works, `command -v psql` prints a path, and the budget is listed in Cost Management.
 
 ### Stage 0.1: Subscription and budget
 
@@ -37,7 +37,7 @@ Delivers: an Azure subscription you can bill-check, Docker running, and a budget
 
 **Files the learner creates or edits:** none in the repo. Notes go in the learner's own notebook (subscription name, budget amount, alert percentages). No keys or passwords.
 
-**Reference:** `code/README.md:9-14` (what you need first), `docs/PHASES.md:7` (phase 0 row), `docs/DESIGN.md:157-162` (cost estimate).
+**Reference:** `code/README.md` "What you need first" (the list), `docs/PHASES.md` (phase 0 row), `docs/DESIGN.md` section 11 (cost estimate), `docs/DESIGN.md` section 0 rows S5, S7 and S8 (the site's accounts and budget).
 
 **Concepts to look up:** `az login`, `az account list`, `az account set --subscription`, `az account show --query name -o tsv`, Cost Management budgets (portal, or `az consumption budget create`; check the flags with `--help`, not verified in this review).
 
@@ -80,9 +80,9 @@ Teardown: nothing is billable yet. Run `az group list --query "[].name" -o tsv` 
 **Known reference issues:** none in code. The reference has no budget script. Cost figures are estimates (DESIGN section 11).
 
 **Recall questions after the stage:**
-1. What does `az account set` change for later commands? Must say: the default subscription for `az` calls.
-2. Why is a budget an alert and not a cap? Must say: spend continues until resources are deleted.
-3. Which Azure unit holds all billable resources here? Must say: the resource group (DESIGN section 3).
+1. What does `az account set` change for later commands?
+2. Why is a budget an alert and not a cap?
+3. Which Azure unit holds all billable resources here?
 
 <details><summary>Answer points (tutor only)</summary>
 
@@ -96,13 +96,13 @@ Teardown: nothing is billable yet. Run `az group list --query "[].name" -o tsv` 
 
 ### Stage 0.2: Tools check
 
-**Goal:** Azure CLI, Docker and `openssl` answer, and the learner knows the machine's CPU architecture.
+**Goal:** Azure CLI, Docker, `openssl` and `psql` answer, and the learner knows the machine's CPU architecture.
 
 **Files the learner creates or edits:** none.
 
-**Reference:** `code/README.md:7-14` (requirements), `code/deploy/05-build-and-push.sh:4` (why `linux/amd64`).
+**Reference:** `code/README.md` "What you need first" (the list), `code/deploy/05-build-and-push.sh:4` (why `linux/amd64`), `code/deploy/07-restart-test.sh:13-16` (the `psql` check).
 
-**Concepts to look up:** `docker info`, `docker info --format '{{.OSType}} {{.Architecture}}'`, `uname -m`, `openssl rand -hex 32`, `az version`.
+**Concepts to look up:** `docker info`, `docker info --format '{{.OSType}} {{.Architecture}}'`, `uname -m`, `openssl rand -hex 32`, `az version`, `command -v psql`, `brew install libpq`.
 
 **Concept questions before coding:**
 1. Why does script 05 pass `--platform linux/amd64`?
@@ -111,52 +111,75 @@ Teardown: nothing is billable yet. Run `az group list --query "[].name" -o tsv` 
 <details><summary>Answer key (tutor only)</summary>
 
 1. Container Apps runs amd64 images. An Apple Silicon machine builds arm64 by default, which fails with `exec format error` in the cloud.
-2. Hex uses only letters and digits, so the password needs no URL escaping in `database-url` (`code/deploy/03-postgres.sh:38`).
+2. Hex uses only letters and digits, so the password needs no URL escaping in `database-url` (`code/deploy/03-postgres.sh:70`).
 
 </details>
 
 **Pseudocode:**
 1. Check the Azure CLI answers (`az version`).
 2. Check Docker is running (`docker info`).
-3. Read the architecture (`uname -m`, and the Docker architecture).
-4. Check `openssl` makes a value (`openssl rand -hex 4`). Do not save the output.
+3. Check `psql` is on the path (`command -v psql`). If not, install it (on macOS, `brew install libpq`, then `brew link --force libpq`).
+4. Read the architecture (`uname -m`, and the Docker architecture).
+5. Check `openssl` makes a value (`openssl rand -hex 4`). Do not save the output.
 
-**Learner writes:** nothing. Notes: the architecture and the three versions.
+**Learner writes:** nothing. Notes: the architecture, the versions, and the `psql` path.
 
 **Review checklist (tutor):**
 1. The learner says `arm64` or `x86_64` from `uname -m`, and knows script 05 forces amd64 anyway.
 2. `docker info` returns server details, not an error.
-3. `openssl` output is not saved anywhere.
-4. The learner can say why scripts need Docker only in stage 5.2.
+3. `command -v psql` prints a path. Script 07 stops without it.
+4. `openssl` output is not saved anywhere.
 
 **Common mistakes:**
 - Docker Desktop installed but not started. `docker info` shows a connection error.
 - WSL without Docker Desktop integration. `docker` is missing inside WSL.
 - Treating the `openssl` test value as a secret to keep. It is a throwaway.
+- `psql` installed by Homebrew but not linked. `command -v psql` prints nothing. Run `brew link --force libpq`.
 
-**Verify:** `docker info --format '{{.OSType}} {{.Architecture}}'` prints `linux` and an architecture. `az version` prints the CLI version. Pass: both answer.
+**Verify:** `docker info --format '{{.OSType}} {{.Architecture}}'` prints `linux` and an architecture. `az version` prints the CLI version. `command -v psql` prints a path. Pass: all three answer.
 Teardown: nothing billable. Run `az group list --query "[].name" -o tsv` and confirm nothing from this project is listed.
 
-**Known reference issues:** none. The reference README has no "Verify on first install" section (`code/README.md` ends at "Review pass"). Treat the Azure CLI flags in these scripts as unverified until the first run.
+**Known reference issues:** none. The reference README has a "Verify on first install" list (`code/README.md`). Treat the Azure CLI flags in these scripts as unverified until the first run.
 
 **Recall questions after the stage:**
-1. Why must the image platform be amd64 on an Apple Silicon machine? Must say: Container Apps runs amd64.
-2. What does Docker's `info` check prove? Must say: the Docker daemon is reachable.
-3. Why is a random value from `openssl` not written to a file? Must say: it would be a secret at rest; it goes to Key Vault only.
+1. Why must the image platform be amd64 on an Apple Silicon machine?
+2. What does Docker's `info` check prove?
+3. Why is a random value from `openssl` not written to a file?
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. The cloud runs amd64, so an arm64 image fails to start.
-2. The daemon is running and reachable from this shell.
-3. Secrets stay out of files. They go to Key Vault in stage 3.2.
+1. Must say: Container Apps runs amd64, so an arm64 image fails to start.
+2. Must say: the Docker daemon is running and reachable from this shell.
+3. Must say: secrets stay out of files; they go to Key Vault in stage 3.2.
 
 </details>
 
-**Done when:** `docker info` and `az version` both answer, and the learner has named the architecture.
+**Done when:** `docker info`, `az version` and `command -v psql` all answer, and the learner has named the architecture.
+
+### Phase 0 end: Evidence Ledger and senior questions
+
+**Evidence Ledger prompt.** Ask the learner to report *Ran & Passed* (the `az account show`, `docker info` and `command -v psql` output), *Read statically* (the notes, with no secrets), and *Untested* (the budget alert, which is checked in the portal and not by a command here).
+
+Four senior interview questions:
+1. Why set a budget before the first billable resource?
+2. How would you show a team that a test subscription is clean?
+3. Which role would you give the person who runs these scripts, and why not Owner?
+4. What would you share with a teammate, and what would you never share?
+
+<details><summary>Answer hints (tutor only)</summary>
+
+1. An alert does not cap spend; the first resource can bill before anyone notices.
+2. The group's absence and the next-day cost view (DESIGN section 11).
+3. Contributor on the group, Key Vault officer only during setup (DESIGN N5).
+4. The names file without values; never keys, passwords or vault contents.
+
+</details>
+
+Critique every answer bluntly after the learner gives it. Name what is missing and what would fail first in production.
 
 ## Phase 1: Names (01-env.sh)
 
-Delivers: one names file with every value set and no secret in it, and a fail-fast check. Done when: the file sources cleanly, no `REPLACE-ME` value is left, and `require_set` prints `ok`.
+Delivers: one names file with every value set, a p15 path that resolves, and a fail-fast check. Done when: the file sources cleanly, no `REPLACE-ME` value is left, `APP_CODE_DIR` ends in `p15-inventory-start-here/code`, and `require_set` prints `ok`.
 
 ### Stage 1.1: Fill the names file
 
@@ -210,15 +233,15 @@ Teardown: nothing created. Run `bash -c 'source code/deploy/01-env.sh && az grou
 **Known reference issues:** none in the values. The `APP_CODE_DIR` path is in the next stage.
 
 **Recall questions after the stage:**
-1. Why does `ACR_NAME` reject hyphens? Must say: registry names allow only letters and digits.
-2. Why do the names live in a file and not in your shell history? Must say: the file is repeatable, and no secret is in it.
-3. What does `PG_VERSION` control and why check it on the day? Must say: the offered PostgreSQL versions differ by region.
+1. Why does `ACR_NAME` reject hyphens?
+2. Why do the names live in a file and not in your shell history?
+3. What does `PG_VERSION` control and why check it on the day?
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. The Azure rule for registry names.
-2. Repeatable and reviewable. Secrets are the thing that must never be in a file.
-3. The PostgreSQL version Azure offers in the chosen region.
+1. Must say: registry names allow only letters and digits.
+2. Must say: the file is repeatable, and no secret is in it.
+3. Must say: the PostgreSQL versions Azure offers differ by region.
 
 </details>
 
@@ -226,39 +249,43 @@ Teardown: nothing created. Run `bash -c 'source code/deploy/01-env.sh && az grou
 
 ### Stage 1.2: require_set and the p15 path
 
-**Goal:** `require_set` exits with status 1 and names the first bad variable, and `APP_CODE_DIR` points at a real p15 `code/` folder from the learner's layout.
+**Goal:** `require_set` exits with status 1 and names the first bad variable, and `APP_CODE_DIR` points at a real p15 `code/` folder, either beside this project or set by the learner.
 
-**Files the learner creates or edits:** `code/deploy/01-env.sh` (the lower part).
+**Files the learner creates or edits:** `code/deploy/01-env.sh` (the lower part: lines 24 to 58 of the reference's shape).
 
-**Reference:** `code/deploy/01-env.sh:24-27` (paths), `code/deploy/01-env.sh:29-42` (`require_set`).
+**Reference:** `code/deploy/01-env.sh:25-26` (`DEPLOY_DIR`, `DOCKER_DIR`), `code/deploy/01-env.sh:28-43` (the `APP_CODE_DIR` search and override), `code/deploy/01-env.sh:45-58` (`require_set`).
 
-**Concepts to look up:** `BASH_SOURCE[0]`, `dirname`, `$( cd ... && pwd )`, indirect expansion `${!name}`, `[[ -z "$v" || "$v" == REPLACE-ME* ]]` (glob match), `exit 1` in a sourced file, `>&2`.
+**Concepts to look up:** `BASH_SOURCE[0]`, `dirname`, `$( cd ... && pwd )`, indirect expansion `${!name}`, `[[ -z "$v" || "$v" == REPLACE-ME* ]]` (glob match), `exit 1` in a sourced file, `>&2`, `${APP_CODE_DIR:-}` (default when unset), `[[ -d "$path" ]]`.
 
 **Concept questions before coding:**
 1. Why does `require_set` loop and report every bad name, not just the first?
 2. What does `exit 1` do if you `source` the file in your interactive shell?
+3. Why does the `APP_CODE_DIR` search try two paths?
 
 <details><summary>Answer key (tutor only)</summary>
 
 1. A single run then shows the full list, so the learner fixes all of them at once.
 2. It closes the shell itself. That is why the checks run with `bash -c '...'`.
+3. The learner's `Capstone-Practice` copy is one level up from the deploy folder's parent, and the reference copy sits in `AWS-Capstone-Projects`. Either layout must work.
 
 </details>
 
 **Pseudocode:**
 1. Compute `DEPLOY_DIR` from `BASH_SOURCE[0]`, so the scripts work from any folder.
 2. Compute `DOCKER_DIR` from `DEPLOY_DIR`.
-3. Compute `APP_CODE_DIR` for the p15 `code/` folder. Verify the folder exists after the `cd`.
-4. Write `require_set()` with a loop over all 16 names. For each name, read the value with `${!name}`.
-5. If the value is empty or starts with `REPLACE-ME`, print a message naming the variable (never its value) to stderr, and set a flag.
-6. After the loop, `exit 1` if the flag is set.
+3. If `APP_CODE_DIR` is empty, loop over two candidate paths built from `DEPLOY_DIR` with `../`. Take the first that is a directory.
+4. Resolve the chosen path to an absolute path with `cd` and `pwd`. Export `APP_CODE_DIR`, even when it is empty.
+5. Write `require_set()` with a loop over all 16 names. For each name, read the value with `${!name}`.
+6. If the value is empty or starts with `REPLACE-ME`, print a message naming the variable (never its value) to stderr, and set a flag.
+7. After the loop, `exit 1` if the flag is set.
 
 **Learner writes:**
-- The three path lines.
+- The two path lines.
+- The `APP_CODE_DIR` block: the `if`, the `for` over two candidates, the `break`, and the export.
 - `require_set()` with the name loop and the flag.
 
 **Review checklist (tutor):**
-1. The loop lists all 16 names, the same set as the exports (compare `01-env.sh:31-32`).
+1. The loop lists all 16 names, the same set as the exports (compare `01-env.sh:47-48` with `01-env.sh:7-22`).
 2. The placeholder test catches both empty and `REPLACE-ME*`.
 3. The error message names the variable and never prints its value.
 4. `APP_CODE_DIR` resolves: `ls "$APP_CODE_DIR/app"` shows `api.py`, `db`, `agent`, `core`, `ui.py`.
@@ -267,31 +294,54 @@ Teardown: nothing created. Run `bash -c 'source code/deploy/01-env.sh && az grou
 **Common mistakes:**
 - The loop list drifts from the exports. A missing name passes silently. Compare the two lists.
 - `[ "$v" == REPLACE-ME ]` matches only the exact text. The reference uses a glob in `[[ ]]`.
-- The p15 path is relative to the reference layout. From the learner folder, `../../../` points at `excersices/`, so `p15-inventory-start-here` is missing. The `export` inside `$( )` hides the failure, so the path is empty until `docker build` fails. Fix it by setting `APP_CODE_DIR` to the learner's own p15 copy, or by resolving from the repo root.
+- The second candidate path has one `../` more than the first. Count the levels from `DEPLOY_DIR` (`code/deploy`) out to `excersices/`.
+- A `$( )` that fails inside `export` does not stop the script. The reference avoids this by exporting after the `if`.
 
 **Verify:**
 - `bash -c 'source code/deploy/01-env.sh && require_set && echo ok'` prints `ok` when everything is filled.
 - With one placeholder left, the same command prints `ERROR: <NAME> is still a placeholder` and `echo $?` gives `1`.
-- `bash -c 'source code/deploy/01-env.sh && ls "$APP_CODE_DIR/app"'` lists the p15 app.
+- `bash -c 'source code/deploy/01-env.sh && echo "$APP_CODE_DIR" && ls "$APP_CODE_DIR/app"'` prints a path ending in `p15-inventory-start-here/code`, then lists the p15 app.
+- To test the override, `APP_CODE_DIR=/some/other/code bash -c 'source code/deploy/01-env.sh && echo "$APP_CODE_DIR"'` prints the value you set.
 Teardown: nothing created. Use `az group exists` as in stage 1.1.
 
 **Known reference issues:**
-- `code/deploy/01-env.sh:27` builds `APP_CODE_DIR` from the reference layout. It fails silently from `excersices/Capstone-Practice/`. Set the path for the learner's layout (see the common mistakes).
+- Fixed in the 27 Nov fix pass: the old path (`../../../p15-inventory-start-here/code` only) worked from the reference folder but not from `Capstone-Practice`, and failed silently inside `$( )`. The new lines search both layouts and print nothing on failure. Script 05 then stops with a clear message.
 
 **Recall questions after the stage:**
-1. Why use `${!name}` in the loop? Must say: indirect expansion reads the variable named by `name`.
-2. Why does the check run in `bash -c` and not in your shell? Must say: `exit` would close the shell.
-3. Why does a failed `$( )` in an `export` not stop `set -e`? Must say: the exit status comes from `export`, which succeeds.
+1. Why use `${!name}` in the loop?
+2. Why does the check run in `bash -c` and not in your shell?
+3. Why does `export VAR="$(cmd)"` not stop `set -e` when `cmd` fails?
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. It reads the variable whose name is in `name`.
-2. The exit ends the shell that sourced the file.
-3. `export VAR="$(cmd)"` returns the status of `export`, so `set -e` does not catch the failed `cmd`.
+1. Must say: indirect expansion reads the variable named by `name`.
+2. Must say: the `exit` would close the shell that sourced the file.
+3. Must say: the exit status comes from `export`, which succeeds, so `set -e` does not catch the failed command.
 
 </details>
 
-**Done when:** both verify commands behave as described, and `ls "$APP_CODE_DIR/app"` shows the app.
+**Done when:** both verify commands behave as described, `APP_CODE_DIR` shows the p15 folder, and `ls "$APP_CODE_DIR/app"` shows the app.
+
+### Phase 1 end: Evidence Ledger and senior questions
+
+**Evidence Ledger prompt.** Ask the learner to report *Ran & Passed* (the `require_set` ok run, the placeholder failure with its exit code, and the `APP_CODE_DIR` path), *Read statically* (the names list against the exports), and *Untested* (the `APP_CODE_DIR` override on a different machine layout).
+
+Four senior interview questions:
+1. Why put names in one file?
+2. Why fail before touching Azure?
+3. Where should a secret be typed, and why not in this file?
+4. How would you check name availability for a team with many engineers?
+
+<details><summary>Answer hints (tutor only)</summary>
+
+1. One source, repeatable (DESIGN N4).
+2. A half-created environment still bills.
+3. Key Vault, ADR-002.
+4. Check before create; a naming convention with an owner prefix.
+
+</details>
+
+Critique every answer bluntly after the learner gives it. Name what is missing and what would fail first in production.
 
 ## Phase 2: Resource group and registry (02-resource-group-and-registry.sh)
 
@@ -349,15 +399,15 @@ Teardown: the group is free by itself. End the stage with `bash code/deploy/99-t
 **Known reference issues:** none for this stage. DESIGN section 9 says 02 is safe to re-run. That is not verified.
 
 **Recall questions after the stage:**
-1. Why register providers at all? Must say: a new subscription lacks them, so creation fails.
-2. What is the resource group's job here? Must say: the boundary for cost and cleanup.
-3. What does `source` do to the names? Must say: it loads them into the current script.
+1. Why register providers at all?
+2. What is the resource group's job here?
+3. What does `source` do to the names?
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. Creation of the services fails until the provider is registered.
-2. One delete removes everything inside it.
-3. It runs the file in the current shell, so the `export` lines take effect.
+1. Must say: a new subscription lacks them, so creation of the services fails until they are registered.
+2. Must say: one delete removes everything inside it, which is the boundary for cost and cleanup.
+3. Must say: it runs the file in the current shell, so the `export` lines take effect.
 
 </details>
 
@@ -390,7 +440,7 @@ Teardown: the group is free by itself. End the stage with `bash code/deploy/99-t
 3. Print the login server with `az acr show --query loginServer -o tsv`.
 
 **Learner writes:**
-- The `az acr create` command with its four flags (`--name`, `--resource-group`, `--location`, `--sku`, `--admin-enabled`).
+- The `az acr create` command with its flags (`--name`, `--resource-group`, `--location`, `--sku`, `--admin-enabled`).
 - The echo line with the login server.
 
 **Review checklist (tutor):**
@@ -410,23 +460,44 @@ Teardown: the registry bills daily. End with `bash code/deploy/99-teardown.sh`.
 **Known reference issues:** none in code. The admin-user setting is intentional (D4).
 
 **Recall questions after the stage:**
-1. Why is `adminUserEnabled` false? Must say: no second long-lived secret.
-2. What is the registry login server used for? Must say: the image name prefix in 05 and 06.
-3. What does Basic give up? Must say: private endpoints and geo-replication.
+1. Why is `adminUserEnabled` false?
+2. What is the registry login server used for?
+3. What does Basic give up?
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. Pulls use the identity, so no admin password exists.
-2. It is the host part of every image reference.
-3. Premium features such as private endpoints.
+1. Must say: no second long-lived secret; pulls use the identity.
+2. Must say: it is the host part of every image reference, used in 05 and 06.
+3. Must say: Premium features such as private endpoints and geo-replication.
 
 </details>
 
 **Done when:** both checks print the expected values, and the learner ended with teardown.
 
+### Phase 2 end: Evidence Ledger and senior questions
+
+**Evidence Ledger prompt.** Ask the learner to report *Ran & Passed* (the verify commands run, with output), *Read statically* (lines reviewed, not run), and *Untested* (anything still unrun, for example the region's quota).
+
+Four senior interview questions:
+1. Why is the resource group the cost boundary?
+2. Why disable the registry admin user?
+3. When would you choose Premium for the registry?
+4. What is the risk of a single shared subscription for a team?
+
+<details><summary>Answer hints (tutor only)</summary>
+
+1. One delete removes every child resource.
+2. No second long-lived secret (D4).
+3. Private endpoints and geo-replication.
+4. Blast radius and mixed billing.
+
+</details>
+
+Critique every answer bluntly after the learner gives it. Name what is missing and what would fail first in production.
+
 ## Phase 3: Key Vault and PostgreSQL (03-postgres.sh)
 
-Delivers: a Key Vault with RBAC, four secrets, a PostgreSQL server and database, and the `database-url` secret. Done when: the vault lists four names and the server state is `Ready`.
+Delivers: a Key Vault with RBAC, four secrets written without putting any value on the command line, a PostgreSQL server and database, and the `database-url` secret. Done when: the vault lists four names and the server state is `Ready`.
 
 ### Stage 3.1: Key Vault and the officer role
 
@@ -481,15 +552,15 @@ Teardown: vault costs are per operation and small. End with `bash code/deploy/99
 **Known reference issues:** the script is not idempotent (its header, `03-postgres.sh:5`). It has no check for an existing vault.
 
 **Recall questions after the stage:**
-1. What does `:?` do? Must say: it fails with a message when the variable is unset or empty.
-2. Why RBAC and not access policies? Must say: one authorization model, with roles scoped to the resource.
-3. Why is the officer role temporary? Must say: it is wider than the apps need.
+1. What does `:?` do?
+2. Why RBAC and not access policies?
+3. Why is the officer role temporary?
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. Stops the script early, before billing starts.
-2. One model for vault, registry and other resources.
-3. Writing secrets needs it; the apps do not.
+1. Must say: it fails with a message when the variable is unset or empty, before any billable call.
+2. Must say: one authorization model for vault, registry and other resources, with roles scoped to the resource.
+3. Must say: writing secrets needs it; the apps only read them, so it is wider than they need.
 
 </details>
 
@@ -497,94 +568,101 @@ Teardown: vault costs are per operation and small. End with `bash code/deploy/99
 
 ### Stage 3.2: kv_set and the three generated secrets
 
-**Goal:** `azure-api-key`, `inventory-api-key` and `pg-admin-password` exist in the vault. No value is printed.
+**Goal:** `azure-api-key`, `inventory-api-key` and `pg-admin-password` exist in the vault. No value is printed, and no value is on the command line.
 
 **Files the learner creates or edits:** `code/deploy/03-postgres.sh` (the retry helper and three calls).
 
-**Reference:** `code/deploy/03-postgres.sh:22-34` (`kv_set`), `code/deploy/03-postgres.sh:36-38` (the three calls).
+**Reference:** `code/deploy/03-postgres.sh:22-43` (`kv_set`: the temporary file on lines 26-29, the retry loop on 30-37, the cleanup and error on 38-42), `code/deploy/03-postgres.sh:45-47` (the three calls).
 
-**Concepts to look up:** function syntax, `local`, `for attempt in 1 2 3 4 5 6`, `az keyvault secret set --vault-name --name --value --output none`, `openssl rand -hex 32`, `openssl rand -hex 24`, `return 1`.
+**Concepts to look up:** function syntax, `local`, `mktemp`, `chmod 600`, `printf '%s'`, `rm -f`, `az keyvault secret set --vault-name --name --file --output none`, `openssl rand -hex 32`, `openssl rand -hex 24`, `return $status`.
 
 **Concept questions before coding:**
 1. Why does `kv_set` retry? (Role assignments take a minute or two.)
-2. Why hex for the password?
+2. Why does the value go through a file and not through `--value`?
+3. Why hex for the password?
 
 <details><summary>Answer key (tutor only)</summary>
 
 1. The officer role from stage 3.1 is not yet effective. Writes fail for a short time (DESIGN section 9).
-2. Hex has no characters that need escaping in a URL (`03-postgres.sh:38`).
+2. `--value` puts the secret in the process list, where other users on the machine can read it for the seconds the command runs. `--file` keeps it out of that list (ADR-002).
+3. Hex has no characters that need escaping in a URL (`03-postgres.sh:47`).
 
 </details>
 
 **Pseudocode:**
-1. Define `kv_set` with two parameters, the secret name and the value. Store them in `local` variables.
-2. Loop six attempts. Call `az keyvault secret set` for the name and value. On success, `return 0`.
-3. On failure, print an attempt message to stderr and `sleep 20`. After six failures, print an error and `return 1`.
-4. Call `kv_set` for `azure-api-key` with `$AZURE_API_KEY`.
-5. Call `kv_set` for `inventory-api-key` with `openssl rand -hex 32`, and for `pg-admin-password` with `openssl rand -hex 24`.
+1. Define `kv_set` with two parameters, the secret name and the value. Store them, and a `status` set to 1, in `local` variables.
+2. Make a temporary file with `mktemp`. Set its mode to 600 and write the value into it with `printf '%s'`.
+3. Loop six attempts. Call `az keyvault secret set` with `--file` pointing at the temporary file. On success, set `status` to 0 and break.
+4. On failure, print an attempt message to stderr and `sleep 20`.
+5. After the loop, remove the temporary file. If `status` is still 1, print an error that names the secret and not the value. Return `status`.
+6. Call `kv_set` for `azure-api-key` with `$AZURE_API_KEY`, and for `inventory-api-key` and `pg-admin-password` with `openssl rand`.
 
 **Learner writes:**
-- The `kv_set` function (six attempts, 20 seconds apart).
+- The `kv_set` function (temporary file, six attempts, 20 seconds apart, cleanup, return status).
 - Three `kv_set` calls with the exact secret names.
 
 **Review checklist (tutor):**
-1. Six attempts and a 20-second sleep (`03:25-30`).
-2. The three secret names match exactly: `azure-api-key`, `inventory-api-key`, `pg-admin-password`.
-3. No `echo` or `printf` prints a value.
-4. The learner has decided on `2>/dev/null` (see known issues). Ask why it is there.
-5. `local` is used for the function's variables.
+1. The value is written to the file, and the file is passed with `--file`. There is no `--value` in the script.
+2. Six attempts and a 20-second sleep (`03:30-36`).
+3. The three secret names match exactly: `azure-api-key`, `inventory-api-key`, `pg-admin-password`.
+4. No `echo` or `printf` prints a value to the screen. The `printf` writes only to the temporary file.
+5. The temporary file is removed on every path after the loop, and `status` decides the return value.
+6. There is no `2>/dev/null` on the `az` call. The Key Vault message must be visible.
 
 **Common mistakes:**
-- A secret name typo. Stage 6.2 then fails with a Key Vault reference error. Compare with `06:31-32`.
+- A secret name typo. Stage 6.2 then fails with a Key Vault reference error. Compare with `06:33-35`.
 - Printing `$value` in an error message.
-- `2>/dev/null` hides the real reason for a failed write. The error shown is only the retry message.
+- Going back to `--value` because it looks simpler. It puts the secret on the command line (point at `03:31`).
+- Adding `2>/dev/null` to quiet the retries. It hides the real reason for a failed write (point at `03:31`).
 
-**Verify:** `az keyvault secret list --vault-name "$KV_NAME" --query "[].name" -o tsv` lists `azure-api-key`, `inventory-api-key` and `pg-admin-password`. Do not run `secret show` where logs are shared.
+**Verify:** `az keyvault secret list --vault-name "$KV_NAME" --query "[].name" -o tsv` lists `azure-api-key`, `inventory-api-key` and `pg-admin-password`. Do not run `secret show` where logs are shared. A failed attempt shows the Key Vault message on screen before the retry line.
 Teardown: end with `bash code/deploy/99-teardown.sh`.
 
 **Known reference issues:**
-- `03-postgres.sh:26` sends stderr to `/dev/null`, so the real Key Vault error is never shown. Ask the learner to decide whether to show the last error.
-- ADR-002 (Consequences): `az keyvault secret set --value` puts the value on the command line, visible in the process list on a shared machine.
+- Fixed in the 27 Nov fix pass: the old `kv_set` used `--value` and `2>/dev/null`. The current version uses `--file` and shows errors.
+- The residual that remains is in stage 3.3 (the `--admin-password` flag on the server create).
 
 **Recall questions after the stage:**
-1. Why retry the write? Must say: the role takes a minute or two to apply.
-2. What is the cost of `2>/dev/null`? Must say: a real error is hidden.
-3. Where do the generated values go? Must say: only into Key Vault, never printed.
+1. Why retry the write?
+2. What is the cost of hiding stderr?
+3. Where do the generated values go?
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. Eventual consistency of role assignments.
-2. The learner cannot tell a permission error from a bad name.
-3. Key Vault only.
+1. Must say: the role takes a minute or two to apply, so early writes are refused.
+2. Must say: the learner cannot tell a permission error from a bad name.
+3. Must say: only into Key Vault, never printed and never on the command line.
 
 </details>
 
-**Done when:** the vault lists three names and no value appeared in the output.
+**Done when:** the vault lists three names, no value appeared in the output, and `grep -n -- "--value" code/deploy/03-postgres.sh` prints nothing.
 
 ### Stage 3.3: PostgreSQL server, firewall and database-url
 
 **Goal:** a PostgreSQL Flexible Server exists in state `Ready`, with a firewall rule for your IP and one for Azure services, a database named `$PG_DB`, and the `database-url` secret. This stage starts the largest charge in the project.
 
-**Files the learner creates or edits:** `code/deploy/03-postgres.sh` (lines 40 to 62 of the reference's shape).
+**Files the learner creates or edits:** `code/deploy/03-postgres.sh` (lines 49 to 75 of the reference's shape).
 
-**Reference:** `code/deploy/03-postgres.sh:40-46` (server), `code/deploy/03-postgres.sh:48-50` (firewall), `code/deploy/03-postgres.sh:52-58` (database and URL), `code/deploy/03-postgres.sh:60-62` (output).
+**Reference:** `code/deploy/03-postgres.sh:50` (read the password), `:51-57` (the residual comment and the server create), `:59-62` (firewall), `:64-71` (database, FQDN, `database-url`, unset), `:73-75` (output).
 
 **Concepts to look up:** `az postgres flexible-server create --tier Burstable --sku-name Standard_B1ms --storage-size 32 --public-access --admin-user --admin-password --version --yes`, `az postgres flexible-server firewall-rule create --start-ip-address --end-ip-address`, `az postgres flexible-server db create`, `az postgres flexible-server show --query fullyQualifiedDomainName -o tsv`, the URL form `postgresql+psycopg://user:password@host:5432/db?sslmode=require`, `unset`.
 
 **Concept questions before coding:**
 1. What does the firewall rule from `0.0.0.0` to `0.0.0.0` allow?
 2. Why does the URL go straight to Key Vault and not to a variable you print?
+3. Which flag in this stage still puts the password on the command line, and why is it not fixed?
 
 <details><summary>Answer key (tutor only)</summary>
 
 1. It admits every Azure service. Any tenant's service can reach the port and try the password. This is the known weakness (DESIGN section 8, section 12 item 2).
-2. The URL contains the password. Writing it to Key Vault directly keeps it out of output and logs.
+2. The URL contains the password. Writing it to Key Vault through `kv_set` keeps it out of output, out of logs and out of the command line.
+3. `--admin-password` on `az postgres flexible-server create` (line 55). The Azure CLI has no file or stdin option for it. It is the residual in ADR-002 and DESIGN section 12 item 7.
 
 </details>
 
 **Pseudocode:**
 1. Read `pg-admin-password` from Key Vault into `PG_PASSWORD` with `--query value -o tsv`.
-2. Create the server with `$PG_SERVER`, `$PG_ADMIN`, `$PG_VERSION`, Burstable B1ms, 32 GB, and `--public-access "$MY_PUBLIC_IP"`, with `--yes`.
+2. Create the server with `$PG_SERVER`, `$PG_ADMIN`, `$PG_VERSION`, Burstable B1ms, 32 GB, and `--public-access "$MY_PUBLIC_IP"`, with `--yes`. Add the comment that names the residual.
 3. Create the firewall rule `allow-azure-services` with the range `0.0.0.0` to `0.0.0.0`.
 4. Create the database `$PG_DB`.
 5. Read the server's FQDN. Build the URL with `sslmode=require` and call `kv_set database-url`.
@@ -592,7 +670,7 @@ Teardown: end with `bash code/deploy/99-teardown.sh`.
 
 **Learner writes:**
 - The `PG_PASSWORD` read.
-- The server create with all its flags.
+- The server create with all its flags, and the residual comment above it.
 - The Azure-services firewall rule.
 - The database create.
 - `PG_FQDN`, the `database-url` call, `unset`.
@@ -603,36 +681,59 @@ Teardown: end with `bash code/deploy/99-teardown.sh`.
 2. The URL includes `?sslmode=require`.
 3. `database-url` is written through `kv_set`, never echoed.
 4. `unset PG_PASSWORD` is present.
-5. The line matches the test in `tests/test_scripts.py:41`: no literal `password=` assignment.
-6. The learner has read the comment at `03-postgres.sh:48`. It cites "DESIGN D10", which does not exist (see known issues).
+5. The line matches the test in `tests/test_scripts.py:42-50`: no literal `password=` assignment. The only `--admin-password` is the one on the server create (`tests/test_scripts.py:53-62`).
+6. The comment for the firewall rule says "DESIGN section 12, open question 2", not "DESIGN D10" (the old comment that pointed at a decision that does not exist).
 
 **Common mistakes:**
-- The region has no B1ms offer. Point the learner to `az postgres flexible-server list-skus --location <region>` (`docs/PHASES.md:27`).
+- The region has no B1ms offer. Point the learner to `az postgres flexible-server list-skus --location <region>` (phase 0 concepts in `docs/PHASES.md`).
 - The URL without `sslmode=require`. The app's TLS requirement fails.
 - The IP changed since 03. Stage 7.2 fails with the firewall message.
+- Writing `--admin-password` anywhere else, for example in `07`. The test at `tests/test_scripts.py:53-62` fails.
 
 **Verify:** `az postgres flexible-server show --resource-group "$RG_NAME" --name "$PG_SERVER" --query state -o tsv` prints `Ready`. `az keyvault secret list --vault-name "$KV_NAME" --query "[].name" -o tsv` lists four names.
 Teardown: this stage bills while the server exists. End with `bash code/deploy/99-teardown.sh`.
 
 **Known reference issues:**
-- `03-postgres.sh:48` says "See DESIGN D10". p17's DESIGN has decisions D1 to D8 only. The item meant is DESIGN section 12 item 2, or p15 D10 (open question 2).
-- The app connects as the PostgreSQL admin login (`03-postgres.sh:57`, DESIGN section 8 review, open item 5, p15 open items table).
-- Secret values are argv-visible through `kv_set` (ADR-002).
+- Fixed: the comment on the firewall rule cited "DESIGN D10", which does not exist. It now cites DESIGN section 12 item 2.
+- Fixed: `database-url` used to be passed to `az keyvault secret set --value`, which put the password on the command line. It now goes through `kv_set` and a file.
+- Residual (not fixed, by design of the Azure CLI): `--admin-password` on the server create. See ADR-002.
+- The app connects as the PostgreSQL admin login (`03-postgres.sh:70`, DESIGN section 12 item 5).
 
 **Recall questions after the stage:**
-1. What does `sslmode=require` protect? Must say: the connection is encrypted in transit.
-2. Why does the app use the admin login here? Must say: the reference's shortcut, flagged as open item 5.
-3. Why is the Azure-services rule a risk? Must say: any Azure tenant's service can reach the server.
+1. What does `sslmode=require` protect?
+2. Why does the app use the admin login here?
+3. Why is the Azure-services rule a risk?
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. Encryption in transit between the app and the server.
-2. Simplicity. A least-privilege role is the next step.
-3. It widens the reachable surface beyond your own network.
+1. Must say: the connection is encrypted in transit between the app and the server.
+2. Must say: simplicity. It is the reference's shortcut, flagged as open question 5. A least-privilege role is the next step.
+3. Must say: any Azure tenant's service can reach the server, which widens the surface beyond your own network.
 
 </details>
 
-**Done when:** the server is `Ready`, the vault lists four names, and the learner ended with teardown.
+**Done when:** the server is `Ready`, the vault lists four names, the learner can name the residual flag, and the learner ended with teardown.
+
+### Phase 3 end: Evidence Ledger and senior questions
+
+**Evidence Ledger prompt.** Ask the learner to report *Ran & Passed* (verify commands run, with output), *Read statically* (for example the `kv_set` change and the `tests/test_scripts.py` checks, read but not run), and *Untested* (the role re-run in 6.1, the Azure-services firewall, the residual flag).
+
+Four senior interview questions:
+1. Why RBAC on the vault, and not access policies?
+2. What is the risk of the Azure-services firewall rule, and what is the next step?
+3. Why is the app's admin login a problem, and what does the fix look like?
+4. Script 03 is not idempotent. How would you make it safe to re-run?
+
+<details><summary>Answer hints (tutor only)</summary>
+
+1. One authorization model across resources.
+2. Any tenant's service can reach the port; next step is a private endpoint (DESIGN section 12 item 2, phase 12).
+3. Least privilege (open item 5). A role with only the tables the app uses, and its own secret.
+4. Check for existing names before create, and skip the create when the resource exists.
+
+</details>
+
+Critique every answer bluntly after the learner gives it. Name what is missing and what would fail first in production.
 
 ## Phase 4: Container Apps environment (04-container-apps-env.sh)
 
@@ -689,15 +790,15 @@ Teardown: Log Analytics bills per GB ingested, which is small here. End with `ba
 **Known reference issues:** none.
 
 **Recall questions after the stage:**
-1. What does retention control? Must say: how long the logs are kept, and so what they cost.
-2. Why is the key in a variable? Must say: no secret at rest.
-3. What is the workspace for? Must say: container logs (`az containerapp logs show` reads them).
+1. What does retention control?
+2. Why is the key in a variable?
+3. What is the workspace for?
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. The retention period, and the storage cost of the logs.
-2. Keeps the secret out of files.
-3. Container logs for the apps in this environment.
+1. Must say: how long the logs are kept, and so what they cost to store.
+2. Must say: no secret at rest.
+3. Must say: container logs for the apps in this environment (`az containerapp logs show` reads them).
 
 </details>
 
@@ -719,7 +820,7 @@ Teardown: Log Analytics bills per GB ingested, which is small here. End with `ba
 
 <details><summary>Answer key (tutor only)</summary>
 
-1. The shared host for the apps: networking, logs and scale. Apps are created inside it in stage 6.2.
+1. The shared host for the apps: networking, logs and scale. Apps are created inside it in stage 6.2, and the api's internal address is only reachable from inside it.
 2. It removes the key from the shell's memory after its last use.
 
 </details>
@@ -752,19 +853,40 @@ Teardown: the environment is cheap when idle. End with `bash code/deploy/99-tear
 **Known reference issues:** none.
 
 **Recall questions after the stage:**
-1. What does Consumption mean for cost? Must say: pay per use, with scale to zero.
-2. Why is the customer ID needed, not the resource ID? Must say: the CLI flag expects the customer ID.
-3. What does `unset` do? Must say: removes the variable from the shell.
+1. What does Consumption mean for cost?
+2. Why is the customer ID needed, not the resource ID?
+3. What does `unset` do?
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. Idle cost is near zero, and the apps can scale to zero.
-2. The flag's contract.
-3. Removes the secret from the environment of the shell.
+1. Must say: pay per use, with scale to zero, so idle cost is near zero.
+2. Must say: the flag's contract expects the customer ID.
+3. Must say: it removes the variable from the shell, so the key is no longer in memory.
 
 </details>
 
 **Done when:** `provisioningState` is `Succeeded` and the learner ended with teardown.
+
+### Phase 4 end: Evidence Ledger and senior questions
+
+**Evidence Ledger prompt.** Ask the learner to report *Ran & Passed* (the verify commands run), *Read statically* (the workspace and environment lines reviewed), and *Untested* (the environment's log flow, which is seen first in phase 6).
+
+Four senior interview questions:
+1. What does the environment give the apps?
+2. Consumption or dedicated: what changes?
+3. How long should logs be kept?
+4. How would you rotate the workspace key?
+
+<details><summary>Answer hints (tutor only)</summary>
+
+1. Shared networking, logs and scale, and the private address of the api.
+2. Cost model and scale to zero.
+3. Debugging window against ingestion cost.
+4. Regenerate the key, then update the environment. The shared key is used only at create time here.
+
+</details>
+
+Critique every answer bluntly after the learner gives it. Name what is missing and what would fail first in production.
 
 ## Phase 5: Build and push (05-build-and-push.sh)
 
@@ -776,7 +898,7 @@ Delivers: two Dockerfiles, and both images in the registry. Done when: `az acr r
 
 **Files the learner creates or edits:** `code/deploy/docker/Dockerfile.api`, `code/deploy/docker/Dockerfile.web`.
 
-**Reference:** `code/deploy/docker/Dockerfile.api:1-20` (`FROM` line 2, `requirements.txt` lines 10-11, `COPY app/` line 13, user lines 15-17, `EXPOSE` line 19, `CMD` line 20). `code/deploy/docker/Dockerfile.web:1-20` (`requirements-ui.txt` lines 11-12, comment line 10, `COPY app/` line 14, user lines 16-17, `EXPOSE` line 19, `CMD` line 20). The build context's ignore file is p15's `code/.dockerignore:1-9`.
+**Reference:** `code/deploy/docker/Dockerfile.api:1-20` (`FROM` line 2, `requirements.txt` lines 10-11, `COPY app/` line 13, user lines 15-17, `EXPOSE` line 19, `CMD` line 20). `code/deploy/docker/Dockerfile.web:1-20` (`requirements-ui.txt` lines 11-12, comment line 10, `COPY app/` line 14, user lines 16-17, `EXPOSE` line 19, `CMD` line 20). The build context's ignore file is p15's `code/.dockerignore`.
 
 **Concepts to look up:** `FROM python:3.12-slim`, `ENV`, `WORKDIR`, `COPY`, `RUN pip install -r`, `useradd --system --uid 10001`, `USER`, `EXPOSE`, exec-form `CMD`, `uvicorn app.api:create_app --factory`, `python -m app.ui`, Docker layer caching.
 
@@ -787,7 +909,7 @@ Delivers: two Dockerfiles, and both images in the registry. Done when: `az acr r
 <details><summary>Answer key (tutor only)</summary>
 
 1. Docker caches layers. The dependency layer stays cached while only app code changes.
-2. The UI calls the API over HTTP and never imports database code (`p15 requirements-ui.txt:1`).
+2. The UI calls the API over HTTP and never imports database code (p15 `requirements-ui.txt`: Gradio and httpx only).
 
 </details>
 
@@ -805,7 +927,7 @@ Delivers: two Dockerfiles, and both images in the registry. Done when: `az acr r
 **Review checklist (tutor):**
 1. The api uses `requirements.txt`. The web uses `requirements-ui.txt`.
 2. Both create a non-root user and switch to it before `CMD`.
-3. The ports match `06-deploy-apps.sh` targets (8000 and 7860, `06:49` and `06:71`).
+3. The ports match `06-deploy-apps.sh` targets (8000 at `06:54` for the api, 7860 at `06:76` for the web).
 4. Neither file copies `.env`.
 5. The `CMD` for the api uses `--factory`.
 
@@ -817,18 +939,18 @@ Delivers: two Dockerfiles, and both images in the registry. Done when: `az acr r
 **Verify:** `grep -n "^CMD\|^EXPOSE" code/deploy/docker/Dockerfile.api code/deploy/docker/Dockerfile.web` shows the two lines for each file.
 Teardown: nothing billable yet. Confirm with `az group exists --name "$RG_NAME"`, which prints `true` if stage 4.2 is still up. End with `bash code/deploy/99-teardown.sh` at the end of the session.
 
-**Known reference issues:** the reference `Dockerfile.web` comment (line 10) was corrected in review. The reference README has no "Verify on first install" section.
+**Known reference issues:** the reference `Dockerfile.web` comment (line 10) was corrected in review. The reference README has a "Verify on first install" list (`code/README.md`).
 
 **Recall questions after the stage:**
-1. Why a non-root user? Must say: limits what a compromised process can change.
-2. Why exec-form `CMD`? Must say: the process receives signals directly.
-3. What does `EXPOSE` do? Must say: documents the port; it does not publish it.
+1. Why a non-root user?
+2. Why exec-form `CMD`?
+3. What does `EXPOSE` do?
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. Least privilege inside the container.
-2. Stop and restart signals reach the app.
-3. Documentation only; ingress is set in 06.
+1. Must say: least privilege inside the container, so a compromised process can change less.
+2. Must say: the process receives stop and restart signals directly.
+3. Must say: it documents the port; it does not publish it. Ingress is set in 06.
 
 </details>
 
@@ -836,34 +958,38 @@ Teardown: nothing billable yet. Confirm with `az group exists --name "$RG_NAME"`
 
 ### Stage 5.2: Build and push
 
-**Goal:** `inventory-api:$IMAGE_TAG` and `inventory-web:$IMAGE_TAG` are in the registry, and the api image is `linux/amd64`.
+**Goal:** `inventory-api:$IMAGE_TAG` and `inventory-web:$IMAGE_TAG` are in the registry, and the api image is `linux/amd64`. The build stops with a message if `APP_CODE_DIR` is wrong.
 
 **Files the learner creates or edits:** `code/deploy/05-build-and-push.sh`.
 
-**Reference:** `code/deploy/05-build-and-push.sh:9-10` (login), `:12-13` (image names), `:16-17` (builds), `:18-19` (push), `:21-22` (echo).
+**Reference:** `code/deploy/05-build-and-push.sh:9-12` (the `APP_CODE_DIR` check), `:14-15` (login), `:17-18` (image names), `:21-22` (builds), `:23-24` (push), `:26-27` (echo).
 
-**Concepts to look up:** `az acr show --query loginServer -o tsv`, `az acr login --name`, `docker build --platform linux/amd64 -f <Dockerfile> -t <tag> <context>`, `docker push`, `docker image inspect --format '{{.Os}}/{{.Architecture}}'`.
+**Concepts to look up:** `az acr show --query loginServer -o tsv`, `az acr login --name`, `docker build --platform linux/amd64 -f <Dockerfile> -t <tag> <context>`, `docker push`, `docker image inspect --format '{{.Os}}/{{.Architecture}}'`, `[[ ! -d "${APP_CODE_DIR:-}/app" ]]`.
 
 **Concept questions before coding:**
 1. What does `-f` select, and what does the last argument select?
 2. Why is the build context the p15 folder and not this one (DESIGN F3)?
+3. What does the `APP_CODE_DIR` check protect you from?
 
 <details><summary>Answer key (tutor only)</summary>
 
 1. `-f` picks the Dockerfile. The last argument is the context: the files the build can `COPY`.
 2. The app lives in p15. Copying it here would make two copies that drift apart.
+3. A build from the wrong folder fails late, at `COPY app/`, after the registry login. The check stops it first, with a message that says what to set.
 
 </details>
 
 **Pseudocode:**
 1. Source `01-env.sh` and call `require_set`.
-2. Read the login server into `LOGIN_SERVER`. Run `az acr login --name "$ACR_NAME"`.
-3. Build the two image names as `$LOGIN_SERVER/inventory-api:$IMAGE_TAG` and `.../inventory-web:...`.
-4. Build the api image with `--platform linux/amd64`, the api Dockerfile from `$DOCKER_DIR`, and `$APP_CODE_DIR` as context. Do the same for web.
-5. Push both. Echo both names.
+2. Check that `$APP_CODE_DIR/app` is a directory. If not, print a message that names the variable and exit 1.
+3. Read the login server into `LOGIN_SERVER`. Run `az acr login --name "$ACR_NAME"`.
+4. Build the two image names as `$LOGIN_SERVER/inventory-api:$IMAGE_TAG` and `.../inventory-web:...`.
+5. Build the api image with `--platform linux/amd64`, the api Dockerfile from `$DOCKER_DIR`, and `$APP_CODE_DIR` as context. Do the same for web.
+6. Push both. Echo both names.
 
 **Learner writes:**
 - Header, strict mode, source, `require_set`.
+- The `APP_CODE_DIR` check.
 - The login server and `az acr login`.
 - Two image name variables.
 - Two `docker build` lines.
@@ -871,7 +997,7 @@ Teardown: nothing billable yet. Confirm with `az group exists --name "$RG_NAME"`
 
 **Review checklist (tutor):**
 1. Both builds have `--platform linux/amd64`.
-2. The context is `$APP_CODE_DIR`, the last argument. Check that the variable resolves (stage 1.2).
+2. The context is `$APP_CODE_DIR`, the last argument. The check at `05:9-12` must come before the build.
 3. Each Dockerfile is the one for its image.
 4. The tags use `$IMAGE_TAG`, not `latest`.
 5. No `docker login` with a password appears.
@@ -880,40 +1006,62 @@ Teardown: nothing billable yet. Confirm with `az group exists --name "$RG_NAME"`
 - Context is the p17 folder. The build then has no `app/` and fails at `COPY`.
 - Missing `--platform` on Apple Silicon. The cloud shows `exec format error`.
 - Docker not running. `docker build` fails at once.
+- Setting `APP_CODE_DIR` to the p15 `code/` folder's parent. The check fails with the message.
 
 **Verify:** `az acr repository list --name "$ACR_NAME" -o tsv` lists `inventory-api` and `inventory-web`. `docker image inspect "$(az acr show --name "$ACR_NAME" --query loginServer -o tsv)/inventory-api:$IMAGE_TAG" --format '{{.Os}}/{{.Architecture}}'` prints `linux/amd64`.
 Teardown: the build runs on your machine. The registry holds the images and bills daily. End with `bash code/deploy/99-teardown.sh`.
 
 **Known reference issues:**
-- The reference was never built. The first build may find the `APP_CODE_DIR` problem (stage 1.2).
-- The p15 `.dockerignore` (lines 1-9) must be in the build context.
+- The reference was never built. The first build may find an `APP_CODE_DIR` problem. The check at `05:9-12` names it.
+- The p15 `.dockerignore` must be in the build context.
 
 **Recall questions after the stage:**
-1. Why does the image need a platform flag? Must say: the cloud runs amd64.
-2. What does `docker push` need? Must say: a login to the registry (`az acr login`).
-3. Why a tag from `IMAGE_TAG`? Must say: each revision points at a known image.
+1. Why does the image need a platform flag?
+2. What does `docker push` need?
+3. Why a tag from `IMAGE_TAG`?
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. The CPU architecture of the target.
-2. An authenticated session with the registry.
-3. A named version the app can roll back to.
+1. Must say: the cloud runs amd64, so an arm64 image fails to start.
+2. Must say: an authenticated session with the registry, which `az acr login` gives.
+3. Must say: each revision points at a named image, so you can roll back to a known version.
 
 </details>
 
 **Done when:** both repository names are listed and the api image reports `linux/amd64`.
 
+### Phase 5 end: Evidence Ledger and senior questions
+
+**Evidence Ledger prompt.** Ask the learner to report *Ran & Passed* (the `az acr repository list` and `docker image inspect` output), *Read statically* (the Dockerfiles and the `APP_CODE_DIR` check), and *Untested* (the image run locally, which nobody has done).
+
+Four senior interview questions:
+1. Why build from p15's folder and not copy the app?
+2. Why does the cloud need amd64 images?
+3. Why a non-root user in the image?
+4. How would you make builds reproducible?
+
+<details><summary>Answer hints (tutor only)</summary>
+
+1. One source of truth (DESIGN F3).
+2. The Container Apps host architecture.
+3. Limits what a compromised process can do inside the container.
+4. A pinned base image digest and pinned dependency versions (the requirements files use `>=` ranges, so builds are not yet reproducible).
+
+</details>
+
+Critique every answer bluntly after the learner gives it. Name what is missing and what would fail first in production.
+
 ## Phase 6: Deploy the apps (06-deploy-apps.sh)
 
-Delivers: one managed identity with two roles, the api app and the web app. Done when: `/health` returns `{"status":"ok"}` and the web URL shows the chat box.
+Delivers: one managed identity with two roles, the api app on internal ingress, and the web app on public ingress. Done when: the api's `ingress.external` is `false`, and the web URL returns HTTP 200 with the chat box.
 
 ### Stage 6.1: Managed identity and roles
 
 **Goal:** one user-assigned identity holds `AcrPull` on the registry and `Key Vault Secrets User` on the vault.
 
-**Files the learner creates or edits:** `code/deploy/06-deploy-apps.sh` (lines 1 to 26 of the reference's shape).
+**Files the learner creates or edits:** `code/deploy/06-deploy-apps.sh` (lines 1 to 27 of the reference's shape).
 
-**Reference:** `code/deploy/06-deploy-apps.sh:9-10` (checks), `:12-15` (lookups), `:17-26` (identity, roles, wait).
+**Reference:** `code/deploy/06-deploy-apps.sh:10-11` (checks), `:13-16` (lookups), `:18-27` (identity, roles, wait).
 
 **Concepts to look up:** `az identity create`, `az identity show --query id -o tsv`, `--query principalId`, `az role assignment create --assignee-object-id --assignee-principal-type ServicePrincipal --role AcrPull --scope`, `sleep`.
 
@@ -930,7 +1078,7 @@ Delivers: one managed identity with two roles, the api app and the web app. Done
 
 **Pseudocode:**
 1. Header, strict mode, source, `require_set`.
-2. Check the two LLM variables with `:?` (`06:9-10`).
+2. Check the two LLM variables with `:?` (`06:10-11`).
 3. Read the registry ID, the vault ID and the vault URI (`properties.vaultUri`, which ends with a slash).
 4. Create the identity with `$IDENTITY_NAME`. Read its ID and its principal ID.
 5. Assign `AcrPull` at the registry scope. Assign `Key Vault Secrets User` at the vault scope. Both use `--assignee-principal-type ServicePrincipal`.
@@ -960,93 +1108,104 @@ Teardown: the identity is free. End with `bash code/deploy/99-teardown.sh`.
 - Re-running 06 re-creates the role assignments. Azure may refuse a duplicate, and `set -e` then stops the script. DESIGN section 9 says 06 is safe to re-run, and the reference README says this is not verified. Test it on a throwaway group before you rely on it.
 
 **Recall questions after the stage:**
-1. Why a managed identity and not a key in the app? Must say: no long-lived secret to store or rotate.
-2. What does `AcrPull` allow? Must say: pulling images only.
-3. Why is `Key Vault Secrets User` enough for the apps? Must say: they read secrets; they never write them.
+1. Why a managed identity and not a key in the app?
+2. What does `AcrPull` allow?
+3. Why is `Key Vault Secrets User` enough for the apps?
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. Azure supplies the credential and rotates it.
-2. Read-only access to images.
-3. The apps need read only.
+1. Must say: Azure supplies and rotates the credential, so there is no long-lived secret to store.
+2. Must say: read-only access to images, so pulls only.
+3. Must say: the apps read secrets and never write them.
 
 </details>
 
 **Done when:** the role list shows both roles and the learner ended with teardown.
 
-### Stage 6.2: The api container app
+### Stage 6.2: The api container app, private
 
-**Goal:** `$API_APP` runs the api image on external ingress, port 8000, scaling between 0 and 1 replica, with secrets read by reference.
+**Goal:** `$API_APP` runs the api image on **internal** ingress, port 8000, scaling between 0 and 1 replica, with secrets read by reference. The api has no public address, and the laptop cannot reach it.
 
-**Files the learner creates or edits:** `code/deploy/06-deploy-apps.sh` (lines 28 to 53 of the reference's shape).
+**Files the learner creates or edits:** `code/deploy/06-deploy-apps.sh` (lines 29 to 58 of the reference's shape).
 
-**Reference:** `code/deploy/06-deploy-apps.sh:29-33` (secrets), `:34-40` (env), `:42-51` (create or update), `:52-53` (FQDN).
+**Reference:** `code/deploy/06-deploy-apps.sh:32-36` (secrets), `:37-43` (env), `:45-49` (update branch, with the model settings), `:50-56` (create, with `--ingress internal`), `:57-58` (FQDN).
 
-**Concepts to look up:** `keyvaultref:<vault URI>secrets/<name>,identityref:<identity ID>`, `az containerapp create --secrets --env-vars --ingress external --target-port --min-replicas --max-replicas --registry-server --registry-identity --user-assigned`, `secretref:`, bash arrays and `"${ARRAY[@]}"`, `az containerapp show` as an existence test.
+**Concepts to look up:** `keyvaultref:<vault URI>secrets/<name>,identityref:<identity ID>`, `az containerapp create --secrets --env-vars --ingress internal --target-port --min-replicas --max-replicas --registry-server --registry-identity --user-assigned`, `az containerapp update --set-env-vars`, `secretref:`, bash arrays and `"${ARRAY[@]}"`, `az containerapp show` as an existence test, `properties.configuration.ingress.external`.
 
 **Concept questions before coding:**
 1. Why does the revision hold a reference and not the value?
 2. What does scale to zero cost in latency?
+3. What does `--ingress internal` change for the api's address, and what does the web app lose?
 
 <details><summary>Answer key (tutor only)</summary>
 
 1. The value stays in Key Vault. Rotation means a new version and a restart, not a redeploy (ADR-002).
 2. The first request after idle waits 20 to 40 seconds for a cold start (DESIGN D6).
+3. The api gets an address that only resolves inside the environment (`*.internal.<domain>`). Nothing on the internet can reach it, and the web app, inside the same environment, still can. The web app loses nothing it needs. A laptop cannot call the api directly, which is the point (ADR-004).
 
 </details>
 
 **Pseudocode:**
 1. Build a secrets array with three `name=keyvaultref:...,identityref:...` entries: `database-url`, `azure-api-key`, `inventory-api-key`.
 2. Build an env array: `DATABASE_URL`, `AZURE_API_KEY` and `INVENTORY_API_KEY` as `secretref:` entries; `AZURE_HAIKU_ENDPOINT` and `AZURE_HAIKU_MODEL_NAME` as plain values.
-3. If the app exists (`az containerapp show` succeeds), update its image. Otherwise create it with ingress, ports, replicas, registry, identity and both arrays.
+3. If the app exists (`az containerapp show` succeeds), update its image and set the two plain settings with `--set-env-vars`. Otherwise create it with `--ingress internal`, port 8000, replicas 0 to 1, the registry, the identity and both arrays.
 4. Read its FQDN.
+5. Check the private address: `ingress.external` must read `false`.
 
 **Learner writes:**
 - The secrets array (three entries).
 - The env array (five entries).
-- The create-or-update branch.
+- The create-or-update branch, with `--ingress internal` in the create and `--set-env-vars` in the update.
 - The FQDN read.
 
 **Review checklist (tutor):**
 1. `identityref` is the user-assigned identity's ID, not its principal ID.
 2. The three secret names match stage 3.2 exactly.
 3. The env variable names match what p15 reads (`DATABASE_URL`, `AZURE_API_KEY`, `INVENTORY_API_KEY`, `AZURE_HAIKU_ENDPOINT`, `AZURE_HAIKU_MODEL_NAME`; see p15 `app/core/config.py:36` and `app/core/llminfo.py:27`).
-4. `--target-port 8000`, `--min-replicas 0`, `--max-replicas 1`.
-5. No secret value is written in the file.
+4. `--ingress internal --target-port 8000`, `--min-replicas 0`, `--max-replicas 1` (line 54). There is no `--ingress external` for the api.
+5. The update branch sets the two plain settings, so a model change takes effect (line 48).
+6. No secret value is written in the file.
 
 **Common mistakes:**
 - A secret name typo. The revision fails with a Key Vault reference error.
 - `secretref:` names one that is not in `--secrets`.
 - Port 8080 in `--target-port`. The api listens on 8000.
+- An api left from an earlier version keeps `--ingress external`. Delete it, then re-run 06 (stage 6.2's verify below).
+- Using `curl` on the api FQDN from the laptop and expecting an answer. It fails to resolve. That is the design working.
 
-**Verify:** `az containerapp show --name "$API_APP" --resource-group "$RG_NAME" --query properties.configuration.ingress.targetPort -o tsv` prints `8000`. Then `curl -s "https://$(az containerapp show --name "$API_APP" --resource-group "$RG_NAME" --query properties.configuration.ingress.fqdn -o tsv)/health"` prints `{"status":"ok"}` (retry once after a cold start).
+**Verify:**
+- `az containerapp show --name "$API_APP" --resource-group "$RG_NAME" --query properties.configuration.ingress.external -o tsv` prints `false`.
+- `az containerapp show --name "$API_APP" --resource-group "$RG_NAME" --query properties.configuration.ingress.targetPort -o tsv` prints `8000`.
+- `curl -s -m 10 "https://$(az containerapp show --name "$API_APP" --resource-group "$RG_NAME" --query properties.configuration.ingress.fqdn -o tsv)/health"` fails with a DNS error or a timeout. That is the expected result. The check from inside the web container is in stage 9.2.
 Teardown: the api bills only while awake. End with `bash code/deploy/99-teardown.sh`.
 
 **Known reference issues:**
-- The first `/health` call waits for the database tables to be created at startup (p15 `app/api.py:47` and `:56`).
+- Fixed in the 27 Nov fix pass: the api used to have external ingress, so the internet could call `/chat`. The reference now uses internal ingress (ADR-004).
+- An api created before the fix keeps its external ingress, because the update branch does not change ingress. Delete the container app, then re-run 06.
+- The first request after a cold start waits for the database tables to be created at startup (p15 `app/api.py:47`).
 
 **Recall questions after the stage:**
-1. What does `identityref` identify? Must say: the identity that reads the secret.
-2. Why secrets and plain env values side by side? Must say: secrets by reference, non-secret settings plain.
-3. What does `--max-replicas 1` limit? Must say: one replica, so cost and scale are bounded.
+1. What does `identityref` identify?
+2. Why secrets and plain env values side by side?
+3. What does `--max-replicas 1` limit?
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. The managed identity that Key Vault checks.
-2. Only what is secret needs the reference.
-3. Scale and cost ceiling; the app is not built for many replicas.
+1. Must say: the managed identity that Key Vault checks before it returns the secret.
+2. Must say: only what is secret needs the reference; non-secret settings are plain.
+3. Must say: scale and cost ceiling, since the app is not built for many replicas.
 
 </details>
 
-**Done when:** `/health` returns `{"status":"ok"}` and the learner ended with teardown.
+**Done when:** `ingress.external` prints `false`, `targetPort` prints `8000`, the laptop curl fails as expected, and the learner ended with teardown.
 
 ### Stage 6.3: The web app and the chat check
 
-**Goal:** `$WEB_APP` runs the web image on port 7860, calls the api over HTTPS with the same key, and the chat box answers.
+**Goal:** `$WEB_APP` runs the web image on port 7860 with public ingress, calls the api over HTTPS inside the environment with the same key, and the chat box answers.
 
-**Files the learner creates or edits:** `code/deploy/06-deploy-apps.sh` (lines 55 to 78 of the reference's shape).
+**Files the learner creates or edits:** `code/deploy/06-deploy-apps.sh` (lines 60 to 83 of the reference's shape).
 
-**Reference:** `code/deploy/06-deploy-apps.sh:56-58` (secrets), `:59-62` (env), `:64-73` (create or update), `:74-75` (FQDN), `:77-78` (echo). p15 `app/ui.py:19-31` (sends `X-API-Key`), `:41` (reads the URL and key), `:49-50` (port).
+**Reference:** `code/deploy/06-deploy-apps.sh:61-63` (secrets), `:64-67` (env), `:69-78` (create or update), `:79-80` (FQDN), `:82-83` (echo). p15 `app/ui.py:19-31` (sends `X-API-Key`), `:41` (reads the URL and key), `:50` (port).
 
 **Concepts to look up:** `INVENTORY_API_URL=https://<fqdn>`, `secretref:`, the `X-API-Key` header, `PORT` default 7860.
 
@@ -1065,18 +1224,18 @@ Teardown: the api bills only while awake. End with `bash code/deploy/99-teardown
 1. Build a secrets array with one entry: `inventory-api-key`, a keyvaultref.
 2. Build an env array: `INVENTORY_API_URL` as `https://` plus the api FQDN, and `INVENTORY_API_KEY` as a `secretref:`.
 3. Create or update the web app on port 7860, using the web image.
-4. Read the web FQDN and echo both URLs.
+4. Read the web FQDN and echo the URL.
 
 **Learner writes:**
 - The web secrets array (one entry).
 - The web env array (two entries).
 - The create-or-update branch for the web app.
-- The FQDN read and the two echo lines.
+- The FQDN read and the echo line.
 
 **Review checklist (tutor):**
 1. The web app references only `inventory-api-key`. No database or LLM secret.
 2. `INVENTORY_API_URL` starts with `https://` and uses the api FQDN.
-3. `--target-port 7860`.
+3. `--target-port 7860`, with `--ingress external`.
 4. The api's secret name is the same as in 6.2.
 5. The echo lines print URLs only.
 
@@ -1085,136 +1244,166 @@ Teardown: the api bills only while awake. End with `bash code/deploy/99-teardown
 - The URL without `https://`. The UI cannot reach the api.
 - The api FQDN read before the api exists. Run 06 in order.
 
-**Verify:** `curl -s -o /dev/null -w "%{http_code}\n" "https://<web FQDN>"` prints `200`. Open the web URL in a browser and ask a stock question. The reply names a tool. It may say "not found" until the seed is loaded (known issue).
+**Verify:** `curl -s -o /dev/null -w "%{http_code}\n" "https://<web FQDN>"` prints `200`. Open the web URL in a browser and ask a question. The first answer can take a minute while the api starts. A reply that says the stock item is not found is expected until phase 9 loads the seed.
 Teardown: the apps bill only while awake. End with `bash code/deploy/99-teardown.sh`.
 
 **Known reference issues:**
-- No seed is loaded into the Azure database (DESIGN section 12 item 6). "Not found" replies are expected until you load it by hand.
+- No seed is loaded into the Azure database. Phase 9, stage 9.1 loads it by hand.
 
 **Recall questions after the stage:**
-1. Why does a wrong key give a 401 and not a 500? Must say: the api checks the header before the agent runs (`app/api.py:39-42`).
-2. Why does the web app not need `DATABASE_URL`? Must say: it calls the api over HTTP.
-3. Why is the URL built from the FQDN and not a fixed name? Must say: Azure assigns it.
+1. Why does a wrong key give a 401 and not a 500?
+2. Why does the web app not need `DATABASE_URL`?
+3. Why is the URL built from the FQDN and not a fixed name?
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. The key check runs first, in the dependency.
-2. The UI only calls the API.
-3. The FQDN comes from the environment at creation.
+1. Must say: the api checks the header before the agent runs (`app/api.py:39-42`).
+2. Must say: it calls the api over HTTP and never reads the database.
+3. Must say: Azure assigns the name at creation, so the script reads it back.
 
 </details>
 
 **Done when:** the web URL returns 200, the chat box answers, and the learner ended with teardown.
 
+### Phase 6 end: Evidence Ledger and senior questions
+
+**Evidence Ledger prompt.** Ask the learner to report *Ran & Passed* (the ingress, target port and web URL checks, with output), *Read statically* (the 06 branches, including the update branch), and *Untested* (the re-run of 06 for the role assignments, and the update branch on an existing app).
+
+Four senior interview questions:
+1. What does scale to zero cost?
+2. Why reference secrets instead of storing values?
+3. Why is the api private, and what does the web app need to reach it?
+4. What is a revision, and what happens on an update?
+
+<details><summary>Answer hints (tutor only)</summary>
+
+1. The cold start on the first request (D6).
+2. Rotation without redeploy (ADR-002).
+3. The internet cannot call the api, so a leaked API key on the internet is no longer an attack path (ADR-004). The web app reaches it inside the environment.
+4. A new image or a changed template makes a new revision. Rolling back means activating an older revision. This is the basis for p18.
+
+</details>
+
+Critique every answer bluntly after the learner gives it. Name what is missing and what would fail first in production.
+
 ## Phase 7: Restart test (07-restart-test.sh)
 
-Delivers: a script that writes a marker row, restarts the api revision, and reads the row back. Done when: it prints `PASS: restart-... survived the restart.`
+Delivers: a script that starts the api, writes a marker row with `psql`, restarts the api revision, and reads the row back. Done when: it prints `PASS: restart-... survived the restart.` and the api's minimum replicas are back to 0.
 
-### Stage 7.1: Helpers and the wake-up wait
+### Stage 7.1: Helpers, psql and the wake-up wait
 
-**Goal:** the script reads the api FQDN and the password, creates a token, defines `run_sql` and `wait_for_health`, and waits for `/health`.
+**Goal:** the script checks `psql`, reads the server FQDN and the password, creates a token, keeps one api replica for the test with an exit trap that restores it, defines `run_sql` and `wait_for_api`, and waits for the api's revision to be Healthy.
 
-**Files the learner creates or edits:** `code/deploy/07-restart-test.sh` (lines 1 to 38 of the reference's shape).
+**Files the learner creates or edits:** `code/deploy/07-restart-test.sh` (lines 1 to 51 of the reference's shape).
 
-**Reference:** `code/deploy/07-restart-test.sh:7-8` (source and checks), `:10-11` (extensions), `:13-16` (FQDN, password, token), `:18-22` (`run_sql`), `:24-35` (`wait_for_health`), `:37-38` (the wake call).
+**Reference:** `code/deploy/07-restart-test.sh:9-11` (strict mode, source, check), `:13-16` (the `psql` check), `:17` (extension), `:19-22` (server FQDN, password, token), `:24-27` (the trap and the `--min-replicas 1` call), `:29-33` (`run_sql`), `:35-48` (`wait_for_api`), `:50-51` (step 0).
 
-**Concepts to look up:** `az postgres flexible-server execute --name --admin-user --admin-password --database-name --querytext`, `az extension add --name rdbms-connect`, `date -u +%Y%m%dT%H%M%SZ`, `seq 1 12`, `curl --fail --silent --show-error`, `local attempt`, `exit 1` in a function.
+**Concepts to look up:** `command -v psql`, `psql "host=... port=... dbname=... user=..." --no-psqlrc --quiet --tuples-only --no-align --command`, `PGPASSWORD`, `PGSSLMODE=require`, `trap ... EXIT`, `az containerapp update --min-replicas`, `az containerapp revision list --query "[?properties.active].properties.healthState | [0]"`, `seq 1 12`, `local attempt state`.
 
 **Concept questions before coding:**
-1. Why does `run_sql` capture output into a variable?
-2. Why does the health loop allow about two minutes?
+1. Why does `run_sql` set `PGPASSWORD` in front of `psql` and not as an argument?
+2. Why does the script keep one api replica during the test?
+3. Why does the health wait check the revision and not `/health`?
 
 <details><summary>Answer key (tutor only)</summary>
 
-1. The caller can search the text for the token. Errors show on stderr, not in the captured text.
-2. Cold start is 20 to 40 seconds (DESIGN D6). Twelve tries of ten seconds leave room for a slow first start.
+1. The password goes into the environment of that one process. An argument would show in the process list (ADR-002).
+2. Scale to zero means no replica runs until a request arrives, and the api has no public address to send one. One replica starts it, so the table creation at startup can run.
+3. The api is private, so the laptop cannot call `/health`. The revision's `healthState` reports the same probe result from inside the platform (ADR-004).
 
 </details>
 
 **Pseudocode:**
 1. Header, strict mode, source, `require_set`.
-2. Add the `containerapp` and `rdbms-connect` extensions with `--upgrade --yes`.
-3. Read the api FQDN. Read `pg-admin-password` into `PG_PASSWORD`.
-4. Build the token as `restart-` plus a UTC timestamp.
-5. Define `run_sql` to call `az postgres flexible-server execute` with the server, admin, password, database and `$1` as the query.
-6. Define `wait_for_health` as a loop of 12 `curl --fail` attempts, sleeping 10 seconds each. After the loop, print FAIL to stderr and `exit 1`.
-7. Call `wait_for_health` as step 0, with an echo line.
+2. Check `psql` with `command -v psql`. If it is missing, print the install command and exit 1.
+3. Add the containerapp extension with `--upgrade --yes`.
+4. Read the server's FQDN with `az postgres flexible-server show --query fullyQualifiedDomainName -o tsv`. Read `pg-admin-password` into `PG_PASSWORD`.
+5. Build the token as `restart-` plus a UTC timestamp.
+6. Set the exit trap to `az containerapp update ... --min-replicas 0`, with `|| true`. Then run `az containerapp update ... --min-replicas 1`.
+7. Define `run_sql`: set `PGPASSWORD` and `PGSSLMODE` for `psql`, pass the connection string and `--command "$1"`.
+8. Define `wait_for_api`: 12 attempts of reading `healthState` from the active revision, sleeping 10 seconds each. Return on `Healthy`. After the loop, print FAIL to stderr and `exit 1`.
+9. Print the step-0 line and call `wait_for_api`.
 
 **Learner writes:**
 - Header, strict mode, source, `require_set`.
-- Two extension lines.
-- The FQDN and password reads, and the token.
-- `run_sql` and `wait_for_health`.
+- The `psql` check.
+- The extension line, the FQDN and password reads, and the token.
+- The trap, and the `--min-replicas 1` call.
+- `run_sql` and `wait_for_api`.
 - The step-0 echo and call.
 
 **Review checklist (tutor):**
-1. The password is read into a variable only, and never echoed.
-2. `run_sql` takes the query from `$1` and passes `--querytext`.
-3. `wait_for_health` uses `curl --fail`, so a 500 counts as not ready.
-4. The health loop exits 1 after the last attempt.
-5. The token contains no secret.
+1. The password is read into a variable only, and never echoed. `PGPASSWORD` is set only for the `psql` command.
+2. The trap runs on EXIT, and it uses `|| true` so a failed update does not hide the real error.
+3. `run_sql` takes the query from `$1` and passes it with `--command`.
+4. `wait_for_api` reads `healthState` from the active revision, and it exits 1 after the last attempt.
+5. There is no `az postgres flexible-server execute` and no `--admin-password` anywhere in the script.
 
 **Common mistakes:**
-- Missing `curl --fail`. An error page counts as healthy.
-- `rdbms-connect` not added. The `execute` command is not recognised (`docs/PHASES.md:35`).
+- `psql` not installed. Stage 0.2 showed the install.
+- The trap placed after the `--min-replicas 1` call. A failure in between would then leave one replica running.
+- Waiting on `curl` to the api FQDN. It does not resolve from a laptop, so the loop always fails.
 - `seq` bounds wrong, so the loop runs once.
 
-**Verify:** `bash -n code/deploy/07-restart-test.sh` prints nothing and exits 0. It checks syntax and runs nothing.
-Teardown: this stage does not create resources. End with `bash code/deploy/99-teardown.sh` if the group still exists.
+**Verify:** `bash -n code/deploy/07-restart-test.sh` prints nothing and exits 0. It checks syntax and runs nothing. After a full run, `az containerapp show --name "$API_APP" --resource-group "$RG_NAME" --query properties.template.scale.minReplicas -o tsv` prints `0`.
+Teardown: the api runs for the test (one replica). End with `bash code/deploy/99-teardown.sh` if the group still exists.
 
 **Known reference issues:**
-- `run_sql` passes the admin password on the command line (ADR-002 argv limit).
-- The script uses the PostgreSQL admin login (open item 5).
+- Fixed in the 27 Nov fix pass: the old script used `az postgres flexible-server execute --admin-password`, which put the password on the command line, and it called `/health` on the public address.
+- The revision check is a proxy (ADR-004). A fresh replica can report the old state for a short time, which is why stage 7.2 waits 20 seconds after the restart.
+- Scale changes may create a new revision. The trap restores `min-replicas` to 0.
 
 **Recall questions after the stage:**
-1. Why does the health wait come before the marker write? Must say: the api creates the tables at startup.
-2. Why is `curl --fail` needed? Must say: without it an error page passes.
-3. What does the token prove? Must say: nothing by itself; it makes the marker unique.
+1. Why does the health wait come before the marker write?
+2. Why does the trap exist, and what happens if it is missing?
+3. Why check `healthState` and not `/health` here?
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. The tables do not exist until the api has started (p15 `app/api.py:47`).
-2. HTTP errors must count as failures.
-3. It identifies this run's row.
+1. Must say: the api creates the tables at startup, and the marker insert needs them.
+2. Must say: without it, one replica keeps running after the test and bills. The trap restores 0 on success and on FAIL.
+3. Must say: the api is private, so `/health` is not reachable from the laptop. The revision state is the platform's view of the same probe.
 
 </details>
 
-**Done when:** `bash -n` passes and the learner has explained the wait loop.
+**Done when:** `bash -n` passes, the learner has explained the trap and the wait, and the learner has checked that `psql` is installed.
 
 ### Stage 7.2: Marker row, restart, read back
 
-**Goal:** the script writes a marker product and movement, reads it back before the restart, restarts the active revision, waits, reads it again, and prints PASS or FAIL.
+**Goal:** the script writes a marker product and movement with `psql`, reads it back before the restart, restarts the active revision, waits, reads it again, and prints PASS or FAIL.
 
-**Files the learner creates or edits:** `code/deploy/07-restart-test.sh` (lines 40 to 67 of the reference's shape).
+**Files the learner creates or edits:** `code/deploy/07-restart-test.sh` (lines 53 to 81 of the reference's shape).
 
-**Reference:** `code/deploy/07-restart-test.sh:40-44` (inserts), `:46-50` (check before), `:52-55` (restart), `:57-58` (wait), `:60-67` (check after). Models: p15 `app/db/models.py:19-27` (Product), `:30-37` (StockMovement).
+**Reference:** `code/deploy/07-restart-test.sh:53-57` (the two inserts), `:59-63` (the check before), `:65-68` (revision read and restart), `:70-72` (the wait), `:74-81` (the check after). Models: p15 `app/db/models.py:19-27` (Product), `:30-37` (StockMovement).
 
-**Concepts to look up:** `INSERT ... ON CONFLICT (sku) DO NOTHING`, foreign key `stock_movements.sku` to `products.sku`, `az containerapp revision list --query "[?properties.active].name | [0]" -o tsv`, `az containerapp revision restart --revision`, `[[ "$x" == *"$TOKEN"* ]]`.
+**Concepts to look up:** `INSERT ... ON CONFLICT (sku) DO NOTHING`, foreign key `stock_movements.sku` to `products.sku`, `az containerapp revision list --query "[?properties.active].name | [0]" -o tsv`, `az containerapp revision restart --revision`, `[[ "$x" == *"$TOKEN"* ]]`, `sleep`.
 
 **Concept questions before coding:**
 1. Why must the product row exist before the movement row?
 2. Why check before the restart as well as after?
+3. Why sleep 20 seconds before the second wait?
 
 <details><summary>Answer key (tutor only)</summary>
 
 1. The foreign key requires it (p15 `app/db/models.py:34`).
 2. The before check proves the write landed. Without it, a missing row could look like a restart failure, or a test could pass for the wrong reason.
+3. The old replica needs time to stop. Without the sleep, `healthState` can still show the old replica's Healthy state, and the check passes too early. The row read-back is still the proof.
 
 </details>
 
 **Pseudocode:**
-1. Insert the product `RST-001` with all six columns, `ON CONFLICT (sku) DO NOTHING`.
+1. Insert the product `RST-001` with all six columns, `ON CONFLICT (sku) DO NOTHING`. Discard the output.
 2. Insert a movement for `RST-001` with `qty_change` 1 and `reason` set to the token.
 3. Query the movement by reason. If the token is not in the output, print FAIL with a firewall hint to stderr and `exit 1`.
 4. Read the active revision name. Restart it with `--revision`.
-5. Call `wait_for_health`.
+5. Sleep 20 seconds, then call `wait_for_api`.
 6. Query again. If the token is there, print `PASS: <token> survived the restart.`. Otherwise print FAIL to stderr and `exit 1`.
 
 **Learner writes:**
 - The two inserts, with output discarded.
 - The before check and its FAIL branch.
 - The revision read and the restart.
-- The wait call.
+- The sleep and the wait call.
 - The after check, with its PASS and FAIL branches.
 
 **Review checklist (tutor):**
@@ -1228,32 +1417,54 @@ Teardown: this stage does not create resources. End with `bash code/deploy/99-te
 - A missing column such as `name`. The insert fails.
 - The restart without the revision name. The command errors.
 - `reason` longer than 64 characters (p15 `models.py:36`). The token is 24, so this is only a risk if the learner changes the prefix.
+- Reading the marker back from a different database than the one the api uses. Both use `$PG_DB`.
 
-**Verify:** `bash code/deploy/07-restart-test.sh` prints `PASS: restart-... survived the restart.` and `echo $?` prints `0`. If the before check fails, check the firewall rule for `MY_PUBLIC_IP` (`docs/PHASES.md:33`).
-Teardown: the restart and the running apps and database bill while they run. End with `bash code/deploy/99-teardown.sh`.
+**Verify:** `bash code/deploy/07-restart-test.sh` prints `PASS: restart-... survived the restart.` and `echo $?` prints `0`. If the before check fails, check the firewall rule for `MY_PUBLIC_IP` (phase troubleshooting table in `docs/PHASES.md`).
+Teardown: the restart, the running api and the database bill while they run. End with `bash code/deploy/99-teardown.sh`.
 
 **Known reference issues:**
 - A first run on an empty database waits for table creation (stage 7.1).
 - The script leaves the marker rows in place. That is by design, but they show in product lists.
 
 **Recall questions after the stage:**
-1. What does the restart test prove? Must say: the row is in PostgreSQL, not in the container.
-2. What does it not prove? Must say: backups, high availability, or a restore.
-3. Why use a token in `reason`? Must say: it finds this run's row only.
+1. What does the restart test prove?
+2. What does it not prove?
+3. Why use a token in `reason`?
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. The state survives a revision restart because it is outside the container.
-2. Durability settings, recovery, failover.
-3. Unique per run, so old rows do not confuse the check.
+1. Must say: the row is in PostgreSQL, not in the container, so it survives a revision restart.
+2. Must say: backups, high availability, or a restore. It is one restart on one server.
+3. Must say: it makes the row unique to this run, so old rows do not confuse the check.
 
 </details>
 
-**Done when:** the script prints PASS with exit code 0, and the learner ended with teardown.
+**Done when:** the script prints PASS with exit code 0, `minReplicas` reads `0` afterwards, and the learner ended with teardown.
 
-## Phase 8: Teardown (99-teardown.sh)
+### Phase 7 end: Evidence Ledger and senior questions
 
-Delivers: a teardown that deletes the whole group only after the learner types its name. Done when: `az group exists --name "$RG_NAME"` prints `false`.
+**Evidence Ledger prompt.** Ask the learner to report *Ran & Passed* (the script's output and exit code, and the `minReplicas` value after it), *Read statically* (the trap and the `psql` call), and *Untested* (the FAIL branches, which were not forced to run).
+
+Four senior interview questions:
+1. What does the restart test prove, and what does it not?
+2. Why check before the restart?
+3. Why does the test change `min-replicas`, and how is that undone when the test fails?
+4. How would you run this test in a pipeline?
+
+<details><summary>Answer hints (tutor only)</summary>
+
+1. Durability of the row; not backups or failover.
+2. A PASS must mean the write was real, not that a missing row was missed.
+3. The trap restores 0 on every exit. A pipeline would also need a cleanup step, in case the runner dies before the trap.
+4. In p18, with secrets from the platform (Key Vault through a federated identity), not from a shell on a laptop.
+
+</details>
+
+Critique every answer bluntly after the learner gives it. Name what is missing and what would fail first in production.
+
+## Phase 8: Teardown and proof (99-teardown.sh)
+
+Delivers: a teardown that deletes the whole group only after the learner types its name, and a proof that nothing is left. Done when: `az group exists --name "$RG_NAME"` prints `false` and the stage 8.3 checks show nothing for this project.
 
 ### Stage 8.1: Typed confirmation
 
@@ -1304,15 +1515,15 @@ Teardown: this stage deletes nothing. The next stage ends the project.
 **Known reference issues:** none.
 
 **Recall questions after the stage:**
-1. What does a wrong name do? Must say: exit 1, nothing deleted.
-2. Why `require_set` here? Must say: a placeholder name must never match.
-3. Why does the script print the warning first? Must say: the learner sees the target before typing.
+1. What does a wrong name do?
+2. Why `require_set` here?
+3. Why does the script print the warning first?
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. Exit 1 with no Azure call.
-2. Stops an empty or placeholder match.
-3. Shows the target before the decision.
+1. Must say: exit 1 with no Azure call, so nothing is deleted.
+2. Must say: a placeholder name must never match an empty or placeholder input.
+3. Must say: the learner sees the target before the decision.
 
 </details>
 
@@ -1355,157 +1566,101 @@ Teardown: this stage deletes nothing. The next stage ends the project.
 4. The note names the vault.
 
 **Common mistakes:**
-- The check passes but the learner expects an instant delete. It runs in the background (`docs/PHASES.md:38`).
+- The check passes but the learner expects an instant delete. It runs in the background (phase 8 troubleshooting in `docs/PHASES.md`).
 - Re-running 03 after teardown fails on the reserved vault name. Purge or rename.
 
-**Verify:** after the run, `az group exists --name "$RG_NAME"` prints `false`. Wait several minutes if it prints `true`. The next day, Cost Management shows no new daily spend for the group (DESIGN section 10).
+**Verify:** after the run, `az group exists --name "$RG_NAME"` prints `false`. Wait several minutes if it prints `true`. The next day, Cost Management shows no new daily spend for the group (DESIGN section 11).
 Teardown: this stage is the teardown. Record the result in your notes.
 
 **Known reference issues:** none.
 
 **Recall questions after the stage:**
-1. Why is `az group exists` the proof? Must say: it reads the group's state directly.
-2. Why does the Key Vault name stay reserved? Must say: soft delete.
-3. What does the next-day cost view prove? Must say: no charges continue.
+1. Why is `az group exists` the proof?
+2. Why does the Key Vault name stay reserved?
+3. What does the next-day cost view prove?
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. The state is read from Azure, not inferred from the command's output.
-2. Soft delete keeps the name for 90 days.
-3. Charges stopped.
+1. Must say: it reads the group's state from Azure, not from the command's output.
+2. Must say: soft delete keeps the name for 90 days.
+3. Must say: that charges stopped, which the delete alone does not show.
 
 </details>
 
 **Done when:** `az group exists` prints `false` and the learner has noted the next-day cost check.
 
-## Phase end: Evidence Ledger and senior questions
+### Stage 8.3: Prove nothing is left
 
-After the last stage of each phase, the tutor asks the learner to report:
-- **Ran & Passed:** the verify commands the learner ran, with output.
-- **Read statically:** the lines reviewed but not executed.
-- **Untested:** anything still unrun (for example the role re-run in 6.1, and the Azure-services firewall).
+**Goal:** the learner runs each check in the site's "prove nothing is left" list for Azure, reads the output, and records what legitimately remains.
 
-Phase 0 interview questions:
-1. Why set a budget before the first billable resource?
-2. How would you show a team that a test subscription is clean?
-3. Which role would you give the person who runs these scripts, and why not Owner?
-4. What would you share with a teammate, and what would you never share?
+**Files the learner creates or edits:** none. The notes go in the learner's notebook.
 
-<details><summary>Answer hints (tutor only)</summary>
+**Reference:** no reference code (these are commands). `docs/PHASES.md` "Quick reference" and `docs/DESIGN.md` section 0 rows S52 to S55.
 
-1. An alert does not cap spend; the first resource can bill before anyone notices.
-2. The group's absence and the next-day cost view (DESIGN section 10).
-3. Contributor on the group, Key Vault officer only during setup (DESIGN N5).
-4. The names file without values; never keys, passwords or vault contents.
+**Concepts to look up:** `az group list --query "[?name=='$RG_NAME'].name" -o tsv`, `az postgres flexible-server list --query "[].name" -o tsv`, `az containerapp list --query "[].name" -o tsv`, `az acr list --query "[].name" -o tsv`, `az keyvault list-deleted --query "[].name" -o tsv`, `az logout`, soft delete.
 
-</details>
+**Concept questions before coding:**
+1. Why is "I deleted it" not the same as proof?
+2. What is the difference between a deleted vault and a soft-deleted vault?
+3. Which items can remain without billing, and which one needs a decision?
 
-Phase 1 interview questions:
-1. Why put names in one file?
-2. Why fail before touching Azure?
-3. Where should a secret be typed, and why not in this file?
-4. How would you check name availability for a team with many engineers?
+<details><summary>Answer key (tutor only)</summary>
 
-<details><summary>Answer hints (tutor only)</summary>
-
-1. One source, repeatable (DESIGN N4).
-2. A half-created environment still bills.
-3. Key Vault, ADR-002.
-4. Check before create; a naming convention with an owner prefix.
+1. The list shows the state at the moment of checking. "I deleted it" is a memory of a command.
+2. A soft-deleted vault has been removed from the group but keeps its name for 90 days. It can be recovered or purged.
+3. Resource providers and the learner's account are free. The soft-deleted vault keeps its name, so a decision is needed before the name is reused: purge it, or wait.
 
 </details>
 
-Phase 2 interview questions:
-1. Why is the resource group the cost boundary?
-2. Why disable the registry admin user?
-3. When would you choose Premium for the registry?
-4. What is the risk of a single shared subscription for a team?
+**Pseudocode:**
+1. Run `az group exists --name "$RG_NAME"`. It prints `false`.
+2. Run `az group list --query "[?name=='$RG_NAME'].name" -o tsv`. It prints nothing.
+3. Run `az postgres flexible-server list --query "[].name" -o tsv` and look for `$PG_SERVER`. It is absent.
+4. Run `az containerapp list --query "[].name" -o tsv` and `az acr list --query "[].name" -o tsv`. Neither lists `$API_APP`, `$WEB_APP` or `$ACR_NAME`.
+5. Run `az keyvault list-deleted --query "[].name" -o tsv`. The `$KV_NAME` vault may be listed as soft-deleted. Record it.
+6. Decide, and write down, what remains: the free resource providers, the learner's account, and the soft-deleted vault.
+7. If the course-only access key or account was used only for this, deactivate it, or run `az logout`.
 
-<details><summary>Answer hints (tutor only)</summary>
+**Learner writes:**
+- The seven commands, typed by hand.
+- A short list of what each returned: empty, or the soft-deleted name.
 
-1. One delete removes every child resource.
-2. No second long-lived secret (D4).
-3. Private endpoints and geo-replication.
-4. Blast radius and mixed billing.
+**Review checklist (tutor):**
+1. Every check is run, not copied from the notes.
+2. The learner can say which lines are empty and why, and which one is the soft-deleted vault.
+3. The learner does not claim "nothing is left" while `$KV_NAME` is still listed as active, not soft-deleted.
+4. The next-day cost view is on the list.
 
-</details>
+**Common mistakes:**
+- Checking only `az group exists` and calling it done. The other checks show the services themselves.
+- Reading the soft-deleted vault as "still billing". Explain soft delete.
+- Forgetting the next-day cost check (DESIGN section 11).
 
-Phase 3 interview questions:
-1. Why RBAC on the vault?
-2. What is the risk of the Azure-services firewall rule, and what is the next step?
-3. Why is the app's admin login a problem?
-4. Why is script 03 not idempotent, and how would you fix that?
+**Verify:** the learner pastes the outputs of the seven commands into their notes. Pass: no active resource with this project's names, and the soft-deleted vault is recorded.
+Teardown: none. This stage only reads.
 
-<details><summary>Answer hints (tutor only)</summary>
+**Known reference issues:** none. Other projects in the same subscription will show in the lists. Filter by name.
 
-1. One authorization model across resources.
-2. Any tenant's service can reach the port; next step is a private endpoint (DESIGN section 13 Q4).
-3. Least privilege (open item 5).
-4. Check for existing names before create.
+**Recall questions after the stage:**
+1. Why check each service, when the group is gone?
+2. What does a soft-deleted vault cost?
+3. What is the learner's next decision?
 
-</details>
+<details><summary>Answer points (tutor only)</summary>
 
-Phase 4 interview questions:
-1. What does the environment give the apps?
-2. Consumption or dedicated: what changes?
-3. How long should logs be kept?
-4. How would you rotate the workspace key?
-
-<details><summary>Answer hints (tutor only)</summary>
-
-1. Shared networking, logs and scale.
-2. Cost model and scale to zero.
-3. Debugging window against ingestion cost.
-4. Regenerate, then update the environment.
+1. Must say: a list of services shows what really exists, not what the delete was supposed to remove.
+2. Must say: no compute or storage charge is documented for it here; check the current billing on the day, and it keeps its name for 90 days.
+3. Must say: purge the vault if the name is needed, or leave it until the 90 days pass.
 
 </details>
 
-Phase 5 interview questions:
-1. Why build from p15's folder and not copy the app?
-2. Why does the cloud need amd64 images?
-3. Why a non-root user in the image?
-4. How would you make builds reproducible?
+**Done when:** the learner has run the seven commands and written the list of what remains, and the next-day cost check is on the calendar.
 
-<details><summary>Answer hints (tutor only)</summary>
+### Phase 8 end: Evidence Ledger and senior questions
 
-1. One source of truth (DESIGN F3).
-2. The Container Apps host architecture.
-3. Limits what a compromised process can do.
-4. Pinned base image digest and pinned dependency versions (the requirements use `>=` ranges).
+**Evidence Ledger prompt.** Ask the learner to report *Ran & Passed* (the wrong-name test and the `az group exists` output, and the stage 8.3 outputs), *Read statically* (the script's comparison and delete lines), and *Untested* (the next-day cost view, which is only checked the day after).
 
-</details>
-
-Phase 6 interview questions:
-1. What does scale to zero cost?
-2. Why reference secrets instead of storing values?
-3. Why is the web app's secret set narrower?
-4. What is a revision, and what happens on an update?
-
-<details><summary>Answer hints (tutor only)</summary>
-
-1. The cold start (D6).
-2. Rotation without redeploy (ADR-002).
-3. Least privilege; the UI never touches the database.
-4. A new image makes a new revision; the basis for rollback in p18.
-
-</details>
-
-Phase 7 interview questions:
-1. What does the restart test prove, and what does it not?
-2. Why check before the restart?
-3. Why use the admin login and an IP rule for this test?
-4. How would you run this test in a pipeline?
-
-<details><summary>Answer hints (tutor only)</summary>
-
-1. Durability of the row; not backups or failover.
-2. A PASS must mean the write was real.
-3. The firewall weakness and the simplest path.
-4. p18, with secrets from the platform, not from files.
-
-</details>
-
-Phase 8 interview questions:
+Four senior interview questions:
 1. What does forgetting teardown for a month cost?
 2. Why does a vault name survive deletion?
 3. Why a typed name and not a yes or no?
@@ -1513,10 +1668,573 @@ Phase 8 interview questions:
 
 <details><summary>Answer hints (tutor only)</summary>
 
-1. PostgreSQL B1ms billing (DESIGN section 11).
+1. PostgreSQL B1ms billing for the month (DESIGN section 11), plus the registry's daily fee.
 2. Soft delete, 90 days.
-3. The learner reads the target.
-4. `az group exists` prints `false`, and the next-day cost view.
+3. The learner reads the target before they type it.
+4. `az group exists` prints `false`, the stage 8.3 lists are empty, and the next-day cost view shows no new charges.
+
+</details>
+
+Critique every answer bluntly after the learner gives it. Name what is missing and what would fail first in production.
+
+## Phase 9: Extra. Seed, first check and the classroom experiment (manual)
+
+Delivers: p15's fictional seed in the Azure database, the five-minute check with fixture numbers, the check from inside the web container, and the restart experiment with a visible change. Done when: `products` has 12 rows, the five answers match the numbers below, and the inside check returns HTTP 200 with a `tools_called` list. **Reference code not written.** These are commands the learner runs by hand.
+
+### Stage 9.1: Load the seed by hand
+
+**Goal:** the 12 fictional products and their opening stock are in the Azure database, loaded from p15's CSV by p15's loader, with `DATABASE_URL` read from Key Vault into the shell and never printed or saved.
+
+**Files the learner creates or edits:** none in this project. The learner's p15 copy is read, not changed.
+
+**Reference:** p15 `code/app/db/seed.py:1-5` (usage and idempotence), `:22` (the default CSV path), `:40-57` (`load_seed`). Fixture: p15 `code/tests/fixtures/inventory_seed.csv` (12 data rows, `FX-001` to `FX-012`). `DESIGN.md` section 12 item 6 (why this is manual).
+
+**Concepts to look up:** `az keyvault secret show --query value -o tsv`, `export` in a subshell, `unset`, `python -m app.db.seed <path.csv>`, `python -m venv`, `pip install -r requirements.txt` (p15), `psql` for the count, `SUM(qty_change)`.
+
+**Concept questions before coding:**
+1. Why load the seed with p15's loader and not with a SQL file in this project?
+2. Why must `DATABASE_URL` never be printed or written to a file?
+3. What does the loader do when you run it twice?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. The data lives in p15's fixture. Copying it into this project would make two copies. AGENTS.md also asks that seed data not be committed as code.
+2. It holds the database password. Read it into a shell variable for one command, and `unset` it after (`03-postgres.sh:71` does the same for the password).
+3. It is idempotent: it updates product details, and it adds opening stock only for SKUs with no movements yet (`seed.py:3`).
+
+</details>
+
+**Pseudocode:**
+1. Create a virtual environment in p15's `code/` folder and install its requirements (not this project's).
+2. Read the URL into the shell without printing it: `DATABASE_URL="$(az keyvault secret show --vault-name "$KV_NAME" --name database-url --query value -o tsv)"`, exported.
+3. From p15's `code/` folder, run `python -m app.db.seed tests/fixtures/inventory_seed.csv`.
+4. Count the rows with `psql` (the same connection as script 07, with `PGPASSWORD` set in that one command).
+5. `unset DATABASE_URL`.
+
+**Learner writes:**
+- Nothing in the repo. Commands only, typed in the shell.
+
+**Review checklist (tutor):**
+1. The learner read `DATABASE_URL` from Key Vault, and did not paste it.
+2. The count is 12.
+3. `unset DATABASE_URL` was run.
+4. Your IP is still in the firewall (`MY_PUBLIC_IP`). Otherwise the loader cannot connect.
+
+**Common mistakes:**
+- Running the loader from this project's folder. The path to the CSV is then wrong. Run from p15's `code/`.
+- Pasting the URL into a notes file. Tell the learner to delete it.
+- Skipping `unset`. The URL stays in the shell.
+
+**Verify:** `PGPASSWORD=...` is not needed for this count; use the same `psql` command as script 07 with the password set only for that command. `SELECT count(*) FROM products;` returns `12`. `SELECT sku, sum(qty_change) FROM stock_movements GROUP BY sku ORDER BY sku LIMIT 2;` shows `FX-001` at `14` and `FX-002` at `240`.
+Teardown: the database bills while it exists. End with `bash code/deploy/99-teardown.sh` when done with the project.
+
+**Known reference issues:**
+- None in code. The loader is p15's. Its fixture has 12 fictional SKUs and no `SKU001`.
+
+**Recall questions after the stage:**
+1. Why is the seed not in this project?
+2. Why is the loader safe to run twice?
+3. Why must the URL be unset afterwards?
+
+<details><summary>Answer points (tutor only)</summary>
+
+1. Must say: the data belongs to p15, and copies drift apart.
+2. Must say: it updates details, and it adds opening stock only for SKUs with no movements.
+3. Must say: the password is inside the URL, and the shell should not keep it.
+
+</details>
+
+**Done when:** the count is 12, `FX-001` sums to 14, and the learner has unset the URL.
+
+### Stage 9.2: The five-minute check and the test from inside
+
+**Goal:** the learner asks the five questions in the web app, and checks the answer with the reply's `tools_called` list from inside the web container.
+
+**Files the learner creates or edits:** none.
+
+**Reference:** p15 `code/app/api.py:65-72` (the `/chat` route: request `message`, reply `reply` and `tools_called`). p15 `code/app/agent/tools.py:62` (`check_stock`), `:73` (`low_stock_items`), `:83` (`draft_reorder`), `:108` (`calculate_reorder`). Fixture rows: p15 `code/tests/fixtures/inventory_seed.csv` line 2 (`FX-001`: 14 on hand, reorder point 20, order quantity 50) and line 9 (`FX-008`: 650 on hand, reorder point 200). `DESIGN.md` section 10 (the expected numbers).
+
+**Concepts to look up:** `az containerapp exec --name --resource-group --command`, the `INVENTORY_API_URL` and `INVENTORY_API_KEY` environment variables in the web container, `urllib.request` (standard library, so the web image needs nothing extra), `json.dumps`, the `X-API-Key` header.
+
+**Concept questions before coding:**
+1. Why check the numbers and the `tools_called` list, and not the exact wording of the reply?
+2. Why is `az containerapp exec` useful here, and what does it expose?
+3. Why does the inside check use the standard library and not `httpx`?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. The model writes the wording, and the wording varies. The numbers come from the database, and `tools_called` shows which tools ran, so both can be checked exactly.
+2. It opens a shell inside the web container, in the same environment as the api. It exposes what the container can read, including `INVENTORY_API_KEY`, so the session is sensitive.
+3. The web image has `httpx`, but the standard library is always there, so the one-liner works without a change to the image.
+
+</details>
+
+**Pseudocode:**
+1. Open the web URL. Ask: "How many units of FX-001 are on hand?" Expect 14. Ask: "Should I reorder FX-001?" Expect a reorder, because 14 is below the reorder point of 20.
+2. Ask: "Should I reorder FX-008?" Expect no reorder, because 650 is above 200.
+3. Ask: "Inventory is 50, demand is 8 a day, lead time is 5 days. What do I do?" Expect the reply to use `calculate_reorder` and not the database (`tools_called` should not include `check_stock`).
+4. Inside the web container, call `/health` with `urllib` against `INVENTORY_API_URL`.
+5. Inside the web container, POST `{"message": "How many units of FX-001 are on hand?"}` to `INVENTORY_API_URL/chat` with the `X-API-Key` header. Read `reply` and `tools_called`.
+
+**Learner writes:**
+- Nothing in the repo. The learner types the questions in the chat, and runs the one-liner from a shell.
+
+**Review checklist (tutor):**
+1. The learner expected 14 for `FX-001`, and 650 for `FX-008`, before asking.
+2. The inside check returns the reply and `tools_called`, and the status is 200.
+3. The learner knows that the api answered only because the web app called it from inside.
+4. The learner did not print `INVENTORY_API_KEY` to the screen.
+
+**Common mistakes:**
+- Expecting `SKU001`. The course's SKUs do not exist in p15's fixture.
+- Quoting problems in the `az containerapp exec` command. Open an interactive shell with `--command /bin/sh` and type the Python there.
+- A cold start on the first question. Wait for it. The api starts on demand.
+
+**Verify:** the five chat answers match the numbers above. The inside check:
+`az containerapp exec --name "$WEB_APP" --resource-group "$RG_NAME" --command "python -c \"import os,json,urllib.request as u; r=u.Request(os.environ['INVENTORY_API_URL']+'/chat', data=json.dumps({'message':'How many units of FX-001 are on hand?'}).encode(), headers={'Content-Type':'application/json','X-API-Key':os.environ['INVENTORY_API_KEY']}); print(u.urlopen(r, timeout=90).read().decode())\""`
+prints a JSON object with `reply` and `tools_called`. Untested: the quoting in this one-liner is the likeliest failure, so the interactive shell is the fallback.
+Teardown: the apps bill while awake. End with `bash code/deploy/99-teardown.sh` only when the project is finished.
+
+**Known reference issues:**
+- The exact output of `az containerapp exec` is not verified. Check the flags with `--help` on the day.
+- The reply text varies from run to run. Judge it by the numbers and `tools_called`.
+
+**Recall questions after the stage:**
+1. Why check numbers and `tools_called` rather than the words?
+2. What can `az containerapp exec` reach?
+3. Why is `FX-001` a good test question?
+
+<details><summary>Answer points (tutor only)</summary>
+
+1. Must say: the wording is the model's; the numbers and the tool list come from the system and can be checked exactly.
+2. Must say: the container's environment, including its secrets, so use it only in your own environment.
+3. Must say: it is below its reorder point, so the right answer is a reorder, and the seed makes the expected number (14) certain.
+
+</details>
+
+**Done when:** the five answers match, and the inside check returns a reply with `tools_called`.
+
+### Stage 9.3: The classroom experiment, change stock and restart
+
+**Goal:** a visible change survives an api restart. The learner adds a stock movement for `FX-001`, restarts the api revision, and sees the new stock level in the chat.
+
+**Files the learner creates or edits:** none.
+
+**Reference:** p15 `code/app/db/models.py:30-37` (`StockMovement`: `sku`, `qty_change`, `reason`), p15 `code/app/db/repository.py:1` and `:39` (stock on hand = `SUM(stock_movements.qty_change)`). Script 07 stage 7.2 (the same restart, with a marker row).
+
+**Concepts to look up:** `INSERT INTO stock_movements (sku, qty_change, reason)`, `SUM` by SKU, `az containerapp revision restart --name --resource-group --revision`, the active revision name.
+
+**Concept questions before coding:**
+1. Why add a movement and not change a stock column?
+2. What does this experiment show that stage 7.2 did not?
+3. Why does the experiment use `psql` and not the chat?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. Stock on hand is the sum of the ledger, so one new row changes the answer. A stored column would need a separate update, and it could drift (p15 `models.py:1-4`).
+2. That the change made from outside the container, in PostgreSQL, is what the chat reads after a restart. Stage 7.2 proved the row survives; this stage shows the business answer changes.
+3. p15 has no write endpoint (ADR-002 in p15: the app has no write tool). The database is the only place a stock change can be made.
+
+</details>
+
+**Pseudocode:**
+1. Before the change, ask "How many units of FX-001 are on hand?" Expect 14.
+2. Insert a movement of +36 for `FX-001` with the reason `classroom-restart`, with `psql` and `PGPASSWORD` set for that command only.
+3. Restart the active api revision (the same command as in stage 7.2).
+4. Wait for the api to be Healthy again, then ask the same question. Expect 50.
+5. Ask "Should I reorder FX-001?" Expect no reorder, because 50 is above the reorder point of 20.
+
+**Learner writes:**
+- One `INSERT` in `psql`. No files.
+
+**Review checklist (tutor):**
+1. The learner read 14 before the change.
+2. The insert uses `qty_change` 36, and the `reason` names the experiment.
+3. The restart used `--revision`, and the learner waited for Healthy.
+4. The answer after the restart is 50.
+
+**Common mistakes:**
+- Updating `products` instead of adding a movement. The on-hand number does not change.
+- Asking the question too early after the restart, while the api is still starting. Wait for Healthy.
+- A `psql` firewall error. Your IP changed. Add a rule (phase troubleshooting table).
+
+**Verify:** the on-hand answer is 14, then 50 after the restart. Optional cleanup of the experiment row (ask the learner first): `DELETE FROM stock_movements WHERE reason = 'classroom-restart';` (this removes the row; confirm with the learner before running it, because it is a delete).
+Teardown: the database and the api bill while they run. End with `bash code/deploy/99-teardown.sh` when the project is finished.
+
+**Known reference issues:**
+- The chat answer's wording varies. Check the number, not the sentence.
+- The experiment changes the seeded data. The delete in the verify step is optional, and it asks for the learner's confirmation first.
+
+**Recall questions after the stage:**
+1. Why is 50 the expected answer?
+2. Why not change `products`?
+3. What is the difference between this experiment and stage 7.2?
+
+<details><summary>Answer points (tutor only)</summary>
+
+1. Must say: 14 on hand plus 36 received is 50.
+2. Must say: stock on hand is computed from the movements, so the product row is not the place for a stock change.
+3. Must say: stage 7.2 proves the row survives a restart; this one shows the business answer survives it, through the app.
+
+</details>
+
+**Done when:** the answer reads 50 after the restart and the learner can say why it is 50 and not 14.
+
+### Phase 9 end: Evidence Ledger and senior questions
+
+**Evidence Ledger prompt.** Ask the learner to report *Ran & Passed* (the row count, the five chat answers and the inside check, with their outputs), *Read statically* (p15's seed loader and `/chat` route), and *Untested* (the `az containerapp exec` one-liner, which was not run before this phase).
+
+Four senior interview questions:
+1. Why load the seed by hand, and what would a script add?
+2. Why judge a model's reply by numbers and `tools_called`?
+3. What does `az containerapp exec` give an attacker, and how do you limit it?
+4. How would you test the chat without calling the LLM?
+
+<details><summary>Answer hints (tutor only)</summary>
+
+1. Repeatability and an audit trail, against one more script to maintain. Keep the manual step until the seed is needed in a second environment.
+2. The wording is not stable, and the numbers and tool calls are what the system guarantees.
+3. Anyone with access to exec can read the container's environment. Limit it with RBAC on the environment, and keep exec sessions short.
+4. Offline tests with a fake chat model (`GenericFakeChatModel` or `FakeListChatModel`, as in the course's project rules), so the tool choice and the numbers run without a network call.
+
+</details>
+
+Critique every answer bluntly after the learner gives it. Name what is missing and what would fail first in production.
+
+## Phase 10: Extra. Pause, resume and update (manual)
+
+Delivers: a pause that stops the database compute, a resume that brings the chat back, a frontend-only and a backend-only rollout, a secret rotation done on both apps, and a second version beside the first. Done when: after a pause the database state reads `Stopped`, after resume it reads `Ready` and the chat answers, and a new image tag makes a new revision. **Reference code not written.**
+
+### Stage 10.1: Pause and resume
+
+**Goal:** the learner pauses the platform to save money, confirms the chat is down, resumes it, and confirms the chat answers again. The learner can explain what keeps billing.
+
+**Files the learner creates or edits:** none.
+
+**Reference:** `docs/DESIGN.md` section 11 (paused cost), section 0 rows S40 to S42 (the site's pause and the Azure difference). `docs/PHASES.md` quick reference (pause and resume commands). ADR-003 (scale to zero, pause).
+
+**Concepts to look up:** `az postgres flexible-server stop --resource-group --name`, `az postgres flexible-server start`, `az postgres flexible-server show --query state -o tsv`, the scale-to-zero behaviour of Container Apps, `az containerapp ingress disable` (check with `--help`; not run here).
+
+**Concept questions before coding:**
+1. What keeps billing while the database is stopped?
+2. Why do the apps not need a pause command?
+3. What happens to the database if you leave it stopped for a long time?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. The storage and the backup. The compute stops (DESIGN section 11).
+2. Container Apps already scale to zero when idle, so they cost almost nothing without a pause. A stopped database is the bigger saving.
+3. Azure starts a stopped server again after a set number of days (seven days at the time of writing). Check the current limit on the day, and stop it again if the project waits.
+
+</details>
+
+**Pseudocode:**
+1. Stop PostgreSQL with `az postgres flexible-server stop`.
+2. Check the state with `az postgres flexible-server show ... --query state -o tsv`. Expect `Stopped`.
+3. Ask the chat a question. Expect an error, because the database is down. Note what the learner sees.
+4. Start PostgreSQL with `az postgres flexible-server start`. Wait for the state to read `Ready`.
+5. Ask the chat the same question. Expect the answer from stage 9.2.
+
+**Learner writes:**
+- Nothing in the repo. Commands and notes.
+
+**Review checklist (tutor):**
+1. The learner read the state before and after.
+2. The learner can say that storage still bills while stopped.
+3. The chat answer after resume matches the answer from stage 9.2.
+4. The learner noted the seven-day automatic start (and the day's limit).
+
+**Common mistakes:**
+- Stopping the database and expecting the apps to show a friendly message. The chat shows a server error.
+- Forgetting to start it again before the next class. Put a reminder in the calendar.
+- Confusing pause with teardown. Teardown deletes everything; pause keeps the data.
+
+**Verify:** `Stopped` after the stop, `Ready` after the start, and the chat answers after the start.
+Teardown: the stopped database still bills for storage. End with `bash code/deploy/99-teardown.sh` when the project is finished.
+
+**Known reference issues:**
+- Not run. The exact stop and start output, and the automatic start limit, are to be checked on the day with `--help` and the current Azure docs.
+
+**Recall questions after the stage:**
+1. What does pausing save, and what does it not save?
+2. Why no pause for the apps?
+3. What does the automatic start mean for a pause?
+
+<details><summary>Answer points (tutor only)</summary>
+
+1. Must say: it saves the compute; storage and backup still bill.
+2. Must say: the apps scale to zero when idle, so they already cost little.
+3. Must say: a paused database starts again on its own after the limit, so a long pause needs a re-stop or a teardown.
+
+</details>
+
+**Done when:** the state reads `Stopped` and then `Ready`, the chat answers after resume, and the learner has written down what keeps billing.
+
+### Stage 10.2: Roll out a change, rotate a secret, run a second version
+
+**Goal:** the learner makes a visible change to the web app, rolls it out with a new image tag, rotates `inventory-api-key` on both apps, and (optionally) runs a second version beside the first.
+
+**Files the learner creates or edits:** none in the repo. The learner changes one visible string in p15's `app/ui.py` in their own copy only, if they want a visible change. The reference is not edited.
+
+**Reference:** `code/deploy/05-build-and-push.sh:21-22` (the two builds), `code/deploy/06-deploy-apps.sh:45-49` (the update branch with `--set-env-vars`), `code/deploy/06-deploy-apps.sh:69-72` (the web update branch). `docs/adr/ADR-002-key-vault-references-not-env-values.md` (rotation). `docs/PHASES.md` quick reference (redeploy).
+
+**Concepts to look up:** `docker build -f ... -t ...`, `docker push`, `az containerapp update --image`, `--set-env-vars`, `--revision-suffix` (check with `--help`), `az keyvault secret set --file`, the revision list, a new image tag versus the same tag.
+
+**Concept questions before coding:**
+1. Why does a new image tag make a new revision, and what happens when the tag stays the same?
+2. Why must both apps restart when `inventory-api-key` is rotated?
+3. What must differ between two versions running side by side, and what can they share?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. The revision follows the template, which includes the image name. A new tag changes it, so a new revision starts. With the same tag and no other change, Azure may not make a new revision. Check with `az containerapp revision list` after the update (the same-tag behaviour is not verified here).
+2. Both read the same secret through their own copy of the value. A restart reads the new value. Restarting one app leaves the other with the old key, and the web app gets 401.
+3. Names must differ: resource group, registry, vault, server, environment, apps and identity (ADR-003 and 01-env.sh). They may share the same Azure subscription and the same region. The data is separate, because each version has its own server.
+
+</details>
+
+**Pseudocode:**
+1. Make one visible change in your copy of p15 (for example the page title in `app/ui.py`).
+2. Set a new `IMAGE_TAG` (for example `v2`) in your shell, then build and push only the web image: `docker build --platform linux/amd64 -f "$DOCKER_DIR/Dockerfile.web" -t "$ACR_LOGIN/inventory-web:$IMAGE_TAG" "$APP_CODE_DIR"`, then `docker push`.
+3. Roll it out with `az containerapp update --name "$WEB_APP" --resource-group "$RG_NAME" --image "$ACR_LOGIN/inventory-web:$IMAGE_TAG"`. Check the revision list for a new name.
+4. Rotate the key: write a new value to Key Vault with `az keyvault secret set` and a temporary file (not `--value`), then restart the active revision of `$API_APP` and of `$WEB_APP`.
+5. Optional: repeat with a second set of names in `01-env.sh`, and run stages 2 to 7 for it. Delete the first with `99-teardown.sh` when done.
+
+**Learner writes:**
+- The one visible change, in the learner's own copy of p15. Nothing in this project.
+
+**Review checklist (tutor):**
+1. The learner used a new `IMAGE_TAG` and did not overwrite `v1`.
+2. Only the web image was rebuilt, and the update used `--image` with the new tag.
+3. The rotation restarted both apps, and the chat answers afterwards.
+4. The learner used a file for the new secret value, not `--value`.
+5. For a second version, the learner changed every name in `01-env.sh`, not just one.
+
+**Common mistakes:**
+- Re-using `v1` for the new image. The old image loses its label, and the rollout may not change anything (Part 3 fixes this with git-SHA tags, which is p18).
+- Rotating the key on one app only. The web app gets 401.
+- Second version with the same `KV_NAME` or `ACR_NAME`. Names are global, so the create fails.
+
+**Verify:** the new revision name appears in `az containerapp revision list --name "$WEB_APP" --resource-group "$RG_NAME" --query "[].name" -o tsv`. The visible change shows in the browser. The chat answers after the rotation.
+Teardown: a second version doubles the cost while both run. End with teardown for each version.
+
+**Known reference issues:**
+- The same-tag behaviour is not verified. Test it on the day, with one tag reused on purpose.
+- The secret rotation has not been run. The `az keyvault secret set --file` flag is to be checked with `--help`.
+
+**Recall questions after the stage:**
+1. Why a new tag for each release?
+2. Why restart both apps after a rotation?
+3. What must differ between two versions, and what may be shared?
+
+<details><summary>Answer points (tutor only)</summary>
+
+1. Must say: the new name is what makes the revision change, and it keeps the old image addressable for rollback.
+2. Must say: both read the same secret, and each holds its own copy until it restarts.
+3. Must say: names and the server must differ; the subscription and the region may be shared.
+
+</details>
+
+**Done when:** the new revision is listed, the rotation is done on both apps, the chat answers, and the learner has written down the names that must differ for a second version.
+
+### Phase 10 end: Evidence Ledger and senior questions
+
+**Evidence Ledger prompt.** Ask the learner to report *Ran & Passed* (the database state before and after the pause, the new revision name, the chat answers), *Read statically* (the update branch of 06 and the rotation steps), and *Untested* (the same-tag behaviour, and the second version, which was not run).
+
+Four senior interview questions:
+1. What keeps billing while the database is paused?
+2. Why a new tag for each release, and what is lost with the same tag?
+3. What is the failure if you rotate a shared secret on one app only?
+4. Two versions side by side: what do they share, and what must differ?
+
+<details><summary>Answer hints (tutor only)</summary>
+
+1. Storage and backup. Compute stops.
+2. The revision and the rollback point. With the same tag, the old image is replaced and the revision may not change (p18 uses git-SHA tags for this).
+3. A 401 on the app that was not restarted, so the chat breaks for some users only.
+4. They share the subscription and the region. They must differ in every name, and each has its own database.
+
+</details>
+
+Critique every answer bluntly after the learner gives it. Name what is missing and what would fail first in production.
+
+## Phase 11: Extra. Troubleshooting method (manual)
+
+Delivers: a practised four-question method, applied to a fault the learner causes on purpose. Done when: the learner names the failing resource, the revision state, the stop reason and the log line that show the cause, then fixes it. **Reference code not written.**
+
+### Stage 11.1: Break one thing, then find it
+
+**Goal:** the learner breaks one thing in a copy of the deploy (for example a wrong secret name in the api's secret list), then uses the four questions to find and fix it.
+
+**Files the learner creates or edits:** a copy of `code/deploy/06-deploy-apps.sh` in the learner's folder, with one deliberate error. The learner reverts the error afterwards.
+
+**Reference:** `docs/PHASES.md` "Troubleshooting" (the symptom table) and the four questions in this stage. `code/deploy/06-deploy-apps.sh:32-36` (the secrets array, where the error goes).
+
+**Concepts to look up:** `az containerapp show --query properties.provisioningState`, `az containerapp revision list --query "[].{name:name,active:properties.active,health:properties.healthState,running:properties.runningState}" -o table`, `az containerapp logs show --type system` (check with `--help`), `az containerapp logs show --follow --tail`.
+
+**Concept questions before coding:**
+1. Why start with the resource that failed, and not with the logs?
+2. What does `healthState` tell you that `runningState` does not?
+3. Why read system logs before console logs?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. The failure's owner is the cheapest place to look. A resource that never started has no application log, so the logs show nothing.
+2. `runningState` says whether the revision is provisioned and running. `healthState` says whether its probes pass. A revision can run and still be unhealthy.
+3. System logs show the platform's view: image pulls, secret references, probe failures. Console logs show the application's own output, which exists only after the app starts.
+
+</details>
+
+**Pseudocode:**
+1. Make one error on purpose in your copy of 06: a secret name that does not exist in Key Vault (for example `database-urll`). Run 06 against a group you do not care about.
+2. Question 1, which resource failed: `az containerapp show --name "$API_APP" --resource-group "$RG_NAME" --query properties.provisioningState -o tsv`, and read the error from the 06 run.
+3. Question 2, what is the app doing: list the revisions with their `healthState` and `runningState`.
+4. Question 3, why did it stop: read the system log for the api (`--type system`).
+5. Question 4, what did the code print: read the console log, if the app ever started.
+6. Fix the name, re-run 06, and confirm the revision is Healthy.
+
+**Learner writes:**
+- One deliberate error, in the learner's copy of 06.
+- The four answers, in the notes.
+
+**Review checklist (tutor):**
+1. The learner made the error on purpose, in a copy, and reverted it.
+2. The learner named the failing resource before reading logs.
+3. The learner used `healthState` and `runningState` together.
+4. The learner fixed the cause, not the symptom (for example, did not switch to a different secret without knowing why).
+
+**Common mistakes:**
+- Reading console logs first, and finding nothing. The app never started.
+- Changing many things at once, so the cause is unclear.
+- Forgetting to revert the error in the copy.
+
+**Verify:** the revision is Healthy after the fix, and the learner's four answers name the failing secret. Untested: the exact wording of the system log message on the day.
+Teardown: the broken revision may keep a replica. End with `bash code/deploy/99-teardown.sh` when the project is finished.
+
+**Known reference issues:**
+- The system log flag is to be checked with `--help` on the day.
+
+**Recall questions after the stage:**
+1. What is the first question, and why?
+2. What is the difference between `healthState` and `runningState`?
+3. When are console logs useful?
+
+<details><summary>Answer points (tutor only)</summary>
+
+1. Must say: which resource failed, because the cause is usually there and the logs may not exist yet.
+2. Must say: runningState is provisioning and running; healthState is whether the probes pass.
+3. Must say: after the app starts, for its own errors and tracebacks.
+
+</details>
+
+**Done when:** the learner has found and fixed the error, and written the four answers.
+
+### Phase 11 end: Evidence Ledger and senior questions
+
+**Evidence Ledger prompt.** Ask the learner to report *Ran & Passed* (the four answers, with the command outputs), *Read statically* (the 06 secret list the error went into), and *Untested* (the system log flag, which is checked on the day).
+
+Four senior interview questions:
+1. Why does the four-question method go from outside in?
+2. What does a revision's health state tell you, and what does it hide?
+3. Why read system logs before console logs?
+4. How would you alert when a revision stops being healthy?
+
+<details><summary>Answer hints (tutor only)</summary>
+
+1. The owner of the failure is the cheapest and most certain place to look. Start at the resource, then the platform, then the app.
+2. It is the probe result at one moment. It does not show a slow memory leak or a wrong answer.
+3. The platform's events come first, and they exist even when the app never starts.
+4. An alert rule on the revision's health, or a log query on the system log, with a notification to the owner.
+
+</details>
+
+Critique every answer bluntly after the learner gives it. Name what is missing and what would fail first in production.
+
+## Phase 12: Extra. Private networking (design only)
+
+Delivers: a one-page design for removing the Azure-services firewall rule and putting the database and the environment on private networking. Done when: the learner can draw the path from the web app to PostgreSQL with no public address, and name the resources they would add. **Reference code not written.** No script changes in this phase.
+
+### Stage 12.1: Draw the private path
+
+**Goal:** the learner writes a design, not code: the resources that change, the order, the DNS needed, and the cost and latency effect, and adds a decision row to `docs/DESIGN.md` section 4.
+
+**Files the learner creates or edits:** a design note in the learner's notebook, and one decision row in the learner's copy of `docs/DESIGN.md` section 4.
+
+**Reference:** `docs/DESIGN.md` section 12 item 2 (the open question), section 8 (the firewall rule and the admin login), section 4 D5 and D9 (the alternatives). `docs/adr/ADR-004-private-api-and-revision-check-for-restart-test.md` (the "private endpoint and VNet now" alternative, rejected for this pass).
+
+**Concepts to look up:** VNet integration of a Container Apps environment (the infrastructure subnet, check the flag with `--help`), a delegated subnet for PostgreSQL Flexible Server, a private DNS zone linked to the VNet, a private endpoint for Key Vault (optional), the difference between a private endpoint and VNet integration.
+
+**Concept questions before coding:**
+1. What does the Azure-services firewall rule let in, and what does removing it break?
+2. Why does the database need its own subnet and a private DNS zone?
+3. What does a private endpoint add to the cost and to the latency?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. It lets any Azure tenant's service reach the server on the network path, and it is the reason the rule exists (the apps need a route to the database). Removing it breaks the apps unless the environment is on the same private network as the server.
+2. The server's private address must resolve by name inside the network. A delegated subnet holds the server, and the private DNS zone maps its name to that address.
+3. A small hourly cost for the endpoint and the zone, and a little extra latency for the hop. The latency is usually small compared with the model call.
+
+</details>
+
+**Pseudocode:**
+1. Draw the current path: the web app to the api (inside the environment), the api to PostgreSQL over the public endpoint with TLS and the Azure-services rule.
+2. Draw the target path: the environment in a VNet, the server in a delegated subnet, a private DNS zone for the server's name, and no public address on the server.
+3. List the resources you would add, in order, and the one you would remove (the Azure-services rule).
+4. Write the decision row for `docs/DESIGN.md` section 4 (D12, alternatives, chosen, why).
+5. Write what proves it: the server shows no public access, and the DNS name resolves inside the network only.
+
+**Learner writes:**
+- A diagram (Mermaid or on paper) and the decision row. No code.
+
+**Review checklist (tutor):**
+1. The target path has no public address for the database.
+2. The learner names the DNS zone and the subnet delegation.
+3. The learner states the cost and the latency effect, not just "it is better".
+4. The learner names what breaks during the change (the apps lose the route until the change is complete).
+
+**Common mistakes:**
+- Calling the private endpoint and VNet integration the same thing. They are different resources.
+- Forgetting the DNS zone. The server name then resolves to a public address or to nothing.
+- Removing the firewall rule before the apps can reach the database through the private path.
+
+**Verify:** the learner walks the target path aloud, from the chat box to the database row, and names each hop and its address type. Untested: nothing is built.
+Teardown: none. This stage creates nothing.
+
+**Known reference issues:**
+- No reference code. The subnet, DNS and endpoint flags are to be checked with `--help` and the current Azure docs before any build.
+
+**Recall questions after the stage:**
+1. What does the Azure-services rule let in?
+2. Why a private DNS zone?
+3. What does a private endpoint cost?
+
+<details><summary>Answer points (tutor only)</summary>
+
+1. Must say: any Azure service's traffic from any tenant can reach the server's port.
+2. Must say: so the server's name resolves to its private address inside the network.
+3. Must say: a small hourly fee, plus a little latency on the hop.
+
+</details>
+
+**Done when:** the learner has the target diagram, the decision row, and can walk the path aloud with no public address on the database.
+
+### Phase 12 end: Evidence Ledger and senior questions
+
+**Evidence Ledger prompt.** Ask the learner to report *Ran & Passed* (nothing; this phase creates nothing), *Read statically* (the current 03 firewall lines and DESIGN section 8), and *Untested* (every resource in the design, which is not built).
+
+Four senior interview questions:
+1. What is the smallest private change that removes the Azure-services rule?
+2. Why a private DNS zone, and what breaks without it?
+3. What does a private endpoint cost, and where does it add latency?
+4. How would you prove there is no public path to the database?
+
+<details><summary>Answer hints (tutor only)</summary>
+
+1. Put the environment and the server on the same private network, then remove the rule, in that order.
+2. The server name stops resolving to the private address inside the network, so the apps cannot connect.
+3. A small hourly fee for the endpoint, and one extra network hop.
+4. Check the server's public access setting, check the name resolves inside only, and attempt a connection from outside the network, which must fail.
 
 </details>
 
@@ -1527,3 +2245,5 @@ Critique every answer bluntly after the learner gives it. Name what is missing a
 - Do not run a script until the previous phase's "done when" passes.
 - Script 03 is not idempotent. Re-run it only after teardown, with a purged or new vault name.
 - End every session with the teardown stage's command. Charges continue while the resources exist.
+- Phases 9 to 11 need the platform up. Phase 10 pauses it, so resume before phases 9 and 11.
+- Phase 12 creates nothing. It can be done at any time after phase 6.

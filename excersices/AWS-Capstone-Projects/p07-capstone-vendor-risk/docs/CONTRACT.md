@@ -76,3 +76,10 @@ Identity: the field is `user_id`, not `tenant_id`. Every query into the policy s
 - Modules stay under about 150 lines.
 - Use `user_id` everywhere. Never `tenant_id`.
 - Do not run anything.
+
+## Fix pass addendum (27 Nov 2026)
+
+- `app/schemas.py` gained `RiskReview.outcome` (`BLOCKED`, `CONDITIONAL`, `READY`, optional). `app/gate.py` refuses to approve a BLOCKED review.
+- The site layer `code/app/site/` has its own models in `app/site/types.py` (`SiteVendor`, `SiteRequirement`, `Page`, `Fact`, `RequirementResult`, `Assessment`). It does not redefine the shared models above.
+- Owner for `app/site/*`, `data/*` and `tests/site_helpers.py`, `tests/test_site_*`, `tests/test_red_team.py`: fix pass, 27 Nov 2026.
+- Rules: no model writes a verdict in the site layer (ADR-007). The output guardrail forbids the word "approved" about a vendor (ADR-005).

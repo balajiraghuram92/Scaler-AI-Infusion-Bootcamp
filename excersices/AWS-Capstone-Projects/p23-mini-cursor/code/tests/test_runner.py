@@ -1,4 +1,4 @@
-"""run_tests: the test process gets no API key, and a hang is reported as an error, never as a pass."""
+"""pytest runner: approval first, a fixed argv, no API key in the test process, and a hang is an error, never a pass."""
 
 from __future__ import annotations
 
@@ -14,10 +14,11 @@ from app.guards import Workspace
 from app.state import RunLog, ToolContext
 from app.tools import runner
 from app.tools.runner import KEEP_ENV, run_tests
+from helpers import Approvals
 
 
 def _ctx(root: Path, limits: Limits = DEFAULT_LIMITS) -> ToolContext:
-    return ToolContext(ws=Workspace(root), log=RunLog(), limits=limits)
+    return ToolContext(ws=Workspace(root), log=RunLog(), limits=limits, approve=Approvals())
 
 
 def test_pytest_is_started_with_a_fixed_argv_no_shell_and_a_cleared_env(
@@ -46,8 +47,8 @@ def test_pytest_is_started_with_a_fixed_argv_no_shell_and_a_cleared_env(
 
 def test_test_process_does_not_inherit_api_keys(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MINI_CURSOR_LLM_API_KEY", "not-a-real-key")
-    (workspace / "tests" / "test_calc.py").unlink()  # keep the run to one passing check
-    (workspace / "tests" / "test_env.py").write_text(
+    (workspace / "test_bill_splitter.py").unlink()  # keep the run to one passing check
+    (workspace / "test_env.py").write_text(
         "import os\n\n\ndef test_no_api_key_in_env():\n"
         "    assert 'MINI_CURSOR_LLM_API_KEY' not in os.environ\n",
         encoding="utf-8",
@@ -58,8 +59,8 @@ def test_test_process_does_not_inherit_api_keys(workspace: Path, monkeypatch: py
 
 
 def test_timeout_is_reported_as_error_not_pass(workspace: Path) -> None:
-    (workspace / "tests" / "test_calc.py").unlink()
-    (workspace / "tests" / "test_slow.py").write_text(
+    (workspace / "test_bill_splitter.py").unlink()
+    (workspace / "test_slow.py").write_text(
         "import time\n\n\ndef test_slow():\n    time.sleep(30)\n",
         encoding="utf-8",
     )
@@ -68,3 +69,11 @@ def test_timeout_is_reported_as_error_not_pass(workspace: Path) -> None:
     run = ctx.log.test_runs[-1]
     assert run.status == "error"
     assert "timed out" in run.output
+
+
+def test_run_is_recorded_only_after_approval(workspace: Path) -> None:
+    approvals = Approvals(answer=False)
+    ctx = ToolContext(ws=Workspace(workspace), log=RunLog(), limits=DEFAULT_LIMITS, approve=approvals)
+    assert "REJECTED" in run_tests(ctx, ("-q",))
+    assert ctx.log.test_runs == []  # nothing ran, so nothing can count as a pass
+    assert approvals.asked == ["run `pytest -q`"]

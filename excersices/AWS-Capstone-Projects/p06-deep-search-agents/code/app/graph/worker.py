@@ -1,95 +1,84 @@
-"""Check worker: one run per check, in parallel (Send). It searches once, fetches up to its page quota, removes
-instruction-like lines, and keeps only claims whose quote is on the page. It never writes a verdict."""
-from app.budget import STOP_PAGE_CAP, STOP_WALL_CLOCK, expired
-from app.graph.deps import Deps
-from app.graph.extract import ReplyError, build_claims, parse_claims
+"""Check worker: one run per check and round, in parallel (Send). It searches once, then reads up to its page quota of hits
+through graph/page.py, stopping early at the wall-clock limit or its token quota. It never writes a verdict."""
+from typing import TYPE_CHECKING
+
+from app.budget import STOP_PAGE_CAP, STOP_TOKEN_CAP, STOP_WALL_CLOCK, expired
+from app.graph.page import read_page
 from app.graph.state import WorkerInput
-from app.prompts import build_extract_prompt
-from app.schemas import CheckSpec, PageRecord, SearchHit
-from app.security.injection import strip_instructions
-from app.sources.freshness import freshness_status
+from app.schemas import CheckSpec, SearchHit
 from app.sources.urls import unique_hits
 
-SEARCH_RESULTS = 3  # hits asked for per check; the page quota decides how many are fetched
-SAMPLE_CHARS = 120  # stripped-line samples are cut to this length in the record
-MAX_PAGE_CHARS = 6000  # cleaned text sent to the extractor; quotes past this cut cannot be grounded and are dropped
+if TYPE_CHECKING:
+    from app.graph.deps import Deps
+
+SEARCH_RESULTS = 4  # hits asked for per check; the page quota decides how many are read
+ROUND_TWO_SUFFIX = " official statement"  # the second-round query angle: ask for the company's own wording
 
 
-def make_worker_node(deps: Deps):
+def query_for(check: CheckSpec, round_no: int) -> str:
+    return check.description if round_no == 1 else check.description + ROUND_TWO_SUFFIX
+
+
+def _empty(check_id: str) -> dict:
+    return {
+        "searched": [check_id],
+        "pages": [],
+        "claims": [],
+        "errors": [],
+        "drops": [],
+        "budget_notes": [],
+        "stop_reasons": [],
+        "tokens": [],
+        "trace": [],
+    }
+
+
+def make_worker_node(deps: "Deps"):
     async def check_worker(payload: WorkerInput) -> dict:
-        check, quota, started = payload["check"], payload["quota"], payload["started_at"]
+        check, started = payload["check"], payload["started_at"]
+        round_no = payload["round"]
         if expired(started, deps.clock(), deps.budget.timeout_s):
             return {
                 "budget_notes": [f"wall-clock limit reached before {check.id}; not searched"],
                 "stop_reasons": [STOP_WALL_CLOCK],
+                "trace": [{"step": "search", "check": check.id, "result": "wall-clock limit"}],
             }
-        update: dict = {"searched": [check.id], "pages": [], "claims": [], "errors": [], "drops": [], "budget_notes": [], "stop_reasons": []}
+        update = _empty(check.id)
+        query = query_for(check, round_no)
         try:
-            hits = await deps.gate.run("search", deps.search.search, check.description, SEARCH_RESULTS)
+            hits = await deps.gate.run("search", deps.search.search, query, SEARCH_RESULTS)
         except Exception as exc:  # outage or bad key: record the type name; other workers keep going
             update["errors"].append(f"{check.id} search: {type(exc).__name__}")
             return update
-        await _fetch_checked(deps, check, unique_hits(hits), quota, started, update)
+        fresh_hits = [h for h in unique_hits(hits) if h.url not in set(payload["seen"])]
+        update["trace"].append({"step": "search", "check": check.id, "round": round_no, "hits": len(hits), "new": len(fresh_hits)})
+        if round_no > 1 and not fresh_hits:
+            update["budget_notes"].append(f"round {round_no} for {check.id}: no new pages")
+        await _read_hits(deps, check, fresh_hits, payload["quota"], payload["token_quota"], started, update)
         return update
 
     return check_worker
 
 
-async def _fetch_checked(
-    deps: Deps,
+async def _read_hits(
+    deps: "Deps",
     check: CheckSpec,
     hits: list[SearchHit],
     quota: int,
+    token_quota: int,
     started: float,
     update: dict,
 ) -> None:
     if len(hits) > quota:
-        update["budget_notes"].append(f"page cap: {len(hits) - quota} hit(s) for {check.id} not fetched")
+        update["budget_notes"].append(f"page cap: {len(hits) - quota} hit(s) for {check.id} not read")
         update["stop_reasons"].append(STOP_PAGE_CAP)
     for hit in hits[:quota]:
         if expired(started, deps.clock(), deps.budget.timeout_s):
-            update["budget_notes"].append(f"wall-clock limit reached during {check.id} fetches")
+            update["budget_notes"].append(f"wall-clock limit reached during {check.id} reads")
             update["stop_reasons"].append(STOP_WALL_CLOCK)
             return
-        await _one_page(deps, check, hit, update)
-
-
-async def _one_page(deps: Deps, check: CheckSpec, hit: SearchHit, update: dict) -> None:
-    try:
-        page = await deps.gate.run("fetch", deps.fetch.fetch, hit.url, deps.as_of)
-    except Exception as exc:
-        update["errors"].append(f"{check.id} fetch: {type(exc).__name__}")
-        return
-    page = page.model_copy(update={"published": page.published or hit.published})
-    cleaned = strip_instructions(page.text, page.url)
-    text = cleaned.text[:MAX_PAGE_CHARS]
-    update["pages"].append(
-        PageRecord(
-            check_id=check.id,
-            url=page.url,
-            domain=page.domain,
-            fetched=page.fetched,
-            published=page.published,
-            stripped=len(cleaned.stripped),
-            stripped_samples=[line[:SAMPLE_CHARS] for line in cleaned.stripped[:3]],
-        )
-    )
-    try:
-        raw = await deps.llm.ainvoke(build_extract_prompt(check, page.url, text))
-        reply = parse_claims(str(raw.content))
-    except ReplyError:
-        update["errors"].append(f"{check.id} extraction: invalid reply")
-        return
-    except Exception as exc:
-        update["errors"].append(f"{check.id} extraction: {type(exc).__name__}")
-        return
-    claims, dropped = build_claims(
-        reply,
-        text,
-        check.id,
-        page,
-        deps.trust.tier_of(page.domain),
-        freshness_status(page.published, deps.as_of, deps.max_age_days),
-    )
-    update["claims"].extend(claims)
-    update["drops"].extend(["ungrounded"] * dropped)
+        if sum(update["tokens"]) >= token_quota:
+            update["budget_notes"].append(f"token quota used up for {check.id}; remaining hits not read")
+            update["stop_reasons"].append(STOP_TOKEN_CAP)
+            return
+        await read_page(deps, check, hit, update)

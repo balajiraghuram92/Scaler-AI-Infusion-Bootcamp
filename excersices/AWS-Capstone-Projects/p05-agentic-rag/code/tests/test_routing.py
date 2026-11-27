@@ -9,11 +9,11 @@ from tests.helpers import (
     GOOD_CHESS_DRAFT,
     GOOD_OVERTIME_DRAFT,
     OVERTIME_Q,
-    build_world,
     draft_json,
     grade_json,
     route_json,
 )
+from tests.world import build_world
 
 HANDBOOK_TRACE = [
     "route_question",
@@ -162,3 +162,26 @@ def test_over_long_question_is_rejected():
     with pytest.raises(ValueError, match="longer than"):
         answer_question(graph, "x" * 501)
     assert llm.roles_seen == []
+
+
+def test_router_rules_name_the_configured_topic_and_ask_for_meaning():
+    from app.graph.prompts import router_rules
+
+    rules = router_rules("the Transformer paper")
+
+    assert "the Transformer paper" in rules
+    assert "not from matching keywords" in rules
+    assert "{topic}" not in rules
+
+
+def test_journey_line_summarises_the_checks_and_marks_direct_as_not_applicable():
+    from app.graph.runner import AnswerResult, journey_line
+
+    handbook = AnswerResult(
+        reply="x", route="pdf", rounds=1, citations=["p2-c1"], trace=[],
+        relevant=True, grounded=True, seconds=3.26,
+    )
+    direct = AnswerResult(reply="hi", route="direct", rounds=0, citations=[], trace=[], seconds=0.5)
+
+    assert journey_line(handbook) == "route=pdf relevant=yes grounded=yes rounds=1 time=3.3s"
+    assert journey_line(direct) == "route=direct relevant=n/a grounded=n/a rounds=0 time=0.5s"

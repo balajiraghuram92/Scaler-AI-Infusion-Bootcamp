@@ -1,6 +1,6 @@
 # ADR-002: Draft-only reorder, no write tools for the agent
 
-**Status:** accepted for this project. **Date:** 26 Nov 2026.
+**Status:** accepted for this project. **Date:** 26 Nov 2026. **Amended:** 27 Nov 2026 (four tools, chat log write).
 
 ## Context
 
@@ -8,7 +8,7 @@ The course's inventory tool class exposes `check_stock` and `update_stock`. An a
 
 ## Decision
 
-The agent has three tools: `check_stock` (read), `low_stock_items` (read) and `draft_reorder`. `draft_reorder` returns a dict with `status: "draft_not_sent"` and writes nothing. There is no `update_stock` and no order table.
+The agent has four tools: `check_stock` (read), `low_stock_items` (read), `calculate_reorder` (pure maths on numbers the user gives, no database) and `draft_reorder`. `draft_reorder` returns a dict with `status: "draft_not_sent"` and writes nothing. There is no `update_stock` and no order table. The API has one write, the chat log row (`chat_log`), and it never touches stock.
 
 ## Alternatives
 

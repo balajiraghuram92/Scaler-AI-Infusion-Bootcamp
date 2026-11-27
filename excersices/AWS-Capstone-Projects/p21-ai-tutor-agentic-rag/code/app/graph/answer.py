@@ -41,7 +41,7 @@ def _answer_prompt(state: TutorState, strict: bool) -> str:
     earlier = state.get("history", [])[-HISTORY_TURNS:]
     history = "\n".join(f"Student: {t['q']}\nTutor: {t['a']}" for t in earlier) or "none"
     retrieved = "\n\n".join(
-        f"[{hit['source']} § {hit['section']}]\n{hit['text']}" for hit in state.get("hits", [])
+        f"[{hit['source']} § {hit['section']}]\n{_escape_block(hit['text'])}" for hit in state.get("hits", [])
     )
     return (
         "\n".join(rules)
@@ -57,6 +57,11 @@ def make_answer(deps: Deps) -> Callable[[TutorState], dict[str, Any]]:
         return {"reply": text_of(deps.llm.invoke(_answer_prompt(state, strict)))}
 
     return answer
+
+
+def _escape_block(text: str) -> str:
+    """Note text cannot close the <retrieved> block early and add its own instructions."""
+    return text.replace("</retrieved>", "&lt;/retrieved&gt;")
 
 
 def cite_check(state: TutorState) -> dict[str, Any]:

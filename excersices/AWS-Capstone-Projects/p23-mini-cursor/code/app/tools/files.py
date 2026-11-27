@@ -1,4 +1,4 @@
-"""File tools: list_files, read_file, write_file. Every path goes through Workspace.resolve() first."""
+"""File tools: list_files, read_file, find_files, write_file. Every path goes through Workspace.resolve() first."""
 
 from __future__ import annotations
 
@@ -45,6 +45,18 @@ def list_files(ws: Workspace, path: str = ".") -> str:
     return "\n".join(found[:MAX_LISTED]) + note
 
 
+def find_files(ws: Workspace, pattern: str) -> str:
+    """Glob inside the workspace. Patterns that start at the root or climb out are refused before the glob runs."""
+    if not pattern.strip() or pattern.startswith(("/", "\\")) or ".." in Path(pattern).parts:
+        raise GuardError("patterns must stay inside the workspace (no leading '/', no '..')")
+    try:
+        hits = [p for p in ws.root.glob(pattern) if p.is_file() and _allowed(ws, p)]
+    except (ValueError, NotImplementedError) as exc:
+        raise ToolError(f"bad pattern: {exc}") from exc
+    names = [ws.rel(p) for p in sorted(hits)][:MAX_LISTED]
+    return "\n".join(names) or "(no matches)"
+
+
 def read_file(ctx: ToolContext, path: str) -> str:
     full = ctx.ws.resolve(path)
     if not full.is_file():
@@ -57,19 +69,21 @@ def read_file(ctx: ToolContext, path: str) -> str:
 
 
 def write_file(ctx: ToolContext, path: str, content: str) -> str:
-    """Replace a file's text. Guards run before any byte is written. The diff is recorded, then applied."""
+    """Replace a file's text. Guards run first, then the human approves the diff, then the bytes are written."""
     full = ctx.ws.resolve(path)
     rel = ctx.ws.rel(full)
     if full.is_dir():
         raise ToolError(f"is a folder, not a file: {path}")
     if ctx.log.writes >= ctx.limits.max_writes:
-        raise GuardError(f"write limit reached ({ctx.limits.max_writes} per run)")
+        raise GuardError(f"write limit reached ({ctx.limits.max_writes} per question)")
     old = _read_old(full, rel)
     if old is not None and rel not in ctx.log.read_paths:
         raise GuardError(f"read {rel} with read_file before writing it")
     if old == content:
         return f"no change: {rel} already has this content"
     diff = make_diff(rel, old or "", content)
+    if not ctx.approve(f"write {rel}\n{diff}"):
+        return f"The user REJECTED the change to {rel}. Ask what they want instead."
     full.parent.mkdir(parents=True, exist_ok=True)
     _atomic_write(full, content)
     ctx.log.writes += 1

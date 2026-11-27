@@ -1,4 +1,4 @@
-"""Claims pipeline: seven agents plus two plain finish nodes. interrupt() is used only for rejections."""
+"""Claims pipeline: seven agents plus two plain finish nodes. interrupt() is used for rejections and for approvals a gate holds."""
 
 from typing import Any
 
@@ -7,6 +7,8 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 
+from app.claims.access import enforce_writes
+from app.claims.gates import Gates, gate_reasons
 from app.claims.nodes_final import make_escalate, make_human_approval, make_settle
 from app.claims.nodes_intake import make_extract, make_intake
 from app.claims.nodes_money import make_calculate_payable, make_flag_fraud
@@ -17,10 +19,15 @@ from app.claims.store import HumanQueue, Ledger
 from app.core.resilience import guarded, route_unless_escalated
 
 
-def route_after_fraud(state: dict[str, Any]) -> str:
-    if state.get("status") == "escalated":
-        return "escalate"
-    return "human_approval" if state["proposal"]["outcome"] == "reject" else "settle"
+def make_route_after_fraud(gates: Gates):
+    def route_after_fraud(state: dict[str, Any]) -> str:
+        if state.get("status") == "escalated":
+            return "escalate"
+        if state["proposal"]["outcome"] == "reject" or gate_reasons(state, gates):
+            return "human_approval"  # a rejection, or an approval that a configured gate holds for a person
+        return "settle"
+
+    return route_after_fraud
 
 
 def route_after_review(state: dict[str, Any]) -> str:
@@ -44,9 +51,10 @@ def build_claims_graph(
     ledger: Ledger,
     queue: HumanQueue,
     checkpointer: BaseCheckpointSaver | None = None,
+    gates: Gates = Gates(),
 ):
     def agent(name: str, fn: Any):
-        return guarded(name, fn, key_field="claim_id")
+        return guarded(name, enforce_writes(name, fn), key_field="claim_id")
 
     b = StateGraph(ClaimState)
     b.add_node("intake", agent("intake", make_intake(llm)))
@@ -70,7 +78,7 @@ def build_claims_graph(
     for src, dst in chain:
         b.add_conditional_edges(src, route_unless_escalated(dst), {dst: dst, "escalate": "escalate"})
     b.add_conditional_edges(
-        "flag_fraud", route_after_fraud,
+        "flag_fraud", make_route_after_fraud(gates),
         {"human_approval": "human_approval", "settle": "settle", "escalate": "escalate"},
     )
     b.add_conditional_edges("human_approval", route_after_review, {"settle": "settle", "escalate": "escalate"})

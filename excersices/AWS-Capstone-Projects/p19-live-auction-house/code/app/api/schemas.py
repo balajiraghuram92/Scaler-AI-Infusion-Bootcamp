@@ -48,6 +48,12 @@ class BidOut(BaseModel):
     amount_minor: int
 
 
+class BidHistoryOut(BaseModel):
+    bidder_id: str
+    amount_minor: int
+    created_at: datetime
+
+
 class OrderOut(BaseModel):
     order_id: int
     status: str

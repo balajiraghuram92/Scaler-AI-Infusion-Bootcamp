@@ -1,10 +1,10 @@
 # P10 Reasoning paradigms (code)
 
-Seven ways an agent can think before it acts, all run on one fictional earnings week of five companies. Each method is one module with `run(task, model) -> Result`. A harness runs all seven on the same task, scores each against an answer key, and prints a table.
+Nine ways an agent can think before it acts, all run on one fictional earnings week of five companies, plus LATS on a separate tech-trim task. Each desk method is one module with `run(task, model) -> Result`. A harness runs the nine on the same task, scores each against an answer key, and prints a table. LATS has its own entry point, `lats_search`, because its answer is a trim plan, not a ranking (ADR-007).
 
 **Status: written, not run.** Nothing in this folder has been executed yet. Treat every claim as untested until you run the offline suite.
 
-All companies, EPS figures, guidance and calls are **fictional**. This is not investment advice and the code does not trade.
+All companies, EPS figures, guidance and calls are **fictional**. The site's worked numbers in `tests/fixtures/site_worked_examples.json` are **illustrative** sample figures. This is not investment advice and the code does not trade.
 
 ## Layout
 
@@ -12,21 +12,26 @@ All companies, EPS figures, guidance and calls are **fictional**. This is not in
 code/
   app/
     config.py            paths, Prices model, cost maths (placeholder prices)
-    harness.py           run all seven, score, print table
+    harness.py           run the nine desk paradigms, score, print table
     core/
       schemas.py         Pydantic contracts (Task has no answer key)
       fixture.py         load and check the fixture; to_task; answer_key
-      llminfo.py         get_llm(max_tokens): Azure AI Foundry Claude via ChatAnthropic
-      meter.py           counts LLM calls, estimates tokens, times the run
+      llminfo.py         get_llm(max_tokens, temperature): Azure AI Foundry Claude via ChatAnthropic
+      meter.py           counts LLM calls, estimates tokens, times the run, joins content blocks
       parsing.py         pull JSON out of model text, validate it
       prompts.py         shared answer format and task rendering
       scoring.py         pairwise ranking score, call accuracy, ties
+      voting.py          majority vote with a 0.8 review threshold (self-consistency)
+      numbers_check.py   compare claimed numbers with sources, relative tolerance (CRITIC)
     tools/desk_tools.py  lookup_company and surprise_pct (used by ReAct only)
-    paradigms/           direct, chain_of_thought, self_refine, react,
-                         reflexion, tree_of_thoughts, plan_execute
+    paradigms/           direct, chain_of_thought, self_refine, self_consistency, react,
+                         critic, reflexion, tree_of_thoughts, plan_execute
+    lats/                trim_env.py (toy environment), tree.py (UCT, select, backprop),
+                         prompts.py, parse.py, search.py (lats_search)
   config/prices.json     PLACEHOLDER prices per 1K tokens
   tests/                 offline pytest; fakes.py holds the scripted models
-    fixtures/earnings_week.json   fictional facts and answer key
+    fixtures/earnings_week.json        fictional facts and answer key
+    fixtures/site_worked_examples.json illustrative site numbers (CRITIC, LATS replay)
   requirements.txt
   .env.example           variable names only
   pytest.ini
@@ -50,7 +55,7 @@ Pin exact versions after the first successful install.
 python -m pytest
 ```
 
-What the suite covers: each paradigm reaches the key with the exact number of LLM calls (scripted with `GenericFakeChatModel`); the failure modes in `docs/DESIGN.md` section 9; scoring with ties; tool arithmetic; parsing; price config; fail-fast config; harness isolation; a perfect fake scores 1.0 on all seven.
+What the suite covers: each desk paradigm reaches the key with the exact number of LLM calls (scripted with `GenericFakeChatModel`); the failure modes in `docs/DESIGN.md` section 9; scoring with ties; the 5-0, 4-1 and 3-2 vote readings; CRITIC's number check on the site's Coca-Cola numbers at two tolerances; LATS tree maths, the site's replayed tree and its early stop; tool arithmetic; parsing; price config; fail-fast config; harness isolation; a perfect fake scores 1.0 on all nine.
 
 ## Live run (needs a real model)
 
@@ -61,7 +66,9 @@ What the suite covers: each paradigm reaches the key with the exact number of LL
 python -m app.harness
 ```
 
-The table prints: total, rank (ranking score), call (call accuracy), llm (LLM calls), in_est and out_est (token estimates: characters divided by 4), ms (latency) and cost (placeholder currency). A paradigm that failed is listed under the table with its first error.
+The table prints: total, rank (ranking score), call (call accuracy), llm (LLM calls), in_est and out_est (token estimates: characters divided by 4), ms (latency) and cost (placeholder currency). A paradigm that failed is listed under the table with its first error. Self-consistency runs at temperature 0.8 (`harness.SAMPLING_TEMPERATURE`); every other paradigm runs at 0.0.
+
+LATS does not run from the harness. Its live call is a second step: build the model with `get_llm(max_tokens=800)` and call `lats_search(model)` from a Python shell in the code folder. Record the best leaf and the call count.
 
 ## Prices
 
@@ -72,13 +79,36 @@ The table prints: total, rank (ranking score), call (call accuracy), llm (LLM ca
 - One fictional week of five companies is a smoke test, not a benchmark. Variance needs several live runs.
 - Token counts are estimates (characters divided by 4), not provider usage. See `docs/adr/ADR-003`.
 - An error row reports `llm_calls = 0`, because the meter lives inside each paradigm.
+- The LATS environment is a toy. A good LATS score says nothing about real execution.
 - Not tested: there is no UI in this project.
+
+## Site coverage and what is not built
+
+The full scope table is `docs/DESIGN.md` section 0 (67 rows). Mapping from the site's appendix files to our modules:
+
+| Site file | Here |
+|---|---|
+| `self_refine.py` | `app/paradigms/self_refine.py` (JSON verdict, two rounds) |
+| `self_consistency.py` | `app/paradigms/self_consistency.py` and `app/core/voting.py` |
+| `react_agent.py` | `app/paradigms/react.py` and `app/tools/desk_tools.py` (fixture tools, no live data) |
+| `critic_sketch.py` | `app/core/numbers_check.py` and `app/paradigms/critic.py` |
+| `reflexion_shape.py` | `app/paradigms/reflexion.py` |
+| `tot_hedge.py` | `app/paradigms/tree_of_thoughts.py` (desk task, batch scoring) |
+| `lats/lats_trim.py` | `app/lats/` |
+
+**Reference code not written** (needs live infrastructure or a second task):
+
+- Live market tools for ReAct: valuation ratios, sector medians of ten peers, balance-sheet net cash (site 6.4). The design is `docs/PHASES.md` Phase 11 and `docs/DESIGN.md` section 0 rows 20 to 22. No file exists.
+- The NVDA hedge task for tree of thoughts (site 6.7), with the 13-call per-candidate scoring. Rows 41, 42 and 45 of section 0.
+- The AAPL thesis task for self-refine (site 6.2), with the sentinel protocol. Row 11.
+- The Claude Agent SDK loop, skills and in-process MCP server. Out of scope (ADR-004).
+- The interactive simulations and the quiz on the site. UI, out of scope.
 
 ## Docs
 
-- `../docs/DESIGN.md`: the system design, with 13 sections.
-- `../docs/PHASES.md`: the build plan, with a testable "done when" for each phase.
-- `../docs/adr/`: the trade-offs (text protocol for ReAct, scoring and ties, estimated tokens and placeholder prices).
+- `../docs/DESIGN.md`: the system design, with the scope table (section 0) and 13 sections.
+- `../docs/PHASES.md`: the build plan, with a testable "done when" for each phase. Phases 8 to 10 are the new paradigms.
+- `../docs/adr/`: the trade-offs. ADR-001 text protocol, ADR-002 scoring and ties, ADR-003 estimated tokens and placeholder prices, ADR-004 LangChain only, ADR-005 self-consistency votes, ADR-006 CRITIC checks numbers in code, ADR-007 LATS on its own task.
 
 ## Review pass (26 Nov 2026)
 
@@ -93,14 +123,38 @@ Changes:
 - Tests added: ReAct unreadable reply, ReAct invalid final, deep nesting, missing config stops the run, and the harness labels and error line.
 - Docs: DESIGN D5 and D12, sections 2 (N5), 9, 11 and 12 (new question 6); ADR-003 column names; this README table description.
 
-Open issues:
-- Token counts are estimates until phase 8 (ADR-003).
-- Prices are placeholders, so no cost target is set (DESIGN section 12, question 6).
-- An error row reports `llm_calls = 0` (DESIGN section 9, known gap).
-- A zero consensus in the fixture is not refused at load. It raises inside reflexion's check, and the harness shows an error row.
-- Native tool calling for ReAct is not tested (ADR-001).
+## Fix pass (27 Nov 2026)
+
+Static read only. Nothing was run, installed or tested. One line per change:
+
+- Scope: `docs/DESIGN.md` section 0 added, a 67-row table against the site page. Covered 21, changed 15, concept 11, out of scope 14, open 6.
+- New paradigm `app/paradigms/self_consistency.py` with `app/core/voting.py`: five samples, a vote on the ranking and on each call, review below 0.8 (ADR-005).
+- New paradigm `app/paradigms/critic.py` with `app/core/numbers_check.py`: draft with a `surprise_pct` claim per company, code check against the source, at most two corrections (ADR-006).
+- New package `app/lats/`: trim environment, tree (UCT, select, backprop), prompts, parsers and `lats_search`, with the site's replay (ADR-007).
+- `app/core/llminfo.py`: `get_llm(temperature=...)`. `None` leaves the setting out. Out-of-range values are refused.
+- `app/harness.py`: self-consistency runs at 0.8, others at 0.0; the desk harness now has nine paradigms.
+- `app/core/meter.py`: a reply that comes back as a list of content blocks is joined as text. It was being printed as a Python list (`str(content)`). Test: `tests/test_meter.py`.
+- `app/paradigms/__init__.py`: registry has nine entries.
+- Tests: `test_voting.py`, `test_self_consistency.py`, `test_numbers_check.py`, `test_critic.py`, `test_trim_env.py`, `test_lats_tree.py`, `test_lats_parse.py`, `test_lats_replay.py`, `test_meter.py`; `test_llminfo.py` gained two cases; `tests/fakes.py` gained `claimed_answer` and the new script entries.
+- Docs: PHASES (phases 8 to 12; live run moved to 12), DESIGN (sections 1, 2, 3, 4 D13 to D18, 5, 6, 7, 8, 9, 10, 11, 12), ADR-003 phase number, ADR-004 to ADR-007 new.
+- STAGES: see `docs/STAGES.md` (phase ends, hint blocks, new stages).
 
 ### Verify on first install
 
-- `app/core/llminfo.py`: check that `ChatAnthropic` accepts `model`, `api_key`, `base_url` and `max_tokens` as keyword arguments in your installed `langchain-anthropic` version.
+- `app/core/llminfo.py`: check that `ChatAnthropic` accepts `model`, `api_key`, `base_url`, `max_tokens` and `temperature` as keyword arguments in your installed `langchain-anthropic` version. Check that a model built with `temperature=None` is accepted by your deployment.
 - `tests/fakes.py`: check that `GenericFakeChatModel` imports from `langchain_core.language_models.fake_chat_models` on your `langchain-core` version.
+- `tests/test_meter.py`: check that `GenericFakeChatModel` returns a list-of-blocks `content` unchanged. If it does not, the test is wrong, not the fix.
+- `tests/test_lats_replay.py`: check the floating-point rounding on `round(value, 2)`. The site rounds the same way.
+
+### Open items
+
+- Token counts are estimates until phase 12 (ADR-003).
+- Prices are placeholders, so no cost target is set (DESIGN section 12, question 6).
+- An error row reports `llm_calls = 0` (DESIGN section 9, known gap).
+- A zero consensus in the fixture is not refused at load. It raises inside reflexion's and CRITIC's check, and the harness shows an error row.
+- Native tool calling for ReAct is not tested (ADR-001).
+- Live market tools for ReAct: reference code not written (Phase 11, design only).
+- Hedge task for tree of thoughts, and the site's 13-call variant: not built (DESIGN section 0 rows 41, 42 and 45).
+- AAPL thesis task for self-refine: not built (row 11).
+- The site's sampling lab (top-k and top-p): not exposed by `get_llm` (row 13).
+- `app/lats/tree.py` `tree_lines` is for printing and is not used by the tests.

@@ -1,0 +1,22 @@
+{
+  "_note": "FICTIONAL. Sarah Chen, FWS-AUTO-58213 and every amount are invented. They are the worked example from the site's Section 9 (AWS AI Capstone, Project 11). 'suspicious' overrides the base claim.",
+  "claim": {
+    "claim_id": "CLM-AUTO-1",
+    "policyholder_name": "Sarah Chen",
+    "policy_number": "FWS-AUTO-58213",
+    "inception_date": "2025-11-02",
+    "loss_date": "2026-04-07",
+    "reported_date": "2026-04-08",
+    "prior_claims_12m": 0,
+    "limit": "50000.00",
+    "deductible": "500.00",
+    "repair_items": [
+      {"item": "front bumper", "cost": "2600.00"},
+      {"item": "headlight assembly", "cost": "1100.00"},
+      {"item": "labour", "cost": "600.00"}
+    ]
+  },
+  "expected": {"gross": "4300.00", "payout": "3800.00", "fraud_score": 0, "fraud_recommendation": "proceed"},
+  "suspicious": {"inception_date": "2026-03-20", "prior_claims_12m": 3, "reported_date": "2026-05-15",
+                 "expected": {"fraud_score": 60, "fraud_recommendation": "investigate"}}
+}

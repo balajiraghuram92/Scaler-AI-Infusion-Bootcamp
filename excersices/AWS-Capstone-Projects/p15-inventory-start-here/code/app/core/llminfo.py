@@ -12,8 +12,9 @@ from langchain_anthropic import ChatAnthropic
 
 from app.core.config import load_env
 
-REQUEST_TIMEOUT_SECONDS = 30.0
-MAX_RETRIES = 2
+REQUEST_TIMEOUT_SECONDS = 45.0  # the course's timeout=45
+MAX_RETRIES = 2  # the course's max_retries=2
+TEMPERATURE = 0  # the same question gets nearly the same answer. Good for business numbers
 
 
 def _env(name: str) -> str:
@@ -34,6 +35,7 @@ def get_llm(max_tokens: int = 500) -> ChatAnthropic:
         api_key=api_key,
         base_url=endpoint,
         max_tokens=max_tokens,
+        temperature=TEMPERATURE,
         timeout=REQUEST_TIMEOUT_SECONDS,
         max_retries=MAX_RETRIES,
     )

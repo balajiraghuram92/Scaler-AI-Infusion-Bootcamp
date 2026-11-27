@@ -8,11 +8,15 @@ class DomainError(Exception):
 
 
 class BidRejected(DomainError):
-    """A bid was not accepted. `reason` is one of the codes in DESIGN.md section 6."""
+    """A bid was not accepted. `reason` is one of the codes in DESIGN.md section 6.
 
-    def __init__(self, reason: str) -> None:
+    `minimum_minor` is set only for below_minimum: the smallest amount accepted on the fresh view.
+    """
+
+    def __init__(self, reason: str, minimum_minor: int | None = None) -> None:
         super().__init__(reason)
         self.reason = reason
+        self.minimum_minor = minimum_minor
 
 
 class AuctionNotFound(DomainError):

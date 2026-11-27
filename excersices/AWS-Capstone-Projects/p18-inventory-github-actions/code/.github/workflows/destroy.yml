@@ -1,5 +1,6 @@
-# Deletes the whole resource group. Manual only: Actions > destroy-inventory > Run workflow. You must type the word destroy.
-# To run it, copy this folder to the repo root: <repo root>/.github/workflows/destroy.yml.
+# Deletes the resource group, and optionally the Entra app registration, its service principal and its federated credential.
+# Manual only: Actions > destroy-inventory > Run workflow. You must type the word destroy.
+# To run it, copy this file to <repo root>/.github/workflows/destroy.yml.
 name: destroy-inventory
 
 on:
@@ -9,6 +10,11 @@ on:
         description: "Type the word destroy to delete the resource group"
         required: true
         type: string
+      delete_identity:
+        description: "Also delete the Entra app, its service principal and its federated credential (end of course). Leave unticked if you will deploy again."
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,6 +23,9 @@ permissions:
 concurrency:
   group: inventory-deploy # the same lock as deploy: never destroy while a deploy is running
   cancel-in-progress: false
+
+env:
+  AZ_RESOURCE_GROUP: ${{ vars.AZ_RESOURCE_GROUP }}
 
 jobs:
   destroy:
@@ -39,7 +48,54 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Delete the resource group (waits until Azure finishes)
+      - name: Delete the resource group (up to 3 attempts, waits until Azure finishes)
+        run: |
+          if [ "$(az group exists --name "$AZ_RESOURCE_GROUP")" = "false" ]; then
+            echo "Resource group ${AZ_RESOURCE_GROUP} is already gone."
+            exit 0
+          fi
+          for attempt in 1 2 3; do
+            if az group delete --name "$AZ_RESOURCE_GROUP" --yes; then
+              echo "Resource group deleted (attempt ${attempt})."
+              exit 0
+            fi
+            echo "::warning::Delete attempt ${attempt} failed. Retrying in 60 seconds."
+            sleep 60
+          done
+          echo "::error::Resource group still not deleted after 3 attempts. Read the error above."
+          exit 1
+
+      - name: Delete the Entra app, service principal and federated credential (only when delete_identity is ticked)
+        if: ${{ inputs.delete_identity }}
         env:
-          AZ_RESOURCE_GROUP: ${{ vars.AZ_RESOURCE_GROUP }}
-        run: az group delete --name "$AZ_RESOURCE_GROUP" --yes
+          APP_ID: ${{ secrets.AZURE_CLIENT_ID }}
+        run: |
+          # Order: federated credential, then service principal, then app registration.
+          OBJECT_ID="$(az ad app show --id "$APP_ID" --query id -o tsv)"
+          for cred in $(az ad app federated-credential list --id "$OBJECT_ID" --query "[].name" -o tsv); do
+            az ad app federated-credential delete --id "$OBJECT_ID" --federated-credential-id "$cred"
+          done
+          if az ad sp show --id "$APP_ID" >/dev/null 2>&1; then
+            az ad sp delete --id "$APP_ID"
+          fi
+          az ad app delete --id "$OBJECT_ID"
+          echo "Entra app, service principal and federated credential deleted."
+
+      - name: Verify what is left (written to the run summary)
+        if: always()
+        env:
+          APP_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          DELETE_IDENTITY: ${{ inputs.delete_identity }}
+        run: |
+          set +e # best effort: an empty answer is the expected result after a delete
+          {
+            echo "## Verification after destroy"
+            echo "Each line should read false or be empty."
+            echo "- Resource group exists: $(az group exists --name "$AZ_RESOURCE_GROUP" 2>/dev/null)"
+            if [ "$DELETE_IDENTITY" = "true" ]; then
+              echo "- App registration still active (empty = gone): $(az ad app show --id "$APP_ID" --query displayName -o tsv 2>/dev/null)"
+              echo "- Service principal still present (empty = gone): $(az ad sp show --id "$APP_ID" --query displayName -o tsv 2>/dev/null)"
+              echo "- Deleted apps stay in Entra's recycle bin for 30 days. They are inactive; restore or purge them only if you need to."
+            fi
+            echo "- Key Vault from p17 (if any): soft-deleted vaults keep their name until purged. Check with az keyvault list-deleted."
+          } >> "$GITHUB_STEP_SUMMARY"

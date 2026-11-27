@@ -1,6 +1,6 @@
 {
-  "_note": "Derived by hand, then re-derived statically in the review pass from the 30 fixture cases and app/kyc/rules.py and decision.py. Not produced by a run. Re-approve after the first real run, with that run's evidence.",
-  "cases": 30,
+  "_note": "Derived by hand, not produced by a run. Drift compares only accuracy, false_approve_rate and schema_validity_rate. Derived from the 49 fixture cases (kyc-eval-v2.0) with the labels in the written policy (DESIGN section 10a). The labels were written from the policy text by an author who also read the rules, so this is not a blind labelling. A second, blind labeller must check them before this baseline is trusted. Re-approve after the first real run, with that run's evidence.",
+  "cases": 49,
   "accuracy": 1.0,
   "accuracy_by_class": {"approve": 1.0, "refer": 1.0, "reject": 1.0},
   "false_approve_rate": 0.0,

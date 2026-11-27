@@ -1,26 +1,36 @@
-# Deploys the inventory agent on every push to main: build two images, push them, point the apps at the new images, smoke-test /health.
-# To run it, copy this folder to the repo root: <repo root>/.github/workflows/deploy.yml. GitHub reads workflows from the repo root only.
+# Deploys the inventory agent when app code changes on main. Steps: check the settings, log in with OIDC, build and push
+# the api and web images tagged with the commit SHA, point each container app at its new image, smoke-test the web page
+# and the API, write a summary. The diagnostics step runs only when an earlier step failed.
+# To run it, copy this file to <repo root>/.github/workflows/deploy.yml. GitHub reads workflows from the repo root only.
 name: deploy-inventory
 
 on:
   push:
     branches: [main]
+    # Only app changes deploy: a README edit does not redeploy. Trigger paths cannot read variables, so the
+    # project folder names are listed here. The folder that holds them comes from the CAPSTONE_ROOT variable.
+    paths:
+      - "**/p15-inventory-start-here/code/**"
+      - "**/p17-inventory-deploy-by-hand/code/deploy/docker/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch: # adds a Run workflow button in the Actions tab
 
 permissions:
   contents: read
   id-token: write # lets the job request an OIDC token, which azure/login exchanges for an Azure token
 
 concurrency:
-  group: inventory-deploy
+  group: inventory-deploy # the same lock destroy uses, so a destroy never overlaps a deploy
   cancel-in-progress: false # never cancel a deploy half way through
 
 env:
+  CAPSTONE_ROOT: ${{ vars.CAPSTONE_ROOT }} # repository variable: the folder, from the repo root, that holds the project folders
   AZ_RESOURCE_GROUP: ${{ vars.AZ_RESOURCE_GROUP }} # repository variables: names only, not secret
   ACR_NAME: ${{ vars.ACR_NAME }}
   API_APP: ${{ vars.API_APP_NAME }}
   WEB_APP: ${{ vars.WEB_APP_NAME }}
-  APP_CONTEXT: excersices/AWS-Capstone-Projects/p15-inventory-start-here/code
-  DOCKER_DIR: excersices/AWS-Capstone-Projects/p17-inventory-deploy-by-hand/code/deploy/docker
+  APP_CONTEXT: ${{ vars.CAPSTONE_ROOT }}/p15-inventory-start-here/code
+  DOCKER_DIR: ${{ vars.CAPSTONE_ROOT }}/p17-inventory-deploy-by-hand/code/deploy/docker
 
 jobs:
   deploy:
@@ -29,6 +39,34 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@v4
+
+      - name: Check repository configuration (stops before any Azure call)
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          CAPSTONE_ROOT: ${{ vars.CAPSTONE_ROOT }}
+          AZ_RESOURCE_GROUP: ${{ vars.AZ_RESOURCE_GROUP }}
+          ACR_NAME: ${{ vars.ACR_NAME }}
+          API_APP_NAME: ${{ vars.API_APP_NAME }}
+          WEB_APP_NAME: ${{ vars.WEB_APP_NAME }}
+        run: |
+          status=0
+          for name in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID CAPSTONE_ROOT AZ_RESOURCE_GROUP ACR_NAME API_APP_NAME WEB_APP_NAME; do
+            # prints the name only, never the value
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing ${name}. Add it under Settings > Secrets and variables > Actions."
+              status=1
+            fi
+          done
+          if [ "$status" -ne 0 ]; then exit 1; fi
+          for dir in "$APP_CONTEXT" "$DOCKER_DIR"; do
+            if [ ! -d "$dir" ]; then
+              echo "::error::Folder not found: ${dir}. Check the CAPSTONE_ROOT variable (path from the repo root)."
+              exit 1
+            fi
+          done
+          echo "All names are set and both project folders exist."
 
       - name: Log in to Azure with OIDC (no stored password)
         uses: azure/login@v2
@@ -58,7 +96,60 @@ jobs:
       - name: Point the web container app at the new image
         run: az containerapp update --name "$WEB_APP" --resource-group "$AZ_RESOURCE_GROUP" --image "$WEB_IMAGE"
 
-      - name: Smoke test GET /health (retries cover a cold start)
+      - name: Smoke test the web page and the API /health (up to 5 minutes each)
         run: |
+          wait_for_200() {
+            local url="$1"
+            for attempt in $(seq 1 20); do
+              code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$url" || true)"
+              if [ "$code" = "200" ]; then
+                echo "${url} answered HTTP 200"
+                return 0
+              fi
+              echo "attempt ${attempt} for ${url}: HTTP ${code}, retrying in 15s"
+              sleep 15
+            done
+            echo "::error::${url} did not return HTTP 200 after 20 attempts"
+            return 1
+          }
+          WEB_FQDN="$(az containerapp show --name "$WEB_APP" --resource-group "$AZ_RESOURCE_GROUP" --query properties.configuration.ingress.fqdn -o tsv)"
           API_FQDN="$(az containerapp show --name "$API_APP" --resource-group "$AZ_RESOURCE_GROUP" --query properties.configuration.ingress.fqdn -o tsv)"
-          curl --fail --silent --show-error --retry 5 --retry-delay 10 --retry-all-errors "https://${API_FQDN}/health"
+          echo "WEB_FQDN=$WEB_FQDN" >> "$GITHUB_ENV"
+          echo "API_FQDN=$API_FQDN" >> "$GITHUB_ENV"
+          wait_for_200 "https://${WEB_FQDN}/" || exit 1
+          wait_for_200 "https://${API_FQDN}/health" || exit 1
+
+      - name: Write the run summary (URLs, commit, images)
+        run: |
+          {
+            echo "## Inventory agent deployed"
+            echo "- Web page: https://${WEB_FQDN}/"
+            echo "- API health: https://${API_FQDN}/health"
+            echo "- Commit: ${GITHUB_SHA::7}"
+            echo "- API image: ${API_IMAGE}"
+            echo "- Web image: ${WEB_IMAGE}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Diagnostics (runs only when an earlier step failed)
+        if: failure()
+        run: |
+          set +e # every query below is best effort, so one failure does not hide the rest
+          az extension add --name containerapp --upgrade --yes >/dev/null 2>&1
+          echo "::group::Azure login"
+          az account show --query "{subscription:name, user:user.name}" -o table
+          echo "::endgroup::"
+          echo "::group::Image tags in the registry (did the push land?)"
+          az acr repository show-tags --name "$ACR_NAME" --repository inventory-api --orderby time_desc --top 3 -o table
+          az acr repository show-tags --name "$ACR_NAME" --repository inventory-web --orderby time_desc --top 3 -o table
+          echo "::endgroup::"
+          for app in "$API_APP" "$WEB_APP"; do
+            echo "::group::Container app ${app}: state, revisions, replicas"
+            az containerapp show --name "$app" --resource-group "$AZ_RESOURCE_GROUP" --query "{state:properties.provisioningState, latest:properties.latestRevisionName}" -o table
+            az containerapp revision list --name "$app" --resource-group "$AZ_RESOURCE_GROUP" -o table
+            az containerapp replica list --name "$app" --resource-group "$AZ_RESOURCE_GROUP" -o table
+            echo "::endgroup::"
+            echo "::group::Last 80 log lines of ${app}"
+            az containerapp logs show --name "$app" --resource-group "$AZ_RESOURCE_GROUP" --tail 80
+            echo "::endgroup::"
+          done
+          exit 0

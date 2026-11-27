@@ -15,6 +15,21 @@ def estimate_tokens(text: str) -> int:
     return -(-len(text) // CHARS_PER_TOKEN)
 
 
+def reply_text(content: object) -> str:
+    """Some providers return a list of content blocks, not a string. Join the text blocks; never repr() the list."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict) and block.get("type") == "text":
+                parts.append(str(block.get("text", "")))
+        return "".join(parts)
+    return str(content)
+
+
 class Meter:
     def __init__(self, model: BaseChatModel, paradigm: str) -> None:
         self._model = model
@@ -26,7 +41,7 @@ class Meter:
 
     def ask(self, prompt: str) -> str:
         reply = self._model.invoke([HumanMessage(content=prompt)])
-        text = str(reply.content)
+        text = reply_text(reply.content)
         self.llm_calls += 1
         self.input_tokens += estimate_tokens(prompt)
         self.output_tokens += estimate_tokens(text)

@@ -1,4 +1,5 @@
-"""The four analysts. One runner, four specs: compute in Python, set the stance by rule, get the narrative from the LLM.
+"""The five analysts (P9 added the news lens). One runner, five specs: compute in Python, set the stance by rule,
+get the narrative from the LLM.
 
 Failure isolation: any error in one analyst becomes its own error report. The other analysts are unaffected.
 """
@@ -10,12 +11,12 @@ from typing import Any
 
 from langchain_core.language_models import BaseChatModel
 
-from app.metrics import growth_metrics, ratio_metrics, risk_metrics, valuation_metrics
+from app.metrics import growth_metrics, news_lens, ratio_metrics, risk_metrics, valuation_metrics
 from app.narrative import LLMAnalystJSON, ask_json
 from app.prompts import ANALYST_JSON_SHAPE, analyst_user_prompt, system_prompt
 from app.reports import AnalystReport
 from app.schemas import CompanyFinancials
-from app.stance import growth_stance, ratio_stance, risk_stance, valuation_stance
+from app.stance import growth_stance, ratio_stance, risk_stance, sentiment_stance, valuation_stance
 from app.state import AnalysisState
 
 Metrics = dict[str, Decimal]
@@ -43,13 +44,20 @@ ANALYSTS: tuple[AnalystSpec, ...] = (
     ),
     AnalystSpec(
         "valuation_analyst", "Valuation Analyst",
-        "Explain what the share price pays for earnings, cash flow and book value.",
+        "Explain the DCF value per share (bear, base and bull), the peer premium, and what the price pays "
+        "for earnings, cash flow and book value. Quote the DCF inputs and their reasons exactly as given.",
         valuation_metrics, valuation_stance,
     ),
     AnalystSpec(
         "risk_quality_analyst", "Risk and Quality Analyst",
-        "Explain leverage, interest cover and how well profit turns into cash.",
+        "Explain leverage, interest cover, the 20% revenue stress test and how well profit turns into cash.",
         risk_metrics, risk_stance,
+    ),
+    AnalystSpec(
+        "news_sentiment_analyst", "News and Sentiment Analyst",
+        "Explain the tone of the headlines (average score given), the main themes, and any risk headlines. "
+        "Name the headlines you rely on.",
+        news_lens, sentiment_stance,
     ),
 )
 

@@ -1,0 +1,37 @@
+"""The file hand-off: research.md, article_000.md and article.md are written to the article folder. Offline. Phase 5."""
+
+from __future__ import annotations
+
+import asyncio
+
+from app.graph import run_blog
+from tests.fakes import DRAFT_CITED, PLAN_1, PLAN_2, PLAN_3, REVIEW_PASS, TOPIC, load_brief, make_deps
+
+
+def test_a_passing_run_leaves_research_draft_and_article_on_disk(tmp_path):
+    deps, _, _ = make_deps(
+        [PLAN_1, PLAN_2, PLAN_3, DRAFT_CITED, REVIEW_PASS], article_dir=tmp_path
+    )
+
+    result = asyncio.run(run_blog(deps, TOPIC, load_brief()))
+
+    assert result.status == "passed"
+    assert sorted(path.name for path in tmp_path.iterdir()) == [
+        "article.md",
+        "article_000.md",
+        "research.md",
+    ]
+    assert (tmp_path / "article.md").read_text(encoding="utf-8") == DRAFT_CITED
+    assert "<details>" in (tmp_path / "research.md").read_text(encoding="utf-8")
+
+
+def test_no_sources_means_no_research_or_article_file(tmp_path):
+    from tests.fakes import FakeSearch, load_hits
+
+    untrusted_only = FakeSearch(load_hits()[3:5])
+    deps, _, _ = make_deps([PLAN_1, PLAN_2, PLAN_3], search=untrusted_only, article_dir=tmp_path)
+
+    result = asyncio.run(run_blog(deps, TOPIC, load_brief()))
+
+    assert result.status == "no_sources"
+    assert list(tmp_path.iterdir()) == []

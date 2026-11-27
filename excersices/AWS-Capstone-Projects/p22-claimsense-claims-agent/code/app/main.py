@@ -1,15 +1,17 @@
 """FastAPI app factory. Run with: uvicorn app.main:create_app --factory
 
 No module-level app object: importing this module must not read env or call the LLM (tests import it).
+Durable state: claims live in SQLite (ClaimRepository) and graph checkpoints in a SQLite file (SqliteSaver), so a
+server restart keeps waiting claims (DESIGN.md section 9, M4). Paths come from CLAIMSENSE_DB_PATH or the arguments.
 """
 
 import os
+import sqlite3
 from pathlib import Path
 
 from fastapi import FastAPI
 from langchain_core.language_models import BaseChatModel
-from langgraph.checkpoint.base import BaseCheckpointSaver
-from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.sqlite import SqliteSaver
 
 from app.api.claims import router as claims_router
 from app.core.llminfo import get_llm
@@ -22,9 +24,12 @@ from app.store import ClaimRepository
 def create_app(
     llm: BaseChatModel | None = None,
     policy_path: Path | None = None,
-    checkpointer: BaseCheckpointSaver | None = None,
+    db_path: str | None = None,
 ) -> FastAPI:
-    """Missing config raises ValueError at startup (fail fast), not on the first claim."""
+    """Missing config raises ValueError at startup (fail fast), not on the first claim.
+
+    db_path ":memory:" (the default for tests) or a file. The claims and the graph checkpoints share that file.
+    """
     if llm is None:
         llm = get_llm()
     if policy_path is None:
@@ -32,12 +37,14 @@ def create_app(
         if not raw_path:
             raise ValueError("POLICY_PATH is not set")
         policy_path = Path(raw_path)
-    deps = Deps(llm=llm, repo=ClaimRepository(), policies=load_policy(policy_path))
+    if db_path is None:
+        db_path = os.environ.get("CLAIMSENSE_DB_PATH", "").strip() or ":memory:"
+    deps = Deps(llm=llm, repo=ClaimRepository(db_path), policies=load_policy(policy_path))
 
     app = FastAPI(title="ClaimSense")
     app.state.deps = deps
-    # InMemorySaver loses state on restart. Production needs a Postgres checkpointer (DESIGN.md section 9).
-    app.state.graph = build_claim_graph(deps, checkpointer or InMemorySaver())
+    checkpoint_conn = sqlite3.connect(db_path, check_same_thread=False)
+    app.state.graph = build_claim_graph(deps, SqliteSaver(checkpoint_conn))
     app.include_router(claims_router, prefix="/api")
 
     @app.get("/api/health")

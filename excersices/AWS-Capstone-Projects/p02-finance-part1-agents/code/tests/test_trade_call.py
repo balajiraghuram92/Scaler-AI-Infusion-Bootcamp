@@ -36,3 +36,16 @@ def test_invalid_pm_reply_keeps_the_python_stance_and_warns():
 def test_analysts_return_their_text():
     assert bull_analyst(base_state(), llm=scripted(BULL_REPLY))["bull_case"] == BULL_REPLY
     assert bear_analyst(base_state(), llm=scripted(BEAR_REPLY))["bear_case"] == BEAR_REPLY
+
+
+def test_watchlist_comes_from_python_and_has_three_items():
+    update = portfolio_manager(base_state(), llm=scripted(PM_REPLY))
+    assert len(update["trade_call"]["watchlist"]) == 3
+    assert update["trade_call"]["watchlist"][0].startswith("current_ratio 1.1000")
+
+
+def test_a_number_the_pm_invents_is_reported_as_a_warning():
+    invented = '{"rationale": "Margins reached 45 percent.", "key_risk": "Liquidity is thin."}'
+    update = portfolio_manager(base_state(), llm=scripted(invented))
+    assert update["trade_call"]["stance"] == "HOLD"  # the stance does not depend on the words
+    assert update["warnings"] == ["PM text has numbers not found in the facts: 45"]

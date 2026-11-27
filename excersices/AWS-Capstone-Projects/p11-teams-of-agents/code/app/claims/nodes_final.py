@@ -5,6 +5,7 @@ from typing import Any
 
 from langgraph.types import interrupt
 
+from app.claims.compliance import validate_record
 from app.claims.schemas import ClaimInput
 from app.claims.store import HumanQueue, Ledger
 from app.core.audit import audit_event
@@ -53,6 +54,10 @@ def make_settle(ledger: Ledger):
         claim = ClaimInput.model_validate(state["claim"])
         proposal = state["proposal"]
         approval = state.get("approval")
+        issues = validate_record(state)
+        if issues:  # compliance has the last word: a record that fails a check never reaches the ledger
+            return {"status": "escalated",
+                    "escalation": {"node": "settle", "attempts": 1, "last_error": "; ".join(issues)}}
         if proposal["outcome"] == "reject":
             if approval is None:
                 raise RuntimeError("rejected claim reached settle without a human approval")
