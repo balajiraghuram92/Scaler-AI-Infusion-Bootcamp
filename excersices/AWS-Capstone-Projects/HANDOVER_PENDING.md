@@ -22,7 +22,8 @@ Use this file when another model (Gemini, Luna or any other) takes over. You do 
 - **Edit only inside the project folder named in your task.** Never edit another project, the index README (unless the task says so), or `TEMPLATE.md`.
 - **Never read `.env` or `.env.txt`.** Never print a secret value. Names only.
 - **Git:** commit only on branch `capstone-projects-all-22`. Never push to `main`. Never force-push. Stage only the paths you changed, never `.DS_Store`.
-- **Commit trailer**, at the end of every commit message: `Co-Authored-By: <your model name> <noreply@anthropic.com>`.
+- **Commit trailer**, at the end of every commit message: `Co-Authored-By: <your model name> <your vendor's noreply address>` (Claude models use `noreply@anthropic.com`; Gemini, GPT and others use their own vendor's address, not Anthropic's).
+- **`.DS_Store`** is untracked and ignored (`**/.DS_Store`) since the commit after `eff8156`. Never re-add it.
 - **Pronouns:** write about the learner as "you" or "the learner". Never a gendered pronoun.
 - **Evidence Ledger** at the end of every report: *Ran & Passed* (always "none" here), *Read statically* (the files you read), *Untested* (everything).
 
@@ -144,7 +145,7 @@ Final report under 200 words: items closed, items left open with the reason, and
 
 Commit (last step), on branch capstone-projects-all-22 only:
   git add <project folder only>
-  git commit -F <message file>   (message ends with: Co-Authored-By: <your model name> <noreply@anthropic.com>)
+  git commit -F <message file>   (message ends with: Co-Authored-By: <your model name> <your vendor noreply address>)
   git push origin capstone-projects-all-22
 Never push main. Never force-push. Never stage .DS_Store.
 ```

@@ -49,8 +49,10 @@ Written 26 Nov 2026. Source: https://balajiraghuram92.github.io/AWS-Capstone/ (2
 
 P1 (Trip Buddy) is the reference in `excersices/Lab-project/Practice/`.
 
-## Status (26 Nov 2026)
+## Status (27 Nov 2026)
 
+- **Next model: read [HANDOVER_PENDING.md](HANDOVER_PENDING.md) first.** It has the full open-items list per project, the learner decisions, and the prompts for the second audit, closing open items and tutoring.
+- 27 Nov: a fix pass (`80f8c46`) brought all 22 projects up to the site's scope (scope tables, missing pieces, audited bugs, STAGES.md). The second audit has not been done. The table below is the short list; the handover has the full one.
 - All 22 projects are written. Each one had a second, static review pass by a separate agent. P7 also had a cross-part review, because its three parts were written in parallel.
 - **Nothing has been run.** No tests, builds, deploys or live model calls. The first real check is each project's offline tests, then the live steps in its `docs/PHASES.md`.
 - Each `code/README.md` ends with a "Review pass" section (what the reviewer changed) and a "Verify on first install" list (import paths and API shapes that were written from memory).
