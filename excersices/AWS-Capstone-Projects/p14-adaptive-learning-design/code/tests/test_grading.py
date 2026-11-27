@@ -74,7 +74,10 @@ async def test_quiz_list_has_no_answer_key(client, container):
     items = response.json()
     assert {i["question_id"] for i in items} == {"Q-001", "Q-002"}
     assert all("answer" not in i for i in items)
-    assert "5/6" not in response.text  # the answer string never appears in the response
+    # 5/6 is the correct answer, so it must appear once, as a choice. The key itself is not a field.
+    q1 = next(i for i in items if i["question_id"] == "Q-001")
+    assert q1["choices"].count("5/6") == 1
+    assert "answer" not in response.text
 
 
 async def test_quiz_is_hidden_until_the_lesson_is_approved(client, container):

@@ -141,3 +141,5 @@ Nothing has been run. These names were written from memory or from the site's co
 - Stage pointers in the other stages are unchecked line by line.
 - Scope table in `docs/DESIGN.md` was not extended in this pass.
 
+
+Test run 27 Nov: 89 passed. Fixed: numpy missing from the venv (now in requirements.txt, caused 24 NameError failures); kbshell/options.py now accepts bundled short flags like grep -rn; pipeline/clean.py strips [[autodoc]] lines that have trailing text.

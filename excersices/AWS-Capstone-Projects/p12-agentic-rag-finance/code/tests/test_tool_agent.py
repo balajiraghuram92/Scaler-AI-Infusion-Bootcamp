@@ -54,10 +54,12 @@ def test_the_step_cap_writes_an_incomplete_answer_when_its_figures_are_in_the_ev
 
 
 def test_the_step_cap_abstains_when_the_draft_has_a_figure_no_evidence_contains(acme_case, acme_retriever):
-    model = ScriptedChatModel(responses={"agent_step": SEARCH_POLICY, "answer": "The Q3 quick ratio is 1.25."})
+    # 1.25 is NOT used here: the policy's section 2.2 contains it ("Below 1.25"), so it is supported evidence.
+    # 1.31 appears nowhere in the corpus, so the figure gate must catch it.
+    model = ScriptedChatModel(responses={"agent_step": SEARCH_POLICY, "answer": "The Q3 quick ratio is 1.31."})
     result = answer(acme_case.question, acme_retriever, model)
     assert result.abstained is True  # the figure gate beats the cap's best-effort answer (site: fail safe)
-    assert result.unsupported_figures == ["1.25"]
+    assert result.unsupported_figures == ["1.31"]
 
 
 def test_the_step_cap_with_no_evidence_abstains_without_a_draft_call(acme_case, acme_retriever):

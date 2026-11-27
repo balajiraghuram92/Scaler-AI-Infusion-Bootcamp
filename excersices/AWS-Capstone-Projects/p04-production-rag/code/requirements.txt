@@ -11,6 +11,8 @@ langchain-core>=0.3,<2
 langchain-anthropic>=0.3,<2
 langchain-openai>=0.2,<2
 langchain-ollama>=0.2,<2
+# langchain_core's DeterministicFakeEmbedding (used by the offline tests) calls numpy without declaring it
+numpy>=1.26,<3
 
 # Optional: PDF text layer (app/ingest/pdf_adapter.py imports it lazily)
 pypdf>=5,<6

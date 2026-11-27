@@ -1,5 +1,6 @@
 """Risk officer. The limits are Python comparisons, so no prompt can argue a limit away."""
 
+from langchain_core.runnables import RunnableConfig
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -35,7 +36,7 @@ def apply_risk_gate(decision: str, passed: bool) -> tuple[str, bool]:
 
 
 def make_risk_officer(limits: RiskLimits = DEFAULT_LIMITS):
-    def risk_officer(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def risk_officer(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         company = Company.model_validate(state["company"])
         report = assess_risk(company, Decimal(str(state["position_pct"])), limits)
         return {"risk": report.model_dump()}

@@ -135,3 +135,5 @@ Read statically and offline-tested, not run. Each line names the change and the 
 - The Gradio screen itself is untested. `make_ask` and `make_lookup` are tested as plain functions.
 - Private endpoint and the Azure-services firewall rule (DESIGN section 12, item 2) are still open. TLS is enforced, but the network path is public.
 - Nothing has been run.
+
+Test run 27 Nov: 52 passed, 1 skipped (test_seed DB test needs TEST_DATABASE_URL). Fixed collection error: added gradio>=5.0 to requirements.txt (installed 6.32.0). No other failures surfaced.

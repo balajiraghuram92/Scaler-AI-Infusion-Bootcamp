@@ -154,3 +154,5 @@ Scope and bugs from `../../QUALITY_AUDIT.md` and `../../FIX_BRIEF.md`. Each chan
 - No run deadline (phase 9). Phase 9 and phase 10 are not built.
 - Live numbers (Recall@3, latency, cost) are not measured.
 - The site's chunk-size slider and the embedding and vector store (ChromaDB, bge-small) are not built (`ADR-005`).
+
+Test run 27 Nov: 108 passed. Fixed `app/simulate.py`: the router receives the bare question as its payload, not a `Question:` line, so the simulator's rule router sent every question to `pdf`; it now falls back to the whole payload.

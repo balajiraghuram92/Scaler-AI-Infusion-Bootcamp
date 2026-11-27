@@ -56,6 +56,7 @@ class PendingReviewOut(BaseModel):
     level: str
     version: int
     body_md: str
+    status: str = "pending_review"
 
 
 class GeneratedLesson(BaseModel):

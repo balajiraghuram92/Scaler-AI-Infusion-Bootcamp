@@ -174,3 +174,5 @@ Static changes only. Each item has a test that would fail without the change, an
 - Native tool calling for ReAct is not tested (ADR-001).
 - Live market tools for ReAct (rows 20 to 22): reference code not written (Phase 11, design only). Decision for the learner: build them, or mark them out of scope for good.
 - The hedge and thesis tasks are scripted, not live. Their replies are not measured against a real model.
+
+Test run 27 Nov: 119 passed (fixed: tests/test_harness.py hardcoded 7 paradigms; the registry has 9, so the test now uses len(PARADIGMS)).

@@ -153,6 +153,7 @@ def pending_variants_for_job(sf: sessionmaker, job_id: str, limit: int) -> list[
                 level=v.level,
                 version=v.version,
                 body_md=v.body_md,
+                status=v.status,
             )
             for v, title in rows
         ]

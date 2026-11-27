@@ -9,3 +9,4 @@ mcp>=2,<3  # MCP server and client (app/mcp); SDK v2 names the server class MCPS
 pydantic>=2.7,<3
 python-dotenv>=1.0,<2
 pytest>=8,<9
+pytest-timeout>=2.3,<3  # the shell may set --timeout via PYTEST_ADDOPTS; this plugin accepts it

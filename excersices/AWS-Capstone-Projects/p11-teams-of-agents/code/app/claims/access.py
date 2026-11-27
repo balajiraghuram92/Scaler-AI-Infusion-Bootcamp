@@ -4,6 +4,7 @@ The graph hands every node the full state, so reads are not filtered here (open 
 Writes are checked: `enforce_writes` wraps a node and raises PermissionError if its update touches another node's key.
 """
 
+from langchain_core.runnables import RunnableConfig
 from collections.abc import Callable
 from typing import Any
 
@@ -54,7 +55,7 @@ def write_update(node: str, update: dict[str, Any]) -> dict[str, Any]:
 def enforce_writes(name: str, fn: Callable[[dict[str, Any], Any], dict[str, Any]]):
     """Wrap a node so its update is checked before the graph sees it."""
 
-    def run(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def run(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         return write_update(name, fn(state, config))
 
     return run

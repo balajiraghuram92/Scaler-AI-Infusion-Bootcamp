@@ -1,5 +1,6 @@
 """Agent 7 (human approval, the only interrupt) and the two plain finish nodes: settle (write-once ledger) and escalate (human queue)."""
 
+from langchain_core.runnables import RunnableConfig
 import hmac
 from typing import Any
 
@@ -15,7 +16,7 @@ from app.core.context import actor_from
 def make_human_approval():
     """Not wrapped by the retry guard: interrupt() is a pause, and nothing above it may write."""
 
-    def human_approval(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def human_approval(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         actor = actor_from(config)
         proposal = state["proposal"]
         resume = interrupt({
@@ -49,7 +50,7 @@ def make_human_approval():
 
 
 def make_settle(ledger: Ledger):
-    def settle(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def settle(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         actor = actor_from(config)
         claim = ClaimInput.model_validate(state["claim"])
         proposal = state["proposal"]
@@ -81,7 +82,7 @@ def make_settle(ledger: Ledger):
 
 
 def make_escalate(queue: HumanQueue):
-    def escalate(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def escalate(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         actor = actor_from(config)
         claim_id = state["claim_id"]
         path = queue.enqueue(actor, claim_id, {

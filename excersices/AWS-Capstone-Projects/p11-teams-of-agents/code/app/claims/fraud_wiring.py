@@ -2,6 +2,7 @@
 built with a debate model. The referral goes into state["fraud"]["debate"] for the reviewer. It never changes the
 proposal and never clears a rule hit (the same rule as the flagger)."""
 
+from langchain_core.runnables import RunnableConfig
 from typing import Any
 
 from langchain_core.language_models import BaseChatModel
@@ -28,7 +29,7 @@ def debate_case(state: dict[str, Any]) -> dict[str, Any]:
 
 
 def make_fraud_debate(llm: BaseChatModel):
-    def fraud_debate(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def fraud_debate(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         actor = actor_from(config)
         seq = len(state.get("audit", [])) + 1
         result = investigate(llm, debate_case(state), actor)

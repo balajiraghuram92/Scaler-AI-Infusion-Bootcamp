@@ -47,7 +47,8 @@ async def test_async_job_returns_202_then_completes_after_the_worker_drains(clie
 async def test_duplicate_delivery_of_a_batch_does_nothing(container):
     created = await container.jobs.create("beginner", 3)
     batch_id = container.job_queue.get()
-    container.job_queue.put(batch_id)  # the same message delivered twice
+    container.job_queue.put(batch_id)  # the original message is back on the queue...
+    container.job_queue.put(batch_id)  # ...and the same message is delivered a second time
     await container.jobs.drain()
     status = await container.jobs.status(created.job_id)
     assert status.status == "COMPLETED"

@@ -1,5 +1,6 @@
 """Investment committee graph: research -> bull/bear debate (max 2 rounds) -> risk officer -> chair -> record."""
 
+from langchain_core.runnables import RunnableConfig
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +17,7 @@ from app.core.resilience import guarded, route_unless_escalated
 
 
 def make_research(companies: dict[str, Company]):
-    def research(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def research(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         company = companies.get(state["company_id"])
         if company is None:
             raise ValueError(f"unknown company_id {state['company_id']!r}")

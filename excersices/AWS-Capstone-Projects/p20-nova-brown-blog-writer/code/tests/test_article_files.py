@@ -17,6 +17,7 @@ def test_a_passing_run_leaves_research_draft_and_article_on_disk(tmp_path):
 
     assert result.status == "passed"
     assert sorted(path.name for path in tmp_path.iterdir()) == [
+        ".nova",  # the 27 Nov run folder (one round_NN.json per Nova round, see test_nova_dir.py)
         "article.md",
         "article_000.md",
         "research.md",
@@ -34,4 +35,5 @@ def test_no_sources_means_no_research_or_article_file(tmp_path):
     result = asyncio.run(run_blog(deps, TOPIC, load_brief()))
 
     assert result.status == "no_sources"
-    assert list(tmp_path.iterdir()) == []
+    # Only the 27 Nov run folder may exist: the rounds ran and are recorded, but no research or article file is written.
+    assert sorted(path.name for path in tmp_path.iterdir()) == [".nova"]

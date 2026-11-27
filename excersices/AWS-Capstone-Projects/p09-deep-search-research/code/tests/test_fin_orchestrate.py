@@ -71,7 +71,7 @@ def test_an_impossible_number_blocks_the_memo_and_is_never_quoted():
 
     assert result.attempts == 3
     assert result.status == "blocked: 1 impossible number(s); no memo was written"
-    assert result.confidence == 0.5
+    assert result.confidence == 0.35  # one error (50) and the AMD P/E warning (15): 100 less 65
     assert "Memo withheld" in result.memo
     assert "727.0" not in result.memo.split("## Checks")[0]  # the memo body does not repeat the bad figure
 

@@ -188,3 +188,5 @@ Static changes only. Each has a test that fails without the change, and the stag
 ## Open items
 
 See `docs/DESIGN.md` section 14.6 (finance) and section 12 (news). Still open: the live field names and the first live run (out of scope for the offline reference); a page cap for the finance track; keeping successful results across re-plans; `(12)` alone, which is still read as a negative; storage for runs and logs; the golden set of 20 to 30 labelled questions (the learner's work).
+
+Test run 27 Nov: 121 passed. Fixed: removed the top-level `_note` key from tests/fixtures/fin_plan.json (the strict PlanReply rejected it, which failed 9 tests); test_fin_validate.py now lists AMD in required_tickers; test_fin_orchestrate.py blocked-run confidence corrected to 0.35 (100 less 50 error less 15 warning).

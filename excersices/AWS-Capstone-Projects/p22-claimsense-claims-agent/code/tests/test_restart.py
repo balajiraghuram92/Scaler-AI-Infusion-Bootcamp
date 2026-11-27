@@ -45,7 +45,7 @@ def test_waiting_claim_survives_a_restart(tmp_path) -> None:
 def test_checkpoint_file_is_sqlite_not_memory(tmp_path) -> None:
     db = str(tmp_path / "claimsense.db")
     conn = sqlite3.connect(db)
-    SqliteSaver(conn)  # creates the checkpoint tables in the file
+    SqliteSaver(conn).setup()  # SqliteSaver creates the checkpoint tables lazily, in setup()
     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     conn.close()
     assert "checkpoints" in tables

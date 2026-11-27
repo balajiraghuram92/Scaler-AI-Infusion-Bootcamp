@@ -1,5 +1,6 @@
 """Agents 3 and 4. The policy matcher (LLM) must cite a clause for every finding. The coverage checker applies clause effects with plain rules."""
 
+from langchain_core.runnables import RunnableConfig
 from typing import Any
 
 from langchain_core.language_models import BaseChatModel
@@ -13,7 +14,7 @@ from app.core.llm_json import ask_json
 def make_match_policy(llm: BaseChatModel, policy: Policy):
     clause_ids = {c.clause_id for c in policy.clauses}
 
-    def match_policy(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def match_policy(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         items = state["doc"]["items"]
         reply = ask_json(llm, match_prompt(policy.clauses, items), MatchReply)
         findings = [finding.model_dump() for finding in reply.findings]
@@ -36,7 +37,7 @@ def _row(item_id: str, in_period: bool, covering_id: str | None, excluded: dict[
 def make_check_coverage(policy: Policy):
     clauses = {c.clause_id: c for c in policy.clauses}
 
-    def check_coverage(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def check_coverage(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         claim = ClaimInput.model_validate(state["claim"])
         if claim.policy_id != policy.policy_id:
             raise ValueError(f"claim is for policy {claim.policy_id!r}, not {policy.policy_id!r}")

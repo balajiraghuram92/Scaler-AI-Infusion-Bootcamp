@@ -1,5 +1,6 @@
 """Portfolio chair: the only node that decides. A BUY on a risk breach is overridden to PASS in Python."""
 
+from langchain_core.runnables import RunnableConfig
 import json
 from typing import Any
 
@@ -23,7 +24,7 @@ def chair_prompt(company: Company, transcript: list[dict[str, Any]], risk: dict[
 
 
 def make_chair(llm: BaseChatModel):
-    def chair(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def chair(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         company = Company.model_validate(state["company"])
         risk = state["risk"]
         verdict = ask_json(llm, chair_prompt(company, state.get("transcript", []), risk), ChairVerdict)

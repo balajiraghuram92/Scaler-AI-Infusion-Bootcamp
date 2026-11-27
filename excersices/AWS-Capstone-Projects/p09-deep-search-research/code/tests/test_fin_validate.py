@@ -57,7 +57,7 @@ def test_a_failed_task_is_a_gap_and_its_dependants_stay_pending():
     plan = _plan(all_completed=False)
     plan.sub_tasks[1].status = TaskStatus.FAILED  # Fetch AMD
     results = _results(nvda_metrics(), _metrics("INTC"))
-    result = validate_research(plan, results, ["NVDA", "INTC"])
+    result = validate_research(plan, results, ["NVDA", "AMD", "INTC"])
     assert any(gap.startswith("Task 2 failed") for gap in result.gaps)
     assert any(gap.startswith("Task 6 pending") for gap in result.gaps)
     assert "Missing data for AMD" in result.gaps

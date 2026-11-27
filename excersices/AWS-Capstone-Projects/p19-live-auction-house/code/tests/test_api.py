@@ -26,6 +26,7 @@ def _create_auction(client: TestClient, now) -> int:
     body = {
         "title": "Brass desk lamp (fictional)",
         "starting_price_minor": 100_000,
+        "increment_minor": 10_000,  # explicit: the test's 120_000 minimum assumes a 10_000 step, not the 100 default
         "ends_at": (now + timedelta(minutes=60)).isoformat(),
     }
     response = client.post("/api/auctions", json=body, headers={"X-User-Id": SELLER})

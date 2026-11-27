@@ -1,5 +1,6 @@
 """Bull and bear analysts. The round counter lives in state and is advanced by the bear node, not by the model."""
 
+from langchain_core.runnables import RunnableConfig
 import json
 from typing import Any
 
@@ -36,7 +37,7 @@ def debate_prompt(stance: str, company: Company, transcript: list[dict[str, Any]
 
 
 def make_debater(llm: BaseChatModel, stance: str):
-    def speak(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def speak(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         company = Company.model_validate(state["company"])
         transcript = state.get("transcript", [])
         round_no = state.get("rounds", 0) + 1

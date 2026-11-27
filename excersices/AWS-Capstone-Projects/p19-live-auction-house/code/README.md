@@ -160,3 +160,4 @@ It runs the close sweep, the scheduler and the outbox relay once per tick. Stop 
 - The in-memory scheduler forgets its jobs on restart. The sweep covers closes (DESIGN section 12, item 9).
 - The live PostgreSQL race has not been run (Phase 8, DESIGN section 12, item 10).
 - ADR-002's file name is confirmed in the fix pass (DESIGN section 12, item 11).
+- Test run 27 Nov: 88 passed. Fixed a stale test: `tests/test_api.py` `_create_auction` now sends `increment_minor: 10_000` (the 120_000 minimum assumed that step; the 100 default is pinned by `test_money.py`). No app code changed.

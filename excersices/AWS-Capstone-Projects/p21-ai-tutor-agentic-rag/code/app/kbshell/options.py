@@ -40,6 +40,16 @@ def jail_path(path: str, kb_root: Path) -> str:
     return path
 
 
+def expand_bundle(program: str, arg: str) -> list[str] | None:
+    """Split a grouped short flag such as -rn into -r -n, only when every letter is allowed."""
+    letters = ["-" + c for c in arg[1:]]
+    if len(letters) < 2 or arg.startswith("--"):
+        return None
+    if all(letter in FLAGS.get(program, set()) for letter in letters):
+        return letters
+    return None
+
+
 def split_options(program: str, args: list[str]) -> tuple[list[str], list[str]]:
     """Separate allowed options from positional arguments. Anything else is refused."""
     options: list[str] = []
@@ -53,6 +63,8 @@ def split_options(program: str, args: list[str]) -> tuple[list[str], list[str]]:
         if arg.startswith("-"):
             if arg in FLAGS.get(program, set()):
                 options.append(arg)
+            elif (bundle := expand_bundle(program, arg)) is not None:
+                options.extend(bundle)
             elif arg in VALUE_OPTIONS.get(program, set()) and i + 1 < len(args):
                 if arg == "-m" and not args[i + 1].isdigit():
                     raise reject("-m needs a number")

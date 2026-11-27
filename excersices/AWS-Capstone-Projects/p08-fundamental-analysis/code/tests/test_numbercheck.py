@@ -17,7 +17,8 @@ def test_a_number_the_metrics_do_not_hold_is_flagged():
 
 
 def test_a_fraction_metric_can_be_quoted_as_a_percent():
-    assert unmatched("gross margin 40 percent", [Decimal("0.4")]) == []  # 0.4 x 100 is allowed
+    allowed = allowed_values({"gross_margin": Decimal("0.4")}, [], [])  # builds 0.4 and 0.4 x 100 = 40.0
+    assert unmatched("gross margin 40 percent", allowed) == []
 
 
 def test_fiscal_years_are_allowed_and_other_years_are_not():

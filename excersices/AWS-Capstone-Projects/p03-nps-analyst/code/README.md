@@ -143,3 +143,5 @@ One line per change:
 - **Durability:** Postgres checkpointer, Phase 10, reference code not written (1).
 - **Known limit:** the fact check's label anchors are a heuristic (STAGES 5.3). The "fix" anchor matches any line with that word.
 - **Stretch picks:** two are chosen (the guardrail and the label-aware check), as the site asks. The older note that three picks are open is out of date.
+
+Test run 27 Nov: 65 passed. Fixed `app/trace.py` (chat models fire `on_llm_end`, not `on_chat_model_end`, so no OUTPUT lines appeared) and corrected the `--log-dir` assertion in `tests/test_cli.py` (the cards are shown on purpose; it now checks no CALL/OUTPUT lines and the reply last).

@@ -1,5 +1,6 @@
 """Agents 5 and 6. The payable calculator is plain Decimal code. The fraud flagger runs rules first and asks the LLM only for claims that would otherwise be paid."""
 
+from langchain_core.runnables import RunnableConfig
 from decimal import Decimal
 from typing import Any
 
@@ -14,7 +15,7 @@ from app.core.llm_json import ask_json
 
 
 def make_calculate_payable(policy: Policy):
-    def calculate_payable(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def calculate_payable(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         claim = ClaimInput.model_validate(state["claim"])
         coverage = state["coverage"]
         covered_ids = {row["item_id"] for row in coverage["items"] if row["covered"]}
@@ -33,7 +34,7 @@ def make_calculate_payable(policy: Policy):
 
 
 def make_flag_fraud(llm: BaseChatModel, policy: Policy):
-    def flag_fraud(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def flag_fraud(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         claim = ClaimInput.model_validate(state["claim"])
         items = state["doc"]["items"]
         billed = sum_amounts([i["amount"] for i in items])

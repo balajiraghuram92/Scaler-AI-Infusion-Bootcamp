@@ -85,7 +85,8 @@ def run_captured(argv: list[str], cwd: os.PathLike[str], timeout_s: int) -> tupl
 def _run_pytest(ctx: ToolContext, extra: tuple[str, ...]) -> TestRun:
     try:
         # extra was checked by run_command; the model adds nothing else to the argv
-        argv = [*sandbox_prefix(), sys.executable, *PYTEST_ARGV, *extra]
+        # PYTEST_ARGV already passes -q; a second -q from the model would make -qq, which drops the "N passed" summary line
+        argv = [*sandbox_prefix(), sys.executable, *PYTEST_ARGV, *(arg for arg in extra if arg != "-q")]
         output, code = run_captured(argv, ctx.ws.root, ctx.limits.test_timeout_s)
     except subprocess.TimeoutExpired:
         return TestRun("error", None, f"timed out after {ctx.limits.test_timeout_s} s")

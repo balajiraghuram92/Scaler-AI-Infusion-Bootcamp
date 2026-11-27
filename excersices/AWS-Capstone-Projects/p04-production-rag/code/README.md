@@ -161,3 +161,5 @@ Static read and write only. Nothing was run. Each item has a test that would fai
 Verify on first install, the new tests (from `code/`): `pytest tests/test_quarantine.py tests/test_answer_cache.py tests/test_worker.py tests/test_cleaning.py tests/test_ocr.py`. Expect no xfail now. If `tests/test_ingest.py` fails, check that `report.quarantined_chunks` is 1 for the fixture set.
 
 Live step, when the database exists: `ALTER TABLE rag_chunks ADD COLUMN IF NOT EXISTS quarantined BOOLEAN NOT NULL DEFAULT FALSE;` (`create_schema` runs it too).
+
+Test run 27 Nov: 201 passed (was 14 failed, 27 errors). Fixed: missing numpy (langchain_core DeterministicFakeEmbedding needs it; added to requirements.txt), and test_quarantine.py used hit.chunk.doc_id on retrieve() which returns Chunk, so changed to chunk.doc_id.

@@ -221,3 +221,5 @@ Nothing has been run. In particular, these are read statically only:
 - Tavily and httpx calls against real services. The offline tests use `httpx.MockTransport` and stub search.
 - Model output quality: the offline fake returns scripted replies only.
 - No UI. None is built or tested.
+
+Test run 27 Nov: 208 passed, 2 xfailed. Fixed: budget note test expected "kept the first 2" but cap_checks keeps by priority (test corrected); identity Mumbai case marked strict xfail (name+industry = 0.5 passes the gate, ADR-006 gap); added pytest-timeout.

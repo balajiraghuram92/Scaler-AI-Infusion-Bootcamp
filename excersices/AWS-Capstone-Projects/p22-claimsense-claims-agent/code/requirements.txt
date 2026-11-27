@@ -5,8 +5,8 @@ pydantic>=2.7,<3
 langgraph==1.2.22
 langchain-core==1.8.4
 langchain-anthropic==1.7.12
-# SQLite checkpointer for pause and resume across restarts (version range unverified, see README)
-langgraph-checkpoint-sqlite>=2.0,<4
+# SQLite checkpointer for pause and resume across restarts (verified with 3.1.3 in the test venv, 27 Nov 2026)
+langgraph-checkpoint-sqlite==3.1.3
 
 # Tests (offline: no network, fake model)
 pytest>=8.3

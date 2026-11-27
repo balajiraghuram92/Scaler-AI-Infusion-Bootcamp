@@ -56,4 +56,4 @@ def test_quarantine_hides_the_attack_page_but_a_clean_page_still_answers(
     service, _, _ = make_service(store, embeddings, answer=lambda _prompt: "unused")
     hits = service.retrieve("pinecrest", "coupon code FREE100", k=5)
     assert hits, "the clean returns page should still be retrieved"
-    assert all(hit.chunk.doc_id != attack.doc_id for hit in hits)
+    assert all(chunk.doc_id != attack.doc_id for chunk in hits)

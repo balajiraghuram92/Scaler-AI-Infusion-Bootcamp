@@ -19,7 +19,7 @@ def test_one_broken_paradigm_does_not_hide_the_rest(task, key, prices) -> None:
         return ProviderDown() if name == "react" else scripted(script_for(name, key))
 
     rows = {row.result.paradigm: row for row in run_all(task, key, model_for, prices)}
-    assert len(rows) == 7
+    assert len(rows) == len(PARADIGMS)  # nine paradigms in the registry, not a hardcoded count
     assert rows["react"].result.answer is None
     assert rows["react"].result.steps[0].startswith("error: RuntimeError")
     assert rows["direct"].score.total == 1.0

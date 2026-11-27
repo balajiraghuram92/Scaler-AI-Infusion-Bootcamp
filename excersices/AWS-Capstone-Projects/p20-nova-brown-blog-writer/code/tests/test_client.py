@@ -25,7 +25,8 @@ class FakeSession:
 
 
 def test_parse_line_lowercases_the_command_and_keeps_the_rest():
-    assert parse_line('  CALL extract_links {"markdown": "x"} ') == ("call", '{"markdown": "x"}')
+    # parse_line only splits off the command; run_command splits the tool name from the JSON args.
+    assert parse_line('  CALL extract_links {"markdown": "x"} ') == ("call", 'extract_links {"markdown": "x"}')
 
 
 def test_tools_and_prompts_list_names():

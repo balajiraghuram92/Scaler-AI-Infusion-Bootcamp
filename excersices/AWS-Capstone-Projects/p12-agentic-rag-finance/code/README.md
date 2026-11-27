@@ -122,3 +122,4 @@ Static review by reading only. Nothing was run.
 - Tavily reply: `parse_tavily_results` in `app/web/search.py` tolerates null and missing fields and skips items with no text. A reply without a results list raises `ValueError`. Tests: `tests/test_web.py`.
 - Pattern 6: an unreadable web reply abstains, as an outage does. Test: `tests/test_corrective.py::test_unreadable_web_reply_abstains_like_an_outage`.
 - Loop caps: patterns 3, 4, 5, 6, 8 and 9 read their caps from `app/config.py`. Patterns 1, 2, 7 and 10 have no loop. Test: `test_patterns.py::test_query_lists_are_cut_to_the_query_cap` for patterns 3 and 8.
+Test run 27 Nov: 127 passed. Fixed: added numpy to requirements (langchain DeterministicFakeEmbedding needs it, caused 47 errors); figures.py now checks single-digit number words (two..nine); tool_agent abstain-on-figure keeps unsupported_figures; test_tool_agent step-cap test now uses 1.31 (1.25 is in the policy text, so it was wrong).

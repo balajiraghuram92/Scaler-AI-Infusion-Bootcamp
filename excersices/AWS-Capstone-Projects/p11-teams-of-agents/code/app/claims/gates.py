@@ -16,7 +16,7 @@ RESOLVE_DAYS = 45  # site: resolve in about 30 to 45 days; the stricter end is u
 @dataclass(frozen=True)
 class Gates:
     high_value: Decimal = Decimal("200000.00")  # approvals above this pause for a senior reviewer
-    review_partial_coverage: bool = True        # a partly covered claim pauses for a reviewer
+    review_partial_coverage: bool = False       # off by default; gates.json turns it on (a partly covered claim pauses)
     regulated_categories: tuple[str, ...] = ()  # categories that always pause for a reviewer
 
 

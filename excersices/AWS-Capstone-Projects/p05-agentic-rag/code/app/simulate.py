@@ -52,7 +52,8 @@ class RulesChatModel(BaseChatModel):
 
 def _reply(role: str, payload: str) -> str:
     match = _QUESTION.search(payload)
-    question = match.group(1) if match else ""
+    # The router and direct roles get the bare question as payload; the other roles prefix it with "Question: ".
+    question = match.group(1) if match else payload.strip()
     if role == "router":
         route = "web" if any(word in question.lower() for word in WEB_WORDS) else "pdf"
         return json.dumps({"route": route, "reason": "rule: time-sensitive words mean web"})

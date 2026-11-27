@@ -1,5 +1,6 @@
 """Decision record: one JSON file per run, written last. Inputs are hashed so two runs can be compared."""
 
+from langchain_core.runnables import RunnableConfig
 import json
 import re
 import uuid
@@ -31,7 +32,7 @@ def read_record(root: Path, user_id: str, decision_id: str) -> dict[str, Any] | 
 
 
 def make_record(root: Path, model_name: str):
-    def write_record_node(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def write_record_node(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         actor = actor_from(config)
         decided = "verdict" in state  # the chair is the last step that can produce a verdict
         status = "decided" if decided else "no_decision"

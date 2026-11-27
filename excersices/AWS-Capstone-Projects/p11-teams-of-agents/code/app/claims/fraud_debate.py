@@ -1,6 +1,7 @@
 """Fraud as a debate (site Section 9.4). Two advocates argue from a redacted case file, one after the other; a senior
 investigator returns a referral label. Code maps the label to the next step. Nobody here declares fraud."""
 
+from langchain_core.runnables import RunnableConfig
 import json
 import operator
 import re
@@ -98,7 +99,7 @@ def decision_prompt(case_text: str, fraud: dict[str, Any], legitimacy: dict[str,
 def make_advocate(llm: BaseChatModel, stance: Literal["fraud", "legitimacy"]):
     key = f"{stance}_argument"
 
-    def speak(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def speak(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         argument = ask_json(llm, advocate_prompt(stance, state["case_text"]), FraudArgument)
         if argument.position != ("fraud" if stance == "fraud" else "legitimate"):
             raise ValueError(f"{stance} advocate argued {argument.position!r}")
@@ -108,7 +109,7 @@ def make_advocate(llm: BaseChatModel, stance: Literal["fraud", "legitimacy"]):
 
 
 def make_decision(llm: BaseChatModel):
-    def decide(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def decide(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         if not state.get("fraud_argument") or not state.get("legitimacy_argument"):
             raise ValueError("both arguments are required before a referral")  # hear both sides first
         referral = ask_json(

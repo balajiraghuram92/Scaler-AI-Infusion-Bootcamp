@@ -11,4 +11,5 @@ httpx>=0.27,<1                  # FastAPI TestClient; plain REST later, never fo
 pydantic>=2.7,<3
 python-dotenv>=1.0,<2
 pytest>=8,<9
+pytest-timeout>=2.3,<3  # the shell may set --timeout via PYTEST_ADDOPTS; this plugin accepts it
 pyyaml>=6,<7                   # site data pack: requirements.yaml and policy front matter

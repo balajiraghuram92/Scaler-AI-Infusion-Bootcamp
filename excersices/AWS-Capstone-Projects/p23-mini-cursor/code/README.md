@@ -186,3 +186,5 @@ Kept for history. Several items were superseded by the 27 Nov fix pass: `run_tes
 - `app/guards.py`: `api[ _-]?key` matches `api key`, as this README says.
 - `app/tools/files.py`: `_atomic_write` no longer writes through the fixed `<name>.mini-cursor.tmp` path. A link planted there used to receive the write outside the workspace.
 - Warning added at the top of this file and in DESIGN section 8. pytest is still not sandboxed.
+
+Test run 27 Nov: 152 passed, 1 skipped (fixed: app/tools/runner.py dropped a second -q so pytest no longer runs at -qq and hides the summary line; tests/test_schemas.py now imports json).

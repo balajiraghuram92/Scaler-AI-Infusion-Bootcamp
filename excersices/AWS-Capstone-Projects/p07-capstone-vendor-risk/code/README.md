@@ -150,3 +150,5 @@ Nothing was run. The site layer (`app/site/`, `data/`, `tests/test_site_*`, `tes
 4. `python -m app.site.run_assessor --case ledgerlens-t3-security` (writes `runs/<ts>-assess/`).
 
 **Open items:** `app/site/rules.py` is 182 lines, over the 150-line guideline; split the `approved_for_tier` and `no_unresolved_incident` rules into a second module. STAGES.md does not yet have stages for Phases 9 to 12. The pass did not fix the existing STAGES.md answers that sit outside `<details>`. Hybrid search, reranker, LLM router, LLM graders for the site, live web, LangGraph site wiring, queue, UI and CI are out of scope (DESIGN scope table). The policy question `pq-who-approves` is a known keyword-search failure and is expected to fail.
+
+Test run 27 Nov: 171 passed. Fixed: tests/fakes.py return annotation named InMemoryPolicyStore before import (now a string annotation under TYPE_CHECKING); added pytest-timeout.

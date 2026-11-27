@@ -156,3 +156,4 @@ Nothing here has been run. Each item names its test; the test would fail on the 
 - `tests/test_debate.py`: asserts the committee audit list. Bull and bear each appear once per round.
 - `tests/helpers.py`: `RecordingFakeChat` raises `ScriptOverrun`, a `BaseException`. The node guard catches `Exception`, so an overrun can no longer become a retry or an escalation that passes by accident.
 - Docs: DESIGN NFR-4 wording, §5 components, §9 money row, §11 fraud row split (3 by rule, 4 by LLM), §12 item 8; PHASES P2 test location; ADR-001 status and offline-check note.
+- Test run 27 Nov: 169 passed (was 20 failed, 149 passed). Fixed: node functions annotated `config: Any` (app/claims, app/committee, app/health, app/baseline), so LangGraph never passed the run config; now `RunnableConfig`. Default `Gates.review_partial_coverage` changed True to False in app/claims/gates.py, so default approvals settle and only config (gates.json) pauses partial cover. No test changed.

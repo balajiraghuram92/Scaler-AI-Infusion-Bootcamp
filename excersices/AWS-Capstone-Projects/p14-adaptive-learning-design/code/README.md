@@ -176,3 +176,5 @@ Static edits and tests written. Nothing was run.
 - `tests/test_app.py`: `/health` returns 200.
 
 Open issues carried forward: cross-replica invalidation and duplicate generation (untested); pointer-miss path not in the hit ratio; crash between reserve and settle (untested); prices are assumptions.
+
+Test run 27 Nov: 110 passed. Fixed 4 failures: 2 test bugs (warm-path test pushed the playlist under "asha" not the X-User-Id "learner-asha", and its cold-path check raced the background refill, now checked with learner-ravi; quiz test asserted "5/6" absent though it is a choice, now asserts it appears once; duplicate-delivery test queued only one message, now queues the duplicate) and 1 code gap (variant list lacked "status": added to PendingReviewOut, default pending_review).

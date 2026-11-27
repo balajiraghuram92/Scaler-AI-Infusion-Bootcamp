@@ -11,7 +11,10 @@ def wilson_ci(successes: int, n: int, z: float = 1.96) -> tuple[float, float]:
     p = successes / n
     centre = (p + z * z / (2 * n)) / (1 + z * z / n)
     half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
-    return max(0.0, centre - half), min(1.0, centre + half)
+    # At 0 or n successes the Wilson bound is exactly 0 or 1 on paper; float rounding can leave it at 0.9999999999999999.
+    low = 0.0 if successes == 0 else max(0.0, centre - half)
+    high = 1.0 if successes == n else min(1.0, centre + half)
+    return low, high
 
 
 def chi_square_2x2(a_yes: int, a_n: int, b_yes: int, b_n: int) -> tuple[float, float]:

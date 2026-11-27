@@ -1,5 +1,6 @@
 """Agents 1 and 2. Intake classifies the claim (LLM, enum-checked). The extractor reads line items (LLM); Python checks the sum."""
 
+from langchain_core.runnables import RunnableConfig
 from typing import Any
 
 from langchain_core.language_models import BaseChatModel
@@ -11,7 +12,7 @@ from app.core.llm_json import ask_json
 
 
 def make_intake(llm: BaseChatModel):
-    def intake(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def intake(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         claim = ClaimInput.model_validate(state["claim"])
         reply = ask_json(llm, intake_prompt(claim.description), IntakeReply)
         return {"category": reply.category}
@@ -20,7 +21,7 @@ def make_intake(llm: BaseChatModel):
 
 
 def make_extract(llm: BaseChatModel):
-    def extract(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def extract(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         claim = ClaimInput.model_validate(state["claim"])
         doc = ask_json(llm, extract_prompt(claim.document_text), ExtractedDoc)
         items_total = sum_amounts([line.amount for line in doc.items])

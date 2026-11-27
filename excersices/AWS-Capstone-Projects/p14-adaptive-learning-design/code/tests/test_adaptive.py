@@ -92,12 +92,16 @@ async def test_refill_if_low_does_nothing_when_the_playlist_is_full_enough(clien
 async def test_warm_path_serves_from_the_playlist_and_cold_path_without_one(client, container):
     await publish(client, "L-001", "beginner")
     await publish(client, "L-002", "beginner")
-    container.adaptive.playlists.push("asha", "beginner", ["L-002"])
+    container.adaptive.playlists.push("learner-asha", "beginner", ["L-002"])  # the X-User-Id, not a short name
     first = await client.post("/me/lesson-sessions", headers={"X-User-Id": "learner-asha"})
     assert first.status_code == 201
     assert first.json()["path"] == "warm" and first.json()["lesson_id"] == "L-002"
-    second = await client.post("/me/lesson-sessions", headers={"X-User-Id": "learner-asha"})
-    assert second.json()["path"] == "cold"  # playlist is empty now
+    # Asha's first request queued a background refill, so her next session is warm too. The cold path is
+    # checked with a learner who has no playlist: Ravi (intermediate), with one approved intermediate lesson.
+    await publish(client, "L-001", "intermediate")
+    cold = await client.post("/me/lesson-sessions", headers={"X-User-Id": "learner-ravi"})
+    assert cold.status_code == 201
+    assert cold.json()["path"] == "cold" and cold.json()["lesson_id"] == "L-001"
 
 
 async def test_a_completed_lesson_schedules_a_refill_in_the_background(client, container):

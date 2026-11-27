@@ -127,3 +127,4 @@ Static edits only. Nothing was run.
 **Still open after this pass:** the second labeller has not labelled anything; the SDK class names and the `default_request_timeout` kwarg are unverified against the installed packages; Postgres checkpointer and authenticated resume; failed attempts not metered; thresholds and prices are placeholders until signed off.
 
 **Exit codes for the README row (27 Nov):** `0` SHIP, `1` CONDITIONAL, `3` BLOCK, `2` could not run. The site lists BLOCK as `2`; this project keeps `3` (DESIGN section 12).
+Test run 27 Nov: 158 passed. Fixed: wilson_ci returns exactly 0.0 or 1.0 at 0 or n successes (float rounding gave 0.9999999999999999 in app/eval/stats.py).

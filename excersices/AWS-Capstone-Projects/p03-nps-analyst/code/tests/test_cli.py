@@ -42,7 +42,9 @@ def test_trace_shows_the_three_analysts_before_the_planner(sessions):
 
 def test_log_dir_writes_one_trace_file(sessions, tmp_path):
     reply, lines = run_with(sessions, ["house", "", "n"], ["--log-dir", str(tmp_path / "logs")])
-    assert lines == [reply]                  # no --trace: the terminal shows only the reply
+    # no --trace: no CALL/OUTPUT lines on the terminal; the cards are still shown so the person can answer them
+    assert not any(line.startswith(("CALL ", "OUTPUT ")) for line in lines)
+    assert lines[-1] == reply
     files = list((tmp_path / "logs").glob("trace-*.log"))
     assert len(files) == 1
     assert "CALL score_analyst" in files[0].read_text(encoding="utf-8")

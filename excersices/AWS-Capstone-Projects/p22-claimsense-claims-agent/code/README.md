@@ -68,7 +68,7 @@ pip install -r requirements.txt
 Nothing has been installed, so these are unchecked.
 
 1. `langgraph.types` (`Command`, `interrupt`), `langgraph.graph` (`StateGraph`, `START`, `END`), `langgraph.checkpoint.base`, `langgraph.checkpoint.memory` (`InMemorySaver`) and `langchain_core.language_models.fake_chat_models` (`GenericFakeChatModel`) resolve. The conditional edges in `build.py` (`add_conditional_edges`) accept the router functions as written.
-2. `langgraph.checkpoint.sqlite` (`SqliteSaver`) exists and accepts a `sqlite3` connection in the installed version. **Version check (27 Nov 2026, PyPI page read, not installed):** the latest release is 3.1.3 (30 Oct 2026), and the range `>=2.0,<4` includes 3.x and 2.x. The range is kept. Still open: which release matches `langgraph==1.2.22` (the PyPI page does not show its `langgraph-checkpoint` requirement). Pin the version that install tests pass with.
+2. `langgraph.checkpoint.sqlite` (`SqliteSaver`) exists and accepts a `sqlite3` connection in the installed version. **Version check (27 Nov 2026, PyPI page read, not installed):** the latest release is 3.1.3 (30 Oct 2026), and the range `>=2.0,<4` includes 3.x and 2.x. The range is kept. Still open: which release matches `langgraph==1.2.22` (the PyPI page does not show its `langgraph-checkpoint` requirement). Pin the version that install tests pass with. **Resolved 27 Nov 2026:** installed and run with `langgraph-checkpoint-sqlite==3.1.3` (with `langgraph 1.2.22`, `langgraph-checkpoint 4.3.2`); `requirements.txt` now pins it. `SqliteSaver` creates its tables in `setup()`, so the restart test calls `setup()` explicitly.
 3. `langchain_anthropic` (`ChatAnthropic`) accepts `temperature=0`.
 4. Each pinned version in `requirements.txt` exists on PyPI.
 5. `az bicep build --file deploy/main.bicep` compiles (the offline test only reads the text).
@@ -151,3 +151,5 @@ The tests use `GenericFakeChatModel` with scripted JSON replies and `FakeDocumen
 3. A reviewer can approve a motor claim whose policy check failed, and the letter then says "unable to approve" (DESIGN.md section 12, item 16).
 4. The LLM document reader, the scorecard runner and the 20-claim labelled pack are not written.
 5. Nothing is installed, run or measured: call counts, prices, LLM behaviour and pinned versions are unchecked.
+
+Test run 27 Nov: 131 passed (1 failure fixed: tests/test_restart.py now calls SqliteSaver(conn).setup() before checking the checkpoint table, because the library creates tables lazily; langgraph-checkpoint-sqlite pinned to 3.1.3).

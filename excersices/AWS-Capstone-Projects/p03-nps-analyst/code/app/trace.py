@@ -31,6 +31,7 @@ class TraceHandler(BaseCallbackHandler):
         self._nodes[run_id] = node
         self.sink(f"CALL {node}")
 
-    def on_chat_model_end(self, response: LLMResult, *, run_id: UUID,
-                          parent_run_id: UUID | None = None, **kwargs: Any) -> None:
+    def on_llm_end(self, response: LLMResult, *, run_id: UUID,
+                   parent_run_id: UUID | None = None, **kwargs: Any) -> None:
+        # LangChain chat models report their end through on_llm_end; on_chat_model_end never fires.
         self.sink(f"OUTPUT {self._nodes.pop(run_id, '?')}")

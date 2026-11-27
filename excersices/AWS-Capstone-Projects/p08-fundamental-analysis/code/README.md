@@ -141,3 +141,5 @@ Scope from the site page was added to `docs/DESIGN.md` (92 rows). Code, tests an
 | `analyst_report` catches only `ValueError` and `ArithmeticError` around the maths | Unchanged from the first review; a deliberate choice to revisit |
 | Fan-in works because all five lenses sit one step deep | Unchanged; a waiting edge would make "after all five" explicit |
 | `cli.py` now takes an injected LLM factory | Fixed in the fix pass (`tests/test_cli.py`) |
+
+Test run 27 Nov: 151 passed (fixed: tests/test_numbercheck.py fraction-as-percent case now builds its allowed list with allowed_values, the production path; the test had skipped the x100 step).

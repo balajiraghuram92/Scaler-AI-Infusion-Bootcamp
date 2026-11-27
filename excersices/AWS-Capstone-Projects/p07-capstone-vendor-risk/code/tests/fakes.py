@@ -12,13 +12,16 @@ Roles:
 import itertools
 import json
 from datetime import date
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import Field
+
+if TYPE_CHECKING:  # annotation only; the real import happens inside make_logging_store (phase rule above)
+    from app.policy.store import InMemoryPolicyStore
 
 # Phase rule: no app.graph, app.policy or other later-phase import at the top of this file. Each function that needs
 # one imports it when it runs, so a Phase 1 or site test that imports this module still collects.
@@ -79,7 +82,7 @@ def make_model(
     )
 
 
-def make_logging_store() -> InMemoryPolicyStore:
+def make_logging_store() -> "InMemoryPolicyStore":
     """One fictional policy clause for the requester, on the logging requirement."""
     from app.policy.store import InMemoryPolicyStore, PolicyChunk
 

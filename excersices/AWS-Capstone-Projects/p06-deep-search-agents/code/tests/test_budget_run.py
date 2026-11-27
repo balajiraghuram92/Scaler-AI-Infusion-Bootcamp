@@ -29,7 +29,8 @@ def test_search_cap_cuts_the_plan_and_says_so(brief):
     result = asyncio.run(run_research(brief, deps))
     assert len(deps.search.calls) == 2
     assert STOP_SEARCH_CAP in result.stop_reasons
-    assert "planner proposed 5 checks; kept the first 2" in result.budget_notes
+    # cap_checks keeps the highest-priority checks (app/graph/plan.py), so the note says "highest priority", not "first"
+    assert any(note.startswith("planner proposed 5 checks; kept the 2") for note in result.budget_notes)
     assert result.status == "stopped_early"
 
 

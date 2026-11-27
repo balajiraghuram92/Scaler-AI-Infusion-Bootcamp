@@ -59,7 +59,10 @@ def answer(
         draft = run.ask(answer_prompt(question, evidence, notes=[CAP_NOTE]))
         if is_abstention(draft) or unsupported_figures(draft, [c.text for c in evidence]):
             run.note("draft abstained or had a figure the evidence does not contain; abstaining")
-            return run.finish(f"{ABSTAIN_TOKEN}: the agent used {max_steps} steps without a complete answer.", evidence)
+            figures = unsupported_figures(draft, [c.text for c in evidence])
+            # finish() blanks figures on an abstention, so keep the gate's reason on the result (the CLI prints it)
+            result = run.finish(f"{ABSTAIN_TOKEN}: the agent used {max_steps} steps without a complete answer.", evidence)
+            return result.model_copy(update={"unsupported_figures": figures})
         return run.finish(f"INCOMPLETE: {draft}", evidence)
     if not evidence:
         return run.finish(f"{ABSTAIN_TOKEN}: the agent found no evidence.", [])

@@ -4,6 +4,7 @@ Sequential pipeline with shared state. The evaluator checks the overall score ag
 reply back once. A second mismatch ends the run as needs_review. Node names differ from state keys on purpose.
 """
 
+from langchain_core.runnables import RunnableConfig
 import operator
 from decimal import Decimal
 from typing import Annotated, Any, TypedDict
@@ -41,7 +42,7 @@ class HealthState(TypedDict, total=False):
 
 
 def make_load(companies: dict[str, dict[str, Any]]):
-    def load_company(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def load_company(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         ticker = str(state["ticker"]).upper()
         row = companies.get(ticker)
         if row is None:
@@ -64,21 +65,21 @@ def _band_rows(state: dict[str, Any], names: tuple[str, ...], band) -> dict[str,
 
 
 def make_profit_bands():
-    def band_profitability(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def band_profitability(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         return {"profitability": _band_rows(state, PROFIT_METRICS, profitability_band)}
 
     return band_profitability
 
 
 def make_liquidity_bands():
-    def band_liquidity(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def band_liquidity(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         return {"liquidity": _band_rows(state, LIQUIDITY_METRICS, liquidity_band)}
 
     return band_liquidity
 
 
 def make_score(llm: BaseChatModel):
-    def score_report(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def score_report(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         expected = present_metrics(state["profitability"], state["liquidity"])
         note = ""
         if state.get("consistency") and not state["consistency"]["consistent"]:
@@ -92,7 +93,7 @@ def make_score(llm: BaseChatModel):
 
 
 def make_evaluate():
-    def evaluate_scores(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def evaluate_scores(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         gap = score_gap(state["scores"]["scores"], state["scores"]["overall"])
         consistent = gap <= CONSISTENCY_TOLERANCE
         check = {"gap": round(gap, 2), "consistent": consistent}

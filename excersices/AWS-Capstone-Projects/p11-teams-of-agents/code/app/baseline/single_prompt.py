@@ -5,6 +5,7 @@ verdict, audit). It writes no decision record, so `record` and `record_path` are
 `verdict`. A failing call uses the committee's guard: two retries, then `status` is `escalated`.
 """
 
+from langchain_core.runnables import RunnableConfig
 from decimal import Decimal
 from typing import Any
 
@@ -50,7 +51,7 @@ def answer_case(
     if company_id not in companies:
         raise ValueError(f"unknown company_id {company_id!r}")
 
-    def single(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def single(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         company = Company.model_validate(state["company"])
         position = Decimal(str(state["position_pct"]))
         reply = ask_json(llm, single_prompt(company), SingleReply)

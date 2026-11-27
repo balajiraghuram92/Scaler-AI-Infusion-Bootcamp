@@ -33,7 +33,7 @@ Use this file when another model (Gemini, Luna or any other) takes over. You do 
 |---|---|
 | First build (P2 to P23) | Done, committed (`e7fd065`) |
 | First audit (scorecard) | Done. 2 minor fixes (P3, P15), 20 needs work. Scorecard in `QUALITY_AUDIT.md` |
-| Fix pass (scope, bugs, stage guides) | Done for all 22 (`80f8c46`). Nothing run |
+| Fix pass (scope, bugs, stage guides) | Done for all 22 (`80f8c46`). Offline tests were run on 27 Nov after the open-items pass and all 22 suites pass; live steps unrun |
 | **Second audit (re-audit)** | **Not done.** See prompt A |
 | Close each project's open items | **Pass done 27 Nov (all 22, static only).** Each `code/README.md` has a "Closed in the 27 Nov open-items pass" list; what is still open is in each DESIGN section 12. Section 4 below is the list as it stood before this pass |
 | Learner tutoring | Not started. P21 is the first project. See prompt C |

@@ -46,7 +46,8 @@ def test_missing_profiles_fail_fast():
 
 def test_six_profiles_load_and_wrap_in_named_tags():
     profiles = load_profiles(str(FIXTURES / "profiles"))
-    assert list(profiles) == ["character", "article", "structure", "mechanics", "terminology", "tonality"]
+    # The fixture folder also has the optional style_guide.md (27 Nov pass), which loads as a seventh profile.
+    assert list(profiles) == ["character", "article", "structure", "mechanics", "terminology", "tonality", "style_guide"]
     assert '<profile name="character">' in profiles_block(profiles)
 
 
