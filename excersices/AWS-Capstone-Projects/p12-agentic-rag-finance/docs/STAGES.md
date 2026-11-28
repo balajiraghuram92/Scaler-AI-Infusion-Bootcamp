@@ -393,146 +393,102 @@ Done when (PHASES.md): `test_retrieval.py` passes, including the BM25 top hit fo
 
 **Done when:** the manual check prints `trade-surveillance-policy`, and `test_ingest.py` still shows `7 passed`.
 
-### Stage 1.3: RRF fusion, hybrid retriever and build
+### Stage 1.3: RRF fusion, hybrid retriever, decimal tokens and the site corpus
 
-**Goal:** `build_retriever` chunks, embeds and stores the corpus. `HybridRetriever.retrieve` fuses the BM25 and cosine ranks with RRF and returns `RetrievedChunk`s. `tests/test_retrieval.py` passes.
+**Goal:** `build_retriever` chunks, embeds and stores the corpus. `HybridRetriever.retrieve` fuses the BM25 and cosine ranks with RRF (rank starts at 0, so the first place adds 1/60) and returns `RetrievedChunk`s. BM25 keeps "1.18" as one token, and the site's Acme corpus loads with its three domains. `tests/test_retrieval.py` passes.
 
-**Files the learner creates or edits:** `app/retrieval/hybrid.py`, `app/retrieval/build.py`, `tests/fakes.py` (add `HashingEmbeddings`), `tests/conftest.py` (add the `retriever` fixture), `tests/test_retrieval.py` (copy the reference as the acceptance spec, or write equivalents first and compare).
+**Files the learner creates or edits:** `app/retrieval/hybrid.py` (`rrf_fuse` and `HybridRetriever`, including the `enumerate` call in `rrf_fuse`), `app/retrieval/build.py`, `app/retrieval/bm25.py` (the `_TOKEN` regex), `tests/fakes.py` (add `HashingEmbeddings`), `tests/conftest.py` (add the `retriever` fixture), `tests/test_retrieval.py` (copy the reference as the acceptance spec, or write equivalents first and compare; add the last two tests), `tests/fixtures/acme/` (the three Markdown files with their front matter, and `question.json`, copied from the reference), `tests/test_site_corpus.py` (the first three tests only; the routing test needs Phase 3).
 
-**Reference:** `code/app/retrieval/hybrid.py:10-16` (`rrf_fuse`), `:19-26` (class init and `domains`), `:28-44` (`retrieve`). `code/app/retrieval/build.py:12-21` (`build_retriever`). `code/tests/fakes.py:54-70` (`HashingEmbeddings`). `code/tests/conftest.py:25-28` (`retriever` fixture). Tests: `code/tests/test_retrieval.py:20-24`, `:27-30`, `:33-34`, `:37-41`, `:44-47`, `:50-55`, `:58-61`.
+**Reference:** `code/app/retrieval/hybrid.py:10-16` (`rrf_fuse`, with `enumerate(ranking)` at `:14`), `:19-26` (class init and `domains`), `:28-44` (`retrieve`). `code/app/retrieval/build.py:12-21` (`build_retriever`). `code/app/retrieval/bm25.py:7` (`_TOKEN`), `:10-11` (`tokenize`). `code/tests/fakes.py:54-70` (`HashingEmbeddings`). `code/tests/conftest.py:25-28` (`retriever` fixture). `code/tests/test_retrieval.py:1-75` (the two new tests are the last two; the others are at `:20-24`, `:27-30`, `:33-34`, `:37-41`, `:44-47`, `:50-55`, `:58-61`). `code/tests/test_site_corpus.py:1-46`. `code/tests/fixtures/acme/` (all four files).
 
-**Concepts to look up:** `langchain_core.embeddings.Embeddings`, `embed_documents`, `embed_query`, `langchain_core.embeddings.DeterministicFakeEmbedding(size=...)`, the RRF term `1 / (k + rank)`, `dict.get`, `sorted` with a negated key.
+**Concepts to look up:** `langchain_core.embeddings.Embeddings`, `embed_documents`, `embed_query`, `langchain_core.embeddings.DeterministicFakeEmbedding(size=...)`, the RRF term `1 / (k + rank)`, `dict.get`, `sorted` with a negated key, a regex with an optional decimal group `(?:\.[0-9]+)?`, `re.findall`, `enumerate` and its default start, `pytest.approx`, YAML-style front matter read by `_split_front_matter`.
 
 **Concept questions before coding:**
 1. Why does RRF use ranks, not scores?
 2. With k = 60, how much does rank 1 beat rank 2 by?
 3. Why take a pool of 10 candidates from each signal before fusing?
+4. Why keep "1.18" whole for keyword search?
+5. Why does RRF rank start at 0 here?
+6. Why is the domain in each Acme file's front matter?
 
 <details><summary>Answer key (tutor only)</summary>
 
 1. BM25 and cosine are on different scales, and the BM25 scale changes with each query (ADR-001).
 2. 1/61 minus 1/62, about 0.00026. The top rank is damped, so the gap is small.
 3. A chunk ranked lower by one signal can still reach the top if the other signal ranks it high. The pool is `max(pool, k)`.
+4. Split numbers match unrelated text, and a figure is one word to a reader.
+5. The site uses 0 for the first rank, so the first place adds 1/60, as the page shows. The order of results is the same either way.
+6. The loader requires a `domain` line and raises when it is missing. The domain names are used by routing and by the agent's search action.
 
 </details>
 
 **Pseudocode:**
-1. `rrf_fuse(rankings, k)`: for each ranking, enumerate from rank 0 (`enumerate(ranking)`). Add `1 / (k + rank)` to each item's score.
+1. `rrf_fuse`: for each ranking, enumerate from rank 0 (`enumerate(ranking)`, with no start value). Add `1 / (k + rank)` to each item's score.
 2. `HybridRetriever.__init__`: keep the store, the embeddings and the pool size.
 3. `retrieve`: reject `k < 1`. Set `pool = max(self._pool, k)`. Get keyword hits from the store. Embed the query once. Get vector hits from the store. Build a `by_id` map from both lists. Fuse the two id rankings. Sort by `(-score, chunk_id)`, cut to k, and wrap each as `RetrievedChunk`.
 4. `build_retriever`: chunk the documents. Raise if there are no chunks. Embed all chunk texts in one call. Create a store, add the chunks and vectors, and return a `HybridRetriever`.
+5. Change the token regex to letters or digits, followed by an optional group of a dot and digits.
+6. In `rrf_fuse`, keep the `enumerate(ranking)` call with no start value, so the first item has rank 0.
+7. Copy the three Acme files and `question.json`. Check that each Markdown file starts with a `---` block that has a `domain:` line.
+8. Add the two retrieval tests: the rank-zero sum (1/60, and 1/61 + 1/62), and the decimal token.
+9. Copy the first three tests from `test_site_corpus.py`. Leave out the routing test until Phase 3.
 
 **Learner writes:**
-1. `rrf_fuse(rankings: list[list[str]], k: int = RRF_K) -> dict[str, float]`.
+1. `rrf_fuse(rankings: list[list[str]], k: int = RRF_K) -> dict[str, float]`, using `enumerate(ranking)` with no start value.
 2. `class HybridRetriever` with `domains()` and `retrieve(query, k, domains)`.
 3. `build_retriever(docs, embeddings, max_chars) -> HybridRetriever`.
-4. `HashingEmbeddings` in `tests/fakes.py`. The `retriever` fixture in `tests/conftest.py`.
+4. `HashingEmbeddings` in `tests/fakes.py`, and the `retriever` fixture in `tests/conftest.py`.
+5. The new `_TOKEN` pattern in `app/retrieval/bm25.py`.
+6. The Acme fixture files with their front matter.
+7. `test_rank_starts_at_zero_so_the_first_place_adds_one_over_k` and `test_decimal_numbers_stay_one_token`.
+8. The site-corpus tests that need no routing.
 
 **Review checklist (tutor):**
-- Rank starts at 0 (`enumerate(ranking)`, `hybrid.py:14`). The top item adds `1/60`, as the site's numbers say. (An earlier draft started at 1; the fix pass changed it.)
+- Rank starts at 0 (`enumerate(ranking)`, `hybrid.py:14`). The top item adds `1/60`, as the site's numbers say. The `rrf_fuse` ordering tests still pass after the change. (An earlier draft started at 1; the fix pass changed it.)
 - `pool = max(self._pool, k)` (`:33`).
 - The query is embedded once (`:35`).
 - The sort key is `(-score, chunk_id)` (`:43`).
-- `build_retriever` raises `no chunks to index` (`build.py:16-17`).
-- Embeddings get the chunk text, not the title (`build.py:18`).
+- `build_retriever` raises `no chunks to index` (`build.py:16-17`), and embeddings get the chunk text, not the title (`build.py:18`).
+- The regex keeps "2.1" and "1.18" whole, and still splits words and punctuation.
+- Each Acme Markdown file has a `domain:` line, or `load_policies` raises. `expected_doc_ids` in `question.json` uses file stems, not domain names.
+- The keyword test uses `keyword_search`, not the hybrid retriever, so its result does not depend on the fake embeddings.
 
 **Common mistakes:**
 - Starting the rank at 1 instead of 0. Spot it by `enumerate(ranking, start=1)`. The top item then adds 1/61, not the site's 1/60, and `test_rank_starts_at_zero_so_the_first_place_adds_one_over_k` fails.
 - The domain filter passed to one signal only. Spot it by a vector search call with no `domains` argument.
 - Returning plain `Chunk`s and dropping the scores.
 - Embedding the query once per signal. That doubles the embedding calls.
+- Dropping the optional decimal group, so "1.18" splits again. Spot it by the token test failing on `"1.18"`.
+- Putting `start=1` back into `enumerate`. Spot it by the 1/61 value in the rank test.
+- Putting `question.json` in a folder the loader reads as Markdown. The loader reads only `*.md`, so this is safe, but keep the question with the fixtures.
 
-**Verify:** `python -m pytest tests/test_retrieval.py tests/test_ingest.py -q` prints `16 passed` (9 in `test_retrieval.py`, 7 in `test_ingest.py`). The two extra retrieval tests come from Stage 1.4.
+**Verify:** from the learner folder, `python -m pytest tests/test_ingest.py tests/test_retrieval.py tests/test_site_corpus.py -q -k "not routing"` prints `19 passed` (7 in `test_ingest.py`, 9 in `test_retrieval.py`, 3 in `test_site_corpus.py`). The manual BM25 check from Stage 1.2 still prints `trade-surveillance-policy`.
 
 **Known reference issues:**
 - `code/tests/test_retrieval.py:27-30`: the first assertion compares two items that tie by construction, so it does not show that agreement wins. The second assertion does the real check. The test name claims more than the test does.
 - `code/tests/fakes.py:54-70` (`HashingEmbeddings`) is test plumbing. Its word-count vectors are why the hybrid top-hit test passes, and the live embedding model shares none of that.
 - `DeterministicFakeEmbedding` in `langchain_core.embeddings` (`conftest.py:6`, `test_retrieval.py:4`) is on the "Verify on first install" list. Check it on the installed version.
-
-**Recall questions after the stage:**
-
-<details><summary>Answer key (tutor only)</summary>
-
-1. What does RRF give up compared with a weighted sum? Points: score magnitude; ADR-001 consequence.
-2. Why does one query embedding per search matter? Points: one embedding call per search; latency is roughly 1.5 s per model call (DESIGN section 11).
-3. Why must the domain filter reach both signals? Points: otherwise one signal brings out-of-scope chunks into the fusion.
-
-</details>
-
-**Done when:** `test_retrieval.py` and `test_ingest.py` pass, 16 tests in all.
-
-### Stage 1.4: Site corpus, decimal tokens and RRF from rank 0 (changed in the fix pass)
-
-**Goal:** BM25 keeps "1.18" as one token, the first place in RRF adds 1/60 (the site's numbers), and the site's Acme corpus loads with its three domains.
-
-**Files the learner creates or edits:** `app/retrieval/bm25.py` (the `_TOKEN` regex), `app/retrieval/hybrid.py` (the `enumerate` call in `rrf_fuse`), `tests/fixtures/acme/` (the three Markdown files with their front matter, and `question.json`, copied from the reference), `tests/test_retrieval.py` (two new tests), `tests/test_site_corpus.py` (the first three tests only; the routing test needs Phase 3).
-
-**Reference:** `code/app/retrieval/bm25.py:7` (`_TOKEN`), `:10-11` (`tokenize`). `code/app/retrieval/hybrid.py:10-16` (`rrf_fuse`, with `enumerate(ranking)` at `:14`). `code/tests/test_retrieval.py:1-75` (the two new tests are the last two). `code/tests/test_site_corpus.py:1-46`. `code/tests/fixtures/acme/` (all four files).
-
-**Concepts to look up:** a regex with an optional decimal group `(?:\.[0-9]+)?`, `re.findall`, `enumerate` and its default start, `pytest.approx`, YAML-style front matter read by `_split_front_matter`.
-
-**Concept questions before coding:**
-1. Why keep "1.18" whole for keyword search?
-2. Why does RRF rank start at 0 here?
-3. Why is the domain in each Acme file's front matter?
-
-<details><summary>Answer key (tutor only)</summary>
-
-1. Split numbers match unrelated text, and a figure is one word to a reader.
-2. The site uses 0 for the first rank, so the first place adds 1/60, as the page shows. The order of results is the same either way.
-3. The loader requires a `domain` line and raises when it is missing. The domain names are used by routing and by the agent's search action.
-
-</details>
-
-**Pseudocode:**
-1. Change the token regex to letters or digits, followed by an optional group of a dot and digits.
-2. In `rrf_fuse`, call `enumerate(ranking)` with no start value, so the first item has rank 0.
-3. Copy the three Acme files and `question.json`. Check that each Markdown file starts with a `---` block that has a `domain:` line.
-4. Add the two retrieval tests: the rank-zero sum (1/60, and 1/61 + 1/62), and the decimal token.
-5. Copy the first three tests from `test_site_corpus.py`. Leave out the routing test until Phase 3.
-
-**Learner writes:**
-- The new `_TOKEN` pattern and the `enumerate` change.
-- The Acme fixture files with their front matter.
-- `test_rank_starts_at_zero_so_the_first_place_adds_one_over_k` and `test_decimal_numbers_stay_one_token`.
-- The site-corpus tests that need no routing.
-
-**Review checklist (tutor):**
-- The regex keeps "2.1" and "1.18" whole, and still splits words and punctuation.
-- `rrf_fuse` ordering tests from Stage 1.3 still pass after the change.
-- Each Acme Markdown file has a `domain:` line, or `load_policies` raises.
-- `expected_doc_ids` in `question.json` uses file stems, not domain names.
-- The keyword test uses `keyword_search`, not the hybrid retriever, so its result does not depend on the fake embeddings.
-
-**Common mistakes:**
-- Dropping the optional decimal group, so "1.18" splits again. Spot it by the token test failing on `"1.18"`.
-- Putting `start=1` back into `enumerate`. Spot it by the 1/61 value in the rank test.
-- Putting `question.json` in a folder the loader reads as Markdown. The loader reads only `*.md`, so this is safe, but keep the question with the fixtures.
-
-**Verify:** `python -m pytest tests/test_retrieval.py tests/test_site_corpus.py -q -k "not routing"` prints `12 passed` (9 retrieval tests and 3 site-corpus tests).
-
-**Known reference issues:**
 - The keyword test assumes that clause 2.1 is in one chunk. Paragraphs are kept whole when they fit in 500 characters, so it is. If you change `CHUNK_MAX_CHARS`, rerun it.
 - The routing test in `test_site_corpus.py` runs in Phase 3, when the routing pattern exists.
 
 **Recall questions after the stage:**
-1. What does the decimal group change in the token list for "Q3 quick ratio was 1.18"?
-2. What is the rank-zero score of the first place in one list?
-3. Which file does the loader read, and what must it contain?
 
 <details><summary>Answer key (tutor only)</summary>
 
-1. `1.18` is one token, and `Q3` is one token (letters and digits together).
-2. 1/60, about 0.0167.
-3. Only `*.md` files. Each must start with a `---` block with a `domain:` line, or `load_policies` raises.
+1. What does RRF give up compared with a weighted sum? Points: score magnitude; the ADR-001 consequence.
+2. Why does one query embedding per search matter? Points: one embedding call per search; latency is roughly 1.5 s per model call (DESIGN section 11).
+3. Why must the domain filter reach both signals? Points: otherwise one signal brings out-of-scope chunks into the fusion.
+4. What does the decimal group change in the token list for "Q3 quick ratio was 1.18"? Points: `1.18` is one token, and `Q3` is one token (letters and digits together).
+5. What is the rank-zero score of the first place in one list? Points: 1/60, about 0.0167.
+6. Which file does the loader read, and what must it contain? Points: only `*.md` files. Each must start with a `---` block with a `domain:` line, or `load_policies` raises.
 
 </details>
 
-**Done when:** the 12 offline tests pass, and the learner can state why the rank starts at 0.
+**Done when:** `test_ingest.py`, `test_retrieval.py` and the three non-routing site-corpus tests pass (19 tests in all), and the learner can state why the rank starts at 0.
 
 ### Phase 1 end
 
-**Evidence Ledger prompt:** ask for *Ran & Passed* (16 tests in `test_ingest.py` and `test_retrieval.py`, plus the three Acme keyword and figure tests from Stage 1.4), *Read statically* (the RRF and hybrid code), and *Untested* (live embeddings, `DeterministicFakeEmbedding` on the installed version, and pgvector, which is out of scope).
+**Evidence Ledger prompt:** ask for *Ran & Passed* (16 tests in `test_ingest.py` and `test_retrieval.py`, plus the three Acme keyword and figure tests from Stage 1.3), *Read statically* (the RRF and hybrid code), and *Untested* (live embeddings, `DeterministicFakeEmbedding` on the installed version, and pgvector, which is out of scope).
 
 <details><summary>Senior interview questions (answer hints)</summary>
 
@@ -693,7 +649,7 @@ Done when (PHASES.md): `test_patterns.py::test_pattern_returns_a_result_on_the_f
 
 <details><summary>Senior interview questions (answer hints)</summary>
 
-1. Why keep a naive baseline? Hint: every other pattern must beat it on Recall, calls and latency (PHASES P8).
+1. Why keep a naive baseline? Hint: every other pattern must beat it on Recall, calls and latency (PHASES P10).
 2. How does the code know a citation is real? Hint: it proves presence in the retrieved context only. Support is judged elsewhere (DESIGN section 8).
 3. Where do you count cost, and why there? Hint: calls per `Run`, times the current price. Never hard-code prices (DESIGN section 11).
 4. What happens when the model returns prose instead of JSON? Hint: `parse` returns `None`, and the caller fails closed.
@@ -1153,15 +1109,76 @@ Done when (PHASES.md): `test_self_reflective.py` and `test_corrective.py` pass, 
 Delivers: pattern 8, with a planner, a researcher, a writer, a checker and one revision, then abstain.
 Done when (PHASES.md): `test_checker_sends_the_draft_back_once_then_abstains` passes.
 
-### Stage 6.1: Pattern 8, planner, researcher, writer and checker
+### Stage 6.1: Pattern 8, planner, searches and draft
 
-**Goal:** plan up to `MAX_QUERIES` steps and search each. Draft the answer. Check up to `MAX_REVISIONS + 1` times, revise at most `MAX_REVISIONS` times, and abstain if the draft is still not approved.
+**Goal:** the planner proposes up to `MAX_QUERIES` steps, each step is searched once, the pooled chunks are deduplicated, and a draft answer is written from them. The checker and the revision loop are in Stage 6.2.
 
-**Files the learner creates or edits:** `app/llm/prompts.py` (add `plan_prompt`, `check_prompt`, `revise_prompt`), `app/patterns/planner_checker.py`, `app/patterns/__init__.py` (add `8-planner-checker`, its import, and the full eight-entry registry in order).
+**Files the learner creates or edits:** `app/llm/prompts.py` (add `plan_prompt`), `app/patterns/planner_checker.py` (the start of `answer`, and `PATTERN = "8-planner-checker"`).
 
-**Reference:** `code/app/patterns/planner_checker.py:16-40` (`answer`), `:18-19` (planner), `:23-25` (researcher), `:27-29` (writer and abstain shortcut), `:30-39` (checker loop), `:40` (final abstain). `code/app/llm/prompts.py:104-128`. `code/app/llm/outputs.py:24-26` (`Check`). Acceptance tests: `code/tests/test_patterns.py:56-61` (the `8-planner-checker` case) and `:64-70`.
+**Reference:** `code/app/patterns/planner_checker.py:16-27` (`answer` through the planner `:18-19`, the researcher `:23-25`, and the draft call). `code/app/llm/prompts.py:104-128` (`plan_prompt`, with `check_prompt` and `revise_prompt`, which Stage 6.2 adds).
 
-**Concepts to look up:** `range(MAX_REVISIONS + 1)`, early return, role-as-function design, `Check`, `is_abstention` on a draft.
+**Concepts to look up:** `usable_queries`, `dedupe`, `Run.search`, `Run.ask`, `Run.ask_json`, `answer_prompt(question, chunks)`.
+
+**Concept questions before coding:**
+1. Why does the planner's list go through `usable_queries` before any search?
+2. Why is the planner a plain function and not a class?
+3. Why does the draft use the deduplicated chunks?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. It caps the number of searches at `MAX_QUERIES`, the same cap as Stage 3.2, so a long plan cannot raise the cost or the loop size.
+2. Fewer moving parts, one `Run` for the trace, and the calls are easy to count (Phase 6 senior question 1).
+3. Each chunk id appears once, so the draft and the citation check see one entry per source. `dedupe` keeps the first chunk for each `chunk_id`.
+
+</details>
+
+**Pseudocode:**
+1. `plan = run.ask_json(plan_prompt(question, MAX_QUERIES), QueryList)`. `steps = usable_queries(plan.queries or [], MAX_QUERIES)`. If `steps` is empty, add a note and use `[question]`.
+2. For each step: `pooled.extend(run.search(step))`.
+3. `chunks = dedupe(pooled)`. `draft = ask(answer_prompt(question, chunks))`.
+4. Stop here. The abstain shortcut, the checker and the finish call are in Stage 6.2.
+
+**Learner writes:**
+1. `plan_prompt(question, max_steps)`, tagged `plan`.
+2. The start of `planner_checker.answer(question, retriever, model)`: the planner, the searches, the dedupe and the draft, with `PATTERN = "8-planner-checker"`.
+
+**Review checklist (tutor):**
+- The planner is capped with `usable_queries` (`planner_checker.py:19`).
+- An empty plan adds a note and falls back to `[question]`.
+- Each step is searched once and the results are pooled (`:23-25`).
+- The draft call sees the deduplicated chunks, not the raw pool.
+- `plan_prompt` is tagged `plan`, so the scripted model answers it (`prompts.py:104-128`).
+
+**Common mistakes:**
+- Looping over the raw plan without `usable_queries`. Spot it by a loop over `plan.queries` with no cap.
+- No fallback for an empty plan, so there are zero searches and no note in the trace. Spot it in the trace.
+- Deduping by text instead of `chunk_id`.
+
+**Verify:** by hand, from the learner folder, `python -c "import app.patterns.planner_checker as p; print(p.PATTERN)"` prints `8-planner-checker`. The `8-planner-checker` case in `tests/test_patterns.py` cannot pass until Stage 6.2 adds the checker and the registry entry, which is expected.
+
+**Known reference issues:** none specific to the planner and draft steps. The checker and registry issues are in Stage 6.2.
+
+**Recall questions after the stage:**
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. What is the most searches the planner can run? Points: `MAX_QUERIES`, enforced by `usable_queries`.
+2. What does a planner give that one search does not? Points: coverage of a multi-part question across several policies.
+3. What does the trace show for each planned search? Points: a `search[...]` note with the query and the chunk ids.
+
+</details>
+
+**Done when:** the import check prints `8-planner-checker`, and the learner can name the line that caps the plan.
+
+### Stage 6.2: Checker, revision loop and registry
+
+**Goal:** the checker runs up to `MAX_REVISIONS + 1` times, the reviser runs at most `MAX_REVISIONS` times, and the pattern abstains if the draft is still not approved. The registry lists all eight patterns, and `tests/test_patterns.py` passes.
+
+**Files the learner creates or edits:** `app/llm/prompts.py` (add `check_prompt` and `revise_prompt`), `app/patterns/planner_checker.py` (the abstain shortcut, the checker loop and the final abstain), `app/patterns/__init__.py` (add `8-planner-checker`, its import, and the full eight-entry registry in order).
+
+**Reference:** `code/app/patterns/planner_checker.py:28-40` (abstain shortcut `:28-29`, checker loop `:30-39`, final abstain `:40`). `code/app/llm/prompts.py:104-128` (`check_prompt`, `revise_prompt`). `code/app/llm/outputs.py:24-26` (`Check`). Acceptance tests: `code/tests/test_patterns.py:56-61` (the `8-planner-checker` case) and `:64-70`.
+
+**Concepts to look up:** `range(MAX_REVISIONS + 1)`, early return, role-as-function design, `Check`, `ask_json` with `Check`, `is_abstention` on a draft.
 
 **Concept questions before coding:**
 1. Why one revision and not more?
@@ -1177,20 +1194,16 @@ Done when (PHASES.md): `test_checker_sends_the_draft_back_once_then_abstains` pa
 </details>
 
 **Pseudocode:**
-1. `plan = ask_json(plan_prompt(question, MAX_QUERIES), QueryList)`. `steps = usable_queries(...)`. If empty, add a note and use `[question]`.
-2. For each step: `pooled.extend(run.search(step))`.
-3. `chunks = dedupe(pooled)`. `draft = ask(answer_prompt(question, chunks))`.
-4. If `is_abstention(draft)`: finish with the draft.
-5. For `revision` in `range(MAX_REVISIONS + 1)`: `check = ask_json(check_prompt(...), Check)`. `approved = check is not None and check.approved`. Add a note. If approved, finish with the draft. If `revision == MAX_REVISIONS`, break. Take the issues from the check, or a fixed phrase if it is `None`. `draft = ask(revise_prompt(...))`.
-6. Finish with the abstain text that starts with `ABSTAIN_TOKEN`.
+1. If `is_abstention(draft)`: finish with the draft. The checker is skipped.
+2. For `revision` in `range(MAX_REVISIONS + 1)`: `check = ask_json(check_prompt(...), Check)`. `approved = check is not None and check.approved`. Add a note. If approved, finish with the draft. If `revision == MAX_REVISIONS`, break. Take the issues from the check, or a fixed phrase if it is `None`. `draft = ask(revise_prompt(...))`.
+3. Finish with the abstain text that starts with `ABSTAIN_TOKEN`.
 
 **Learner writes:**
-1. `plan_prompt(question, max_steps)` (tag `plan`), `check_prompt(question, draft, chunks)` (tag `check`) and `revise_prompt(question, draft, issues, chunks)` (tag `revise`).
-2. `planner_checker.answer(question, retriever, model) -> Result` with `PATTERN = "8-planner-checker"`.
+1. `check_prompt(question, draft, chunks)` (tag `check`) and `revise_prompt(question, draft, issues, chunks)` (tag `revise`).
+2. The abstain shortcut, the checker loop and the abstain text in `planner_checker.answer`, finishing through `run.finish`.
 3. The registry with all eight entries, in the order the test lists them, and an import for each pattern module.
 
 **Review checklist (tutor):**
-- The planner is capped (`planner_checker.py:19`).
 - The abstaining draft returns early (`:28-29`).
 - The check runs `MAX_REVISIONS + 1` times (`:30`). Revise runs `MAX_REVISIONS` times.
 - The loop breaks before the last revision (`:36-37`).
@@ -1211,8 +1224,8 @@ Done when (PHASES.md): `test_checker_sends_the_draft_back_once_then_abstains` pa
 <details><summary>Answer key (tutor only)</summary>
 
 1. What is the worst-case model call count for pattern 8? Points: plan 1, draft 1, checks 2, revise 1, which is 5 (DESIGN section 11).
-2. What does a planner give that one search does not? Points: coverage of a multi-part question across several policies.
-3. What does an abstention look like in the trace? Points: the checker's refusal is noted, so the analyst sees "did not approve".
+2. What does an abstention look like in the trace? Points: the checker's refusal is noted, so the analyst sees "did not approve".
+3. What does the loop return when the first check approves? Points: the draft, finished after one check call and with no revise call.
 
 </details>
 
@@ -1862,7 +1875,7 @@ Done when (PHASES.md): the metrics table holds measured values, not targets. Jud
 
 **Files the learner creates or edits:** `data/labelled_questions.json` (25 items, outside `tests/` so it is not a test fixture), `app/evaluation/metrics.py`, `tests/test_metrics.py`.
 
-**Reference:** none. The reference does not build this (DESIGN section 10, "Live (not built yet)"; PHASES P8 row). Use these as the shape to copy: `code/app/schemas.py:45-50` (`QuestionCase`), `code/app/ingest/loader.py:39-40` (`load_question`), `code/app/cli.py:31-44` (the per-pattern loop). DESIGN section 10 is at lines 182-186 of `docs/DESIGN.md`.
+**Reference:** none. The reference does not build this (DESIGN section 10, "Live (not built yet)"; PHASES P10 row). Use these as the shape to copy: `code/app/schemas.py:45-50` (`QuestionCase`), `code/app/ingest/loader.py:39-40` (`load_question`), `code/app/cli.py:31-44` (the per-pattern loop). DESIGN section 10 is at lines 182-186 of `docs/DESIGN.md`.
 
 **Concepts to look up:** `time.perf_counter`, `math.ceil`, sorted lists for p95, set intersection for recall, `QuestionCase`.
 
@@ -1972,7 +1985,7 @@ Done when (PHASES.md): the metrics table holds measured values, not targets. Jud
 
 **Known reference issues:**
 - The Tavily reply shape still needs one live search (`code/README.md` "Verify on first install"; ADR-003 Evidence). The first live run settles it.
-- The ChatAnthropic base URL on Azure Foundry is untested (see Stage 7.2).
+- The ChatAnthropic base URL on Azure Foundry is untested (see Stage 7.3).
 - The judges are the same model family as the answerer (DESIGN section 12.1). Calibrate before trusting a pass rate.
 - The web tool sends question text to a third party (DESIGN sections 8 and 12.3). Keep the labelled questions free of customer data.
 - Latency and cost are estimates until measured (DESIGN sections 2 and 11). `code/README.md` lists latency as untested.
@@ -2076,47 +2089,129 @@ Delivers: the figure gate for numbers written as words, the site's cap rule for 
 
 **Banner for older stages:** Stage 7.2 (figure gate) describes digits only. Stage 8.2 (reranker) has no interface. Stage 8.3 (pattern 9) says the cap abstains and makes no call after the cap, and its `8 passed` count and `llm_calls == 8` expectation are out of date. Use this phase for the current behaviour.
 
-### Stage 14.1: Number words, the cap and the reranker interface
+### Stage 14.1: Number words and the cap rule
 
-1. **Goal:** the figure gate compares numbers by value whether they are digits or words. At the pattern 9 cap, the agent writes one labelled answer only if every figure in it is in the evidence; otherwise it abstains. A cross-encoder can replace the LLM reranker in pattern 10.
-2. **Files the learner creates or edits:** `app/evaluation/figures.py` (`_WORD`, `_word_value`, `_figures`, `unsupported_figures`), `app/patterns/tool_agent.py` (the `else` branch of the loop and `CAP_NOTE`), `app/retrieval/reranker.py` (`Reranker`, `CrossEncoderReranker`), `app/patterns/rerank_answer.py` (the `reranker` argument). Copy `code/tests/test_figure_words.py`, `code/tests/test_cross_encoder.py` and the three cap tests in `code/tests/test_tool_agent.py` unchanged.
-3. **Reference:** `code/app/evaluation/figures.py:14-23` (word tables and `_WORD`), `25-29` (`_word_value`), `32-36` (`_figures`), `39-48` (`unsupported_figures`). `code/app/patterns/tool_agent.py:16` (`CAP_NOTE`), `55-63` (the cap branch: evidence check 58, draft 59, abstain test 60-62, `INCOMPLETE:` 63). `code/app/retrieval/reranker.py:17-18` (`Reranker`), `21-34` (`CrossEncoderReranker.rank`). `code/app/patterns/rerank_answer.py:17-27`.
-4. **Concepts to look up:** `re` alternation with `|` and `\b`, `re.Match.group`, `Decimal` equality and hashing (`1.0 == 1.00`), `sorted` on tuples, `typing.Protocol`, the `for ... else` clause.
-5. **Concept questions before coding:**
-   - Q: Why compare numbers as `Decimal` values and not strings? <details><summary>Answer key (tutor only)</summary>`two` and `2` and `2.0` are one value. A string compare says they differ, so a correct answer fails the gate.</details>
-   - Q: Why is the word `one` not checked? <details><summary>Answer key (tutor only)</summary>As a pronoun ("one of the policies") it would fail nearly every answer. The gap is written down (DESIGN section 12, item 7).</details>
-   - Q: At the cap, why is the figure gate the condition, not the step count? <details><summary>Answer key (tutor only)</summary>The site allows a labelled best answer. ADR-004 says a partial answer shown as an answer must not carry a figure the evidence does not contain. The gate checks exactly that.</details>
-6. **Pseudocode:**
-   1. `_WORD`: tens, optional hyphen or space and a unit (one to nine), or one small word; whole words only.
-   2. `_word_value(match)`: small word value, or tens value plus unit value.
-   3. `_figures(text)`: digit matches and word matches, as `(position, as written, value)`, sorted by position.
-   4. `unsupported_figures`: allowed values come from every context; for each figure in the citation-free answer, report its text if its value is not allowed, once.
-   5. Tool agent, after the loop finishes without a `break`: no evidence, so abstain with no call; else one answer call with `CAP_NOTE`.
-   6. If the draft starts with the abstain token or has an unsupported figure, abstain; else return `INCOMPLETE:` plus the draft.
-   7. `CrossEncoderReranker.rank`: check `top_n`; score every (question, chunk text) pair with the scorer; check the count; sort by minus score, then position; keep `top_n`.
-   8. Pattern 10: when a reranker is given, use it; the LLM rerank call is skipped.
-7. **Learner writes:**
-   - [ ] `_WORD`, `_word_value`, `_figures`, and the change to `unsupported_figures`.
-   - [ ] The cap branch in `tool_agent.py`, with `CAP_NOTE`.
-   - [ ] `Reranker` and `CrossEncoderReranker`.
-   - [ ] The `reranker` argument in `rerank_answer.py`.
-8. **Review checklist (tutor):**
-   - The word regex has `\b` on both ends, so `tenant` is not a number.
-   - The `for ... else` branch makes at most one call after the cap, and none when there is no evidence.
-   - `CrossEncoderReranker` never calls a model.
-   - The scorer's output count is checked before any sort.
-9. **Common mistakes:**
-   - Matching `one` in `_WORD`, which flags pronouns. Spot it in the unit table.
-   - Comparing the draft's figures to the evidence after the `INCOMPLETE:` prefix is added. Check the gate on the draft.
-   - Returning a partial list when the scorer returns the wrong count. Spot it in the length check.
-10. **Verify (not run):** `pytest tests/test_figure_words.py tests/test_figures.py tests/test_cross_encoder.py tests/test_rerank.py tests/test_tool_agent.py -q`. Pass: the word tests pass; the three cap tests pass; the old pattern 10 test still shows one rerank call and two answer contexts.
-11. **Known reference issues:** `1.25` in the cap test is assumed to be absent from the policy chunks the search returns. Check it on the first run; if the chunk is retrieved, pick another figure. Read statically.
-12. **Recall questions after the stage:**
-    - Why does an `INCOMPLETE:` answer still pass through the figure gate? <details><summary>Points a good answer must contain</summary>The draft is written from partial evidence, so its figures are the risk. The gate is the only check that the draft does not invent a number.</details>
-    - What does a cross-encoder give that the LLM reranker does not? <details><summary>Points a good answer must contain</summary>A score per (question, chunk) pair from a small local model, with no LLM call and a fixed output count. The price is a model download and latency that is not measured.</details>
-13. **Done when:** the word tests, the cross-encoder tests and the three cap tests pass, and the learner can point at the cap branch and the gate line.
+**Goal:** the figure gate compares numbers by value whether they are digits or words. At the pattern 9 cap, the agent writes one labelled answer only if every figure in it is in the evidence; otherwise it abstains.
 
-**Phase 14 end.**
+**Files the learner creates or edits:** `app/evaluation/figures.py` (`_WORD`, `_word_value`, `_figures`, `unsupported_figures`), `app/patterns/tool_agent.py` (the `else` branch of the loop and `CAP_NOTE`). Copy `code/tests/test_figure_words.py` and the three cap tests in `code/tests/test_tool_agent.py` unchanged.
+
+**Reference:** `code/app/evaluation/figures.py:14-23` (word tables and `_WORD`), `:25-29` (`_word_value`), `:32-36` (`_figures`), `:39-48` (`unsupported_figures`). `code/app/patterns/tool_agent.py:16` (`CAP_NOTE`), `:55-63` (the cap branch: evidence check at 58, draft at 59, abstain test at 60-62, `INCOMPLETE:` at 63).
+
+**Concepts to look up:** `re` alternation with `|` and `\b`, `re.Match.group`, `Decimal` equality and hashing (`1.0 == 1.00`), `sorted` on tuples, the `for ... else` clause.
+
+**Concept questions before coding:**
+1. Why compare numbers as `Decimal` values and not strings?
+2. Why is the word `one` not checked?
+3. At the cap, why is the figure gate the condition, not the step count?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. `two`, `2` and `2.0` are one value. A string compare says they differ, so a correct answer fails the gate.
+2. As a pronoun ("one of the policies") it would fail nearly every answer. The gap is written down (DESIGN section 12, item 7).
+3. The site allows a labelled best answer. ADR-004 says a partial answer shown as an answer must not carry a figure the evidence does not contain. The gate checks exactly that.
+
+</details>
+
+**Pseudocode:**
+1. `_WORD`: tens, optional hyphen or space and a unit (one to nine), or one small word; whole words only.
+2. `_word_value(match)`: small word value, or tens value plus unit value.
+3. `_figures(text)`: digit matches and word matches, as `(position, as written, value)`, sorted by position.
+4. `unsupported_figures`: allowed values come from every context; for each figure in the citation-free answer, report its text if its value is not allowed, once.
+5. Tool agent, after the loop finishes without a `break`: if there is no evidence, abstain with no call; otherwise make one answer call with `CAP_NOTE`.
+6. If the draft starts with the abstain token or has an unsupported figure, abstain; otherwise return `INCOMPLETE:` plus the draft.
+
+**Learner writes:**
+- [ ] `_WORD`, `_word_value`, `_figures`, and the change to `unsupported_figures`.
+- [ ] The cap branch in `tool_agent.py`, with `CAP_NOTE`.
+
+**Review checklist (tutor):**
+- The word regex has `\b` on both ends, so `tenant` is not a number.
+- The `for ... else` branch makes at most one call after the cap, and none when there is no evidence.
+- The figure gate reads the draft, not the `INCOMPLETE:` text.
+- The draft is abstained on when it starts with the token or fails the gate; otherwise it is returned with the `INCOMPLETE:` prefix.
+- `CAP_NOTE` (`tool_agent.py:16`) is the one text sent to the answer call.
+
+**Common mistakes:**
+- Matching `one` in `_WORD`, which flags pronouns. Spot it in the unit table.
+- Comparing the draft's figures to the evidence after the `INCOMPLETE:` prefix is added. Check the gate on the draft.
+- Making the cap answer call when there is no evidence. Spot it by an answer call on the no-evidence path.
+
+**Verify (not run in the reference):** from the learner folder, `python -m pytest tests/test_figure_words.py tests/test_figures.py tests/test_tool_agent.py -q`. Pass: the word tests and the three cap tests pass, and `test_figures.py` still passes.
+
+**Known reference issues:** `1.25` in the cap test is assumed to be absent from the policy chunks the search returns. Check it on the first run; if the chunk is retrieved, pick another figure. Read statically.
+
+**Recall questions after the stage:**
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. Why does an `INCOMPLETE:` answer still pass through the figure gate? Points: the draft is written from partial evidence, so its figures are the risk. The gate is the only check that the draft does not invent a number.
+2. What does the cap branch do when there is no evidence? Points: it abstains with no model call, so the answer call is skipped.
+3. Which two checks decide between an abstention and an `INCOMPLETE:` answer? Points: the draft's abstain prefix, and the figure gate on the draft.
+
+</details>
+
+**Done when:** the word tests and the three cap tests pass, and the learner can point at the cap branch and the gate line.
+
+### Stage 14.2: Reranker interface with a fake cross-encoder
+
+**Goal:** `CrossEncoderReranker` ranks chunks with a local scorer and makes no LLM call, and pattern 10 takes a `reranker` argument that replaces the LLM rerank call.
+
+**Files the learner creates or edits:** `app/retrieval/reranker.py` (`Reranker`, `CrossEncoderReranker`), `app/patterns/rerank_answer.py` (the `reranker` argument). Copy `code/tests/test_cross_encoder.py` unchanged.
+
+**Reference:** `code/app/retrieval/reranker.py:17-18` (`Reranker`), `:21-34` (`CrossEncoderReranker.rank`). `code/app/patterns/rerank_answer.py:17-27`.
+
+**Concepts to look up:** `typing.Protocol`, a callable scorer, `sorted` on tuples (`(-score, position)`), a length check before sorting, the `for ... else` clause not needed here.
+
+**Concept questions before coding:**
+1. Why is the scorer's output count checked before any sort?
+2. Why does the reranker return `top_n` chunks and not the full sorted list?
+3. Why does the test use a fake cross-encoder instead of a real model?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. A scorer that returns a different number of scores from the pairs cannot be matched to the chunks. Sorting would attach scores to the wrong chunks, so the length check fails at the cause.
+2. The answer step sees only the kept chunks, so the pattern never answers from the whole pool (Stage 8.2).
+3. A fake scorer stands in for the model, so the offline suite needs no model download and no network (the offline rule in the phase header).
+
+</details>
+
+**Pseudocode:**
+1. `CrossEncoderReranker.rank`: check `top_n`; score every (question, chunk text) pair with the scorer; check the count; sort by minus score, then position; keep `top_n`.
+2. Pattern 10: when a reranker is given, use it; the LLM rerank call is skipped.
+
+**Learner writes:**
+- [ ] `Reranker` and `CrossEncoderReranker`.
+- [ ] The `reranker` argument in `rerank_answer.py`.
+
+**Review checklist (tutor):**
+- `CrossEncoderReranker` never calls a model.
+- `top_n` is checked before any scoring.
+- The scorer's output count is checked before any sort.
+- The sort key is minus score, then position.
+- With a reranker given, pattern 10 makes no LLM rerank call.
+
+**Common mistakes:**
+- Returning a partial list when the scorer returns the wrong count. Spot it in the length check.
+- Calling the LLM rerank when a reranker is passed. Spot it by a `rerank(` call still on that path.
+
+**Verify:** from the learner folder, `python -m pytest tests/test_cross_encoder.py tests/test_rerank.py -q`. Pass: the cross-encoder tests pass, and the old pattern 10 test still shows one rerank call and two answer contexts.
+
+**Known reference issues:** none listed for the interface. The offline test uses a fake scorer, so no model is downloaded. The real cross-encoder is read statically only.
+
+**Recall questions after the stage:**
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. What does a cross-encoder give that the LLM reranker does not? Points: a score per (question, chunk) pair from a small local model, with no LLM call and a fixed output count. The price is a model download and a latency that is not measured.
+2. Why does pattern 10 skip the LLM rerank call when a reranker is given? Points: the reranker replaces that call, so the reranker's cost takes its place.
+3. Why does a wrong scorer count stop the ranking instead of returning a partial list? Points: a partial list would look like a normal ranking, so the mismatch would be hidden.
+
+</details>
+
+**Done when:** `test_cross_encoder.py` and `test_rerank.py` pass, and the learner can say why `CrossEncoderReranker` makes no model call.
+
+### Phase 14 end
+
 - **Evidence Ledger prompt:** *Ran & Passed* (nothing: this pass ran no tests), *Read statically* (the word table, the cap branch and the reranker interface), *Untested* (everything in Phase 14, the live cross-encoder, judge calibration and the Tavily shape).
 - **Four senior interview questions:**
   1. Your agent hit its step cap. What does the user see, and why? <details><summary>Answer hint</summary>A labelled incomplete answer only if every figure is in the evidence, else an abstention. The figure gate is the condition, not the count.</details>
@@ -2128,46 +2223,129 @@ Delivers: the figure gate for numbers written as words, the site's cap rule for 
 
 One line: the judges are compared with ten hand labels on a fixed set, so the harness and the judges can be measured offline. Done when: `pytest -q` passes `tests/test_calibration.py` and the existing triad tests. The live judge run stays Stage 10.2.
 
-### Stage 15.1: The labelled set and the agreement harness
+### Stage 15.1: The labelled set and its loader
 
-1. **Goal:** `load_calibration` reads the ten items and refuses a set under ten. `judge_agreement` runs the triad on each item and reports, per judge, the share of items where the judge's pass or fail matches the human label.
-2. **Files the learner creates or edits:** `tests/fixtures/calibration/judge_calibration.json` (reference data, copy it), `app/evaluation/calibration.py` (new), `tests/test_calibration.py` (new).
-3. **Reference:** `code/app/evaluation/calibration.py:15` (`MIN_ITEMS`), `:19-25` (`CalibrationItem`), `:27-37` (`load_calibration`), `:40-48` (`judge_agreement`); `code/tests/test_calibration.py:16-29` (`reply`, `model_for`, the scripted judges by label); `code/tests/fixtures/calibration/judge_calibration.json` (items cal-01 to cal-10).
-4. **Concepts to look up:** `dataclasses.dataclass(frozen=True)`, `getattr` on a dataclass, `pytest.approx`, `tmp_path`, `set` comparison for label keys, a threshold that a score must reach (`>=`).
-5. **Concept questions before coding:**
-   - Q: Why compare pass or fail and not the raw score?
-     <details><summary>Answer key (tutor only)</summary>Humans grade at a threshold, and the triad passes or fails at a threshold. Agreement on the side of the threshold is the question the triad answers. A raw score gap of 0.1 near the line does not change a decision.</details>
-   - Q: What does 100 percent agreement on this set prove?
-     <details><summary>Answer key (tutor only)</summary>That the harness and the scripted judges agree with the labels. It does not show that a live model agrees. Ten items are too few for a claim about a live judge.</details>
-6. **Pseudocode:**
-   1. `load_calibration(path)`: read `items`; refuse fewer than `MIN_ITEMS`; build a `CalibrationItem` for each; refuse any item without a label for each judge.
-   2. `judge_agreement(items, model)`: for each item, run `evaluate_triad`; the judge passes when its score is at or above its threshold; count the matches; divide by the item count.
-   3. In the test, build a scripted model per judge tag: score 0.9 for a label of pass, 0.3 for fail; flip positions to test disagreement.
-7. **Learner writes:** `app/evaluation/calibration.py`; `tests/test_calibration.py`. Copy the fixture.
-8. **Review checklist (tutor):**
-   - The threshold test uses `>=`, the same rule as `aggregate` in `triad.py`.
-   - `judge_agreement` divides by `len(items)`, not by a hard-coded ten.
-   - The unreadable-output test expects a fail: `0.0` is below every threshold.
-   - The fixture has both outcomes for every judge (the first test checks this).
-9. **Common mistakes:**
-   - Using `>` instead of `>=` at the threshold. Spot it in a score of exactly 0.7 for context relevance.
-   - Counting the judges' own scores as the labels. Spot it in the reasoning of `model_for`: the labels come from the file.
-10. **Verify:** from `code/`, `python -m pytest -q tests/test_calibration.py tests/test_triad.py`. Pass: all green.
-11. **Known reference issues:** the labels are hand-written for the harness, not a live human study (DESIGN section 12, item 1). The same model family judges the answers (item 1).
-12. **Recall questions after the stage:**
-    <details><summary>Answer key (tutor only)</summary>
-    1. A judge agrees on 9 of 10 items. What does that tell you, and what does it not? Points: 90 percent on ten items is a small sample; it shows the judge is not random on this set.
-    2. Why does an unreadable judge reply count as a fail in the agreement? Points: the triad fails closed, so that is what the pipeline does; the calibration must match the pipeline.
-    3. What would a bigger set need? Points: more items per judge, labels from more than one person, and a record of who labelled what.
-    </details>
-13. **Done when:** the calibration tests pass offline, and the agreement numbers in the test match the labels.
+**Goal:** `load_calibration` reads the ten items, refuses a set under `MIN_ITEMS`, and refuses an item with no label for a judge.
 
-**Phase 15 end**
+**Files the learner creates or edits:** `tests/fixtures/calibration/judge_calibration.json` (reference data, copy it), `app/evaluation/calibration.py` (new: `MIN_ITEMS`, `CalibrationItem`, `load_calibration`), `tests/test_calibration.py` (new: the fixture check and the loader tests).
+
+**Reference:** `code/app/evaluation/calibration.py:15` (`MIN_ITEMS`), `:19-25` (`CalibrationItem`), `:27-37` (`load_calibration`). `code/tests/fixtures/calibration/judge_calibration.json` (items cal-01 to cal-10).
+
+**Concepts to look up:** `dataclasses.dataclass(frozen=True)`, `getattr` on a dataclass, `tmp_path`, `set` comparison for label keys.
+
+**Concept questions before coding:**
+1. Why does `load_calibration` refuse fewer than `MIN_ITEMS` items?
+2. Why must every item carry a label for every judge?
+3. Why keep the labels in a fixture file and not in the test code?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. A set that small cannot support an agreement figure. Failing at load time stops a misleading number before the harness runs.
+2. A judge with no label has nothing to agree with. The gap is caught at load time, not as a short count later.
+3. The labels are the ground truth. Keeping them in a file means the harness reads them, and the judges' output is never used as a label (see Stage 15.2, common mistakes).
+
+</details>
+
+**Pseudocode:**
+1. `load_calibration(path)`: read `items`; refuse fewer than `MIN_ITEMS`; build a `CalibrationItem` for each; refuse any item without a label for each judge.
+2. In the fixture test, read the file and check that every judge has at least one pass label and at least one fail label.
+3. In `tests/test_calibration.py`, add a test that writes a short file to `tmp_path` and checks that `load_calibration` refuses it.
+
+**Learner writes:**
+1. `MIN_ITEMS`, `CalibrationItem` (a frozen dataclass) and `load_calibration` in `app/evaluation/calibration.py`.
+2. Copy the fixture.
+3. `tests/test_calibration.py` with the fixture check and the loader refusal tests.
+
+**Review checklist (tutor):**
+- The loader refuses a set under `MIN_ITEMS`, and it uses the constant, not a literal ten.
+- An item with a missing judge label is refused.
+- The fixture has both pass and fail labels for every judge (the first test checks this).
+- `CalibrationItem` is a `frozen=True` dataclass.
+
+**Common mistakes:**
+- Hard-coding ten in the loader. Spot it by a literal `10` in `calibration.py`.
+- Accepting an item with a missing judge key. Spot it by a loader that never checks the judge keys.
+
+**Verify:** from the learner folder, `python -m pytest tests/test_calibration.py -q` passes the loader tests written in this stage. The agreement test comes in Stage 15.2.
+
+**Known reference issues:** the labels are hand-written for the harness, not a live human study (DESIGN section 12, item 1).
+
+**Recall questions after the stage:**
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. A set has nine items. What does the loader do, and why? Points: it refuses the set at load time, because it is under `MIN_ITEMS`.
+2. Where do the labels come from? Points: the fixture file, written by a person. The judges never supply them.
+3. What does the fixture check look for? Points: every judge has at least one pass label and one fail label, so the agreement can show both outcomes.
+
+</details>
+
+**Done when:** the loader tests and the fixture check pass offline.
+
+### Stage 15.2: The agreement harness
+
+**Goal:** `judge_agreement` runs the triad on each item and reports, per judge, the share of items where the judge's pass or fail matches the human label.
+
+**Files the learner creates or edits:** `app/evaluation/calibration.py` (add `judge_agreement`), `tests/test_calibration.py` (add the agreement test with scripted judges).
+
+**Reference:** `code/app/evaluation/calibration.py:40-48` (`judge_agreement`). `code/tests/test_calibration.py:16-29` (`reply`, `model_for`, and the scripted judges by label).
+
+**Concepts to look up:** `evaluate_triad` (Stage 7.1), `pytest.approx`, a threshold that a score must reach (`>=`).
+
+**Concept questions before coding:**
+1. Why compare pass or fail and not the raw score?
+2. What does 100 percent agreement on this set prove?
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. Humans grade at a threshold, and the triad passes or fails at a threshold. Agreement on the side of the threshold is the question the triad answers. A raw score gap of 0.1 near the line does not change a decision.
+2. It proves that the harness and the scripted judges agree with the labels. It does not show that a live model agrees. Ten items are too few for a claim about a live judge.
+
+</details>
+
+**Pseudocode:**
+1. `judge_agreement(items, model)`: for each item, run `evaluate_triad`; a judge passes when its score is at or above its threshold; count the matches; divide by the item count.
+2. In the test, build a scripted model per judge tag: score 0.9 for a label of pass, 0.3 for fail; flip positions to test disagreement.
+
+**Learner writes:**
+1. `judge_agreement` in `app/evaluation/calibration.py`.
+2. The scripted-judge agreement test in `tests/test_calibration.py`.
+
+**Review checklist (tutor):**
+- The threshold test uses `>=`, the same rule as `aggregate` in `triad.py`.
+- `judge_agreement` divides by `len(items)`, not by a hard-coded ten.
+- The unreadable-output test expects a fail: `0.0` is below every threshold.
+- The labels come from the file, and `model_for` never reads a judge's score as a label.
+
+**Common mistakes:**
+- Using `>` instead of `>=` at the threshold. Spot it in a score of exactly 0.7 for context relevance.
+- Counting the judges' own scores as the labels. Spot it in the reasoning of `model_for`: the labels come from the file.
+
+**Verify:** from the learner folder, `python -m pytest -q tests/test_calibration.py tests/test_triad.py`. Pass: all green.
+
+**Known reference issues:** the same model family judges the answers (DESIGN section 12, item 1). Calibrate before trusting a pass rate.
+
+**Recall questions after the stage:**
+
+<details><summary>Answer key (tutor only)</summary>
+
+1. A judge agrees on 9 of 10 items. What does that tell you, and what does it not? Points: 90 percent on ten items is a small sample; it shows the judge is not random on this set.
+2. Why does an unreadable judge reply count as a fail in the agreement? Points: the triad fails closed, so that is what the pipeline does; the calibration must match the pipeline.
+3. What would a bigger set need? Points: more items per judge, labels from more than one person, and a record of who labelled what.
+
+</details>
+
+**Done when:** the calibration and triad tests pass offline, and the agreement numbers in the test match the labels.
+
+### Phase 15 end
+
 - **Evidence Ledger prompt:** *Ran & Passed*: the calibration tests and the triad tests. *Read statically*: the fixture labels against the thresholds in `triad.py`. *Untested*: a live judge against the same labels (Stage 10.2).
+
 <details><summary>Senior interview questions (tutor only; ask four)</summary>
 
 1. Why calibrate a judge before you trust its pass rate? Hint: a judge that is always lenient passes everything; agreement with labels is what makes the number mean something.
 2. What does a labelled set of ten prove, and what would you need before quoting it? Hint: sample size, label quality, and a second labeller.
 3. Why should the judge fail closed? Hint: an unreadable reply that passes would hide a broken judge.
 4. How do you keep the judge and the answerer from being the same model family? Hint: a different deployment for the judge, and a record of the choice in an ADR.
+
 </details>

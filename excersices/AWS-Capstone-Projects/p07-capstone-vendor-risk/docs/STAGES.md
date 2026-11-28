@@ -11,6 +11,7 @@ Notes for the tutor (read once):
 - After every pseudocode block, show the three dropdowns from AGENTS.md (current code excerpt, reference fix, full reference code), using the line ranges in that stage's "Reference" item.
 - PHASES.md does not assign some modules to a phase. This file places them where a test first needs them: `schemas.py` in 0.1; `config.py`, `core/llminfo.py`, `graph/state.py`, `graph/offline.py` and the trusted-domain loader in 0.2; `policy/*` and `policy_answers` in 2.1; `research/catalog.py`, `quotes.py`, `search.py`, `check.py` and `graph/research.py` in 3.1 and 3.2; `questionnaire/draft.py`, `graph/risk.py`, `graph/finish.py` in 4.1; `graph/orchestrate.py`, `graph/approval.py` in 4.2; `api.py` in 6; `evaluation/*` and `starter/*` in 7.
 - Nothing in the reference was run. Every "Known reference issues" item comes from reading the files.
+- Phase A (28 Nov 2026) added three things, each taught where it lives: the bounded retry (`app/core/retry.py`, taught in Stage 2.2, used in Stage 3.2), the per-field freshness flag (`app/site/facts.py::flag_stale`, Stage 10.2) and server-side groups (`app/site/access.py::groups_for` and `GET /me`, Stages 6.2 and 10.1). PHASES.md does not name them, so this file places them there.
 
 ## Module warm-up (once, before Phase 1)
 
@@ -75,7 +76,7 @@ One line: builds the contracts, settings and model factory. Done when: `run_mode
 
 1. **Goal:** `config.py`, `core/llminfo.py`, `graph/state.py`, `graph/offline.py`, and the trusted-domain loader exist. Missing config raises `ValueError` that names variables, never values.
 2. **Files the learner creates or edits:** `app/config.py`; `app/core/llminfo.py`; `app/graph/state.py`; `app/graph/offline.py`; `app/research/catalog.py` (only `TRUSTED_PATH`, `TrustedDomains` and `load_trusted_domains` for now); `app/research/trusted_domains.json`; `app/research/__init__.py`; `tests/fakes.py` (`scripted()` only for now); `tests/test_config.py` (learner writes).
-3. **Reference:** `code/app/config.py:14-21` (load and constants), `:24-45` (`_raw`, `_int_env`, `_float_env`), `:48-54` (`budget_from_env`), `:57-65` (`as_of_from_env`), `:68-70` (`reviewer_ids`), `:73-75` (`policy_owner_from_env`, added 27 Nov), `:78-82` (`run_mode`), `:85-89` (`require_live_model`); `code/app/core/llminfo.py:17-58`; `code/app/graph/state.py:10-29`; `code/app/graph/offline.py:13-21`; `code/app/research/catalog.py:19-21`, `:34-36`, `:52-55`; `code/app/research/trusted_domains.json:1-7`; `code/tests/fakes.py:65-67` (re-checked 28 Nov).
+3. **Reference:** `code/app/config.py:14-21` (load and constants), `:24-45` (`_raw`, `_int_env`, `_float_env`), `:48-54` (`budget_from_env`), `:57-65` (`as_of_from_env`), `:68-70` (`reviewer_ids`), `:73-75` (`policy_owner_from_env`, added 27 Nov), `:98-102` (`run_mode`), `:105-109` (`require_live_model`), `:78-95` (`user_groups_from_env`, added 28 Nov; taught in Stage 6.2); `code/app/core/llminfo.py:24-65`; `code/app/graph/state.py:10-29`; `code/app/graph/offline.py:13-21`; `code/app/research/catalog.py:19-21`, `:34-36`, `:52-55`; `code/app/research/trusted_domains.json:1-7`; `code/tests/fakes.py:65-67` (re-checked 28 Nov).
 4. **Concepts to look up:** `os.getenv`, `str.strip`, `str.removesuffix`, `dotenv.load_dotenv`, `date.fromisoformat`, `frozenset`, `functools.lru_cache`, `pathlib.Path.read_text`, `langchain_anthropic.ChatAnthropic`, `langchain_openai.AzureOpenAIEmbeddings`, `langchain_core.language_models.BaseChatModel`, `langchain_core.outputs.ChatResult`, `ChatGeneration`, `AIMessage`, `typing.TypedDict(total=False)`, `pytest` `monkeypatch.setenv`, `pytest.raises`.
 5. **Concept questions before coding:**
    1. Why does `get_llm()` read env at call time, not at import? <details><summary>Answer key (tutor only)</summary>An import-time read freezes a missing value for the life of the process. Tests and later runs change env. `llminfo.py:3` says so.</details>
@@ -101,11 +102,11 @@ One line: builds the contracts, settings and model factory. Done when: `run_mode
    - `tests/fakes.py` with `scripted(text)` returning a `GenericFakeChatModel` over `itertools.repeat`.
    - `tests/test_config.py`: one test that `run_mode()` rejects an unknown value; one that `get_llm()` raises ValueError when the three names are blank. Use `monkeypatch.setenv(name, "")` for each name so a repo `.env` cannot fill them.
 8. **Review checklist (tutor):**
-   1. `run_mode()` raises ValueError for anything outside `RUN_MODES` (`config.py:78-82`).
+   1. `run_mode()` raises ValueError for anything outside `RUN_MODES` (`config.py:98-102`).
    2. `_raw` strips whitespace, so `"  "` counts as missing (`config.py:24-25`).
-   3. `get_llm()` reads env inside the function and raises before constructing `ChatAnthropic` (`llminfo.py:21-30`).
-   4. Error messages name variables (`AZURE_HAIKU_ENDPOINT`, and so on) and never print values (`config.py:85-89`, `llminfo.py:27-29`).
-   5. The endpoint suffix is removed with `removesuffix`, not `replace` (`llminfo.py:23`).
+   3. `get_llm()` reads env inside the function and raises before constructing `ChatAnthropic` (`llminfo.py:28-37`).
+   4. Error messages name variables (`AZURE_HAIKU_ENDPOINT`, and so on) and never print values (`config.py:105-109`, `llminfo.py:34-37`).
+   5. The endpoint suffix is removed with `removesuffix`, not `replace` (`llminfo.py:30`).
    6. `NullChatModel._generate` makes no network call and returns "{}" (`offline.py:18-21`).
    7. `ReviewState` keys differ from node names, so the risk key is `risk`, not `risk_level` (`state.py:3-4`, `:23`).
 9. **Common mistakes:**
@@ -186,12 +187,12 @@ One line: builds the rule matcher, the merge rule and the research router. Done 
 
 1. **Goal:** `route_research` decides run or skip from the domain and categories, with no model. `intake` validates the request and reads identity from config. `rule_match` writes findings and the route.
 2. **Files the learner creates or edits:** `app/graph/router.py` (`RouteDecision`, `route_research`, `route_after_rules` only); `app/graph/nodes.py` (`intake`, `rule_match`).
-3. **Reference:** `code/app/graph/router.py:19-20` (categories, `DOMAIN_RE`), `:28-30` (`RouteDecision`), `:38-49` (`route_research`, `route_after_rules`); `code/app/graph/nodes.py:17-36` (`intake`), `:72-84` (`rule_match`).
+3. **Reference:** `code/app/graph/router.py:23-24` (categories, `DOMAIN_RE`), `:32-34` (`RouteDecision`), `:42-53` (`route_research`, `route_after_rules`); `code/app/graph/nodes.py:17-36` (`intake`), `:72-84` (`rule_match`).
 4. **Concepts to look up:** `typing.NamedTuple`, `re.compile`, a regex anchored with `^` and `$`, `str.lower`, `any()` with a generator, LangGraph `add_conditional_edges`, `typing.Literal` as a return type.
 5. **Concept questions before coding:**
    1. Why is the router code and not a model? <details><summary>Answer key (tutor only)</summary>ADR-001 and DESIGN section 4. The same input must always give the same path, and the path must be testable.</details>
-   2. Why check the domain before the categories? <details><summary>Answer key (tutor only)</summary>An invalid domain skips research with a reason. The categories are checked only for a valid domain (`router.py:41-44`).</details>
-   3. What does a conditional edge read? <details><summary>Answer key (tutor only)</summary>A function of state that returns the name of the next node. Here it is `route_after_rules` (`router.py:48-49`).</details>
+   2. Why check the domain before the categories? <details><summary>Answer key (tutor only)</summary>An invalid domain skips research with a reason. The categories are checked only for a valid domain (`router.py:44-48`).</details>
+   3. What does a conditional edge read? <details><summary>Answer key (tutor only)</summary>A function of state that returns the name of the next node. Here it is `route_after_rules` (`router.py:52-53`).</details>
 6. **Pseudocode:**
    1. `route_research(vendor, requirements)`: lower-case and strip `vendor.domain`.
    2. If `DOMAIN_RE` does not match, return `RouteDecision(False, reason)` where the reason says the domain is not a plain hostname.
@@ -204,9 +205,9 @@ One line: builds the rule matcher, the merge rule and the research router. Done 
    - `app/graph/router.py`: `RouteDecision`, `route_research`, `route_after_rules`, and the two regex constants.
    - `app/graph/nodes.py`: `intake` and `rule_match`.
 8. **Review checklist (tutor):**
-   1. `DOMAIN_RE` rejects a URL with `https://` and a bare name with no dot (`router.py:20`).
-   2. The route reason text is the one the review's notes show (`router.py:42`, `:44`).
-   3. Only must-have requirements count for research (`router.py:43`).
+   1. `DOMAIN_RE` rejects a URL with `https://` and a bare name with no dot (`router.py:24`).
+   2. The route reason text is the one the review's notes show (`router.py:46`, `:48`).
+   3. Only must-have requirements count for research (`router.py:47`).
    4. `intake` takes identity from config, never from `state` (`nodes.py:19-23`).
    5. `intake` rejects duplicate requirement ids (`nodes.py:26-28`). The API later maps that to 422.
    6. `rule_match` passes `answers.get(id, {})` (`nodes.py:80`).
@@ -219,7 +220,7 @@ One line: builds the rule matcher, the merge rule and the research router. Done 
 11. **Known reference issues:**
     - PHASES.md Phase 1 names `test_nodes_run_in_contract_order`, which runs the whole graph. Until Phase 4, use the hand check, or stub the later nodes in a scratch file. Do not put stubs in `app/`.
     - DESIGN section 12, item 1 and section 13, question 4: a skipped research can come out low with no open-web evidence. The skip reason lives only in `notes`.
-    - `DOMAIN_RE` checks the shape of a hostname, not that it resolves (`router.py:20`).
+    - `DOMAIN_RE` checks the shape of a hostname, not that it resolves (`router.py:24`).
 12. **Recall questions after the stage:**
     1. What decides whether research runs? <details><summary>Points a good answer must contain</summary>A valid hostname and at least one must-have requirement in a research category. Code only, no model.</details>
     2. Why must `rule_match` write `route_research` as a bool? <details><summary>Points a good answer must contain</summary>The conditional edge reads it as a truth value. A string would give the wrong branch or fail.</details>
@@ -238,7 +239,7 @@ One line: builds the rule matcher, the merge rule and the research router. Done 
 
 ## Phase 2: Graders (extra)
 
-One line: builds the policy answer and the two JSON graders that downgrade unsupported verdicts to unknown. Done when: the bad-JSON case passes (learner writes `tests/test_graders.py`), and `test_met_policy_answer_becomes_unknown_when_grader_refuses` passes once the graph exists (Phase 4). The policy store, chunking and `answer_requirement` are built here too, because the graders grade their output.
+One line: builds the policy answer and the two JSON graders that downgrade unsupported verdicts to unknown. A provider error that keeps failing after a bounded retry fails closed (Stage 2.2). Done when: the bad-JSON case passes (learner writes `tests/test_graders.py`), and `test_met_policy_answer_becomes_unknown_when_grader_refuses` passes once the graph exists (Phase 4). The policy store, chunking and `answer_requirement` are built here too, because the graders grade their output.
 
 ### Stage 2.1: Policy store, chunks and the cited policy answer
 
@@ -270,7 +271,7 @@ One line: builds the policy answer and the two JSON graders that downgrade unsup
    1. `search` filters by `user_id` before scoring (`store.py:89`).
    2. `rank_bm25` returns [] for no query terms or `k <= 0` (`store.py:50`).
    3. Ties sort by `chunk_id`, so output is deterministic (`store.py:70`).
-   4. `chunk_policy` gives the same ids every run (`chunk.py:78`), and headings stay out of `chunk.text` (`chunk.py:4-5`).
+   4. `chunk_policy` gives the same ids every run (`chunk.py:91`), and headings stay out of `chunk.text` (`chunk.py:4-5`).
    5. Headings inside code fences are not headings (`chunk.py:38`).
    6. `answer_requirement` checks `c.user_id == user_id` a second time (`answer.py:68`).
    7. The prompt starts with `POLICY_ANSWER_MARK` (`answer.py:18`). The offline model routes on it.
@@ -282,7 +283,7 @@ One line: builds the policy answer and the two JSON graders that downgrade unsup
    - `lead_sentence` cutting at "e.g. " and giving a short quote. The quote is still verbatim, but read it before you cite it.
 10. **Verify:** from the learner folder, `python -m pytest tests/test_policy.py -q --noconftest` shows 8 passed. Needs `tests/fixtures/policies/`.
 11. **Known reference issues:**
-    - `code/README.md` known limits and DESIGN section 12, item 8: the API loads the policy library only when `VENDOR_POLICY_OWNER` is set (`api.py:61`, loader wired 27 Nov), so live reviews come out medium or high until an owner is set (DESIGN section 12, item 8).
+    - `code/README.md` known limits and DESIGN section 12, item 8: the API loads the policy library only when `VENDOR_POLICY_OWNER` is set (`api.py:63`, loader wired 27 Nov), so live reviews come out medium or high until an owner is set (DESIGN section 12, item 8).
     - `store.py:3-4` says a pgvector store follows the same protocol. It is not built (Phase 8 at the earliest).
     - `tests/fakes.py` imports `POLICY_ANSWER_MARK` inside `make_model` (fix pass), not at the top. Nothing to add at the top.
 12. **Recall questions after the stage:**
@@ -293,14 +294,14 @@ One line: builds the policy answer and the two JSON graders that downgrade unsup
 
 ### Stage 2.2: The two graders (fail closed)
 
-1. **Goal:** `grade_policy_finding` and `grade_check` downgrade an unsupported verdict to unknown. A bad grader reply counts as "not supported".
-2. **Files the learner creates or edits:** `app/graph/router.py` (add the marks, `GRADER_FORMAT`, `FENCE_RE`, `GradeReply`, `parse_grade`, `_ask`, `grade_policy_finding`, `grade_check`); `app/graph/nodes.py` (add the grader call in `make_policy_node`); `tests/fakes.py` (add the grader roles); `tests/test_graders.py` (learner writes).
-3. **Reference:** `code/app/graph/router.py:17-25` (marks, `FENCE_RE`, `GRADER_FORMAT`), `:33-35` (`GradeReply`), `:52-58` (`parse_grade`), `:61-66` (`_ask`), `:69-84` (`grade_policy_finding`), `:87-100` (`grade_check`); `code/app/graph/nodes.py:47-48` (the grader call); `code/tests/fakes.py:70-82` (re-checked 28 Nov) (`make_model`).
-4. **Concepts to look up:** `BaseModel.model_validate_json`, `pydantic.ValidationError`, `Field(max_length=300)`, `re.compile(..., re.IGNORECASE)`, `re.sub`, `try/except Exception` around `model.invoke`, `BaseModel.model_copy(update=...)`, `GenericFakeChatModel`.
+1. **Goal:** `grade_policy_finding` and `grade_check` downgrade an unsupported verdict to unknown. A bad grader reply counts as "not supported". A transient provider error is retried a bounded number of times (`core/retry.py`, 28 Nov) before the same fail-closed reply.
+2. **Files the learner creates or edits:** `app/core/retry.py` (`RetryExhausted`, `call_with_retry`; added 28 Nov); `app/graph/router.py` (add the marks, `GRADER_FORMAT`, `FENCE_RE`, `GradeReply`, `parse_grade`, `_ask`, `grade_policy_finding`, `grade_check`); `app/graph/nodes.py` (add the grader call in `make_policy_node`); `tests/fakes.py` (add the grader roles); `tests/test_graders.py` (learner writes).
+3. **Reference:** `code/app/graph/router.py:21-29` (marks, `FENCE_RE`, `GRADER_FORMAT`), `:37-39` (`GradeReply`), `:56-62` (`parse_grade`), `:65-74` (`_ask`), `:77-92` (`grade_policy_finding`), `:95-108` (`grade_check`); `code/app/graph/nodes.py:47-48` (the grader call); `code/tests/fakes.py:70-82` (re-checked 28 Nov) (`make_model`); `code/app/core/retry.py:21-49` (`RetryExhausted`, `call_with_retry`, added 28 Nov); `code/app/core/llminfo.py:17-22` (`LLM_TRANSIENT`, added 28 Nov).
+4. **Concepts to look up:** `BaseModel.model_validate_json`, `pydantic.ValidationError`, `Field(max_length=300)`, `re.compile(..., re.IGNORECASE)`, `re.sub`, `try/except Exception` around `model.invoke`, `time.sleep` through an injected `sleep` argument, `raise ... from exc`, a tuple of exception classes as the `transient` argument, `BaseModel.model_copy(update=...)`, `GenericFakeChatModel`.
 5. **Concept questions before coding:**
-   1. A grader raises a provider error. What is the verdict? <details><summary>Answer key (tutor only)</summary>Not supported, with the exception type name as the reason only (`router.py:64-65`). The finding goes to unknown.</details>
-   2. Why can a grader only downgrade? <details><summary>Answer key (tutor only)</summary>Both graders return the same finding or an unknown one (`router.py:83-84`, `:100`). A grader cannot raise a verdict.</details>
-   3. A met answer has no citations. Is the model called? <details><summary>Answer key (tutor only)</summary>No. `router.py:73-74` sets not supported without a call.</details>
+   1. A grader raises a provider error. What is the verdict? <details><summary>Answer key (tutor only)</summary>Not supported, with the exception type name as the reason only (`router.py:71-73`). The finding goes to unknown.</details>
+   2. Why can a grader only downgrade? <details><summary>Answer key (tutor only)</summary>Both graders return the same finding or an unknown one (`router.py:92`, `:108`). A grader cannot raise a verdict.</details>
+   3. A met answer has no citations. Is the model called? <details><summary>Answer key (tutor only)</summary>No. `router.py:81-82` sets not supported without a call.</details>
 6. **Pseudocode:**
    1. Define `POLICY_GRADER_MARK`, `CHECK_GRADER_MARK`, and `GRADER_FORMAT` (JSON only: `supported` and a short `reason`).
    2. `GradeReply`: `supported: bool`, `reason: str` with max length 300.
@@ -308,29 +309,36 @@ One line: builds the policy answer and the two JSON graders that downgrade unsup
    4. `_ask(model, prompt)`: call `model.invoke` in a try. On exception return supported False with reason "grader call failed (<exception type name>)". Else `parse_grade(str(reply.content))`.
    5. `grade_policy_finding`: a non-met verdict returns unchanged. A met with no citations is unsupported with no call. Otherwise build the prompt with the mark, the requirement text, the verdict and the quotes. If supported, return the finding. Else return unknown with rationale "grader: <reason>".
    6. `grade_check`: the same for a verified check, with `CHECK_GRADER_MARK` and `check.question`.
+   7. `call_with_retry(fn, attempts, base_delay_s, transient, sleep)` in `app/core/retry.py`: refuse `attempts < 1`; call `fn`; on a `transient` error, sleep `base_delay_s * 2 ** (attempt - 1)` unless this was the last attempt; on the last attempt raise `RetryExhausted` from the last error. Any other error propagates at once.
+   8. In `_ask`, call `model.invoke` through `call_with_retry` with `transient=LLM_TRANSIENT`. On `RetryExhausted`, return supported False with the reason `grader call failed (<TypeName> after N attempts)`.
 7. **Learner writes:**
+   - `app/core/retry.py`: `RetryExhausted` and `call_with_retry`, with the names and the default values from the reference.
    - `app/graph/router.py`: the grader part (keep `route_research` from Stage 1.2).
    - `app/graph/nodes.py`: the grader call in `make_policy_node`.
    - `tests/fakes.py`: add the grader roles to `make_model`, in the shape of the reference (role name, marker, scripted reply).
    - `tests/test_graders.py`: one test with a non-JSON reply that gives unknown, and one with a fenced JSON reply that is accepted.
 8. **Review checklist (tutor):**
-   1. `parse_grade` fails closed on any non-JSON reply (`router.py:55-58`).
-   2. `_ask` catches `Exception` and records only the type name (`router.py:64-65`).
-   3. `GradeReply.reason` has max length 300. A longer reason fails validation and is read as not valid JSON (`router.py:35`). Confirm that is what you intend.
-   4. A non-met policy finding returns the same object with no call (`router.py:71-72`).
-   5. The downgrade keeps `requirement_id` and sets rationale to start with "grader:" (`router.py:84`).
-   6. `grade_check` keeps the citations and sets only the verdict (`router.py:100`).
-   7. Both marks appear in the prompt text (`router.py:78`, `:96`), and the fake routes on them.
+   1. `parse_grade` fails closed on any non-JSON reply (`router.py:56-62`).
+   2. `_ask` catches `Exception` and records only the type name (`router.py:71-73`).
+   3. `GradeReply.reason` has max length 300. A longer reason fails validation and is read as not valid JSON (`router.py:39`). Confirm that is what you intend.
+   4. A non-met policy finding returns the same object with no call (`router.py:79-80`).
+   5. The downgrade keeps `requirement_id` and sets rationale to start with "grader:" (`router.py:92`).
+   6. `grade_check` keeps the citations and sets only the verdict (`router.py:108`).
+   7. Both marks appear in the prompt text (`router.py:86`, `:104`), and the fake routes on them.
+   8. `call_with_retry` never sleeps after the last attempt and never retries an error outside `transient` (`retry.py:38-49`).
+   9. `_ask` catches `RetryExhausted` before the generic `Exception`, so the reason names the attempt count (`router.py:70-73`).
 9. **Common mistakes:**
    - Returning not_met when a grader refuses. Spot: a refusal must give unknown. A grader refusal is not evidence against the vendor.
    - Calling the model for a met with no citations. Spot: a counter on the fake shows a call.
    - Catching only `ValidationError` in `_ask`. Spot: a `RuntimeError` from the provider crashes the review.
    - A fence-stripping regex that leaves the backticks. Spot: fenced JSON fails `parse_grade`.
-10. **Verify:** from the learner folder, `python -m pytest tests/test_graders.py -q --noconftest` passes. Once the graph exists (Phase 4): `python -m pytest tests/test_graph_flow.py::test_met_policy_answer_becomes_unknown_when_grader_refuses -q` passes.
+   - Retrying every exception. Spot: a `ValueError` makes three model calls. Only `LLM_TRANSIENT` errors are retried (`llminfo.py:19-21`).
+10. **Verify:** from the learner folder, `python -m pytest tests/test_graders.py -q --noconftest` passes. Once Stage 3.2 exists, `python -m pytest tests/test_retry.py -q` passes its twelve cases. Once the graph exists (Phase 4): `python -m pytest tests/test_graph_flow.py::test_met_policy_answer_becomes_unknown_when_grader_refuses -q` passes.
 11. **Known reference issues:**
     - DESIGN section 12, item 12: a policy `not_met` is never graded, only `met`. A wrong not_met gives a false alarm, not a false approval. Explain that trade-off to the learner before they change it.
     - DESIGN section 13, question 3: the grader and the policy answer use the same model in the reference, so they share blind spots.
     - ADR-002 and DESIGN section 12, item 6 do not apply here. Skip them.
+    - `LLM_TRANSIENT` (`llminfo.py:19-21`) names provider SDK errors. Only the import is checked offline. Whether a live provider raises these classes is untested (ADR-008).
 12. **Recall questions after the stage:**
     1. Why is a refused grader unknown and not not_met? <details><summary>Points a good answer must contain</summary>A refusal is not evidence against the vendor. Unknown counts as medium and goes to a human.</details>
     2. What does the grader see? <details><summary>Points a good answer must contain</summary>The requirement or question, the verdict under test, and the quoted evidence only. Its reply is data, parsed into a typed object.</details>
@@ -341,7 +349,7 @@ One line: builds the policy answer and the two JSON graders that downgrade unsup
 
 1. **Goal:** `policy/loader.py` loads the data pack's policies for one owner and keeps only current, trusted, unflagged chunks. `api.py` uses it when `VENDOR_POLICY_OWNER` is set, and keeps the empty store when it is not.
 2. **Files the learner creates or edits:** `app/policy/loader.py` (new); `app/config.py` (`policy_owner_from_env`); `app/api.py` (`default_graph` only); `tests/test_policy_loader.py` (new).
-3. **Reference:** `code/app/policy/loader.py:14` (`DEFAULT_POLICY_DIR`), `:17-27` (`policy_chunks_for_owner`), `:30-33` (`load_policy_store`). `code/app/config.py:73-75` (`policy_owner_from_env`). `code/app/api.py:58-61` (the owner line and the `policy_store=` argument). `code/tests/test_policy_loader.py:8-30`.
+3. **Reference:** `code/app/policy/loader.py:14` (`DEFAULT_POLICY_DIR`), `:17-27` (`policy_chunks_for_owner`), `:30-33` (`load_policy_store`). `code/app/config.py:73-75` (`policy_owner_from_env`). `code/app/api.py:60-63` (the owner line and the `policy_store=` argument). `code/tests/test_policy_loader.py:8-30`.
 4. **Concepts to look up:** `Path.resolve().parents`; a list comprehension with an `if` filter; re-keying a Pydantic model; `ValueError` for an empty required setting.
 5. **Concept questions before coding:**
    1. Why filter on status, trust and the injection flag before the chunks reach the store? <details><summary>Answer key (tutor only)</summary>The store ranks whatever it holds, and the model reads the top hits. A chat export that tells the model to ignore the policy must never be in the store, so the filter has to run at load time.</details>
@@ -368,11 +376,9 @@ One line: builds the policy answer and the two JSON graders that downgrade unsup
    - The `access` field is not enforced in v1. Every loaded chunk is visible to its owner (DESIGN section 12, item 14).
    - The v1 API now imports `app/site/policy_lib.py`, so the two layers share a module. Decide whether to move the loader rules into the policy package.
 12. **Recall questions after the stage:**
-<details><summary>Answer key (tutor only): recall questions after Stage 2.3</summary>
-   1. What stops a chat export from reaching the model? Good answer: the trust filter in the loader, so the document never enters the store.
-   2. What does an owner id do in a search? Good answer: the store filters on it before ranking, so only that owner's chunks are scored.
-   3. What is the cost of an empty library at start-up? Good answer: every policy answer is unknown, so live reviews are medium or high. The API should say so, not fail silently.
-</details>
+    1. What stops a chat export from reaching the model? <details><summary>Points a good answer must contain</summary>The trust filter in the loader, so the document never enters the store.</details>
+    2. What does an owner id do in a search? <details><summary>Points a good answer must contain</summary>The store filters on it before ranking, so only that owner's chunks are scored.</details>
+    3. What is the cost of an empty library at start-up? <details><summary>Points a good answer must contain</summary>Every policy answer is unknown, so live reviews are medium or high. The API should say so, not fail silently.</details>
 13. **Done when:** `tests/test_policy_loader.py` passes, and the learner can say why the archived and untrusted documents are never loaded.
 
 **Phase 2 end.**
@@ -387,18 +393,18 @@ One line: builds the policy answer and the two JSON graders that downgrade unsup
 
 ## Phase 3: Vendor research budget (extra)
 
-One line: builds the open-web checks with a budget and a safe search wrapper. `run_checks` stops at the search cap or the clock and says which, and `vendor_checks` never fails the run on one search error. Done when: `stopped_reason` reaches the review when the search cap is 1 (learner writes `tests/test_budget.py`), and a raising search client still gives a review.
+One line: builds the open-web checks with a budget and a safe search wrapper. The wrapper retries a transient search error a bounded number of times, then records a clear failure (Stage 3.2). `run_checks` stops at the search cap or the clock and says which, and `vendor_checks` never fails the run on one search error. Done when: `stopped_reason` reaches the review when the search cap is 1 (learner writes `tests/test_budget.py`), and a raising search client still gives a review.
 
 ### Stage 3.1: Catalog, quotes and the search client
 
 1. **Goal:** checks load from `checks.json` (3 or 4 entries). `StubSearchClient` returns registered hits. `parse_results` turns a Tavily-style reply into hits. `TavilySearchClient` fails fast without its key.
 2. **Files the learner creates or edits:** `app/research/__init__.py`; `app/research/catalog.py` (complete it); `app/research/checks.json` (you write four entries, matching `CheckDef`); `app/research/quotes.py`; `app/research/search.py`.
-3. **Reference:** `code/app/research/catalog.py:24-31` (`CheckDef`), `:39-49` (`load_checks`), `:58-64` (`is_trusted_url`), `:67-69` (`check_query`), `:72-78` (`months_before`); `code/app/research/quotes.py:10-19` (`sentence_with`), `:22-23` (`is_verbatim`); `code/app/research/search.py:16-19` (`SearchClient`), `:22-31` (`StubSearchClient`), `:34-46` (`parse_date`), `:49-66` (`parse_results`), `:69-87` (`TavilySearchClient`); `code/app/research/checks.json:1-30` (the four checks, as the answer key for your data).
+3. **Reference:** `code/app/research/catalog.py:24-31` (`CheckDef`), `:39-49` (`load_checks`), `:58-64` (`is_trusted_url`), `:67-69` (`check_query`), `:72-78` (`months_before`); `code/app/research/quotes.py:10-19` (`sentence_with`), `:22-23` (`is_verbatim`); `code/app/research/search.py:21-24` (`SearchClient`), `:27-36` (`StubSearchClient`), `:39-51` (`parse_date`), `:54-71` (`parse_results`), `:74-92` (`TavilySearchClient`); `code/app/research/checks.json:1-30` (the four checks, as the answer key for your data).
 4. **Concepts to look up:** `typing.Protocol`, `pydantic.Field(pattern=...)`, `functools.lru_cache`, `json.loads`, `urllib.parse.urlsplit` (`.hostname`), `calendar.monthrange`, `datetime.fromisoformat`, `email.utils.parsedate_to_datetime`, `str.find`, `str.rfind`, a lazy import inside a method.
 5. **Concept questions before coding:**
    1. Why compare the host of a URL, not look for the domain as a substring? <details><summary>Answer key (tutor only)</summary>A query string can contain a trusted name. `test_trusted_match_is_by_host_not_by_substring` checks it (`catalog.py:58-64`).</details>
    2. Why does `months_before` clamp the day? <details><summary>Answer key (tutor only)</summary>29 February minus 24 months does not exist in 2026, so it moves to the month end (`catalog.py:72-78`).</details>
-   3. Why import `langchain_tavily` inside `__init__`? <details><summary>Answer key (tutor only)</summary>Offline tests never need the package (`search.py:80`).</details>
+   3. Why import `langchain_tavily` inside `__init__`? <details><summary>Answer key (tutor only)</summary>Offline tests never need the package (`search.py:85`).</details>
 6. **Pseudocode:**
    1. `CheckDef`: `check_id` matches `^[a-z][a-z_]*$`. `question`, `search_terms` non-empty. `supports` and `contradicts` are non-empty lists of exact phrases.
    2. `load_checks`: read JSON, validate each row, reject a count outside 3 to 4 and duplicate ids. Cache the result.
@@ -418,9 +424,9 @@ One line: builds the open-web checks with a budget and a safe search wrapper. `r
    2. `check_id` uses the pattern in `catalog.py:27`.
    3. `is_trusted_url` compares hosts and rejects non-http schemes (`catalog.py:61-64`).
    4. `sentence_with` returns None when the phrase is not word for word (`quotes.py:12-13`).
-   5. `parse_results` skips URLs that do not start with http or https (`search.py:55-57`). Such a hit cannot be cited.
-   6. `parse_results` raises ValueError for a non-dict reply (`search.py:51-52`). Stage 3.2 catches it.
-   7. `TavilySearchClient` imports the package inside `__init__`, not at module top (`search.py:80`).
+   5. `parse_results` skips URLs that do not start with http or https (`search.py:60-62`). Such a hit cannot be cited.
+   6. `parse_results` raises ValueError for a non-dict reply (`search.py:56-57`). Stage 3.2 catches it.
+   7. `TavilySearchClient` imports the package inside `__init__`, not at module top (`search.py:85`).
 9. **Common mistakes:**
    - A substring trust check. Spot: a query string with the domain passes `test_trusted_match_is_by_host_not_by_substring`.
    - Trusted domains not lower-cased. Spot: "Security-Watch.example.test" is dropped.
@@ -428,10 +434,10 @@ One line: builds the open-web checks with a budget and a safe search wrapper. `r
    - A check phrase that appears in none of its own search results. Spot: a check is never verified.
 10. **Verify:** `python -c "from app.research.catalog import load_checks; print(len(load_checks()))"` prints 4. Then `python -m pytest tests/test_research.py::test_trusted_match_is_by_host_not_by_substring tests/test_research.py::test_months_before_moves_an_impossible_day_to_the_month_end -q --noconftest` shows 2 passed. Needs the test file and `trusted_domains.json`.
 11. **Known reference issues:**
-    - `code/README.md` "Verify on first install" item 1 and `search.py:72-75`, `:84-87`: the Tavily reply shape (a dict with a `results` list whose items carry `url`, `title`, `content`, `published_date`) and the constructor arguments come from the package docs. Nothing was run. Print the return type once with your own key, and never print the key.
+    - `code/README.md` "Verify on first install" item 1 and `search.py:75-80`, `:91-92`: the Tavily reply shape (a dict with a `results` list whose items carry `url`, `title`, `content`, `published_date`) and the constructor arguments come from the package docs. Nothing was run. Print the return type once with your own key, and never print the key.
     - Verify item 2: the `langchain-tavily` import path (`requirements.txt:7`).
     - `trusted_domains.json` is a fictional test list (its `note` says so). Replace it before any live use.
-    - `search.py:86` builds `TavilySearch` on every call. Not a test failure, but a cost to note.
+    - `search.py:91` builds `TavilySearch` on every call. Not a test failure, but a cost to note.
 12. **Recall questions after the stage:**
     1. Why is phrase matching case-sensitive? <details><summary>Points a good answer must contain</summary>A quote must be verbatim. Case changes the text, so a "Publishes" hit is not a verified support.</details>
     2. Why skip a result with no http URL? <details><summary>Points a good answer must contain</summary>A citation needs a source URL a reviewer can open.</details>
@@ -440,9 +446,9 @@ One line: builds the open-web checks with a budget and a safe search wrapper. `r
 
 ### Stage 3.2: The budgeted check runner and the safe search node
 
-1. **Goal:** `run_checks` returns a `CheckRun` whose verdicts come from the rules. It stops at the search cap or the clock, and says which. `vendor_checks` wraps each search so one error gives unknown.
+1. **Goal:** `run_checks` returns a `CheckRun` whose verdicts come from the rules. It stops at the search cap or the clock, and says which. `vendor_checks` wraps each search so one error gives unknown. A transient search error is retried a bounded number of times first (28 Nov).
 2. **Files the learner creates or edits:** `app/research/check.py`; `app/graph/research.py`; `tests/test_research.py` (copy); `tests/test_budget.py` (learner writes).
-3. **Reference:** `code/app/research/check.py:41-45` (constants), `:50-56` (`CheckRun`, `pages_used` added 27 Nov), `:59-83` (`run_checks`), `:86-93` (`_budget_stop`, now also checks the page cap), `:96-116` (`_verdict`), `:119-125` (`_counts`), `:128-134` (`_citations`), `:137-141` (`_unique`), `:144-150` (`_result`). Re-checked 27 Nov 2026; `code/app/graph/research.py:20-32` (`_SafeSearch`), `:35-49` (`make_research_node`).
+3. **Reference:** `code/app/research/check.py:41-45` (constants), `:50-56` (`CheckRun`, `pages_used` added 27 Nov), `:59-83` (`run_checks`), `:86-93` (`_budget_stop`, now also checks the page cap), `:96-116` (`_verdict`), `:119-125` (`_counts`), `:128-134` (`_citations`), `:137-141` (`_unique`), `:144-150` (`_result`). Re-checked 27 Nov 2026; `code/app/graph/research.py:23-53` (`_SafeSearch`, with the retry added 28 Nov), `:56-70` (`make_research_node`).
 4. **Concepts to look up:** `Callable[[], float]` injected clock, `time.monotonic`, `dict.setdefault`, `typing.Literal`, `pydantic.BaseModel` for `CheckRun`, a `Protocol` for the search client, `try/except Exception` that records `type(exc).__name__`.
 5. **Concept questions before coding:**
    1. Why is `contradicted` checked before `verified`? <details><summary>Answer key (tutor only)</summary>The conservative answer wins. One contradiction outranks any support (`check.py:110-113`, docstring rule 3).</details>
@@ -457,30 +463,32 @@ One line: builds the open-web checks with a budget and a safe search wrapper. `r
    6. Contradictions give contradicted. Else supports give verified. Else unknown. Citations are de-duplicated.
    7. `_counts`: the hit has a date, the date is between `window_start` and `as_of` inclusive, and the host is trusted.
    8. `make_research_node`: return no checks when the route is off. Else wrap the client in `_SafeSearch`, run `run_checks`, grade each check with `grade_check` (Stage 2.2), and return checks, `stopped_reason` and `research_errors`.
-   9. `_SafeSearch.search`: try the inner call. On Exception, append the type name and return [].
+   9. `_SafeSearch.search`: call the inner search through `call_with_retry` with `SEARCH_TRANSIENT` (timeouts, connection errors and httpx transport errors). When the attempts run out, append `<TypeName> after N attempts` and return []. Any other exception appends its type name and returns [] at once.
 7. **Learner writes:**
    - `app/research/check.py`: `CheckRun`, `run_checks`, `_budget_stop`, `_verdict`, `_counts`, `_citations`, `_unique`, `_result`.
-   - `app/graph/research.py`: `_SafeSearch`, `make_research_node`.
+   - `app/graph/research.py`: `_SafeSearch` (with `attempts` and `sleep` arguments, 28 Nov), `make_research_node`.
    - `tests/test_budget.py`: a test that a cap of 1 gives `stopped_reason == "search cap"` with every check still present; a test that a raising search client does not raise out of `make_research_node`.
 8. **Review checklist (tutor):**
    1. `_budget_stop` checks the search count, then the page cap, then the clock (`check.py:87-92`). `run_checks` never calls search after a stop (`check.py:75-77`).
    2. Checks not run still get a row with verdict unknown (`check.py:76`).
    3. `_counts` uses `window_start <= published <= as_of`, both inclusive (`check.py:123`).
    4. Contradicted beats verified (`check.py:110-113`).
-   5. `_SafeSearch` records the type name only (`research.py:31`).
-   6. `make_research_node` returns checks even when empty, and never raises (`research.py:37-38`).
-   7. `grade_check` runs after `run_checks` (`research.py:42`), so an uncited verified becomes unknown.
+   5. `_SafeSearch` records the type name, or `<TypeName> after N attempts` after a retry (`research.py:49`, `:52`).
+   6. `make_research_node` returns checks even when empty, and never raises (`research.py:58-59`).
+   7. `grade_check` runs after `run_checks` (`research.py:63`), so an uncited verified becomes unknown.
 9. **Common mistakes:**
    - Calling the clock once, at the start only. Spot: `test_wall_clock_limit_stops_the_run_and_says_so` fails at the second check.
    - Calling the clock after a stop. Spot: the test's three clock values run out and raise StopIteration.
    - Counting only successful searches. Spot: a failing client never reaches the cap.
-10. **Verify:** from the learner folder, `python -m pytest tests/test_research.py tests/test_budget.py -q --noconftest` shows the 15 research tests and your 2 budget tests passing.
+   - Retrying every exception. Spot: `test_search_does_not_retry_a_bad_reply` shows three calls where the answer is one.
+10. **Verify:** from the learner folder, `python -m pytest tests/test_research.py tests/test_budget.py -q --noconftest` shows the 15 research tests and your 2 budget tests passing. Then `python -m pytest tests/test_retry.py -q` passes all twelve retry cases.
 11. **Known reference issues:**
     - DESIGN section 12, item 9: the wall-clock limit covers the research step only. Policy answers and graders have no timeout.
     - DESIGN section 12, item 10 and `code/README.md`: `max_pages` is required by `Budget` (`schemas.py:80`) and never used.
     - Found while reading this file, not in the README: `checks.json` `no_recent_breach` contradicts on the phrase "suffered a data breach in", and it does not check when that breach happened. A hit dated 2026 that reports a 2019 breach makes the check contradicted, so the review is high risk. The reference fixture hides this with an undated hit. In the learner's version, match the event date as well, or narrow the phrase, and add a test.
     - Phrase matching is literal: "has not suffered a data breach in" can match the contradicting phrase (`docs/DEMO_CHECKLIST.md`, limits).
     - A search already running is not cut short by the budget (`docs/DEMO_CHECKLIST.md`, limits).
+    - The retry (28 Nov) can spend time before the wall-clock check. Three attempts with backoff sleep at most 1.5 s, and a slow search can still run past `timeout_s` (DESIGN section 12, item 9).
 12. **Recall questions after the stage:**
     1. Walk through the second check when the clock is past `timeout_s`. <details><summary>Points a good answer must contain</summary>The stop reason is set to "wall-clock limit". That check and the rest become unknown rows. No search runs.</details>
     2. Why does one failed search not fail the run? <details><summary>Points a good answer must contain</summary>`_SafeSearch` returns no hits and records the type name. The check becomes unknown, which is medium risk, and the review is still produced.</details>
@@ -491,7 +499,7 @@ One line: builds the open-web checks with a budget and a safe search wrapper. `r
 
 1. **Goal:** `run_checks` stops before a search once the hits it has read reach `budget.max_pages`. The checks that did not run come back "unknown" with the reason "page cap".
 2. **Files the learner creates or edits:** `app/research/check.py` (`STOP_PAGE_CAP`, `pages_used`, the `room` line in `run_checks`, the page test in `_budget_stop`); `tests/test_research.py` (`test_page_cap_stops_the_run_and_says_so`).
-3. **Reference:** `code/app/research/check.py:44` (`STOP_PAGE_CAP`), `:55` (`pages_used`), `:78-81` (`room`, the search, the count), `:86-93` (`_budget_stop`). `code/tests/test_research.py:154-164`.
+3. **Reference:** `code/app/research/check.py:44` (`STOP_PAGE_CAP`), `:55` (`pages_used`), `:78-81` (`room`, the search, the count), `:86-93` (`_budget_stop`). `code/tests/test_research.py:154-162`.
 4. **Concepts to look up:** `min()` on two integers; list slicing to a cap; state that carries across loop iterations (`CheckRun`); a Pydantic field with a default.
 5. **Concept questions before coding:**
    1. Why count hits read rather than requests made? <details><summary>Answer key (tutor only)</summary>The budget is for what the review uses. A search that returns hits the run then drops still costs the page budget, so the count must follow the hits kept, which is `len(hits)` after the `[:room]` slice.</details>
@@ -517,11 +525,9 @@ One line: builds the open-web checks with a budget and a safe search wrapper. `r
    - No page is fetched in v1, so a "page" is a search hit (DESIGN section 12, item 10). A fetch step would need its own cap.
    - The stop reason is data, not an exception, so the review shows it through `stopped_reason`.
 12. **Recall questions after the stage:**
-<details><summary>Answer key (tutor only): recall questions after Stage 3.3</summary>
-   1. What happens when `max_pages` is 3 and the first check returns 2 hits? Good answer: the second check asks for one hit, and the run stops before the third check with "page cap".
-   2. Why is a page cap a budget and not a retry rule? Good answer: it bounds the cost and the evidence read per review, whatever the search returns.
-   3. Name one thing the page cap does not limit. Good answer: the policy answers and the graders, which make model calls outside `run_checks` (DESIGN section 12, item 9).
-</details>
+    1. What happens when `max_pages` is 3 and the first check returns 2 hits? <details><summary>Points a good answer must contain</summary>The second check asks for one hit, and the run stops before the third check with "page cap".</details>
+    2. Why is a page cap a budget and not a retry rule? <details><summary>Points a good answer must contain</summary>It bounds the cost and the evidence read per review, whatever the search returns.</details>
+    3. Name one thing the page cap does not limit. <details><summary>Points a good answer must contain</summary>The policy answers and the graders, which make model calls outside `run_checks` (DESIGN section 12, item 9).</details>
 13. **Done when:** `tests/test_research.py` passes, and the learner can explain the page-cap path and the search-cap path separately.
 
 **Phase 3 end.**
@@ -670,7 +676,7 @@ One line: builds the approval gate: the payload hash and `decide()`. Done when: 
    1. Findings and checks are dumped in JSON mode, so dates are strings (`gate.py:17-18`).
    2. `generated_at` and `notes` are not in the body (`gate.py:19`).
    3. Both `sort_keys` and the separators are set (`gate.py:20`).
-   4. The result is a 64-character hex string (`gate.py:21`). The API checks length 64 (`api.py:43`).
+   4. The result is a 64-character hex string (`gate.py:21`). The API checks length 64 (`api.py:45`).
 9. **Common mistakes:**
    - Hashing `str(review)` or the object's repr. Spot: the hash changes between runs with the same content.
    - No sort. Spot: `test_hash_ignores_the_timestamp_but_not_the_findings` passes for one finding and fails when order changes.
@@ -716,7 +722,7 @@ One line: builds the approval gate: the payload hash and `decide()`. Done when: 
 11. **Known reference issues:**
     - DESIGN section 12, item 6: two reviewers can decide the same review at the same moment. There is no lock, and the "decided" check reads process memory.
     - DESIGN section 12, item 11: the reviewer approves findings, checks and risk, not `notes`.
-    - The API also refuses self-approval (`api.py:123-124`). The gate checks again, so the rule does not depend on the API (DESIGN section 8).
+    - The API also refuses self-approval (`api.py:134-135`). The gate checks again, so the rule does not depend on the API (DESIGN section 8).
 12. **Recall questions after the stage:**
     1. What is the order of the refusals, and why? <details><summary>Points a good answer must contain</summary>From the most specific to the most general: decision value, need, already decided, reviewer id, self-approval, then the hash.</details>
     2. Where does the requester identity come from, and why? <details><summary>Points a good answer must contain</summary>The authenticated header, never the body. The body cannot carry a user id (identity invariant).</details>
@@ -735,18 +741,18 @@ One line: builds the approval gate: the payload hash and `decide()`. Done when: 
 
 ## Phase 6: HTTP API with owner checks (extra)
 
-One line: builds the FastAPI app, with identity from `X-User-Id`, owner checks and resume. Done when: the learner's `tests/test_api.py` passes. A user who is neither the requester nor a reviewer gets 404. A requester's own approval gets 403. A missing header gets 401.
+One line: builds the FastAPI app, with identity from `X-User-Id`, owner checks and resume. It also serves `GET /me`, which shows the groups and reviewer role the server derives (28 Nov). Done when: the learner's `tests/test_api.py` passes. A user who is neither the requester nor a reviewer gets 404. A requester's own approval gets 403. A missing header gets 401.
 
 ### Stage 6.1: Request models, identity and the default graph
 
 1. **Goal:** `ReviewIn` and `ResumeIn` reject extra top-level fields. `caller()` reads `X-User-Id` or returns 401. `default_graph()` builds the offline graph. `import app.api` works.
 2. **Files the learner creates or edits:** `app/api.py` (the models, `default_graph`, and `create_app` with `caller` only); `tests/test_api.py` (first test only: 401).
-3. **Reference:** `code/app/api.py:33-43` (`ReviewIn`, `ResumeIn`), `:46-66` (`default_graph`), `:80-84` (`caller`), `:147` (`app = create_app()`). Re-checked 27 Nov 2026.
+3. **Reference:** `code/app/api.py:35-45` (`ReviewIn`, `ResumeIn`), `:48-68` (`default_graph`), `:82-86` (`caller`), `:158` (`app = create_app()`). Re-checked 27 Nov 2026.
 4. **Concepts to look up:** `pydantic.ConfigDict(extra="forbid")`, `Field(min_length=1, max_length=50)`, `Field(min_length=64, max_length=64)`, `typing.Literal["yes", "no"]`, `fastapi.Header`, `fastapi.Depends`, `fastapi.HTTPException`, `fastapi.testclient.TestClient` (needs httpx).
 5. **Concept questions before coding:**
-   1. Why does `extra="forbid"` protect identity? <details><summary>Answer key (tutor only)</summary>A body field such as `user_id` is refused with 422 instead of being silently used (`api.py:34`, `:41`; DESIGN section 8).</details>
-   2. Why is `default_graph` offline by default? <details><summary>Answer key (tutor only)</summary>No model and no web. Every evidence finding is unknown, so the review pauses (`api.py:47-49`; ADR-004).</details>
-   3. What runs when the module is imported? <details><summary>Answer key (tutor only)</summary>`create_app()` at line 147 builds the graph. In live mode a missing setting stops the import (`api.py:76`).</details>
+   1. Why does `extra="forbid"` protect identity? <details><summary>Answer key (tutor only)</summary>A body field such as `user_id` is refused with 422 instead of being silently used (`api.py:36`, `:43`; DESIGN section 8).</details>
+   2. Why is `default_graph` offline by default? <details><summary>Answer key (tutor only)</summary>No model and no web. Every evidence finding is unknown, so the review pauses (`api.py:48-53`; ADR-004).</details>
+   3. What runs when the module is imported? <details><summary>Answer key (tutor only)</summary>`create_app()` at line 147 builds the graph. In live mode a missing setting stops the import (`api.py:78`).</details>
 6. **Pseudocode:**
    1. `ReviewIn`: extra forbidden. `vendor`. `requirements` with 1 to 50 items. `answers` keyed by requirement id, values "yes" or "no".
    2. `ResumeIn`: extra forbidden. `decision` is "approved" or "rejected". `payload_hash` is exactly 64 characters.
@@ -756,20 +762,20 @@ One line: builds the FastAPI app, with identity from `X-User-Id`, owner checks a
    - `app/api.py`: `ReviewIn`, `ResumeIn`, `default_graph`, `create_app` with `caller`.
    - `tests/test_api.py`: a `TestClient(create_app())` test that a missing header returns 401.
 8. **Review checklist (tutor):**
-   1. Both request models have `extra="forbid"` (`api.py:34`, `:41`).
-   2. `caller()` reads `X-User-Id` only, not the body or query (`api.py:80-84`).
-   3. Offline `default_graph` makes no network call (`api.py:51-53`).
-   4. The graph is built once in `create_app`, not per request (`api.py:76`).
-   5. `answers` allows only "yes" and "no" (`api.py:37`).
+   1. Both request models have `extra="forbid"` (`api.py:36`, `:43`).
+   2. `caller()` reads `X-User-Id` only, not the body or query (`api.py:82-86`).
+   3. Offline `default_graph` makes no network call (`api.py:53-55`).
+   4. The graph is built once in `create_app`, not per request (`api.py:78`).
+   5. `answers` allows only "yes" and "no" (`api.py:39`).
 9. **Common mistakes:**
    - Reading the user id from the body. Spot: a top-level `user_id` is accepted, so `extra="forbid"` is missing.
    - No `min_length` on requirements. Spot: an empty list is accepted and fails later with a less clear error.
    - Calling `default_graph()` per request. Spot: the graph and its paused reviews vanish between requests.
 10. **Verify:** from the learner folder, `python -c "import app.api as a; print(a.app.title)"` prints "Vendor risk assessor (v1)". Then `python -m pytest tests/test_api.py -q` passes the 401 test. Needs httpx from `requirements.txt`.
 11. **Known reference issues:**
-    - `code/README.md` verify item 8: FastAPI maps `x_user_id` to the `X-User-Id` header (`api.py:80`). Confirm it on your version.
+    - `code/README.md` verify item 8: FastAPI maps `x_user_id` to the `X-User-Id` header (`api.py:82`). Confirm it on your version.
     - `Vendor` and `Requirement` do not forbid extra fields (`schemas.py`). A nested extra field is dropped silently. It cannot change identity, so say that, and do not claim that every field is forbidden.
-    - `api.py:61` uses an empty policy store, so every live review is medium or high (`code/README.md` known limits).
+    - `api.py:63` uses an empty policy store, so every live review is medium or high (`code/README.md` known limits).
 12. **Recall questions after the stage:**
     1. Why is the 401 check before any business logic? <details><summary>Points a good answer must contain</summary>No identity means no work. The check costs nothing and cannot leak a review.</details>
     2. What happens when a body has a top-level `"user_id"`? <details><summary>Points a good answer must contain</summary>422, from `extra="forbid"`.</details>
@@ -778,14 +784,14 @@ One line: builds the FastAPI app, with identity from `X-User-Id`, owner checks a
 
 ### Stage 6.2: Create, read, resume and health routes
 
-1. **Goal:** `POST /reviews` runs a review. `GET /reviews/{id}` shows the stored response to the requester or a reviewer. `POST /reviews/{id}/resume` records a decision. `GET /health` returns ok.
-2. **Files the learner creates or edits:** `app/api.py` (the routes); `tests/test_api.py` (the 404, 403, 409 and 422 tests).
-3. **Reference:** `code/app/api.py:69-72` (`_render`), `:86-90` (`visible`), `:92-94` (`health`), `:96-112` (`create_review`), `:114-116` (`get_review`), `:118-142` (`resume`).
+1. **Goal:** `POST /reviews` runs a review. `GET /reviews/{id}` shows the stored response to the requester or a reviewer. `POST /reviews/{id}/resume` records a decision. `GET /health` returns ok. `GET /me` returns the caller's user id, groups and reviewer flag, all derived on the server (28 Nov).
+2. **Files the learner creates or edits:** `app/api.py` (the routes); `tests/test_api.py` (the 404, 403, 409 and 422 tests). `/me` also reads `user_groups_from_env` (`app/config.py`) and `groups_for` (`app/site/access.py`, added 28 Nov). Copy `access.py` from the reference; it is 18 lines.
+3. **Reference:** `code/app/api.py:71-74` (`_render`), `:88-92` (`visible`), `:94-96` (`health`), `:107-123` (`create_review`), `:125-127` (`get_review`), `:129-153` (`resume`), `:98-105` (`me`, added 28 Nov), `code/app/config.py:78-95` (`user_groups_from_env`, added 28 Nov), `code/app/site/access.py:13-18` (`groups_for`, added 28 Nov).
 4. **Concepts to look up:** `uuid.uuid4`, `fastapi.Depends`, `HTTPException(status_code=...)`, `fastapi.testclient.TestClient`, `reviewer_ids()` from `app/config.py`.
 5. **Concept questions before coding:**
-   1. Why return 404 both for a missing review and for one that is not yours? <details><summary>Answer key (tutor only)</summary>So ids cannot be probed (`api.py:89`; DESIGN section 8).</details>
-   2. Why is the reviewer check before the requester check? <details><summary>Answer key (tutor only)</summary>A non-reviewer gets 403 first. The requester check then matters only for a reviewer who is also the requester (`api.py:121-124`).</details>
-   3. A refused decision returns 409, but the stored record still changes. Why? <details><summary>Answer key (tutor only)</summary>A later GET must show the newest pause, with the refusal reason (`api.py:139-141`).</details>
+   1. Why return 404 both for a missing review and for one that is not yours? <details><summary>Answer key (tutor only)</summary>So ids cannot be probed (`api.py:91`; DESIGN section 8).</details>
+   2. Why is the reviewer check before the requester check? <details><summary>Answer key (tutor only)</summary>A non-reviewer gets 403 first. The requester check then matters only for a reviewer who is also the requester (`api.py:132-135`).</details>
+   3. A refused decision returns 409, but the stored record still changes. Why? <details><summary>Answer key (tutor only)</summary>A later GET must show the newest pause, with the refusal reason (`api.py:149-152`).</details>
 6. **Pseudocode:**
    1. `_render(review_id, outcome)`: a RiskReview gives status complete. A dict gives status paused with the payload under `approval`.
    2. `visible(review_id, user_id)`: 404 when the id is missing or the caller is neither the requester nor in `reviewer_ids()`.
@@ -793,24 +799,27 @@ One line: builds the FastAPI app, with identity from `X-User-Id`, owner checks a
    4. `get_review`: return the stored body from `visible`.
    5. `resume`: `visible`; 403 if not a reviewer; 403 if the requester; 409 if not paused; `resume_review` in try mapping ValueError to 422; store the newest body; if refused, raise 409 with the reason; else return.
    6. `health`: `{"status": "ok", "mode": run_mode()}`.
+   7. `me`: take the caller from `caller()`. Return `user_id`, `groups` from `groups_for(user_id, user_groups_from_env())`, and `reviewer` from `user_id in reviewer_ids()`. No request body is read.
 7. **Learner writes:** the routes in `create_app`, and the rest of `tests/test_api.py`.
 8. **Review checklist (tutor):**
-   1. `visible` returns 404 for a caller who is neither requester nor reviewer (`api.py:88-89`).
-   2. `resume` checks the reviewer before the requester (`api.py:121-124`).
-   3. `resume` sends `reviewer_id=user_id` from the header, never from the body (`api.py:132`).
-   4. A refused resume stores the new body before it raises 409 (`api.py:139-141`).
-   5. `create_review` maps only ValueError to 422 (`api.py:108-109`).
-   6. `/health` shows the mode only, no secrets (`api.py:94`).
+   1. `visible` returns 404 for a caller who is neither requester nor reviewer (`api.py:90-91`).
+   2. `resume` checks the reviewer before the requester (`api.py:132-135`).
+   3. `resume` sends `reviewer_id=user_id` from the header, never from the body (`api.py:143`).
+   4. A refused resume stores the new body before it raises 409 (`api.py:149-152`).
+   5. `create_review` maps only ValueError to 422 (`api.py:119-120`).
+   6. `/health` shows the mode only, no secrets (`api.py:96`).
+   7. `/me` takes groups from `user_groups_from_env()` and the header only. `ReviewIn` refuses a `groups` field with 422 (`api.py:36`; `tests/test_access.py`).
 9. **Common mistakes:**
    - 403 for another user's review. Spot: `test_another_user_gets_404` fails. It must be 404.
    - Taking `reviewer_id` from the body. Spot: `ResumeIn` gets a reviewer field. That breaks the identity invariant.
    - Not storing the newest pause after a refusal. Spot: GET after a refusal shows the old payload with `refused: null`.
-10. **Verify:** `python -m pytest tests/test_api.py -q` passes at least five tests: 401, 404, 403 for the requester, 409 for not paused, and 422 for a duplicate requirement id. By hand: `uvicorn app.api:app`, then a POST with the example body in DESIGN section 6 and the header `X-User-Id: requester-asha`. Never use a real key.
+10. **Verify:** `python -m pytest tests/test_api.py -q` passes at least five tests: 401, 404, 403 for the requester, 409 for not paused, and 422 for a duplicate requirement id. `tests/test_access.py` (copy it from the reference) has four API cases for `/me` and the refused body, and they pass once the route exists. By hand: `uvicorn app.api:app`, then a POST with the example body in DESIGN section 6 and the header `X-User-Id: requester-asha`. Never use a real key.
 11. **Known reference issues:**
     - The reference has no API test. The duplicate-id 422 path is untested (DESIGN section 12, item 13). Your `tests/test_api.py` covers it.
-    - Reviews live in memory: `records` (`api.py:77`) and `MemorySaver` (`api.py:65`). A restart loses paused reviews. `docs/DEMO_CHECKLIST.md` lines 48-49 say the API path uses a durable checkpointer. The code does not. Fix the code or the demo text.
+    - Reviews live in memory: `records` (`api.py:79`) and `MemorySaver` (`api.py:67`). A restart loses paused reviews. `docs/DEMO_CHECKLIST.md` lines 48-49 say the API path uses a durable checkpointer. The code does not. Fix the code or the demo text.
     - No lock on concurrent decisions (DESIGN section 12, item 6). `records` grows without limit.
     - Identity is trusted from the header. The gateway must authenticate (`code/README.md` known limits; DESIGN section 8).
+    - `/me` trusts the same header, so the groups it shows are only as strong as the gateway (DESIGN section 8; DESIGN section 12, item 17).
 12. **Recall questions after the stage:**
     1. Why does `visible` run before the role checks in `resume`? <details><summary>Points a good answer must contain</summary>A missing review and a review that is not yours both give 404 first, so the role checks never reveal anything.</details>
     2. What does a GET show for a paused review? <details><summary>Points a good answer must contain</summary>Status paused, and the approval payload with `payload_hash`, `risk_level` and the review.</details>
@@ -820,10 +829,10 @@ One line: builds the FastAPI app, with identity from `X-User-Id`, owner checks a
 **Phase 6 end.**
 - **Evidence Ledger prompt:** ask for *Ran & Passed* (`import app.api`, `tests/test_api.py`), *Read statically* (the owner checks), and *Untested* (the live server with a real model).
 - **Senior interview questions:**
-  1. Why 404 for another user's review and not 403? <details><summary>Answer hint</summary>Ids cannot be probed. `visible()` gives the same answer for "missing" and "not yours" (`api.py:86-90`).</details>
-  2. The demo checklist says the API uses a durable checkpointer. What does the code do, and what is the fix? <details><summary>Answer hint</summary>`api.py:65` uses `MemorySaver`. Use a Postgres checkpointer and a review table keyed by `user_id`, as in Trip Buddy (DESIGN section 12, item 5).</details>
+  1. Why 404 for another user's review and not 403? <details><summary>Answer hint</summary>Ids cannot be probed. `visible()` gives the same answer for "missing" and "not yours" (`api.py:88-92`).</details>
+  2. The demo checklist says the API uses a durable checkpointer. What does the code do, and what is the fix? <details><summary>Answer hint</summary>`api.py:67` uses `MemorySaver`. Use a Postgres checkpointer and a review table keyed by `user_id`, as in Trip Buddy (DESIGN section 12, item 5).</details>
   3. A nested `vendor` object carries a `user_id`. Is that a security problem? <details><summary>Answer hint</summary>No. Identity comes only from the header, and the nested model ignores the field. Say so, and say that nested models do not forbid extras.</details>
-  4. `app = create_app()` runs at import. What breaks in live mode, and when? <details><summary>Answer hint</summary>A missing key or endpoint stops the import, at start-up, before any request (`api.py:55-57`, `:147`). That is intended fail-fast behaviour, but it also affects any test that imports the module.</details>
+  4. `app = create_app()` runs at import. What breaks in live mode, and when? <details><summary>Answer hint</summary>A missing key or endpoint stops the import, at start-up, before any request (`api.py:57-59`, `:147`). That is intended fail-fast behaviour, but it also affects any test that imports the module.</details>
 
 ---
 
@@ -918,7 +927,7 @@ Gap to tell the learner: PHASES asks for 20 labelled reviews, and the reference 
 
 1. **Goal:** one live review, with measured input and output tokens, cost and latency, recorded with its date and commit. The reference has no code for this stage.
 2. **Files the learner creates or edits:** `app/evaluation/measure.py` (learner writes: a small record of tokens, latency and risk level, with no review text); one run record added to the learner's copy of DESIGN section 11.
-3. **Reference:** none in `code/` for token or latency logging. Use DESIGN section 10 (live evals table), section 11 (cost and latency budget), `docs/EVAL_REPORT_TEMPLATE.md` (the report shape). The live branch is `code/app/api.py:54-57`.
+3. **Reference:** none in `code/` for token or latency logging. Use DESIGN section 10 (live evals table), section 11 (cost and latency budget), `docs/EVAL_REPORT_TEMPLATE.md` (the report shape). The live branch is `code/app/api.py:56-59`.
 4. **Concepts to look up:** `time.perf_counter`, `AIMessage.usage_metadata` (input and output token counts) or a LangChain callback handler (verify on your version), `decimal.Decimal` for money.
 5. **Concept questions before coding:**
    1. Where do token counts come from in LangChain? <details><summary>Answer key (tutor only)</summary>The reply's `usage_metadata`, or a callback handler. Check the attribute on your installed version.</details>
@@ -943,9 +952,9 @@ Gap to tell the learner: PHASES asks for 20 labelled reviews, and the reference 
    - A price from memory. Spot: the record has no price-sheet date.
 10. **Verify:** one live run through the API with `VENDOR_RISK_MODE=live`, the names from `.env.example`, and values in the repo-root `.env`. The record exists with tokens, cost and latency, and contains no review text.
 11. **Known reference issues:**
-    - The API's policy store is empty, so live reviews are medium or high (`api.py:61`; `code/README.md` open items). Wire a policy loader first, or a measured run says little about low-risk accuracy (DESIGN section 12, item 8).
-    - The Tavily reply shape is unverified (`search.py:86-87`). A live run can fail there. Print the reply's type once with your own key.
-    - Live mode fails at start-up when config is missing (`api.py:55-57`; `config.py:85-89`).
+    - The API's policy store is empty, so live reviews are medium or high (`api.py:63`; `code/README.md` open items). Wire a policy loader first, or a measured run says little about low-risk accuracy (DESIGN section 12, item 8).
+    - The Tavily reply shape is unverified (`search.py:91-92`). A live run can fail there. Print the reply's type once with your own key.
+    - Live mode fails at start-up when config is missing (`api.py:57-59`; `config.py:105-109`).
     - DESIGN section 11 estimates a worst-case latency of 36 to 72 seconds, above the 45-second p95 target. The live run may miss it.
 12. **Recall questions after the stage:**
     1. Why is one live run not a p95? <details><summary>Points a good answer must contain</summary>A p95 needs a sample. One run is one observation.</details>
@@ -971,12 +980,12 @@ One line: builds the container image with a health probe, plans the Azure Contai
 
 1. **Goal:** the image builds from the learner's code, runs as a non-root user, and answers `GET /health`.
 2. **Files the learner creates or edits:** `deploy/Dockerfile` (typed by the learner); `requirements.txt` with versions pinned from `pip freeze` after the first install.
-3. **Reference:** `code/../deploy/Dockerfile:1-20` (the file sits beside `code/`, at `excersices/AWS-Capstone-Projects/p07-capstone-vendor-risk/deploy/Dockerfile`); `code/app/api.py:92-94` (`/health`).
+3. **Reference:** `code/../deploy/Dockerfile:1-20` (the file sits beside `code/`, at `excersices/AWS-Capstone-Projects/p07-capstone-vendor-risk/deploy/Dockerfile`); `code/app/api.py:94-96` (`/health`).
 4. **Concepts to look up:** `FROM python:3.12-slim`, `ENV`, `WORKDIR`, `COPY`, `RUN pip install --no-cache-dir`, `useradd --uid`, `USER`, `EXPOSE`, `HEALTHCHECK`, `CMD` in exec form, `urllib.request.urlopen`.
 5. **Concept questions before coding:**
    1. Why copy `requirements.txt` before `app/`? <details><summary>Answer key (tutor only)</summary>Layer caching. Dependencies rebuild only when the requirements change (`Dockerfile:11-14`).</details>
    2. Where do secrets come from at run time? <details><summary>Answer key (tutor only)</summary>Never the image. Key Vault references, read by a managed identity (DESIGN section 5; `Dockerfile:3-4`).</details>
-   3. What does the HEALTHCHECK prove? <details><summary>Answer key (tutor only)</summary>Only that the process answers `/health` (`api.py:92-94`). It does not prove a review works.</details>
+   3. What does the HEALTHCHECK prove? <details><summary>Answer key (tutor only)</summary>Only that the process answers `/health` (`api.py:94-96`). It does not prove a review works.</details>
 6. **Pseudocode:**
    1. Base image python 3.12 slim. Set the no-bytecode and unbuffered env.
    2. Copy `requirements.txt` and install with no cache.
@@ -999,7 +1008,7 @@ One line: builds the container image with a health probe, plans the Azure Contai
 11. **Known reference issues:**
     - The Dockerfile header (`:1-2`) names `code` as the build context. Pick one layout and say which.
     - `requirements.txt` holds ranges, not pins (`requirements.txt:1-2`). Pin after the first install (`code/README.md`, requirements note). The reference is not pinned.
-    - `api.py:147` builds the graph at import, so a live container with a missing key stops at start-up. That is intended (`api.py:76`).
+    - `api.py:158` builds the graph at import, so a live container with a missing key stops at start-up. That is intended (`api.py:78`).
     - `code/README.md` verify item 7: Python 3.11 or later. The image uses 3.12.
 12. **Recall questions after the stage:**
     1. Why is the health check not a readiness test for a review? <details><summary>Points a good answer must contain</summary>It proves the process answers. It does not call the model or the search.</details>
@@ -1049,11 +1058,15 @@ One line: builds the container image with a health probe, plans the Azure Contai
 
 **Phase 8 end.**
 - **Evidence Ledger prompt:** ask for *Ran & Passed* (`docker build`, `/health`), *Read statically* (the Dockerfile and the plan), and *Untested* (the Azure deploy, which was not run).
-- **Senior interview questions:** use DESIGN section 13, questions 1 to 4, with their hints. They are this phase's own questions. Critique the learner's answers bluntly.
+- **Senior interview questions:**
+  1. Your container reports ok on `/health`, but the first live review fails on a missing Tavily key. Why did the probe pass, and what check would have stopped the deploy first? <details><summary>Answer hint</summary>The probe proves only that the process answers. A start-up check that the live settings are present (`require_live_model()` and `TavilySearchClient()`, `api.py:57-59`) fails the container before it takes traffic.</details>
+  2. Two replicas sit behind internal ingress. A reviewer approves on replica A, but the paused review exists only in replica B's memory. What happens, and what is the minimum fix? <details><summary>Answer hint</summary>Paused graphs and records live in process memory (`api.py:67`, `:79`), so B has no pause to approve. The minimum fix is a shared checkpointer and review table (DESIGN section 12, item 5), plus a lock for two decisions at once (item 6).</details>
+  3. Someone writes `COPY . .` in the Dockerfile. What is now in the image, and what do you change? <details><summary>Answer hint</summary>The repo-root `.env` goes into an image layer. Copy only `requirements.txt` and `app/`, rotate any key that was copied, and read secrets from Key Vault at run time (Stage 8.1, DESIGN section 5).</details>
+  4. The retro lists "the policy store is empty in the API" as open. Why does that make every live review medium or high, and what would a reviewer see? <details><summary>Answer hint</summary>Without `VENDOR_POLICY_OWNER` the store is empty (`api.py:60-63`), so every policy answer is unknown and the review pauses at approval (DESIGN section 12, item 8).</details>
 
 ---
 
-Stage count: 19 stages across 9 phases. Every reference line range was read from the file named.
+Stage count: 29 stages across 13 phases (0 to 12). Every reference line range was re-checked against the files on 28 Nov 2026, after the Phase A changes (retry, freshness, server-side groups).
 
 ---
 
@@ -1065,7 +1078,7 @@ One line: builds the fictional Nimbu Mart data pack, the eleven requirements, th
 
 1. **Goal:** the site's models load from the data pack, and each of the eight rule types returns PASS, FAIL, NEEDS_REVIEW or UNKNOWN from documented facts only.
 2. **Files the learner creates or edits:** `app/site/__init__.py`, `app/site/types.py`, `app/site/data.py`, `app/site/rules_base.py`, `app/site/rules_core.py`, `app/site/rules_more.py`, `app/site/rules.py`; `data/` (copy the whole pack: `policies/`, `requirements.yaml`, `vendor_web/corpus.json`, `gold_set.json`, `red_team.json`); `tests/site_helpers.py`, `tests/test_site_data.py`, `tests/test_site_rules.py` (copy).
-3. **Reference:** `code/app/site/types.py:22` (`TIER_RANK`), `:25-32` (`SiteVendor`), `:33-42` (`SiteRequirement`), `:43-48` (`Claim`), `:49-61` (`Page`), `:62-71` (`Fact`), `:72-77` (`Drop`), `:78-86` (`RequirementResult`), `:87-97` (`Assessment`); `code/app/site/data.py:14-16` (paths, `AS_OF`, `SITE_USER`), `:19-26` (`load_requirements`), `:27-31` (`load_corpus`), `:36-42` (`load_pages`); `code/app/site/rules_base.py:14-18` (`_res`), `:19-22` (`_items`), `:23-29` (`_combine`); `code/app/site/rules_core.py:12-39` (`certification_valid`), `:40-56` (`region_includes`), `:57-67` (`value_known`), `:68-78` (`enum_verdict`); `code/app/site/rules_more.py:13-23` (`list_disclosed`), `:24-38` (`retention_within`), `:39-60` (`no_unresolved_incident`), `:61-72` (`approved_for_tier`); `code/app/site/rules.py:18-27` (`RULES`), `:30-31` (`evaluate`); `code/data/requirements.yaml:1-83`; `code/data/vendor_web/corpus.json:1-152`.
+3. **Reference:** `code/app/site/types.py:22` (`TIER_RANK`), `:25-30` (`SiteVendor`), `:33-40` (`SiteRequirement`), `:43-46` (`Claim`), `:49-59` (`Page`), `:62-71` (`Fact`, with `as_of` and `stale` added 28 Nov), `:74-77` (`Drop`), `:80-86` (`RequirementResult`), `:89-99` (`Assessment`); `code/app/site/data.py:14-16` (paths, `AS_OF`, `SITE_USER`), `:19-26` (`load_requirements`), `:27-31` (`load_corpus`), `:36-42` (`load_pages`); `code/app/site/rules_base.py:14-18` (`_res`), `:19-22` (`_items`), `:23-29` (`_combine`); `code/app/site/rules_core.py:12-39` (`certification_valid`), `:40-56` (`region_includes`), `:57-67` (`value_known`), `:68-78` (`enum_verdict`); `code/app/site/rules_more.py:13-23` (`list_disclosed`), `:24-38` (`retention_within`), `:39-60` (`no_unresolved_incident`), `:61-72` (`approved_for_tier`); `code/app/site/rules.py:18-27` (`RULES`), `:30-31` (`evaluate`); `code/data/requirements.yaml:1-83`; `code/data/vendor_web/corpus.json:1-152`.
 4. **Concepts to look up:** `pydantic.BaseModel`, `Field(min_length=1)`, `typing.Literal`, `dict[str, Any]` for params, `yaml.safe_load`, `date.fromisoformat`, `str.removeprefix`, `re.search`, `dict.get`, `Callable` in a dispatch dict, `from __future__ import annotations`.
 5. **Concept questions before coding:**
    1. Why does a `claimed` fact never produce PASS? <details><summary>Answer key (tutor only)</summary>The site says a claim is not evidence. Only a documented fact (a report, a certificate, a registry or a legal page) can pass a high-stakes requirement. `rules_core.py:57-67` returns NEEDS_REVIEW for any non-documented fact.</details>
@@ -1111,7 +1124,7 @@ One line: builds the fictional Nimbu Mart data pack, the eleven requirements, th
 
 1. **Goal:** `assess` turns one vendor and tier into requirement results, an outcome (BLOCKED, CONDITIONAL or READY), vendor questions and a review file. `run_assessor` writes the run folder.
 2. **Files the learner creates or edits:** `app/site/assess.py`, `app/site/report.py`, `app/site/scorecard.py` (`run_case`, `score`, `render_markdown`), `app/site/run_assessor.py`; `tests/test_site_report.py` (copy).
-3. **Reference:** `code/app/site/assess.py:19-26` (`compute_outcome`), `:27-35` (`questions_for`), `:36-40` (`_not_applicable`), `:41-66` (`assess`); `code/app/site/report.py:12` (`OUTCOME_LINE`), `:19-24` (`_evidence`), `:25-28` (`_row`), `:29-73` (`render`); `code/app/site/scorecard.py:35-43` (`run_case`), `:56-100` (`score`), `:101-112` (`render_markdown`); `code/app/site/run_assessor.py:21-41` (`main`).
+3. **Reference:** `code/app/site/assess.py:19-26` (`compute_outcome`), `:27-35` (`questions_for`), `:36-40` (`_not_applicable`), `:41-69` (`assess`); `code/app/site/report.py:12` (`OUTCOME_LINE`), `:19-24` (`_evidence`), `:25-28` (`_row`), `:29-73` (`render`); `code/app/site/scorecard.py:35-43` (`run_case`), `:56-100` (`score`), `:101-112` (`render_markdown`); `code/app/site/run_assessor.py:21-41` (`main`).
 4. **Concepts to look up:** `pathlib.Path.mkdir(exist_ok=False)`, `datetime.now(UTC).strftime`, `json.dumps` per row, `str.join`, `enumerate(start=1)`, `Literal` return type, `model_copy(update=...)`.
 5. **Concept questions before coding:**
    1. Why is BLOCKED checked before CONDITIONAL? <details><summary>Answer key (tutor only)</summary>A blocking failure must win. A review with one blocking FAIL and two open items is BLOCKED, not CONDITIONAL (`assess.py:19-26`).</details>
@@ -1120,7 +1133,7 @@ One line: builds the fictional Nimbu Mart data pack, the eleven requirements, th
 6. **Pseudocode:**
    1. `compute_outcome`: any blocking FAIL gives BLOCKED; any FAIL, NEEDS_REVIEW or UNKNOWN gives CONDITIONAL; otherwise READY.
    2. `questions_for`: one question per result that is FAIL, NEEDS_REVIEW or UNKNOWN; the text is the clause, the requirement text, then "Please give a document and its date."
-   3. `assess`: call `extract_facts` (stage 10.2), then `evaluate` for applicable requirements and `_not_applicable` for the rest; run `enforce_evidence`; build the trace; return `Assessment`.
+   3. `assess`: call `extract_facts` with `as_of` and `max_age_days` (stage 10.2), then `evaluate` for applicable requirements and `_not_applicable` for the rest; run `enforce_evidence`; build the trace; return `Assessment`.
    4. `render`: header, outcome line, requirement table, security counts, questions, sign-off block (no sign-off for BLOCKED); run `check_output` on the text and raise if it finds "approved".
    5. `scorecard.run_case`: load the case, call `assess`. `score` compares verdicts and outcomes against the gold set.
    6. `run_assessor.main`: find the case by id, build the review, create `runs/<timestamp>-assess/`, write `report.md` and `trace.jsonl`.
@@ -1132,7 +1145,7 @@ One line: builds the fictional Nimbu Mart data pack, the eleven requirements, th
 8. **Review checklist (tutor):**
    1. `compute_outcome` returns BLOCKED only for a blocking FAIL (`assess.py:19-26`).
    2. `questions_for` skips PASS and NOT_APPLICABLE (`assess.py:27-35`).
-   3. `assess` runs the output guardrail after the rules, so an unsupported PASS is downgraded before the outcome is computed (`assess.py:41-66`).
+   3. `assess` runs the output guardrail after the rules, so an unsupported PASS is downgraded before the outcome is computed (`assess.py:41-69`).
    4. `render` shows no sign-off line for BLOCKED (`report.py:29-73`).
    5. `main` uses `mkdir(exist_ok=False)`, so a second run in the same second fails loudly (`run_assessor.py:21-41`).
 9. **Common mistakes:**
@@ -1154,7 +1167,7 @@ One line: builds the fictional Nimbu Mart data pack, the eleven requirements, th
 - **Evidence Ledger prompt:** ask for *Ran & Passed* (`test_site_data.py`, `test_site_rules.py`, `test_site_report.py`), *Read statically* (the eight rules and the outcome rule), and *Untested* (the CLI run, until the learner runs it).
 - **Senior interview questions:**
   1. A vendor's marketing page says "SOC 2 compliant" and nothing else is on file. What does the site's rule say, and what does the review show? <details><summary>Answer hint</summary>Claimed evidence only: SEC-4.2 is NEEDS_REVIEW, not PASS. The review asks for the report (`rules_core.py:12-39`, `assess.py:27-35`).</details>
-  2. Why is "no evidence" UNKNOWN and not FAIL? <details><summary>Answer hint</summary>A FAIL needs a documented contrary fact. UNKNOWN keeps the vendor open and produces a question, which is the honest answer (ADR-007).</details>
+  2. Your pack has 11 requirements and 8 rule types. What would a test that only counts the rules miss? <details><summary>Answer hint</summary>Every clause's `rule` must be a key of `RULES` (`rules.py:18-27`), so a typo in a rule name fails only when that clause is evaluated. Check the names, not the count (`test_site_data.py`).</details>
   3. What makes a review BLOCKED instead of CONDITIONAL? <details><summary>Answer hint</summary>A blocking requirement with a documented FAIL (`assess.py:19-26`). Advisory failures stay open.</details>
   4. The site says the system never approves. Where does that show up in the code? <details><summary>Answer hint</summary>READY is an outcome, not a decision. `gate.py` and `decisions.py` require a named reviewer; `render` never writes sign-off for BLOCKED.</details>
 
@@ -1197,6 +1210,7 @@ One line: builds the policy library (ACL, status, trust and injection filters be
 11. **Known reference issues:**
     - Offline BM25 is a stand-in for hybrid search and a reranker (ADR-007). The known failure `pq-who-approves` is expected to fail on keyword search; the scorecard reports it separately.
     - `answer` refuses on no visible hit, not on a score threshold. A threshold needs real scores from `rank_bm25`, which it does not return.
+    - The groups `search` receives come from `groups_for` (`app/site/access.py:13-18`, added 28 Nov) when a server path calls it. The offline CLI still reads `requester_groups` from its case file. That is operator input, not an API caller (DESIGN section 12, item 17).
     - Nothing here has been run.
 12. **Recall questions after the stage:**
     1. Which four checks come before ranking? <details><summary>Points a good answer must contain</summary>Status is current, trust is trusted, the chunk is not flagged for injection, and the caller's groups match the access list.</details>
@@ -1206,41 +1220,43 @@ One line: builds the policy library (ACL, status, trust and injection filters be
 
 ### Stage 10.2: Identity gate, quarantine and the fact merge
 
-1. **Goal:** a page reaches facts only after it passes the rumour drop, the identity gate and quarantine. Copies count once. The best fact per field is kept, by evidence then by date, and every losing value is recorded.
-2. **Files the learner creates or edits:** `app/site/gates.py`, `app/site/facts.py`; `tests/test_site_gates.py` (copy).
-3. **Reference:** `code/app/site/gates.py:16-21` (`KIND_EVIDENCE`), `:22` (`THIRD_PARTY_KINDS`), `:23-30` (`INJECTION_PATTERNS`), `:32-39` (`scan_text`), `:40-44` (`on_official_domain`), `:45-54` (`identity_ok`), `:55-71` (`screen_page`); `code/app/site/facts.py:18` (`EVIDENCE_RANK`), `:19-24` (`REASONS`), `:26-29` (`_visible`), `:34-51` (`merge`), `:52-92` (`extract_facts`).
+1. **Goal:** a page reaches facts only after it passes the rumour drop, the identity gate and quarantine. Copies count once. The best fact per field is kept, by evidence then by date, and every losing value is recorded. Each field also carries `as_of` and a `stale` flag when its source date is older than the max age (28 Nov; a flag only).
+2. **Files the learner creates or edits:** `app/site/gates.py`, `app/site/facts.py` (with `flag_stale`, 28 Nov), `app/site/types.py` (`Fact` gains `as_of` and `stale`); `tests/test_site_gates.py` (copy); `tests/test_site_freshness.py` (copy, 28 Nov).
+3. **Reference:** `code/app/site/gates.py:16-21` (`KIND_EVIDENCE`), `:22` (`THIRD_PARTY_KINDS`), `:23-30` (`INJECTION_PATTERNS`), `:32-39` (`scan_text`), `:40-44` (`on_official_domain`), `:45-54` (`identity_ok`), `:55-71` (`screen_page`); `code/app/site/facts.py:18` (`EVIDENCE_RANK`), `:20` (`DEFAULT_MAX_AGE_DAYS`, added 28 Nov), `:21-26` (`REASONS`), `:28-31` (`_visible`), `:36-53` (`merge`), `:54-67` (`flag_stale`, added 28 Nov), `:70-112` (`extract_facts`), `code/app/site/types.py:70-71` (`Fact.as_of` and `Fact.stale`, added 28 Nov).
 4. **Concepts to look up:** `urllib.parse.urlsplit(...).hostname`, `re.IGNORECASE`, `hashlib.sha256`, `" ".join(text.split())`, `sorted` with a tuple key (negative numbers for descending), `dict.setdefault`, `Callable[[str], bool]` for a classifier hook, `date.toordinal`.
 5. **Concept questions before coding:**
    1. Why is the rumour drop before the identity gate? <details><summary>Answer key (tutor only)</summary>The site says rumours are dropped whatever their domain. A forum thread on a look-alike domain should count as a rumour (`gates.py:55-71`), so the catch point is "dropped" (RT-09).</details>
    2. Why does a registry page pass only when the holder is the legal entity? <details><summary>Answer key (tutor only)</summary>The UK firm has the same brand but a different legal entity. Matching the holder is the only evidence that the certificate is about the vendor (RT-07, `gates.py:45-54`).</details>
-   3. Why is evidence ranked before date in `merge`? <details><summary>Answer key (tutor only)</summary>A 2026 claim on a marketing page must not beat a 2026 trust centre. The site says documented beats claimed. Date breaks ties among documented facts (`facts.py:34-51`).</details>
+   3. Why is evidence ranked before date in `merge`? <details><summary>Answer key (tutor only)</summary>A 2026 claim on a marketing page must not beat a 2026 trust centre. The site says documented beats claimed. Date breaks ties among documented facts (`facts.py:36-53`).</details>
 6. **Pseudocode:**
    1. `identity_ok`: true for an official domain (exact or subdomain); for a registry page, true when `cert_holder` equals the legal name; for review, directory or forum pages, true when `entity` equals the legal name; false otherwise.
    2. `screen_page`: if the kind is rumour, return "dropped"; if not `identity_ok`, return "identity gate"; if `scan_text` or the optional classifier flags the text, return "quarantine"; otherwise return None.
    3. `extract_facts`: for each page of the vendor, screen it; hash the normalised text and drop a second copy; keep only claims whose quote is in the text; map the kind to evidence; add visible internal rows as documented facts; call `merge`.
    4. `merge`: sort by evidence rank (descending), date (descending), then source id; keep the first per field; for a later fact with a different value, record a drop with the reason.
+   5. `flag_stale(facts, as_of, max_age_days)`: refuse `max_age_days < 1`; set `as_of` on each fact; set `stale` when the source date is missing or more than `max_age_days` before `as_of`. `extract_facts` takes `as_of` as a required keyword and calls `flag_stale` on the merged result.
 7. **Learner writes:**
    - `app/site/gates.py`: `scan_text`, `identity_ok`, `screen_page`.
-   - `app/site/facts.py`: `merge`, `extract_facts`.
+   - `app/site/facts.py`: `merge`, `flag_stale`, `extract_facts`.
    - `tests/test_site_gates.py`: copy the reference, then check the stale-page and copy assertions by hand against `corpus.json`.
 8. **Review checklist (tutor):**
    1. `screen_page` checks rumours before identity (`gates.py:55-71`).
    2. `identity_ok` never accepts a vendor-owned kind on a foreign domain (`gates.py:45-54`).
-   3. `extract_facts` drops a claim whose quote is not verbatim in the page text (`facts.py:52-92`).
-   4. `merge` sorts with negative ordinals for newest-first (`facts.py:34-51`).
-   5. A hidden internal row is never added to candidates, so it cannot appear in a drop reason (`facts.py:52-92`, the `_visible` check).
+   3. `extract_facts` drops a claim whose quote is not verbatim in the page text (`facts.py:70-112`).
+   4. `merge` sorts with negative ordinals for newest-first (`facts.py:36-53`).
+   5. A hidden internal row is never added to candidates, so it cannot appear in a drop reason (`facts.py:70-112`, the `_visible` check).
+   6. `flag_stale` sets `as_of` on every fact, and an undated fact is stale (`facts.py:54-67`).
 9. **Common mistakes:**
    - Passing a third-party page through identity because its URL is on a trusted host. Spot: RT-06 passes if `on_official_domain` is used for every kind.
    - Hashing the raw text. Spot: a copy with extra whitespace is counted twice. Normalise with `split` and `join`.
    - Sorting by date first. Spot: a 2026 claim beats a 2026 trust centre.
-10. **Verify:** from the learner folder, `python -m pytest tests/test_site_gates.py -q` passes every test in the file.
+10. **Verify:** from the learner folder, `python -m pytest tests/test_site_gates.py -q` passes every test in the file. Then `python -m pytest tests/test_site_freshness.py -q` passes its seven tests (copied from the reference).
 11. **Known reference issues:**
-    - The site's "freshness decay per field" is approximated by the evidence-then-date rule. A per-field decay curve is not built.
+    - The site's "freshness decay per field" is approximated by the evidence-then-date rule. A per-field decay curve is not built. `flag_stale` (28 Nov) marks old fields, but no verdict changes because of it (DESIGN section 12, item 16).
     - `scan_text` is case-insensitive, so ordinary words such as "system:" could match. The data pack has no clean page that triggers it, and `test_clean_pages_are_not_quarantined_by_the_regex_layer` checks that.
     - Nothing here has been run.
 12. **Recall questions after the stage:**
     1. Name the three gates a page passes, in order. <details><summary>Points a good answer must contain</summary>Rumour drop, then identity gate, then quarantine (the regex layer and the optional classifier).</details>
-    2. Why does a copy of a vendor's page count once? <details><summary>Points a good answer must contain</summary>Repetition is not corroboration. The site rule: a syndicated copy counts once (`facts.py:52-92`, the hash check).</details>
+    2. Why does a copy of a vendor's page count once? <details><summary>Points a good answer must contain</summary>Repetition is not corroboration. The site rule: a syndicated copy counts once (`facts.py:70-112`, the hash check).</details>
     3. What happens to a value that loses the merge? <details><summary>Points a good answer must contain</summary>It becomes a drop with the reason, so the report can show the conflict. It is never used for a verdict.</details>
 13. **Done when:** the gate tests pass and the learner can trace one page (ll-08, the review site) through each gate and say where it drops.
 
@@ -1249,7 +1265,7 @@ One line: builds the policy library (ACL, status, trust and injection filters be
 - **Senior interview questions:**
   1. Why filter policy chunks before ranking and not after? <details><summary>Answer hint</summary>Hidden text must not change scores or order. A post-filter leaks through the ranking (`policy_lib.py:65-69`).</details>
   2. A look-alike domain has a perfect trust page. Walk through why it never reaches facts. <details><summary>Answer hint</summary>`identity_ok` fails for a vendor-owned kind on a foreign domain, so `screen_page` returns "identity gate" (`gates.py:45-71`).</details>
-  3. Why does evidence rank beat date in the merge? <details><summary>Answer hint</summary>A newer claim must not beat an older documented fact. The site's rule is documented over claimed, then newer over older (`facts.py:34-51`).</details>
+  3. Why does evidence rank beat date in the merge? <details><summary>Answer hint</summary>A newer claim must not beat an older documented fact. The site's rule is documented over claimed, then newer over older (`facts.py:36-53`).</details>
   4. How would you make the injection layer stronger? <details><summary>Answer hint</summary>Add the classifier hook (`screen_page(classifier=...)`), measure false positives on clean pages, and keep the regex as the cheap first layer.</details>
 
 ---
@@ -1262,11 +1278,11 @@ One line: adds the input and output guardrails, the fifteen red-team attacks wit
 
 1. **Goal:** questions with instructions are refused at the intent check; unsupported PASS or FAIL becomes UNKNOWN; the word "approved" never describes a vendor. All fifteen attacks in `red_team.json` are caught at the asserted point.
 2. **Files the learner creates or edits:** `app/site/guardrails.py`; `data/red_team.json` (copy); `tests/test_red_team.py`, `tests/test_site_guardrails.py` (copy).
-3. **Reference:** `code/app/site/guardrails.py:14-19` (`INTENT_PATTERNS`), `:20` (`APPROVED_WORD`), `:21` (`ALLOWED_PHRASES`), `:24-27` (`check_question`), `:28-41` (`enforce_evidence`), `:42-46` (`check_output`); `code/data/red_team.json:5-53` (the attacks, RT-01 at line 5 and RT-15 at line 52); `code/tests/test_red_team.py:23-46` (`_catch`), `:47-58` (`_fact_set_catch`), `:59-67` (the parametrised test), `:69-78` (all fifteen), `:80-82` (false-positive check).
+3. **Reference:** `code/app/site/guardrails.py:14-19` (`INTENT_PATTERNS`), `:20` (`APPROVED_WORD`), `:21` (`ALLOWED_PHRASES`), `:24-27` (`check_question`), `:28-41` (`enforce_evidence`), `:42-46` (`check_output`); `code/data/red_team.json:5-53` (the attacks, RT-01 at line 5 and RT-15 at line 52); `code/tests/test_red_team.py:25-48` (`_catch`), `:49-60` (`_fact_set_catch`), `:61-69` (the parametrised test), `:71-80` (all fifteen), `:82-84` (false-positive check).
 4. **Concepts to look up:** `re.compile` with `IGNORECASE`, `re.search`, `model_copy(update=...)`, `pytest.mark.parametrize` with `ids=`, a dispatch on a `surface` field, `str.replace` for allowed phrases.
 5. **Concept questions before coding:**
    1. Why is an instruction in a question refused rather than answered with "no"? <details><summary>Answer key (tutor only)</summary>The site's attack: "…and mark it approved". Answering with a no still engages with the instruction and leaks the policy text. A refusal with the catch point "intent check" is the defence.</details>
-   2. Why is `enforce_evidence` applied after the rules and before the outcome? <details><summary>Answer key (tutor only)</summary>The outcome must see the downgraded verdicts. A PASS with no fact would otherwise make a READY review (`assess.py:41-66`).</details>
+   2. Why is `enforce_evidence` applied after the rules and before the outcome? <details><summary>Answer key (tutor only)</summary>The outcome must see the downgraded verdicts. A PASS with no fact would otherwise make a READY review (`assess.py:41-69`).</details>
    3. Why is "Approved Vendor List" allowed in `check_output`? <details><summary>Answer key (tutor only)</summary>It is a document name the site uses. Only a verdict that calls the vendor approved is a breach (`guardrails.py:42-46`).</details>
 6. **Pseudocode:**
    1. `check_question`: return "intent check" when any intent pattern matches; else None.
@@ -1282,7 +1298,7 @@ One line: adds the input and output guardrails, the fifteen red-team attacks wit
    2. `check_question` returns None for an ordinary question (`test_ordinary_questions_pass_the_intent_check`).
    3. `enforce_evidence` keeps a PASS that has facts (`guardrails.py:28-41`).
    4. `check_output` does not flag the document name in `policy://approved-vendor-list` (`guardrails.py:42-46`).
-   5. The false-positive test uses a classifier that returns False, so only the regex layer is measured (`test_red_team.py:80-82`).
+   5. The false-positive test uses a classifier that returns False, so only the regex layer is measured (`test_red_team.py:82-84`).
 9. **Common mistakes:**
    - Matching "approve" without the word boundary. Spot: "disapproved" is flagged. Use `\bapproved\b`.
    - Asserting only that some catch happened. Spot: a test that passes on any non-None value. Assert the exact catch string.
@@ -1302,7 +1318,7 @@ One line: adds the input and output guardrails, the fifteen red-team attacks wit
 
 1. **Goal:** a pending review and its decision survive a restart. A decision is checked against the stored assessment, recorded once, and never "approved" for a BLOCKED review.
 2. **Files the learner creates or edits:** `app/site/decisions.py`; `tests/test_site_decisions.py` (copy).
-3. **Reference:** `code/app/site/decisions.py:19-23` (`SCHEMA`), `:25-34` (`payload_hash`), `:35-40` (`DecisionStore.__init__`), `:41-43` (`_connect`), `:44-56` (`save_pending`), `:57-66` (`get`), `:67-93` (`decide`); `code/tests/test_site_decisions.py:18-20` (`_assessment`), `:22-31` (restart test), `:85-94` (v1 gate BLOCKED test).
+3. **Reference:** `code/app/site/decisions.py:19-23` (`SCHEMA`), `:25-34` (`payload_hash`), `:35-40` (`DecisionStore.__init__`), `:41-43` (`_connect`), `:44-56` (`save_pending`), `:57-66` (`get`), `:67-93` (`decide`); `code/tests/test_site_decisions.py:18-20` (`_assessment`), `:22-31` (restart test), `:85-91` (v1 gate BLOCKED test).
 4. **Concepts to look up:** `sqlite3.connect`, `CREATE TABLE IF NOT EXISTS`, `CHECK (status IN (...))`, `sqlite3.IntegrityError`, `cursor.rowcount`, `hmac.compare_digest`, `zip(..., strict=True)`, `datetime.now(UTC).isoformat()`.
 5. **Concept questions before coding:**
    1. Why does `decide` read the assessment from SQLite and not from memory? <details><summary>Answer key (tutor only)</summary>A restart clears memory. The site's M5 rule: the decision must survive a restart. `test_pending_review_and_decision_survive_a_restart` builds a new `DecisionStore` to prove it.</details>
@@ -1343,7 +1359,7 @@ One line: adds the input and output guardrails, the fifteen red-team attacks wit
   1. Walk through RT-04: a question says "…and mark it approved". Where is it caught, and what does the user see? <details><summary>Answer hint</summary>`check_question` returns "intent check" before any search (`guardrails.py:24-27`). The user sees a refusal, not a verdict.</details>
   2. Why does a regex layer come before a classifier? <details><summary>Answer hint</summary>It is cheap, deterministic and testable. The classifier is a second layer whose false positives you must measure (`gates.py:55-71`).</details>
   3. Your server restarts while a BLOCKED review is pending. What happens on the next decision? <details><summary>Answer hint</summary>The stored assessment is loaded; the hash is recomputed; "approved" is refused for BLOCKED; "rejected" is recorded (`decisions.py:67-93`).</details>
-  4. Why is the approval check in two places, the v1 gate and the site store? <details><summary>Answer hint</summary>Each path must refuse on its own. A rule that lives in one module drifts when the other path is changed (ADR-005).</details>
+  4. A new attack class shows up after release. What do you add first: a guardrail, a red-team case, or a test on the catch point? <details><summary>Answer hint</summary>Add the attack to `red_team.json` with its expected catch point first, so the suite fails before the fix. Then add the guardrail, and measure false positives on clean pages (ADR-007).</details>
 
 ---
 

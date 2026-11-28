@@ -12,7 +12,7 @@ def _extract(vendor_id: str, groups=("security",), pages=None):
     corp = corpus()
     return extract_facts(
         vendor(vendor_id), pages if pages is not None else load_pages(corp),
-        groups=list(groups), internal=load_internal_facts(corp))
+        groups=list(groups), internal=load_internal_facts(corp), as_of=date(2026, 11, 26))
 
 
 def test_vendor_page_on_an_official_domain_passes_identity():

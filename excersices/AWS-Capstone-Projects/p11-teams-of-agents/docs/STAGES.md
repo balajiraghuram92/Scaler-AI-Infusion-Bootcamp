@@ -1697,9 +1697,9 @@ Delivers: a token bucket for mechanical rate limits, a circuit breaker, a correl
 
 
 
-## Phase 14: 27 Nov open-items pass (extra, security first)
+## Phase 14: 27 Nov open-items pass and 28 Nov build pass (extra, security first)
 
-Delivers: per-user reads on claims and committee records (pauses, ledger, queue, decision record), the fraud debate wired behind a flag, and offline versions of contract-net, negotiation, the devil and judge, PM sizing, retention, and the OTel export hook. Done when (PHASES P14): `test_user_scoping.py` passes and fails on the pre-27 Nov code; `test_fraud_wiring.py`, `test_devil_judge.py`, `test_negotiation.py`, `test_sizing_and_contract_net.py` and `test_retention_and_otel.py` pass.
+Delivers: per-user reads on claims and committee records (pauses, ledger, queue, decision record), the fraud debate wired behind a flag, and offline versions of contract-net, negotiation, the devil and judge, PM sizing, retention, and the OTel export hook. Done when (PHASES P14): `test_user_scoping.py` passes and fails on the pre-27 Nov code; `test_fraud_wiring.py`, `test_devil_judge.py`, `test_negotiation.py`, `test_sizing_and_contract_net.py` and `test_retention_and_otel.py` pass. The 28 Nov build pass adds Stage 14.3 (committee flags, field-level scoping and PM caps) to this phase; its own done-when is in that stage.
 
 **Banner for older stages:** Stages 4.1 to 4.3, 8.1, 12.1 and 12.2 cite line numbers from before 27 Nov. `store.py`, `graph.py`, `nodes_final.py` and `record.py` have moved, and `Ledger.settle`, `HumanQueue.enqueue` and `claim_config` now take an owner or a user. Use the line numbers in this phase, and re-check the older ones on your first read.
 
@@ -1782,16 +1782,6 @@ Delivers: per-user reads on claims and committee records (pauses, ledger, queue,
     - Why is negotiation kept to discretionary sizing? <details><summary>Points a good answer must contain</summary>Hard limits go in code (site 9.x). Negotiation is for calls where reasonable agents disagree, and the cap still holds in code.</details>
 13. **Done when:** the five new test files and `test_access.py` pass, and the claims graph without a debate model gives the same results as before.
 
-**Phase 14 end.**
-- **Evidence Ledger prompt:** ask the learner to report *Ran & Passed* (nothing yet: this pass ran no tests), *Read statically* (the owner paths, the thread id, the debate branch and the risk override), and *Untested* (all of Phase 14, the callback propagation, live seats, the OTel exporter, and the retention policy).
-- **Four senior interview questions:**
-  1. How do you stop one user reading another user's pending decision when both use the same claim id? <details><summary>Answer hint</summary>Namespace the checkpointer thread and every store path by the authenticated user id, filter every read on it, and return the same answer for missing and foreign rows.</details>
-  2. Where does an LLM judge get to change an outcome, and where must it not? <details><summary>Answer hint</summary>It may add a referral or lower conviction; it may not clear a rule hit or pass a failed risk gate. Code enforces the second.</details>
-  3. Why is a retention purge a dry run first? <details><summary>Answer hint</summary>Deletion is irreversible and the window is a legal decision. List what is due, get sign-off, then delete.</details>
-  4. What must an export span never carry? <details><summary>Answer hint</summary>Claim content and free text. Ids, sequence numbers and timestamps are enough to join the trace to the audit trail.</details>
-
-## Phase 14 build pass (28 Nov): committee flags, scoping and PM caps
-
 ### Stage 14.3: Flags, field-level scoping and the PM caps
 
 1. **Goal:** each optional committee module runs in the graph only when its flag is on; each node reads only the state fields it needs; the PM caps are 3% single-name, 60% volatility and 60% total exposure; decision records sit in the requester's folder.
@@ -1831,11 +1821,10 @@ Delivers: per-user reads on claims and committee records (pauses, ledger, queue,
     - Why is the PM cap in Python and not in the sizing prompt? <details><summary>Points a good answer must contain</summary>A prompt can be argued with; a Python comparison cannot. The PM is also not told the cap, so its sizes do not cluster under it.</details>
 13. **Done when:** `pytest` in `code/` passes (185 tests at the 28 Nov build), with the flags, the scoping and the caps each covered by a test.
 
-**Phase 14 build pass end.**
-- **Evidence Ledger prompt:** ask the learner to report *Ran & Passed* (the full P11 suite, with the count), *Read statically* (the flag branches and `READS`), and *Untested* (live seats, a live total-exposure feed, the LLM cost of the devil and judge).
+**Phase 14 end.**
+- **Evidence Ledger prompt:** ask the learner to report *Ran & Passed* (the full P11 suite with its count, from the 28 Nov build pass; the 27 Nov open-items pass ran no tests), *Read statically* (the owner paths, the namespaced thread id, the debate branch, the risk override and the flag branches), and *Untested* (all of Phase 14: the callback propagation, live seats, a live total-exposure feed, the OTel exporter, the retention policy, and the LLM cost of the devil and judge).
 - **Four senior interview questions:**
-  1. How do you add an optional agent to a graph without changing the results of runs that do not use it? <details><summary>Answer hint</summary>A flag per node, default off, with a test that the default graph has the same nodes and the same calls.</details>
-  2. Why does a per-node read scope matter when the state already holds only JSON values? <details><summary>Answer hint</summary>It limits what a prompt or a model can be shown and what a bug can read. Least privilege applies to state, not just to tools.</details>
-  3. Why should a second opinion be able to lower a decision but not raise it? <details><summary>Answer hint</summary>The first decision carries the accountability and the risk gate. A reviewer that can only stop a trade cannot create exposure.</details>
+  1. How do you stop one user reading another user's pending decision when both use the same claim id? <details><summary>Answer hint</summary>Namespace the checkpointer thread and every store path by the authenticated user id, filter every read on it, and return the same answer for missing and foreign rows.</details>
+  2. How do you add an optional agent to a graph without changing the results of runs that do not use it? <details><summary>Answer hint</summary>A flag per node, default off, with a test that the default graph has the same nodes and the same calls.</details>
+  3. Why does a per-node read scope matter when the state already holds only JSON values? <details><summary>Answer hint</summary>It limits what a prompt or a model can be shown and what a bug can read. Least privilege applies to state, not just to tools.</details>
   4. A cap changed from 5% to 3%. What else must change? <details><summary>Answer hint</summary>Every test that hardcodes the number, the prompt text that states it, the docs, and the ADR. The owner's decision must be recorded, not just coded.</details>
-

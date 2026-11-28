@@ -11,8 +11,8 @@ code/
   reorder/common.py                Result, input rules (_prepare), unit rounding (_round_up)
   reorder/maths.py                 reorder_point, safety_stock, economic_order_quantity
   reorder/decision.py              Decision, reorder_decision (the site's decision)
-  tests/test_reorder_maths.py      worked examples from the docstrings, edge cases, and the 150-line guard (15 tests)
-  tests/test_site_decision.py      the site's SKU001, SKU002, SKU003 numbers, plus edge cases (9 tests)
+  tests/test_reorder_maths.py      worked examples from the docstrings, edge cases, strict input, rounding, and the 150-line guard (22 tests)
+  tests/test_site_decision.py      the site's SKU001, SKU002, SKU003 numbers, plus edge cases and strict input (11 tests)
   requirements.txt  pytest.ini  .env.example
 ```
 
@@ -44,7 +44,7 @@ if site.ok:
     print(site.value.reorder_now, site.value.quantity)   # True 55
 ```
 
-Every function returns `Result(value, error)`. Check `.ok` first. Floats are refused, so pass `Decimal` or `int`.
+Every function returns `Result(value, error)`. Check `.ok` first. Floats, bools and numeric strings are refused (strict, decided 28 Nov), so pass a `Decimal` or an `int`, for example `12` and not `"12"`.
 
 ## Review pass (26 Nov 2026, read statically, nothing run)
 

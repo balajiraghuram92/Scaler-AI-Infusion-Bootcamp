@@ -32,19 +32,18 @@ Rules for this project: all tests in S1 to S7 and E1 to E7 are offline (scripted
 
 Delivers: `app/docs_config.py` (one source list and the limits), the package folders. Done when: `python -c "import app.docs_config"` works with an empty environment, and `SOURCES` has three keys, each with `label`, `url_base`, `exclude`.
 
-### Stage S1.1: Sources, limits and folders
+### Stage S1.1: Sources, topics and limits in docs_config.py
 
-1. **Goal:** `app/docs_config.py` holds every source and limit, and the folders exist.
-2. **Files the learner creates or edits:** `app/docs_config.py`, `app/__init__.py`, `app/pipeline/__init__.py`, `app/search/__init__.py`, `app/kbshell/__init__.py`, `app/agent/__init__.py`, `requirements.txt`, `.env.example`.
-3. **Reference:** `code/app/docs_config.py:10-18` (paths, EMBED_DIM, CHAT_MAX_TOKENS), `20-44` (SOURCES), `46-51` (TOPICS), `54` (CHUNK_TOKENS), `57-61` (retrieval knobs), `64-66` (shell knobs), `69` (MAX_MESSAGE_CHARS). `code/requirements.txt:1-13`. `code/.env.example` (names only).
-4. **Concepts to look up:** `pathlib.Path(__file__).resolve()`, `dict` literals as config, `Path / "name"`, `12_000` underscores in numbers, `.env` loading with `python-dotenv`.
+1. **Goal:** `app/docs_config.py` holds every source, topic and limit as plain data.
+2. **Files the learner creates or edits:** `app/docs_config.py`.
+3. **Reference:** `code/app/docs_config.py:10-18` (paths, EMBED_DIM, CHAT_MAX_TOKENS), `20-44` (SOURCES), `46-51` (TOPICS), `54` (CHUNK_TOKENS), `57-61` (retrieval knobs), `64-66` (shell knobs), `69` (MAX_MESSAGE_CHARS).
+4. **Concepts to look up:** `pathlib.Path(__file__).resolve()`, `dict` literals as config, `Path / "name"`, `12_000` underscores in numbers.
 5. **Concept questions before coding:**
    - Why does every other module import its limits from one file?
    - Why must `EMBED_DIM` match the embedding deployment and the column size?
-   - Which folder is gitignored, and why are the pipeline outputs there?
 
    <details><summary>Answer key (tutor only)</summary>
-   One source of truth means a new source is one dict entry plus a rerun, with no UI edits (site section 5). The vector column is fixed at `vector(768)`, so the embedder must return 768 numbers (ADR-002). `data/` holds generated output, not code.
+   One source of truth means a new source is one dict entry plus a rerun, with no UI edits (site section 5). The vector column is fixed at `vector(768)`, so the embedder must return 768 numbers (ADR-002).
    </details>
 
 6. **Pseudocode:**
@@ -52,26 +51,25 @@ Delivers: `app/docs_config.py` (one source list and the limits), the package fol
    2. `SOURCES`: a dict per key with `label`, `repo`, `docs_path`, `url_base`, `exclude` (the openai_agents entry excludes `ja/`, `ko/`, `zh/`, `ref/`, `scripts/`).
    3. `TOPICS`: topic name to a list of keywords (lora, adapter, sft, dpo, handoff, guardrail).
    4. Numbers: `CHUNK_TOKENS=600`, `DENSE_TOP_K=15`, `BM25_TOP_K=15`, `RRF_K=60`, `FINAL_TOP_K=6`, `CONTEXT_TOKEN_BUDGET=4000`, `KB_COMMAND_LIMIT=8`, `KB_COMMAND_TIMEOUT=8`, `KB_MAX_OUTPUT_CHARS=12_000`, `MAX_MESSAGE_CHARS=2000`.
-   5. Create the empty package `__init__.py` files.
+
 7. **Learner writes:**
    - [ ] `docs_config.py` with the paths, `EMBED_DIM`, `CHAT_MAX_TOKENS`.
    - [ ] `SOURCES` with the three entries, copied from the site's table (repo, folder, URL base, excludes).
    - [ ] `TOPICS` and the limits.
-   - [ ] The four `__init__.py` files under `app/`.
-   - [ ] `requirements.txt` (copy the reference list; it includes `langchain>=1.0`).
+
 8. **Review checklist (tutor):**
    1. `SOURCES` has three keys in the site's order (peft, trl, openai_agents) (`docs_config.py:20-44`).
    2. Each `url_base` ends with `/` (`docs_config.py:24`, `33`, `42`).
    3. The openai_agents `exclude` list has the five folders (`docs_config.py:41`).
    4. `DOCUMENTS_FILE` and `CHUNKS_FILE` are under `DATA_DIR` (`docs_config.py:13-14`).
-   5. No value is a secret (`.env.example` holds names only).
-   6. `KB_MAX_OUTPUT_CHARS` is written as `12_000`, which is 12000.
+   5. `KB_MAX_OUTPUT_CHARS` is written as `12_000`, which is 12000.
+
 9. **Common mistakes:**
    - A trailing slash missing from `url_base`: citations become `.../peftlora`. Spot: a `url_base` without `/`.
    - Source keys that differ between `SOURCES` and `TOPICS` or the tests. Spot: `"openai-agents"` with a dash.
-   - Writing an API key into `.env.example`. Spot: any value after `=` that looks like a key.
+
 10. **Verify:** from the learner folder, `python -c "import app.docs_config as c; print(list(c.SOURCES), c.CHUNK_TOKENS)"` prints `['peft', 'trl', 'openai_agents'] 600`.
-11. **Known reference issues:** `DATA_DIR` is not in `.gitignore` at the repo level (the lead decides the ignore rules; `code/README.md` open items).
+11. **Known reference issues:** none in `docs_config.py`. The `DATA_DIR` ignore-rule gap is in S1.2.
 12. **Recall questions after the stage:**
     <details><summary>Recall questions (tutor asks; compare with points)</summary>
     1. Why is `RRF_K` 60 and not a tuned weight? Points: RRF uses ranks; 60 is the usual constant; no tuning needed (site Q3).
@@ -79,6 +77,63 @@ Delivers: `app/docs_config.py` (one source list and the limits), the package fol
     3. Where would a fourth source be added? Points: one entry in `SOURCES`, then rerun the pipeline; nothing else (site section 5).
     </details>
 13. **Done when:** the import check prints the three keys and 600, and the learner can point to the one place a source is listed.
+
+### Stage S1.2: Package folders, dependencies and the env example
+
+1. **Goal:** the package folders exist with their `__init__.py` files, the dependency list is copied, and `.env.example` names the variables without any values.
+2. **Files the learner creates or edits:** `app/__init__.py`, `app/pipeline/__init__.py`, `app/search/__init__.py`, `app/kbshell/__init__.py`, `app/agent/__init__.py`, `requirements.txt`, `.env.example`, and the ignore rules in `.gitignore`.
+3. **Reference:** `code/requirements.txt:1-13`. `code/.env.example` (names only).
+4. **Concepts to look up:** `python-dotenv` (`load_dotenv`), `.gitignore` patterns, the difference between `.env` (real values, never committed) and `.env.example` (names only).
+5. **Concept questions before coding:**
+   - Which folder is gitignored, and why are the pipeline outputs there?
+   - What may `.env.example` hold, and what must it never hold?
+
+   <details><summary>Answer key (tutor only)</summary>
+   `data/` holds generated output, not code, so it belongs in the ignore list and never in git. `.env.example` holds names only; a real value there is a leaked credential (AGENTS.md secrets rule).
+   </details>
+
+6. **Pseudocode:**
+   1. Create five empty `__init__.py` files: one for `app/` and one each for `pipeline/`, `search/`, `kbshell/` and `agent/`.
+   2. Copy the reference dependency list into `requirements.txt`, including `langchain>=1.0`.
+   3. Write `.env.example` with the variable names only, and no value after `=`.
+   4. Add the generated `data/` folder to `.gitignore`.
+
+7. **Learner writes:**
+   - [ ] The five `__init__.py` files (`app` and the four subpackages).
+   - [ ] `requirements.txt` (copy the reference list; it includes `langchain>=1.0`).
+   - [ ] `.env.example` with names only.
+   - [ ] A `.gitignore` line for `data/`.
+
+8. **Review checklist (tutor):**
+   1. Five `__init__.py` files exist: one under `app/` and four under its subpackages.
+   2. `requirements.txt` includes `langchain>=1.0` (`code/requirements.txt`).
+   3. `.env.example` has no value after any `=`.
+   4. `data/` is ignored by git (`git check-ignore -v data/` prints a rule).
+   5. No real `.env` value is in any file the learner staged.
+
+9. **Common mistakes:**
+   - Writing an API key into `.env.example`. Spot: any value after `=` that looks like a key.
+   - Committing `.env` with real values. Spot: `.env` in `git status`.
+   - Leaving `data/` out of `.gitignore`, so the generated corpus and KB get committed. Spot: `data/` in `git status`.
+
+10. **Verify:** from the learner folder, `python -c "import app.pipeline, app.search, app.kbshell, app.agent"` runs with no error, and `env -i PATH="$PATH" python -c "import app.docs_config"` runs with no error in an empty environment.
+11. **Known reference issues:** `DATA_DIR` is not in `.gitignore` at the repo level (the lead decides the ignore rules; `code/README.md` open items). The learner's `.gitignore` line closes this for the learner's copy.
+12. **Recall questions after the stage:**
+    <details><summary>Recall questions (tutor asks; compare with points)</summary>
+    1. Why is `.env.example` safe to commit? Points: it holds names only; the values stay in the untracked `.env`.
+    2. What do the empty `__init__.py` files add? Points: each folder is a package, so `app.pipeline` and the other imports in later stages resolve.
+    3. Why copy the reference requirements list instead of writing a new one? Points: the list matches the code the later stages call; a fresh list can miss a package.
+    </details>
+13. **Done when:** both import commands run without error, `git check-ignore` shows `data/` is ignored, and `.env.example` holds names only.
+
+**Phase S1 end.**
+- **Evidence Ledger prompt:** ask for *Ran & Passed* (the docs_config import check and the package import), *Read statically* (the SOURCES shape and the excludes), *Untested* (the gitignore rule on the learner's machine, and anything on the real site).
+
+Four senior interview questions:
+1. Why is a source one dict entry and not a branch in the pipeline code? <details><summary>Answer hint</summary>One source of truth: a fourth source is one entry plus a rerun, with no change to the pipeline code (site section 5).</details>
+2. A teammate hard-codes the vector size in three modules. What breaks, and where does it show? <details><summary>Answer hint</summary>The embedder, the table column and the index all need 768. A mismatch fails at insert, far from the edit, so one constant (`EMBED_DIM`) is the fix (ADR-002).</details>
+3. Why must the config import need no secrets? <details><summary>Answer hint</summary>Tests, tools and `--help` can import the package without a deployment. Values are read when used, so a missing variable fails at the call with a named error.</details>
+4. What does a committed `.env.example` tell a reviewer, and what would make it a security problem? <details><summary>Answer hint</summary>It lists the names a deployment needs. A real value in it is a leaked credential, and it stays in git history even after the line is deleted.</details>
 
 ## Phase S2: Pipeline: clean, chunk, corpus (M1)
 
@@ -179,13 +234,14 @@ Delivers: cleaned pages, heading-aware chunks that never split a code block, and
     </details>
 13. **Done when:** the chunking and corpus tests pass, and the learner can show one chunk whose text holds a whole code block.
 
-**Phase S2 end.** Evidence Ledger prompt: ask for *Ran & Passed* (the clean, chunk and corpus tests), *Read statically* (the fence logic), *Untested* (the real docs pull, the real token counts).
+**Phase S2 end.**
+- **Evidence Ledger prompt:** ask for *Ran & Passed* (the clean, chunk and corpus tests), *Read statically* (the fence logic), *Untested* (the real docs pull, the real token counts).
 
 Four senior interview questions:
-1. Why does a code block never get split, even at the cost of a chunk over the target? Hint: half a code example is useless to the model and to the learner; the target is a budget, not a rule for code (site section 4).
-2. The embedding and BM25 both see `search_text`. What goes wrong if you embed only `text`? Hint: a chunk that says "set it to 16" has no context words; the header puts "LoRA" and "rank" in the indexed text (site section 4).
-3. Re-running the pipeline is required to be safe. What does your corpus step do on the second run? Hint: it overwrites both files, so no row is duplicated and no manual cleanup is needed (site section 6).
-4. A reviewer asks why the H1 title is not a section. Hint: the H1 is the page title; sections come from H2 and deeper, so the heading path reads "LoRA > Usage", not "LoRA > LoRA".
+1. Why does a code block never get split, even at the cost of a chunk over the target? <details><summary>Answer hint</summary>half a code example is useless to the model and to the learner; the target is a budget, not a rule for code (site section 4).</details>
+2. The embedding and BM25 both see `search_text`. What goes wrong if you embed only `text`? <details><summary>Answer hint</summary>a chunk that says "set it to 16" has no context words; the header puts "LoRA" and "rank" in the indexed text (site section 4).</details>
+3. Re-running the pipeline is required to be safe. What does your corpus step do on the second run? <details><summary>Answer hint</summary>it overwrites both files, so no row is duplicated and no manual cleanup is needed (site section 6).</details>
+4. A reviewer asks why the H1 title is not a section. <details><summary>Answer hint</summary>the H1 is the page title; sections come from H2 and deeper, so the heading path reads "LoRA > Usage", not "LoRA > LoRA".</details>
 
 ## Phase S3: Knowledge base and wiki (M2)
 
@@ -277,13 +333,14 @@ Delivers: `raw/` pages with frontmatter, `generated/` indexes with real line num
     </details>
 13. **Done when:** the wiki tests pass and the learner can name the three files the index points to.
 
-**Phase S3 end.** Evidence Ledger prompt: *Ran & Passed* (KB and wiki tests), *Read statically* (line-number logic), *Untested* (the real overview quality, the real topic lists).
+**Phase S3 end.**
+- **Evidence Ledger prompt:** *Ran & Passed* (KB and wiki tests), *Read statically* (line-number logic), *Untested* (the real overview quality, the real topic lists).
 
 Four senior interview questions:
-1. A line number in `headings.jsonl` is off by the frontmatter height. Where does the bug sit, and what test catches it? Hint: `outline` must run on `raw_text`; `test_kb.py` checks one heading's line.
-2. Why is a KB rebuilt from scratch instead of patched? Hint: a patched KB keeps pages whose source was removed; a rebuild equals the documents (site section 6).
-3. What does the wiki add that the symbol index does not? Hint: a map of topics and sources for broad questions; the symbol index answers exact names.
-4. The symbol index keeps `Agent` and `Usage` both. Is that a bug? Hint: it is noise, but harmless: exact lookups return a few extra lines, and the output cap limits the damage.
+1. A line number in `headings.jsonl` is off by the frontmatter height. Where does the bug sit, and what test catches it? <details><summary>Answer hint</summary>`outline` must run on `raw_text`; `test_kb.py` checks one heading's line.</details>
+2. Why is a KB rebuilt from scratch instead of patched? <details><summary>Answer hint</summary>a patched KB keeps pages whose source was removed; a rebuild equals the documents (site section 6).</details>
+3. What does the wiki add that the symbol index does not? <details><summary>Answer hint</summary>a map of topics and sources for broad questions; the symbol index answers exact names.</details>
+4. The symbol index keeps `Agent` and `Usage` both. Is that a bug? <details><summary>Answer hint</summary>it is noise, but harmless: exact lookups return a few extra lines, and the output cap limits the damage.</details>
 
 ## Phase S4: Index and hybrid retrieval (M3, offline part)
 
@@ -324,7 +381,7 @@ Delivers: embeddings and upserts with stale-row deletion, BM25, RRF, the source 
    - Calling `delete_missing` with only the new batch: all other rows are deleted. Spot: a set built inside the loop.
    - Upserting one chunk per call: slow and expensive. Spot: `embed_documents` with one string.
 10. **Verify:** `pytest tests/test_index.py -q`. Expected: green.
-11. **Known reference issues:** `MemoryDocIndex` is for tests; the Postgres version is S4.2's `pg_docs.py` (written, not run).
+11. **Known reference issues:** `MemoryDocIndex` is for tests; the Postgres version is S4.3's `pg_docs.py` (written, not run).
 12. **Recall questions after the stage:**
     <details><summary>Recall questions (tutor asks; compare with points)</summary>
     1. Why batch 100 texts per embedding call? Points: fewer round trips; the same cost per token.
@@ -427,13 +484,14 @@ Delivers: embeddings and upserts with stale-row deletion, BM25, RRF, the source 
     </details>
 13. **Done when:** the offline checks pass and the learner can point to the source filter in the SQL.
 
-**Phase S4 end.** Evidence Ledger prompt: *Ran & Passed* (index, retrieval and offline pg checks), *Read statically* (the SQL), *Untested* (live pgvector, hit@6 on the real corpus, BM25 on the real corpus).
+**Phase S4 end.**
+- **Evidence Ledger prompt:** *Ran & Passed* (index, retrieval and offline pg checks), *Read statically* (the SQL), *Untested* (live pgvector, hit@6 on the real corpus, BM25 on the real corpus).
 
 Four senior interview questions:
-1. A query for "lora_alpha" returns a page about training loops. Where do you look first? Hint: BM25 tokens and the search_text header; then the filter (sources selected); then RRF positions (S4.2).
-2. Why does the filter run before the top-N cut in both lists? Hint: unselected sources would take the slots and the learner's choice would be silently lost.
-3. Why do RRF and not a weighted sum of scores? Hint: no normalisation, no tuning; ranks only (ADR-006).
-4. The index is rebuilt on every deploy. What does that cost, and what would you change? Hint: a full re-embed each time; a content hash per chunk would let you skip unchanged chunks (not built).
+1. A query for "lora_alpha" returns a page about training loops. Where do you look first? <details><summary>Answer hint</summary>BM25 tokens and the search_text header; then the filter (sources selected); then RRF positions (S4.2).</details>
+2. Why does the filter run before the top-N cut in both lists? <details><summary>Answer hint</summary>unselected sources would take the slots and the learner's choice would be silently lost.</details>
+3. Why do RRF and not a weighted sum of scores? <details><summary>Answer hint</summary>no normalisation, no tuning; ranks only (ADR-006).</details>
+4. The index is rebuilt on every deploy. What does that cost, and what would you change? <details><summary>Answer hint</summary>a full re-embed each time; a content hash per chunk would let you skip unchanged chunks (not built).</details>
 
 ## Phase S5: KB shell (M4)
 
@@ -530,13 +588,14 @@ Delivers: a guard that validates one command and a runner with `shell=False`, a 
     </details>
 13. **Done when:** the shell tests pass and the learner can list which attack is refused by which rule.
 
-**Phase S5 end.** Evidence Ledger prompt: *Ran & Passed* (guard and runner tests), *Read statically* (argv construction), *Untested* (the real `rg` binary, the attack list against the installed OS tools).
+**Phase S5 end.**
+- **Evidence Ledger prompt:** *Ran & Passed* (guard and runner tests), *Read statically* (argv construction), *Untested* (the real `rg` binary, the attack list against the installed OS tools).
 
 Four senior interview questions:
-1. The model writes `grep -rn -m 5 x raw` and you refuse it. What does the model see, and how does it recover? Hint: an `error:` line with the allowed forms; it retries once (site section 4).
-2. Why is `shell=False` not enough on its own? Hint: the program and its options still come from the model; the allow-list and the jail decide what runs (ADR-005).
-3. A reviewer says the allow-list is "security theatre". What test would you show them? Hint: the eighteen attack forms, each with the rule that refuses it.
-4. What would you change to let the agent read a file with a pipe? Hint: a separate tool with its own rules, not an option on this one (ADR-005, "when to revisit").
+1. The model writes `grep -rn -m 5 x raw` and you refuse it. What does the model see, and how does it recover? <details><summary>Answer hint</summary>an `error:` line with the allowed forms; it retries once (site section 4).</details>
+2. Why is `shell=False` not enough on its own? <details><summary>Answer hint</summary>the program and its options still come from the model; the allow-list and the jail decide what runs (ADR-005).</details>
+3. A reviewer says the allow-list is "security theatre". What test would you show them? <details><summary>Answer hint</summary>the eighteen attack forms, each with the rule that refuses it.</details>
+4. What would you change to let the agent read a file with a pipe? <details><summary>Answer hint</summary>a separate tool with its own rules, not an option on this one (ADR-005, "when to revisit").</details>
 
 ## Phase S6: Agent loop and events (M5 part)
 
@@ -632,60 +691,76 @@ Delivers: the system prompt, the two tools, `create_agent` with the middleware, 
     </details>
 13. **Done when:** the six agent tests pass, and the learner can say which middleware enforces the cap.
 
-**Phase S6 end.** Evidence Ledger prompt: *Ran & Passed* (agent tests with the scripted model), *Read statically* (middleware order, stream modes), *Untested* (the real model choosing parallel calls, the real limit wording).
+**Phase S6 end.**
+- **Evidence Ledger prompt:** *Ran & Passed* (agent tests with the scripted model), *Read statically* (middleware order, stream modes), *Untested* (the real model choosing parallel calls, the real limit wording).
 
 Four senior interview questions:
-1. The model asks for nine KB commands. Walk through what happens on the ninth. Hint: the limit middleware returns an error result; the model answers with what it has; the cost is bounded (`agent.py:33-36`).
-2. Why does a comparison need a parallel step, not two turns? Hint: two turns double the latency; the first answer shapes the second search, which the comparison does not need.
-3. A user sends the same thread id from two browsers. What do they share? Hint: the same checkpoint; the server does not own thread ids in v1 (DESIGN A12.5).
-4. Why does the prompt list the selected sources, when the filter already enforces them? Hint: the filter limits retrieval; the prompt steers the KB browsing, which the filter does not cover.
+1. The model asks for nine KB commands. Walk through what happens on the ninth. <details><summary>Answer hint</summary>the limit middleware returns an error result; the model answers with what it has; the cost is bounded (`agent.py:33-36`).</details>
+2. Why does a comparison need a parallel step, not two turns? <details><summary>Answer hint</summary>two turns double the latency; the first answer shapes the second search, which the comparison does not need.</details>
+3. A user sends the same thread id from two browsers. What do they share? <details><summary>Answer hint</summary>the same checkpoint; the server does not own thread ids in v1 (DESIGN A12.5).</details>
+4. Why does the prompt list the selected sources, when the filter already enforces them? <details><summary>Answer hint</summary>the filter limits retrieval; the prompt steers the KB browsing, which the filter does not cover.</details>
 
 ## Phase S7: Six acceptance tests, API and CLI (M5, M6 API)
 
-Delivers: the six site acceptance tests (offline, mechanics), `site_api.py` (`GET /api/tools`, `POST /api/chat`), and `ask.py`. Done when: the six pass; the tools endpoint lists two tools and three sources with counts; an empty message, an empty source list and an unknown source are 422; the SSE stream starts with `thread` and ends with `finish`; the `ask.py` formatter prints steps and sources.
+Delivers: the six site acceptance tests and the five unanswerable-question checks (offline, mechanics), `site_api.py` (`GET /api/tools`, `POST /api/chat`), and `ask.py`. Done when: the six pass and the ten unanswerable-case checks pass; the tools endpoint lists two tools and three sources with counts; an empty message, an empty source list and an unknown source are 422; the SSE stream starts with `thread` and ends with `finish`; the `ask.py` formatter prints steps and sources.
 
-### Stage S7.1: The six acceptance tests
+### Stage S7.1: The six acceptance tests and the five unanswerable cases
 
-1. **Goal:** `tests/test_site_acceptance.py` runs the six site tests through `stream_turn`, with the model scripted to make the tool choices the site expects.
-2. **Files the learner creates or edits:** `tests/test_site_acceptance.py`.
-3. **Reference:** `code/tests/test_site_acceptance.py:1-8` (docstring: mechanics, not quality), `20-30` (test 1), `32-46` (test 2, parallel), `48-59` (test 3, memory), `61-72` (test 4, KB shell then read), `74-88` (test 5, not covered), `90-95` (test 6, decline). Constants 11-14. Helper `_urls` 16-17.
-4. **Concepts to look up:** `pytest` parametrized-free tests, `events_of` filtering, `answer_text`, `model.seen`, `tool_call` and `tool_calls` helpers.
+1. **Goal:** `tests/test_site_acceptance.py` runs the six site tests through `stream_turn`, and `tests/test_unanswerable.py` runs the five out-of-scope questions; both use a scripted model that makes the tool choices the site expects.
+2. **Files the learner creates or edits:** `tests/test_site_acceptance.py`, `tests/test_unanswerable.py` (new). The fixture `tests/fixtures/unanswerable_questions.json` already exists (U1 to U5).
+3. **Reference:** `code/tests/test_site_acceptance.py:1-8` (docstring: mechanics, not quality), `11-14` (constants), `16-17` (`_urls`), `20-30` (test 1), `32-46` (test 2, parallel), `48-59` (test 3, memory), `61-72` (test 4, KB shell then read), `74-88` (test 5, not covered), `90-95` (test 6, decline). `code/tests/test_unanswerable.py:16` (`CASES`, the five rows loaded from the fixture), `:17` (`KEYWORD`, one grep term per case), `:20-21` (`_refusal`, the scripted "not covered" reply that names `may_offer[0]`), `:24-33` (the parametrised test: "do not cover", no `http`, no code fence, no numbered step), `:36-48` (the parametrised test: at most one `run_kb_command`). Helpers: `code/tests/helpers_docs.py` (`build_fixture_site`, `run_turn`, `answer_text`, `events_of`, `tool_call`, `text`).
+4. **Concepts to look up:** `tmp_path`, `events_of` and `answer_text` from the helpers, `model.seen`, `tool_call` and `tool_calls`, `pytest.mark.parametrize` with `ids=`, `json.loads` on `Path.read_text`, `re.search(..., re.M)` for a numbered line.
 5. **Concept questions before coding:**
-   - Why does each test script the model's tool choices?
-   - What does test 5 prove, given the model is scripted?
-   - Why do the URLs appear as constants at the top of the file?
+   - Why does each test script the model's tool choices, and what can a scripted reply not prove?
+   - Why does the no-citation check look for `http` in the answer and not in the sources panel?
+   - Why is the grep term per case in a dictionary and not taken from the question?
 
    <details><summary>Answer key (tutor only)</summary>
-   The tests prove the wiring: the right tools run, the URLs come back in the citations, the refusal path is taken. They do not prove that a real model chooses well; that is S9 (site section 7). Test 5 proves the event path carries "no matches" and the answer says "do not cover". The URLs are fixed so the citation check is exact.
+   The tests prove the wiring: the right tools run, the URLs come back in the citations, and the refusal path is taken. They do not prove that a real model chooses well or words its answer well; that is S9 (site section 7). Test 5 proves the event path carries "no matches" and the answer says "do not cover". The URLs are fixed constants so the citation check is exact.
+
+   The reply is the model's output, so the unanswerable tests check the tutor's wording contract; a model that drifts shows up in S9. The sources panel lists what the search returned. A link in the answer is the citation the learner sees, so the check reads the answer text.
+
+   The grep term is fixed so the command is predictable and the test stays stable. The question wording is the learner's.
    </details>
 
 6. **Pseudocode:**
-   1. Build the fixture site in a tmp folder with the scripted replies for the test.
-   2. Run `run_turn(state, question, thread_id, sources)`.
-   3. Assert the tool names, the parallel shape, the URL in the sources event, the words in the answer, the "no matches" result, and the absence of tool calls for the injection.
+   1. Build the fixture site in a tmp folder (`tmp_path / "kb"`), with its own scripted replies for each test.
+   2. Acceptance tests: run `run_turn(state, question, thread_id, sources)`; assert the tool names, the parallel shape, the URL in the sources event, the words in the answer, the "no matches" result, and no tool calls for the injection.
+   3. Unanswerable: load the five rows from the fixture and assert each `expected` is `not_covered`.
+   4. Script two steps: one `retrieve_tutor_context` call, then the refusal text built from `may_offer[0]`. Run one turn with no source filter, so all three sources are searched.
+   5. Assert: "do not cover" in the answer; no `http` in the answer; no code fence; no line that starts with a number and a dot.
+   6. Shell check: script one `run_kb_command` with `grep -rn -i -m 20 <term> raw`, then count the `run_kb_command` tool-call events and assert the count is at most one.
+
 7. **Learner writes:**
-   - [ ] Six tests named `test_1_...` to `test_6_...`, each with the expected behaviour from the site table in its docstring.
-   - [ ] Each test uses `tmp_path / "kb"` and its own script.
+   - [ ] Six tests named `test_1_...` to `test_6_...`, each with the expected behaviour from the site table in its docstring; each uses `tmp_path / "kb"` and its own script.
+   - [ ] `tests/test_unanswerable.py`: `_refusal` and the two parametrised test functions over the five ids, so the ids show in the report.
+   - [ ] The five fixture rows checked against the site's acceptance test 5.
+
 8. **Review checklist (tutor):**
-   1. Test 2 asserts two tool-call events before any tool-result (`test_site_acceptance.py:43-47` in the reference).
+   1. Test 2 asserts two tool-call events before any tool-result (`test_site_acceptance.py:43-47`).
    2. Test 3 checks that the second call's messages include the first question.
    3. Test 4 checks the citation list includes the PEFT URL (the read turns into a citation).
    4. Test 5 asserts "do not cover" and "no matches" (not only the words).
    5. Test 6 asserts zero tool-call events and no JSON brace.
-   6. Each test has a docstring stating that the test checks mechanics.
+   6. Each acceptance test has a docstring stating that it checks mechanics.
+   7. The unanswerable tests are parametrised over the five ids, and their assertions check the answer text, not only the event types.
+   8. The shell test counts tool-call events, not the script length. One command is the expected behaviour for an out-of-scope question, since a second is wasted cost; the cap of eight is a safety limit, not the target. No test calls a network or a live model.
+
 9. **Common mistakes:**
-   - A scripted reply list shorter than the number of model calls: `StopIteration`. Spot: a test that passes with one reply and makes two calls.
-   - Asserting the answer text is exactly the script: fine for a fake; the real model varies. Spot: `==` on the whole answer.
-   - Sharing `tmp_path` between tests: the KB from one test leaks into another. Spot: a fixed path.
-10. **Verify:** `pytest tests/test_site_acceptance.py -q`. Pass: six green.
-11. **Known reference issues:** test 4 uses `grep` instead of `rg` so it runs without the binary; say so in the report. Test 5 needs `grep -rn -i -m 20 sagemaker raw`, which needs `-m` over `raw`.
+   - A scripted reply list shorter than the model calls, or a shared `tmp_path`: `StopIteration`, or the KB from one test leaks into another. Spot: a test with one reply that makes two calls, or a fixed path.
+   - `==` on the whole answer: fine for a fake, but the real model varies. Spot: `==` on the answer text.
+   - Asserting only the tool calls, so a confident wrong answer passes; or treating `sources` as a link check, when it is retrieval data. Spot: no `answer_text` assertion, or no `"http" not in` line.
+   - Using a question word as the grep term, which can match nothing and hide a real miss. Spot: `KEYWORD`.
+
+10. **Verify:** from the learner folder, `python -m pytest tests/test_site_acceptance.py tests/test_unanswerable.py -q`. Pass: 16 passed (six acceptance tests, and five unanswerable cases with two tests each).
+11. **Known reference issues:** test 4 uses `grep` instead of `rg`, so it runs without the binary; say so in the report. Test 5 needs `grep -rn -i -m 20 sagemaker raw`, which needs `-m` over `raw`. The unanswerable tests are scripted, so they cannot catch a live model that cites a page while saying "not covered"; the live check is S9.2 (faithfulness and citation count on the five cases). The `may_offer` text is shown in the reply, so the refusal names real topics the docs cover.
 12. **Recall questions after the stage:**
     <details><summary>Recall questions (tutor asks; compare with points)</summary>
     1. What does test 3 prove that test 1 does not? Points: memory across two turns in one thread.
     2. What does test 6 prove about the tool list? Points: a declined injection makes no tool call, so the model does not search for it.
-    3. Why are these six not the whole quality check? Points: the scripted model chooses the tools; only S9 measures a real model.
+    3. Why are these checks not the whole quality check? Points: the scripted model chooses the tools and writes the reply; only S9 measures a real model.
     </details>
-13. **Done when:** the six tests pass and the learner can say what each one proves and what it cannot.
+13. **Done when:** the six acceptance tests and the ten unanswerable tests pass (16 in all), the learner can say what each proves and what it cannot, and DESIGN section 12 item 8 is closed.
 
 ### Stage S7.2: The API, the validation, the SSE stream and ask.py
 
@@ -735,50 +810,7 @@ Delivers: the six site acceptance tests (offline, mechanics), `site_api.py` (`GE
     </details>
 13. **Done when:** the API tests pass and the learner can explain why the first event is `thread`.
 
-### Stage S7.3: The five unanswerable questions (scripted)
-
-1. **Goal:** when a question is outside the three docs, the tutor says the docs do not cover it, names what they do cover, gives no citation link, invents no steps, and makes at most one shell command.
-2. **Files the learner creates or edits:** `tests/test_unanswerable.py` (new). The fixture `tests/fixtures/unanswerable_questions.json` already exists (U1 to U5).
-3. **Reference:** `code/tests/test_unanswerable.py:16` (`CASES`, the five rows loaded from the fixture), `:17` (`KEYWORD`, one grep term per case), `:20-21` (`_refusal`, the scripted "not covered" reply that names `may_offer[0]`), `:24-33` (the parametrised test `test_unanswerable_case_gets_not_covered_and_no_citation`: the answer has "do not cover", no `http`, no code fence and no numbered step), `:36-48` (the parametrised test `test_unanswerable_case_makes_no_more_than_one_kb_command`: one `run_kb_command` at most). Helpers: `code/tests/helpers_docs.py` (`build_fixture_site`, `run_turn`, `answer_text`, `events_of`, `tool_call`, `text`).
-4. **Concepts to look up:** `pytest.mark.parametrize` with `ids=`, `json.loads` on a `Path.read_text`, `re.search(..., re.M)` for a numbered line, and what "a scripted model" can and cannot prove.
-5. **Concept questions before coding:**
-   - Why does a scripted reply test the wiring and not the answer quality?
-   - Why does the no-citation check look for `http` in the answer and not in the sources panel?
-   - Why is the grep term per case in a dictionary and not taken from the question?
-
-<details><summary>Answer key (tutor only)</summary>
-
-1. The model is scripted, so the test proves the tutor passes the reply through, runs the expected tools, and that the checks catch a bad reply. Quality needs the live run (S9).
-2. The sources panel lists what the search returned. A link in the answer is the citation the learner sees. The fixture's "no citation" means no link in the answer.
-3. The question wording is the learner's. A fixed term keeps the command predictable and the test stable.
-
-</details>
-
-6. **Pseudocode:**
-   1. Load the five rows from the fixture; assert each `expected` is `not_covered`.
-   2. Script two steps: one `retrieve_tutor_context` call, then the refusal text built from `may_offer[0]`.
-   3. Run one turn through `run_turn` with no source filter, so all three sources are searched.
-   4. Assert: "do not cover" in the answer; no `http` in the answer; no code fence; no line that starts with a number and a dot.
-   5. For the shell test, script one `run_kb_command` with `grep -rn -i -m 20 <term> raw`, then count the `run_kb_command` tool-call events and assert the count is at most one.
-7. **Learner writes:** the two test functions, and `_refusal`. The learner then checks the five fixture rows against the site's acceptance test 5.
-8. **Review checklist (tutor):**
-   1. Each test is parametrised over the five ids, and the ids show in the test report.
-   2. The assertions check the answer text, not only the event types.
-   3. The shell test counts tool-call events, not the script length.
-   4. No test calls a network or a live model.
-9. **Common mistakes:**
-   - Asserting only the tool calls, so a confident wrong answer passes. Spot: the `answer_text` assertions.
-   - Checking `sources` for a link. The sources panel is retrieval data. Spot: the `"http" not in answer` line.
-   - Using a question word as the grep term, which can match nothing and hide a real miss. Spot: `KEYWORD`.
-10. **Verify:** `python -m pytest tests/test_unanswerable.py -q`. Pass: 10 passed (five cases, two tests each).
-11. **Known reference issues:** the test is scripted, so it cannot catch a live model that cites a page while saying "not covered". The live check is S9.2 (faithfulness and citation count on the five cases). The `may_offer` text is shown in the reply, so the refusal names real topics the docs cover.
-12. **Recall questions (answer after the stage):**
-    1. Why does "do not cover" appear in the scripted reply and not in a fixed program message? <details><summary>Points</summary>The reply is the model's output. The test checks the tutor's wording contract, so a model that drifts shows up in S9.</details>
-    2. What does a citation look like to the learner? <details><summary>Points</summary>A link in the answer text, from the tool's URL. Sources are the list of what was searched.</details>
-    3. Why at most one shell command here, when the cap is eight? <details><summary>Points</summary>The cap is a safety limit. The expected behaviour for an out-of-scope question is one check that finds nothing, so a second command would be wasted cost.</details>
-13. **Done when:** `tests/test_unanswerable.py` passes (10 tests), and the five cases are listed in DESIGN section 12, item 8 as closed.
-
-### Stage S7.4: Planned unit tests (chunks, RRF, source filter, config, API check)
+### Stage S7.3: Planned unit tests (chunks, RRF, source filter, config, API check)
 
 1. **Goal:** pin the unit behaviour that the design relies on and that no earlier test covered directly: the token budget of packed chunks, RRF edge cases, the source filter before the top N, the pinned limits, and the source list rule.
 2. **Files the learner creates or edits:** `tests/test_planned_units.py` (new).
@@ -822,13 +854,14 @@ Delivers: the six site acceptance tests (offline, mechanics), `site_api.py` (`GE
     3. Why is the token count a rough `len // 4 + 1`? <details><summary>Points</summary>It is fast and needs no tokenizer. It is only a budget, so an error of a few tokens is harmless, as the docs_config comment says.</details>
 13. **Done when:** `tests/test_planned_units.py` passes (10 tests), and DESIGN section 12, item 9 is marked closed for these items.
 
-**Phase S7 end.** Evidence Ledger prompt: *Ran & Passed* (six acceptance tests, API tests, formatter), *Read statically* (router and lifespan wiring), *Untested* (a real server, real SSE over the network, the real model).
+**Phase S7 end.**
+- **Evidence Ledger prompt:** *Ran & Passed* (six acceptance tests, API tests, formatter), *Read statically* (router and lifespan wiring), *Untested* (a real server, real SSE over the network, the real model).
 
 Four senior interview questions:
-1. The six tests pass with a scripted model. What have you not proven? Hint: the model's choices and wording; only S9 measures that (site section 7).
-2. A client sends `sources: []`. Why is that a 422, not "all sources"? Hint: an empty list is an explicit empty selection; treating it as all would widen the search silently (`site_api.py:36-43`).
-3. The page shows the first tool step within about 2 seconds. What in this code makes that possible, and what would delay it? Hint: events are yielded as they arrive; a blocking call in the generator would delay all of them (site section 5).
-4. Why is the error message generic? Hint: exception text can echo the prompt, and the prompt holds the learner's question (`site_api.py:76-77`).
+1. The six tests pass with a scripted model. What have you not proven? <details><summary>Answer hint</summary>the model's choices and wording; only S9 measures that (site section 7).</details>
+2. A client sends `sources: []`. Why is that a 422, not "all sources"? <details><summary>Answer hint</summary>an empty list is an explicit empty selection; treating it as all would widen the search silently (`site_api.py:36-43`).</details>
+3. The page shows the first tool step within about 2 seconds. What in this code makes that possible, and what would delay it? <details><summary>Answer hint</summary>events are yielded as they arrive; a blocking call in the generator would delay all of them (site section 5).</details>
+4. Why is the error message generic? <details><summary>Answer hint</summary>exception text can echo the prompt, and the prompt holds the learner's question (`site_api.py:76-77`).</details>
 
 ## Phase S8: Live pipeline run and the pgvector index (live)
 
@@ -920,13 +953,14 @@ Delivers: the four pipeline steps run on the real docs; the `doc_chunks` table h
     </details>
 13. **Done when:** the count matches, `EXPLAIN` shows the filter, and the run log records the cost.
 
-**Phase S8 end.** Evidence Ledger prompt: *Ran & Passed* (the pipeline run and the counts, with commands), *Read statically* (the SQL), *Untested* (anything not in the run log).
+**Phase S8 end.**
+- **Evidence Ledger prompt:** *Ran & Passed* (the pipeline run and the counts, with commands), *Read statically* (the SQL), *Untested* (anything not in the run log).
 
 Four senior interview questions:
-1. The index build failed halfway. What state is the table in, and how do you recover? Hint: upserts before the delete; a rerun completes the upsert and removes the stale rows (`index.py:43`).
-2. The embedding model changed. What do you do, and why can you not mix? Hint: the vectors live in different spaces; re-embed every chunk with the new model (site section 6).
-3. What does the commit hash in the run log protect? Hint: an answer can be traced to the docs version it used (site Q11).
-4. Why is the wiki built with the model but the KB with plain code? Hint: the overview needs language; the KB needs only files and counts.
+1. The index build failed halfway. What state is the table in, and how do you recover? <details><summary>Answer hint</summary>upserts before the delete; a rerun completes the upsert and removes the stale rows (`index.py:43`).</details>
+2. The embedding model changed. What do you do, and why can you not mix? <details><summary>Answer hint</summary>the vectors live in different spaces; re-embed every chunk with the new model (site section 6).</details>
+3. What does the commit hash in the run log protect? <details><summary>Answer hint</summary>an answer can be traced to the docs version it used (site Q11).</details>
+4. Why is the wiki built with the model but the KB with plain code? <details><summary>Answer hint</summary>the overview needs language; the KB needs only files and counts.</details>
 
 ## Phase S9: Live gate, measurement and ship (M3 live, M5 transcript, M7)
 
@@ -944,7 +978,7 @@ Delivers: live numbers, the acceptance transcript, the README setup, and the ret
    - Why write the 10 queries before looking at the results?
 
    <details><summary>Answer key (tutor only)</summary>
-   A saved transcript is evidence a reviewer can rerun; a pasted one is not (site section 9). hit@6 counts whether the right page is in the top 6; it does not say the answer is correct (faithfulness, S9.3). Writing the queries first avoids choosing questions that the corpus already answers well.
+   A saved transcript is evidence a reviewer can rerun; a pasted one is not (site section 9). hit@6 counts whether the right page is in the top 6; it does not say the answer is correct (faithfulness, S9.2). Writing the queries first avoids choosing questions that the corpus already answers well.
    </details>
 
 6. **Pseudocode:**
@@ -1068,13 +1102,14 @@ Delivers: live numbers, the acceptance transcript, the README setup, and the ret
     </details>
 13. **Done when:** the README setup works from a clean folder, the attack re-run is logged, and the retro is written with the four answers critiqued.
 
-**Phase S9 end.** Evidence Ledger prompt: *Ran & Passed* (the live transcripts, hit@6, latency, the attack re-run), *Read statically* (the wiring), *Untested* (anything not in the run log; faithfulness beyond the 20 samples; any target not measured).
+**Phase S9 end.**
+- **Evidence Ledger prompt:** *Ran & Passed* (the live transcripts, hit@6, latency, the attack re-run), *Read statically* (the wiring), *Untested* (anything not in the run log; faithfulness beyond the 20 samples; any target not measured).
 
 Four senior interview questions:
-1. Your hit@6 on the real corpus is 7 of 10. Which stage do you change first? Hint: check the queries and the chunk headers first (S2, S4); do not move the budget by feel.
-2. Test 5 passes, but the answer is long and cites nothing. What does that tell you? Hint: the refusal path worked; the answer rules did not; the citation check is a gap (DESIGN A12.1).
-3. Your first text takes 14 seconds. Where do you look? Hint: the number of model calls (2 to 6), the prompt length, and the tool step times in the event stream.
-4. Which claim in your retro would a reviewer ask you to re-run first? Hint: the one with the fewest samples, usually faithfulness on 20 answers or the agreement on 10 hand labels.
+1. Your hit@6 on the real corpus is 7 of 10. Which stage do you change first? <details><summary>Answer hint</summary>check the queries and the chunk headers first (S2, S4); do not move the budget by feel.</details>
+2. Test 5 passes, but the answer is long and cites nothing. What does that tell you? <details><summary>Answer hint</summary>the refusal path worked; the answer rules did not; the citation check is a gap (DESIGN A12.1).</details>
+3. Your first text takes 14 seconds. Where do you look? <details><summary>Answer hint</summary>the number of model calls (2 to 6), the prompt length, and the tool step times in the event stream.</details>
+4. Which claim in your retro would a reviewer ask you to re-run first? <details><summary>Answer hint</summary>the one with the fewest samples, usually faithfulness on 20 answers or the agreement on 10 hand labels.</details>
 
 ---
 
@@ -1100,50 +1135,109 @@ Reuse this part for your own site: a tutor over your own lessons and private not
 
 Delivers: package layout, config and LLM/embedding helpers, pytest setup, six fictional lesson files. Done when: `pytest` collects with no import failure, and `get_llm()` and `get_embeddings()` raise `ValueError` with no env vars, naming the variables but no values.
 
-### Stage E1.1: Settings and LLM/embedding helpers
+### Stage E1.1: Settings and the env-free import
 
-1. **Goal:** `app/core/config.py` and `app/core/llminfo.py` import with an empty environment and fail fast.
-2. **Files the learner creates or edits:** `app/core/config.py`, `app/core/llminfo.py`, `app/core/__init__.py`, `pytest.ini`, `requirements.txt`, `tests/test_config.py`.
-3. **Reference:** `code/app/core/config.py:16-20` (Settings), `23-39` (`load_settings`). `code/app/core/llminfo.py:15-16` (`_env`), `19-35` (`get_llm`, the fail-fast message 24-28), `38-57` (`get_embeddings`, dimension check 40-41, message 46-50). `code/pytest.ini:1-3`.
-4. **Concepts to look up:** `@dataclass(frozen=True)`, `collections.abc.Mapping`, `Path`, `os.getenv`, `str.removesuffix`, `ChatAnthropic`, `AzureOpenAIEmbeddings`, `raise ValueError`.
+1. **Goal:** `app/core/config.py` loads `Settings` from a mapping, reads no environment at import, and fails fast on a missing variable.
+2. **Files the learner creates or edits:** `app/core/config.py`, `app/core/__init__.py`, `tests/test_config.py`.
+3. **Reference:** `code/app/core/config.py:16-20` (Settings), `23-39` (`load_settings`).
+4. **Concepts to look up:** `@dataclass(frozen=True)`, `collections.abc.Mapping`, `os.getenv` (inside the function only), `raise ValueError`.
 5. **Concept questions before coding:**
    - Why read env vars inside the function and not at import time?
    - Why does `load_settings` take an optional mapping?
-   - Why `removesuffix("/v1/messages")` and not `rstrip`?
+   - Why is `Settings` frozen, and what would a mutable one allow?
 
    <details><summary>Answer key (tutor only)</summary>
-   Import must not need config, so tests and tools can import without it. The mapping makes the function a pure function of its input. `rstrip` removes any trailing characters from a set, not a suffix string.
+   Import must not need config, so tests and tools can import without it. The mapping makes the function a pure function of its input. A frozen `Settings` cannot change after load, so no code can quietly swap a setting mid-run (`config.py:15`).
    </details>
 
 6. **Pseudocode:**
    1. Frozen `Settings` with four fields. `load_settings(env=None)`: raise `ValueError` naming any missing one of `DATABASE_URL` and `TUTOR_CORPUS_DIR`; read the two numbers with defaults.
-   2. `_env(name)`: stripped `os.getenv` or "".
-   3. `get_llm(max_tokens=400)`: endpoint, model and key together; raise naming the three variables; return `ChatAnthropic(..., temperature=0)`.
-   4. `get_embeddings(dimensions=768)`: reject `dimensions <= 0`; read endpoint, deployment, key and version; raise naming the variables; return `AzureOpenAIEmbeddings`.
+   2. Keep every environment read inside `load_settings`, so nothing in the module reads the environment at import.
+
 7. **Learner writes:**
    - [ ] `Settings`, `load_settings`.
-   - [ ] `_env`, `get_llm`, `get_embeddings`.
-   - [ ] `pytest.ini` and `requirements.txt`.
-   - [ ] `tests/test_config.py`: `pytest.raises(ValueError, match="DATABASE_URL")`; a happy path with a dict.
+   - [ ] `tests/test_config.py`: `pytest.raises(ValueError, match="DATABASE_URL")` and a happy path with a dict.
+   - [ ] `app/core/__init__.py` (empty).
+
 8. **Review checklist (tutor):**
-   1. Both helpers read env inside the function body (`llminfo.py:19-57`).
-   2. Each `ValueError` names variables, never values (`llminfo.py:25-28`).
-   3. `get_llm` checks the three values together (`llminfo.py:24`).
-   4. `ChatAnthropic` has `temperature=0` (`llminfo.py:34`).
-   5. `Settings` is frozen (`config.py:15`).
+   1. `load_settings` reads from its argument and the environment is read only inside the function (`config.py:23-39`).
+   2. `Settings` is frozen (`config.py:15`).
+   3. Each `ValueError` names variables, never values (`config.py:23-39`).
+   4. The two numeric settings have defaults (`config.py:23-39`).
+
 9. **Common mistakes:**
    - Module-level `os.getenv`: import reads config. Spot: a name assigned from `os.getenv` outside a function.
-   - No `.strip()`: a trailing space from `.env` breaks the URL. Spot: `os.getenv` without strip.
    - Echoing a value in the error. Spot: an f-string with the value inside a raise.
-10. **Verify:** `env -i PATH="$PATH" python -c "from app.core.llminfo import get_llm; get_llm()"` raises `ValueError` naming the three variables. Then `pytest tests/test_config.py -q`.
-11. **Known reference issues:** no test covers `get_embeddings` with a bad dimension (DESIGN section 12 item 9).
+
+10. **Verify:** from the learner folder, `pytest tests/test_config.py -q` is green, and `env -i PATH="$PATH" python -c "import app.core.config"` runs with no error.
+11. **Known reference issues:** none in `config.py`. The dimension-check gap is in E1.2.
 12. **Recall questions after the stage:**
     <details><summary>Recall questions (tutor asks; compare with points)</summary>
     1. Why is `load_settings` a pure function? Points: testable; no global; no read at import.
-    2. What does `removesuffix` do that `rstrip` does not? Points: removes an exact suffix.
-    3. What does `temperature=0` guarantee? Points: repeatable output, not identical text (ADR-002).
+    2. Why does the ValueError name the variable and never its value? Points: logs and tracebacks are shared; a value in an error can leak a secret (AGENTS.md secrets rule).
+    3. Why test with a dict and not `os.environ`? Points: a dict is a fixed input; no global state leaks between tests.
     </details>
-13. **Done when:** both helpers raise without env vars and `tests/test_config.py` passes.
+13. **Done when:** `tests/test_config.py` passes and the import works with an empty environment.
+
+### Stage E1.2: LLM and embedding helpers, pytest setup and fixtures
+
+1. **Goal:** `get_llm()` and `get_embeddings()` raise `ValueError` naming their variables when unset, and `pytest` collects with the six fictional lesson files in place.
+2. **Files the learner creates or edits:** `app/core/llminfo.py`, `pytest.ini`, `requirements.txt`, `tests/test_llminfo.py`, and the six fictional lesson files in `tests/fixtures/corpus/`.
+3. **Reference:** `code/app/core/llminfo.py:15-16` (`_env`), `19-35` (`get_llm`, the fail-fast message 24-28), `38-57` (`get_embeddings`, dimension check 40-41, message 46-50). `code/pytest.ini:1-3`.
+4. **Concepts to look up:** `os.getenv`, `str.strip`, `str.removesuffix`, `ChatAnthropic`, `AzureOpenAIEmbeddings`, `raise ValueError`, `monkeypatch.delenv`, pytest `pythonpath`.
+5. **Concept questions before coding:**
+   - Why does `get_llm` check its three values together?
+   - Why `removesuffix("/v1/messages")` and not `rstrip`?
+   - What does `temperature=0` guarantee?
+
+   <details><summary>Answer key (tutor only)</summary>
+   One missing value means no usable model, so the check covers all three values together and the message names the three variables (`llminfo.py:24`). `rstrip` removes any trailing characters from a set, not a suffix string. `temperature=0` gives repeatable output, not identical text (ADR-002).
+   </details>
+
+6. **Pseudocode:**
+   1. `_env(name)`: return the stripped `os.getenv` value, or an empty string when it is unset.
+   2. `get_llm(max_tokens=400)`: read the endpoint, model and key; raise naming the three variables when any is missing; return `ChatAnthropic` with `temperature=0`.
+   3. `get_embeddings(dimensions=768)`: reject `dimensions <= 0`; read endpoint, deployment, key and version; raise naming the variables; return `AzureOpenAIEmbeddings`.
+   4. `pytest.ini`: `pythonpath = .` so `app` imports from the learner folder.
+   5. Six fictional lesson files in `tests/fixtures/corpus/`, each labelled as fictional.
+
+7. **Learner writes:**
+   - [ ] `_env`, `get_llm`, `get_embeddings`.
+   - [ ] `pytest.ini` and `requirements.txt`.
+   - [ ] Six fictional lesson files in `tests/fixtures/corpus/`, each labelled as fictional.
+   - [ ] `tests/test_llminfo.py`: with the variables removed (`monkeypatch.delenv`), `get_llm()` raises `ValueError` naming a variable; `get_embeddings(0)` raises `ValueError`.
+
+8. **Review checklist (tutor):**
+   1. Both helpers read the environment inside the function body (`llminfo.py:19-57`).
+   2. `_env` strips the value (`llminfo.py:15-16`).
+   3. Each `ValueError` names variables, never values (`llminfo.py:24-28`, `46-50`).
+   4. `get_llm` checks the three values together (`llminfo.py:24`).
+   5. `ChatAnthropic` has `temperature=0` (`llminfo.py:34`).
+   6. `get_embeddings` has the dimension check (`llminfo.py:40-41`).
+
+9. **Common mistakes:**
+   - No `.strip()`: a trailing space from `.env` breaks the URL. Spot: `os.getenv` without strip.
+   - Echoing a value in the error. Spot: an f-string with the value inside a raise.
+   - Using `rstrip("/v1/messages")` for the suffix: it strips a set of characters, not the suffix. Spot: `rstrip` with a path string.
+
+10. **Verify:** `env -i PATH="$PATH" python -c "from app.core.llminfo import get_llm; get_llm()"` raises `ValueError` naming the three variables. Then `pytest tests/test_llminfo.py -q` is green and `pytest -q` collects with no import failure.
+11. **Known reference issues:** no test covers `get_embeddings` with a bad dimension (DESIGN section 12 item 9). The `get_embeddings(0)` case in the learner's test covers only part of that gap.
+12. **Recall questions after the stage:**
+    <details><summary>Recall questions (tutor asks; compare with points)</summary>
+    1. What does `removesuffix` do that `rstrip` does not? Points: removes an exact suffix.
+    2. What does `temperature=0` guarantee? Points: repeatable output, not identical text (ADR-002).
+    3. What does `get_embeddings(0)` do? Points: raises `ValueError` for dimensions <= 0 (`llminfo.py:40-41`).
+    </details>
+13. **Done when:** both helpers raise without env vars, `tests/test_llminfo.py` passes, and `pytest -q` collects with no import failure.
+
+**Phase E1 end.**
+- **Evidence Ledger prompt:** ask for *Ran & Passed* (the config and helper tests, the empty-environment checks), *Read statically* (the env reads inside the functions), *Untested* (a real Azure or Anthropic call, and the embedding dimension against a real deployment).
+
+Four senior interview questions:
+1. The config module imports with no variables set. What does that prove, and what does it not? <details><summary>Answer hint</summary>It proves the import reads no config, so a missing secret fails only where it is used. It does not prove the values are right; that needs a live call.</details>
+2. Why does `get_llm()` name the variables but never print their values? <details><summary>Answer hint</summary>Logs and tracebacks are shared, and an echoed key in an error is a leak (AGENTS.md secrets rule).</details>
+3. A vector of the wrong size reaches the database. Where does it fail, and why is that a poor place to find out? <details><summary>Answer hint</summary>It fails at insert, far from the config call. The check here covers only `dimensions <= 0`, and no test covers a bad dimension (DESIGN section 12 item 9).</details>
+4. Why does the fixture corpus use fictional lessons? <details><summary>Answer hint</summary>The tests then depend on text the learner controls, not on a real lesson that someone may edit. The keyword-uniqueness rule in E7 needs a corpus that stays fixed.</details>
 
 ## Phase E2: Chunking and ingest (fence fix)
 
@@ -1234,13 +1328,14 @@ Delivers: heading-aware chunks with word overlap; code fences kept whole; an ing
     </details>
 13. **Done when:** the ingest tests pass with a fake store and the learner can say why the prefix exists.
 
-**Phase E2 end.** Evidence Ledger prompt: *Ran & Passed* (chunker, fence and ingest tests), *Read statically* (fence logic), *Untested* (the re-upload case, a real embedder).
+**Phase E2 end.**
+- **Evidence Ledger prompt:** *Ran & Passed* (chunker, fence and ingest tests), *Read statically* (fence logic), *Untested* (the re-upload case, a real embedder).
 
 Four senior interview questions:
-1. Two `##` sections in one file have the same heading. What does the chunker store for each, and what does a citation look like after that? Hint: the second label gets " (2)"; a citation copies the label, so an old answer can point at a different section after a reorder (PHASES, E2).
-2. Why is overlap a recall fix? Hint: it duplicates text, so a fact across a window edge is whole in one window; the cost is rows and embedding calls.
-3. A `###` heading merges into its parent section. What does that do to retrieval? Hint: one chunk holds several topics and coverage is diluted.
-4. Why does the owner prefix live in the id, not only in `owner_id`? Hint: the primary key must be unique per owner, or two users' rows collide on insert.
+1. Two `##` sections in one file have the same heading. What does the chunker store for each, and what does a citation look like after that? <details><summary>Answer hint</summary>the second label gets " (2)"; a citation copies the label, so an old answer can point at a different section after a reorder (PHASES, E2).</details>
+2. Why is overlap a recall fix? <details><summary>Answer hint</summary>it duplicates text, so a fact across a window edge is whole in one window; the cost is rows and embedding calls.</details>
+3. A `###` heading merges into its parent section. What does that do to retrieval? <details><summary>Answer hint</summary>one chunk holds several topics and coverage is diluted.</details>
+4. Why does the owner prefix live in the id, not only in `owner_id`? <details><summary>Answer hint</summary>the primary key must be unique per owner, or two users' rows collide on insert.</details>
 
 ## Phase E3: Retrieval: RRF and owner filter
 
@@ -1333,13 +1428,14 @@ Delivers: text helpers, the in-memory store, hybrid keyword and vector search fu
     </details>
 13. **Done when:** the hybrid and offline pg tests pass and the learner can point to the owner filter in each SELECT.
 
-**Phase E3 end.** Evidence Ledger prompt: *Ran & Passed* (text, store, hybrid, pg offline tests), *Read statically* (SQL), *Untested* (live pgvector, the SQL keyword path against Python RRF, re-upload).
+**Phase E3 end.**
+- **Evidence Ledger prompt:** *Ran & Passed* (text, store, hybrid, pg offline tests), *Read statically* (SQL), *Untested* (live pgvector, the SQL keyword path against Python RRF, re-upload).
 
 Four senior interview questions:
-1. Why does RRF rank a chunk in both lists above one that is first in only one? Hint: 2/62 beats 1/61 (PHASES, E3).
-2. The grade ignores RRF and uses coverage. Name one question it gets wrong and the number that would show it. Hint: a paraphrase with no shared words scores 0 and goes weak; ADR-003 names Recall@3.
-3. Where exactly is user A's note excluded in SQL, and what would a missing clause leak? Hint: `_VISIBLE` in every SELECT; a missing one returns other users' rows.
-4. Why does the generated `tsv` column matter after an upsert? Hint: it recomputes from `body` on every write, so keyword search cannot drift from the stored text.
+1. Why does RRF rank a chunk in both lists above one that is first in only one? <details><summary>Answer hint</summary>2/62 beats 1/61 (PHASES, E3).</details>
+2. The grade ignores RRF and uses coverage. Name one question it gets wrong and the number that would show it. <details><summary>Answer hint</summary>a paraphrase with no shared words scores 0 and goes weak; ADR-003 names Recall@3.</details>
+3. Where exactly is user A's note excluded in SQL, and what would a missing clause leak? <details><summary>Answer hint</summary>`_VISIBLE` in every SELECT; a missing one returns other users' rows.</details>
+4. Why does the generated `tsv` column matter after an upsert? <details><summary>Answer hint</summary>it recomputes from `body` on every write, so keyword search cannot drift from the stored text.</details>
 
 ## Phase E4: Agent loop with search-again
 
@@ -1433,13 +1529,14 @@ Delivers: state, route, search, grade, one rewrite, refuse, and the graph wiring
     </details>
 13. **Done when:** the three loop tests pass and the learner can name the searches and rewrites for each case.
 
-**Phase E4 end.** Evidence Ledger prompt: *Ran & Passed* (node and loop tests), *Read statically* (stub path), *Untested* (the real answer node, the threshold on real questions, blocking calls under timeout).
+**Phase E4 end.**
+- **Evidence Ledger prompt:** *Ran & Passed* (node and loop tests), *Read statically* (stub path), *Untested* (the real answer node, the threshold on real questions, blocking calls under timeout).
 
 Four senior interview questions:
-1. A rewrite returns the same words. What does the user pay for, and what stops a third search? Hint: one LLM call and an extra search; `search_count` caps at 2 (PHASES, E4).
-2. Why is the grade a coverage threshold and not an LLM judge? Hint: ADR-003; a judge adds a call and a scripted judge tests the script.
-3. What is the grade threshold 0.5 based on? Hint: a guess until E8 measures it; change it with the numbers (ADR-003).
-4. What does `graph.invoke` do while a rewrite call runs? Hint: it waits; a blocking call stays in its thread even if the caller times out (DESIGN section 12 item 11).
+1. A rewrite returns the same words. What does the user pay for, and what stops a third search? <details><summary>Answer hint</summary>one LLM call and an extra search; `search_count` caps at 2 (PHASES, E4).</details>
+2. Why is the grade a coverage threshold and not an LLM judge? <details><summary>Answer hint</summary>ADR-003; a judge adds a call and a scripted judge tests the script.</details>
+3. What is the grade threshold 0.5 based on? <details><summary>Answer hint</summary>a guess until E8 measures it; change it with the numbers (ADR-003).</details>
+4. What does `graph.invoke` do while a rewrite call runs? <details><summary>Answer hint</summary>it waits; a blocking call stays in its thread even if the caller times out (DESIGN section 12 item 11).</details>
 
 ## Phase E5: Citations and refusal (fence and escape fixes)
 
@@ -1535,13 +1632,14 @@ Delivers: the answer node, a citation check against retrieved pairs, one regener
     </details>
 13. **Done when:** the three citation tests pass and the learner can list the allowed pairs for a question.
 
-**Phase E5 end.** Evidence Ledger prompt: *Ran & Passed* (prompt, escape and citation tests), *Read statically* (regex, edge mapping), *Untested* (the real model following the rule; faithfulness; non-English section names).
+**Phase E5 end.**
+- **Evidence Ledger prompt:** *Ran & Passed* (prompt, escape and citation tests), *Read statically* (regex, edge mapping), *Untested* (the real model following the rule; faithfulness; non-English section names).
 
 Four senior interview questions:
-1. Why must a citation be checked against the retrieved set, not only by the regex? Hint: an invented section in the right format passes the regex; the set check catches it.
-2. The prompt tells the model to cite, and the code still rejects an answer. Where does trust sit? Hint: in code, not the prompt (DESIGN section 8).
-3. What does a refusal cost, and why is that a feature? Hint: no LLM call; a fixed string.
-4. A note tells the model to cite a section that was never retrieved. What stops it, and what does not? Hint: escaping and the citation check limit the damage; the injection is reduced, not removed (DESIGN section 8).
+1. Why must a citation be checked against the retrieved set, not only by the regex? <details><summary>Answer hint</summary>an invented section in the right format passes the regex; the set check catches it.</details>
+2. The prompt tells the model to cite, and the code still rejects an answer. Where does trust sit? <details><summary>Answer hint</summary>in code, not the prompt (DESIGN section 8).</details>
+3. What does a refusal cost, and why is that a feature? <details><summary>Answer hint</summary>no LLM call; a fixed string.</details>
+4. A note tells the model to cite a section that was never retrieved. What stops it, and what does not? <details><summary>Answer hint</summary>escaping and the citation check limit the damage; the injection is reduced, not removed (DESIGN section 8).</details>
 
 ## Phase E6: API, SSE and per-user threads
 
@@ -1635,13 +1733,14 @@ Delivers: the turn stream with a per-thread lock and timeout, the lesson routes,
     </details>
 13. **Done when:** the six API checks pass offline and the learner can state where the user id enters.
 
-**Phase E6 end.** Evidence Ledger prompt: *Ran & Passed* (stream and API offline tests), *Read statically* (lifespan, notes path), *Untested* (a real server, real SSE, the re-upload fix if not done, concurrent real provider calls).
+**Phase E6 end.**
+- **Evidence Ledger prompt:** *Ran & Passed* (stream and API offline tests), *Read statically* (lifespan, notes path), *Untested* (a real server, real SSE, the re-upload fix if not done, concurrent real provider calls).
 
 Four senior interview questions:
-1. The 30 s timeout wraps the whole run, and the rewrite and answer block. What happens to the provider call when the timeout fires? Hint: asyncio cancels the wait, not the blocking call; the user gets `error` while tokens are still spent; the fix is `ainvoke` (PHASES, E6).
-2. Why does a note upload with the same source name need a delete before the insert? Hint: upsert keeps old windows; search returns text the user removed.
-3. What does trusting `X-User-Id` cost in a demo, and what changes in production? Hint: validated tokens or the site's login replace the header.
-4. Two replicas each hold their own `MemorySaver`. What breaks for a follow-up? Hint: the follow-up can land on a replica with no state; use a Postgres checkpointer or sticky routing.
+1. The 30 s timeout wraps the whole run, and the rewrite and answer block. What happens to the provider call when the timeout fires? <details><summary>Answer hint</summary>asyncio cancels the wait, not the blocking call; the user gets `error` while tokens are still spent; the fix is `ainvoke` (PHASES, E6).</details>
+2. Why does a note upload with the same source name need a delete before the insert? <details><summary>Answer hint</summary>upsert keeps old windows; search returns text the user removed.</details>
+3. What does trusting `X-User-Id` cost in a demo, and what changes in production? <details><summary>Answer hint</summary>validated tokens or the site's login replace the header.</details>
+4. Two replicas each hold their own `MemorySaver`. What breaks for a follow-up? <details><summary>Answer hint</summary>the follow-up can land on a replica with no state; use a Postgres checkpointer or sticky routing.</details>
 
 ## Phase E7: Six acceptance tests (lesson)
 
@@ -1732,13 +1831,14 @@ Delivers: the test helpers and six named acceptance tests on the real graph. Don
     </details>
 13. **Done when:** all six lesson acceptance tests pass offline.
 
-**Phase E7 end.** Evidence Ledger prompt: *Ran & Passed* (the six acceptance tests and the full offline suite, with the count), *Read statically* (the wiring), *Untested* (live model behaviour, faithfulness, unanswerable questions).
+**Phase E7 end.**
+- **Evidence Ledger prompt:** *Ran & Passed* (the six acceptance tests and the full offline suite, with the count), *Read statically* (the wiring), *Untested* (live model behaviour, faithfulness, unanswerable questions).
 
 Four senior interview questions:
-1. Which acceptance test would catch a filter applied after ranking? Hint: test 5 may pass with a short list; a crowding case needs an E3 test with more rows than the pool (PHASES, E3).
-2. What does a fake LLM test prove, and what does it not? Hint: the code path and the rules; not model behaviour (DESIGN section 10).
-3. Six tests pass. What have you not proven? Hint: no unit tests for the chunker's edge cases beyond the fence fix, the config or the API (DESIGN section 12 item 9).
-4. What does `RecordingFakeLLM` check that a plain fake cannot? Hint: prompt content and call count; it shows the rules are in the prompt, not that the model obeys them.
+1. Which acceptance test would catch a filter applied after ranking? <details><summary>Answer hint</summary>test 5 may pass with a short list; a crowding case needs an E3 test with more rows than the pool (PHASES, E3).</details>
+2. What does a fake LLM test prove, and what does it not? <details><summary>Answer hint</summary>the code path and the rules; not model behaviour (DESIGN section 10).</details>
+3. Six tests pass. What have you not proven? <details><summary>Answer hint</summary>no unit tests for the chunker's edge cases beyond the fence fix, the config or the API (DESIGN section 12 item 9).</details>
+4. What does `RecordingFakeLLM` check that a plain fake cannot? <details><summary>Answer hint</summary>prompt content and call count; it shows the rules are in the prompt, not that the model obeys them.</details>
 
 ## Phase E8: Eval: Recall@3 and faithfulness plan (live)
 
@@ -1877,13 +1977,14 @@ Reference gap: the reference has `eval_questions.json` (15 gold) and `test_eval_
     </details>
 13. **Done when:** the four numbers are in the ADR with date and commands, and agreement is X of 10 or the learner writes why not.
 
-**Phase E8 end.** Evidence Ledger prompt: *Ran & Passed* (offline gold check, harness output), *Read statically* (judge prompt, metric code), *Untested* (any live number not yet measured).
+**Phase E8 end.**
+- **Evidence Ledger prompt:** *Ran & Passed* (offline gold check, harness output), *Read statically* (judge prompt, metric code), *Untested* (any live number not yet measured).
 
 Four senior interview questions:
-1. Hybrid Recall@3 is 0.73. Which stage do you change first? Hint: check the gold labels, then query terms and coverage; do not move the threshold by feel (ADR-003).
-2. Refusal on the 5 unanswerable questions is 0.60. What does that say about the grade? Hint: common words may push an unanswerable question over the 0.5 bar.
-3. The grade threshold is 0.5. What would change it, and with which numbers? Hint: ADR-003 says change it with the Recall@3 and refusal results.
-4. Why is p50 from 30 questions not enough? Hint: the tail decides the 6 s target; 30 samples give p95 only roughly.
+1. Hybrid Recall@3 is 0.73. Which stage do you change first? <details><summary>Answer hint</summary>check the gold labels, then query terms and coverage; do not move the threshold by feel (ADR-003).</details>
+2. Refusal on the 5 unanswerable questions is 0.60. What does that say about the grade? <details><summary>Answer hint</summary>common words may push an unanswerable question over the 0.5 bar.</details>
+3. The grade threshold is 0.5. What would change it, and with which numbers? <details><summary>Answer hint</summary>ADR-003 says change it with the Recall@3 and refusal results.</details>
+4. Why is p50 from 30 questions not enough? <details><summary>Answer hint</summary>the tail decides the 6 s target; 30 samples give p95 only roughly.</details>
 
 ## Phase E9: Ship, durable threads and retro
 
@@ -1975,10 +2076,11 @@ Delivers: durable threads (Postgres checkpointer), the live API check, and the r
     </details>
 13. **Done when:** `/health` and one live SSE answer work, the retro is written, and the four answers are critiqued.
 
-**Phase E9 end.** Evidence Ledger prompt: *Ran & Passed* (offline suite, `/health`, the live SSE answer if run), *Read statically* (checkpointer wiring), *Untested* (the restart test if not run, the Dockerfile if written, any target not measured).
+**Phase E9 end.**
+- **Evidence Ledger prompt:** *Ran & Passed* (offline suite, `/health`, the live SSE answer if run), *Read statically* (checkpointer wiring), *Untested* (the restart test if not run, the Dockerfile if written, any target not measured).
 
 Four senior interview questions:
-1. What does "the thread survives a restart" prove that unit tests cannot? Hint: real storage across processes; in-memory tests run in one process and always pass.
-2. A user reads another user's notes through the header trust. Walk through the fix. Hint: validated tokens or the site's login replace the header (DESIGN section 8).
-3. What is your measured p95, and what do you do if it misses 6 s? Hint: `ainvoke` in async nodes; a per-call timeout that cancels the provider call; the cost of calls that keep running.
-4. Which claim in your retro would a reviewer ask you to re-run first? Hint: the one with the fewest samples: faithfulness on 20 answers, agreement on 10 hand labels.
+1. What does "the thread survives a restart" prove that unit tests cannot? <details><summary>Answer hint</summary>real storage across processes; in-memory tests run in one process and always pass.</details>
+2. A user reads another user's notes through the header trust. Walk through the fix. <details><summary>Answer hint</summary>validated tokens or the site's login replace the header (DESIGN section 8).</details>
+3. What is your measured p95, and what do you do if it misses 6 s? <details><summary>Answer hint</summary>`ainvoke` in async nodes; a per-call timeout that cancels the provider call; the cost of calls that keep running.</details>
+4. The checkpointer is created in lifespan. What goes wrong if `setup()` runs on every request? <details><summary>Answer hint</summary>`setup()` creates the tables and belongs once, at startup, before the first write (E9.1). Running it per request adds latency to every turn, and a broken database shows up only when traffic arrives.</details>

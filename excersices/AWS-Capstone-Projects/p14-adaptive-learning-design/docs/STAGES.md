@@ -102,6 +102,14 @@ Delivers: `Settings` with fail-fast validation, and `get_llm`. Done when: `pytes
 </details>
 13. **Done when:** all of `tests/test_config.py` passes.
 
+**Phase 0 end**
+- **Evidence Ledger prompt:** *Ran & Passed* (`test_config.py`, all nine tests), *Read statically* (the error messages name variables and never values), *Untested* (a live LLM call through the real provider).
+- **Senior interview questions:**
+  1. How would you rotate an API key without a deploy? <details><summary>Hint (tutor only)</summary>`Settings` is read once at startup and is frozen, so a new key needs a new process. A design with live rotation needs a secret store and a reload path, which Phase 0 does not have.</details>
+  2. Why would a zero price be a bug, even though the code accepts it? <details><summary>Hint (tutor only)</summary>A zero price makes every estimate cost nothing, so the daily cap never counts that spend and cannot block it.</details>
+  3. An app starts, then every call fails with `LLM config missing`. Where do you look first? <details><summary>Hint (tutor only)</summary>The `{prefix}_*` variables for the default prefix in the env file. The error names the variables, so the fix is a value, not a code change.</details>
+  4. Which settings should be optional, and how does the code know a group is complete? <details><summary>Hint (tutor only)</summary>Optional settings have defaults. A group such as the backup provider is only read when its own prefix is set, so the group is validated as a whole.</details>
+
 ## Phase 1: Data model and catalogue (extra)
 Delivers: the SQLAlchemy tables and the seed loader. Done when: `pytest tests/test_models.py` passes (seed loads 3 lessons and 2 learners; a duplicate version key raises).
 
@@ -729,7 +737,7 @@ Delivers: the sync route for 5 or fewer, and async jobs that return 202, with ba
 2. Why a float for the lease? Points: no timezone loss on SQLite; one comparison on every backend.
 3. What does the sweep not protect against? Points: a live batch past its lease is handed out a second time.
 </details>
-13. **Done when:** `tests/test_leases.py` passes with all four tests, and the full suite passes (114 tests).
+13. **Done when:** `tests/test_leases.py` passes with all four tests, and the full suite passes (120 tests after the Phase 9 `scan` tests were added).
 
 **Phase 7 end**
 - **Evidence Ledger prompt:** *Ran & Passed* (`test_jobs.py`, `test_jobs_cancel.py`, and `test_leases.py` after the 28 Nov pass), *Read statically* (the claim and the status), *Untested* (two real worker processes, and a live batch that runs past its lease).
@@ -828,7 +836,7 @@ Delivers: retry, breaker (20% failures within 60 s), per-call timeout, reroute, 
   4. Why does the cap, not the breaker, bound your worst-case spend? <details><summary>Hint (tutor only)</summary>The breaker reacts after failures; the cap is checked before every call.</details>
 
 ## Phase 9: Adaptive playlists: warm and cold paths (extra, site scope)
-Delivers: per-learner playlists, the validated sequencer, the adaptive service, and the sessions route. Done when: `pytest tests/test_playlist.py tests/test_adaptive.py tests/test_sessions_api.py` passes.
+Delivers: per-learner playlists, the validated sequencer, the adaptive service, and the sessions route. Done when: `pytest tests/test_playlist.py tests/test_adaptive.py tests/test_sessions_api.py tests/test_scan.py` passes.
 
 ### Stage 9.1: The playlist store and the refill lock
 1. **Goal:** an atomic pop under concurrency; a playlist per learner and level; expiry as a whole; one refill at a time per learner and level.
@@ -905,7 +913,7 @@ Delivers: per-learner playlists, the validated sequencer, the adaptive service, 
 ### Stage 9.3: The adaptive service, the sessions route and the refill hook
 1. **Goal:** a session pops a still-approved lesson (warm) or runs one cold query; a refill runs in the background after a completed lesson or a low playlist; the sequencer falls back on any failure.
 2. **Files the learner creates or edits:** `app/adaptive.py`, `app/routes_sessions.py`, `app/routes_learning.py` (the refill hook), `app/main.py` (the sessions router include).
-3. **Reference:** `code/app/adaptive.py:25-34` (constants and `SessionPick`), `37-122` (`AdaptiveService`: `pick_session`, `needs_refill`, `refill_if_low`, `refill`, `_sequence`, `scan`); `code/app/routes_sessions.py:16-33` (`start_session`); `code/app/routes_learning.py:21-33` (the `completed` branch).
+3. **Reference:** `code/app/adaptive.py:25-34` (constants and `SessionPick`), `37-122` (`AdaptiveService`: `pick_session`, `needs_refill`, `refill_if_low`, `refill`, `_sequence`, `scan`); `code/app/routes_sessions.py:16-33` (`start_session`); `code/app/routes_learning.py:21-33` (the `completed` branch); `code/tests/test_scan.py` (the `scan` tests: fakes only, no network).
 4. **Concepts to look up:** `BackgroundTasks.add_task`, `asyncio.to_thread`, `try/finally` for the lock, `logger.exception`, `uuid.uuid4`.
 5. **Concept questions before coding:**
    a. Why does the session route never call the LLM?
@@ -931,7 +939,7 @@ Delivers: per-learner playlists, the validated sequencer, the adaptive service, 
 9. **Common mistakes:**
    - Awaiting the refill inside the request. Spot: the session latency jumps to the LLM's.
    - Not releasing the lock on error. Spot: refills stop for that learner.
-10. **Verify:** `pytest tests/test_adaptive.py tests/test_sessions_api.py -q`. The background refill test expects the playlist to hold L-002 after L-001 completes.
+10. **Verify:** `pytest tests/test_adaptive.py tests/test_sessions_api.py tests/test_scan.py -q`. Copy `code/tests/test_scan.py` from the reference unchanged, as a spec (never edit it). The background refill test expects the playlist to hold L-002 after L-001 completes. The scan tests expect 6 passed.
 11. **Known reference issues:** the test settings use playlists of 1 to 3 lessons, so the production 20-to-30 rule is not exercised. The five-minute scan has no scheduler in this build.
 12. **Recall questions after the stage:**
 <details><summary>Answer points (tutor only)</summary>
@@ -939,10 +947,10 @@ Delivers: per-learner playlists, the validated sequencer, the adaptive service, 
 2. Why release in finally? Points: no permanent lock-out.
 3. Why catch generic errors in the sequencer? Points: background work must still produce a playlist.
 </details>
-13. **Done when:** `test_warm_path_serves_from_the_playlist_and_cold_path_without_one`, `test_a_completed_lesson_schedules_a_refill_in_the_background` and `test_session_response_has_no_answer_fields` pass.
+13. **Done when:** `test_warm_path_serves_from_the_playlist_and_cold_path_without_one`, `test_a_completed_lesson_schedules_a_refill_in_the_background` and `test_session_response_has_no_answer_fields` pass, and `tests/test_scan.py` passes (6 tests).
 
 **Phase 9 end**
-- **Evidence Ledger prompt:** *Ran & Passed* (the three Phase 9 test files), *Read statically* (the refill lock release), *Untested* (the 20-to-30 playlist size and the scan scheduler).
+- **Evidence Ledger prompt:** *Ran & Passed* (the four Phase 9 test files, including `test_scan.py`), *Read statically* (the refill lock release), *Untested* (the 20-to-30 playlist size and the scan scheduler).
 - **Senior interview questions:**
   1. Why is LPOP the right primitive for a playlist? <details><summary>Hint (tutor only)</summary>One atomic step: the item leaves the list and cannot be served twice.</details>
   2. What does a cold start cost a new learner? <details><summary>Hint (tutor only)</summary>A less personalised first lesson; the rule-based query is in milliseconds.</details>
@@ -1107,13 +1115,13 @@ Delivers: the P99 rule, the telemetry, the snapshot, six alert rules, the metric
   4. Where would you add a per-route latency breakdown? <details><summary>Hint (tutor only)</summary>Tracing spans per dependency (cache, DB, LLM) rather than more counters.</details>
 
 ## Phase 12: Load, chaos and live evals (extra, live)
-Delivers: the load and chaos evidence in staging. Done when: the Phase 12 report in PHASES.md is filled with measured numbers. **Reference code not written.** This stage is run by the learner against a staging cluster.
+Delivers: the load ramp and the chaos evidence in staging. Done when: the Phase 12 report in PHASES.md is filled with measured numbers. **Reference code not written.** This phase is run by the learner against a staging cluster.
 
-### Stage 12.1: Load and chaos runs
-1. **Goal:** measured P99, hit ratios and the chaos results against the expected table in PHASES.md.
-2. **Files the learner creates or edits:** a load script in the learner's `load/` folder (k6 or Locust), and a short report file. None in the reference.
-3. **Reference:** `../docs/DESIGN.md` section 10 (live evals) and section 11 (cache sizing); `../docs/PHASES.md` phase 12 chaos table. No code reference exists.
-4. **Concepts to look up:** k6 `stages`, `check`, `thresholds`; Locust `HttpUser`; `/metrics` for the hit ratio.
+### Stage 12.1: Load ramp and the ratio readings
+1. **Goal:** a load script ramps the learner journey through 10K, 50K and 100K virtual users and then the site peak, and after each stage the measured P99, content hit ratio, pointer-miss ratio and alerts are recorded.
+2. **Files the learner creates or edits:** a load script in the learner's `load/` folder (k6 or Locust). None in the reference.
+3. **Reference:** `../docs/DESIGN.md` section 10 (live evals) and section 11 (cache sizing); `../docs/PHASES.md` phase 12 load targets. No code reference exists for the script. The readings come from `code/app/routes_metrics.py:12-19` (the `/metrics` route, reviewer only).
+4. **Concepts to look up:** k6 `stages`, `check`, `thresholds`; Locust `HttpUser`; `/metrics` for the hit ratio and the alert list.
 5. **Concept questions before coding:**
    a. Why ramp the load instead of starting at the peak?
    <details><summary>Answer key (tutor only)</summary>A ramp finds the knee: the point where P99 breaks. A jump only tells you it failed.</details>
@@ -1121,18 +1129,18 @@ Delivers: the load and chaos evidence in staging. Done when: the Phase 12 report
    <details><summary>Answer key (tutor only)</summary>The content-cache hit ratio, and the pointer-miss ratio beside it (DESIGN section 12, item 8).</details>
 6. **Pseudocode:**
    1. Script the learner journey: start a session, read a lesson, post progress.
-   2. Ramp to 10K, 50K, 100K virtual users, then the site's peak in stages.
+   2. Ramp to 10K, 50K and 100K virtual users, then to the site's peak, in stages.
    3. After each stage, read `/metrics` and record the ratios and the alerts.
-   4. Run each chaos experiment from the PHASES table and record the observed result.
-7. **Learner writes:** the load script and the report.
+7. **Learner writes:** the load script with `stages` for the four targets, `thresholds` for P99 and the hit ratio, and the `X-Reviewer-Id` header on the `/metrics` read.
 8. **Review checklist (tutor):**
    - Thresholds in the script match the targets (P99 500 ms, hit ratio 95%).
-   - The report has the pointer-miss ratio as well as the content ratio.
-   - Every chaos row has an observed result, not an expected one.
+   - The ramp has the 10K, 50K and 100K stages before the site peak, not a jump to the peak.
+   - The journey makes all three calls: session, lesson and progress.
+   - Each stage reads `/metrics` after its run, and the reading is recorded with the stage.
 9. **Common mistakes:**
-   - Load from the same machine as the service. Spot: the client is the bottleneck.
-   - Reporting only the mean latency. Spot: the P99 breach is hidden.
-10. **Verify:** the staging report shows the thresholds and the ratios, and every chaos row is filled.
+   - Load from the same machine as the service. Spot: the client is the bottleneck, so the P99 measures the client.
+   - Reading `/metrics` without the reviewer header. Spot: a 403 and no ratios in the record.
+10. **Verify:** no test covers the script. By hand: the script's stage list shows 10K, 50K, 100K and then the peak, and one `/metrics` reading is recorded after each stage. Run only in staging, and only as the learner decides.
 11. **Known reference issues:** the in-process caches, playlists and queue cannot meet the site's peak with more than 8 replicas (DESIGN section 11). Expect the hit-ratio result to fail unless a shared cache or CDN is in place.
 12. **Recall questions after the stage:**
 <details><summary>Answer points (tutor only)</summary>
@@ -1140,7 +1148,44 @@ Delivers: the load and chaos evidence in staging. Done when: the Phase 12 report
 2. Which ratio first? Points: the content and pointer hit ratios.
 3. Why does the replica count matter for the hit ratio? Points: each replica has its own cache; the floor drops with more replicas.
 </details>
-13. **Done when:** the report exists with measured numbers and the chaos table is filled in.
+13. **Done when:** the ramp has a measured row for 10K, 50K, 100K and the peak, each with P99, content hit ratio and pointer-miss ratio.
+
+### Stage 12.2: Chaos runs and the report
+1. **Goal:** each chaos experiment in the PHASES table runs alone, and its observed result is written beside the expected result, with the alerts that fired, in one report that also holds the Stage 12.1 ramp rows.
+2. **Files the learner creates or edits:** a short report file in the learner's `load/` folder. None in the reference.
+3. **Reference:** `../docs/PHASES.md` phase 12 chaos table (the five experiments and their expected results); `code/app/metrics.py` `ALERT_RULES` (the alert names the table cites: `breaker_open` at line 95 and `queue_depth_high` at line 85).
+4. **Concepts to look up:** the chaos table in PHASES.md; the alert names in `ALERT_RULES`; the `/metrics` alert list (reviewer header, from Stage 12.1).
+5. **Concept questions before coding:**
+   a. Why run one chaos experiment at a time?
+   <details><summary>Answer key (tutor only)</summary>A result with two faults has two possible causes. One run, one fault and one expected row keep each observed result readable.</details>
+   b. What does a chaos run prove that a load run does not?
+   <details><summary>Answer key (tutor only)</summary>A load run shows the system is fast when healthy. A chaos run shows what it does when one part fails: the expected response, the reroute, the alert, and no unreviewed text served.</details>
+6. **Pseudocode:**
+   1. For each row of the PHASES chaos table, in order: inject the fault in staging, run the load, then clear the fault before the next row.
+   2. During each fault, read `/metrics` and note which alerts fired.
+   3. Record the observed result beside the expected result from the table.
+   4. Write the report: the Stage 12.1 ramp rows, then the five chaos rows, each with its observed result.
+7. **Learner writes:** the report file, with the ramp rows from Stage 12.1, the five observed chaos rows, and the pointer-miss ratio beside the content ratio.
+8. **Review checklist (tutor):**
+   - Every chaos row has an observed result, not an expected one.
+   - The report has the pointer-miss ratio as well as the content ratio.
+   - Each row says whether its alert fired as predicted.
+   - Every fault is cleared before the next row starts.
+9. **Common mistakes:**
+   - Reporting only the mean latency. Spot: the P99 breach is hidden.
+   - Running two faults together. Spot: an unexpected result has two causes, and the report cannot say which.
+10. **Verify:** no test covers the report. By hand: the report has the ramp rows and five observed chaos rows, and each chaos row names its alert result (fired or not).
+11. **Known reference issues:**
+   - The "primary returns 503" row depends on the breaker's minimum of 5 calls, which is our choice and not the site's (Stage 8.1).
+   - The "pause the job worker" row depends on the queue-depth threshold of 500, an assumption to tune in a live run (Stage 11.1).
+   - The "wipe all playlists" and "kill one API instance" rows depend on playlists living in process, so a restart empties them (Stage 9.1).
+12. **Recall questions after the stage:**
+<details><summary>Answer points (tutor only)</summary>
+1. Why one fault per run? Points: a single cause for each result.
+2. What makes a chaos row pass? Points: the observed result matches the expected one, and the alerts fired as predicted.
+3. Why is "no unreviewed text served" a chaos check? Points: a provider failure must not publish pending text. A 202 or 503 carries no body text (Stage 5.2).
+</details>
+13. **Done when:** the report holds the measured ramp rows and all five observed chaos rows, and each chaos row says whether its alert fired.
 
 **Phase 12 end**
 - **Evidence Ledger prompt:** *Ran & Passed* (the staging runs, with their numbers), *Read statically* (the script), *Untested* (anything not run in staging).
@@ -1151,40 +1196,77 @@ Delivers: the load and chaos evidence in staging. Done when: the Phase 12 report
   4. What would make you stop a ramp early? <details><summary>Hint (tutor only)</summary>An error rate over 1%, or P99 over 500 ms for a sustained window.</details>
 
 ## Phase 13: Ship and retro (extra)
-Delivers: a deployable container, deploy configuration with env names only, ADR review, and a retro with measured numbers. Done when: the retro records measured P99, hit ratios, cost per approved variant, and the refill source mix. **Reference code not written.**
+Delivers: a deployable container, deploy configuration with env names only, ADR review, and a retro with measured numbers. Done when: the container answers `/health` in staging, and the retro records measured P99, hit ratios, cost per approved variant, and the refill source mix. **Reference code not written.**
 
-### Stage 13.1: Container, env names and the retro
-1. **Goal:** the service runs in a container behind a health check, and the retro states the measured numbers.
-2. **Files the learner creates or edits:** a `Dockerfile` and a deploy file in the learner's folder. Nothing in the reference.
-3. **Reference:** `code/.env.example` (names only); `code/app/main.py` (`/health`); `../docs/adr/` (ADR review list); `../docs/DESIGN.md` section 11 (cost).
+### Stage 13.1: Container and deploy config
+1. **Goal:** the service runs in a container with one worker, `/health` is the health check, and `.env` is not in the image.
+2. **Files the learner creates or edits:** a `Dockerfile`, a deploy file and a `.dockerignore` in the learner's folder. Nothing in the reference.
+3. **Reference:** `code/.env.example` (names only); `code/app/main.py:60` (the `/health` route in `create_app`).
 4. **Concepts to look up:** multi-stage Docker builds, health checks, environment variables from a secret store, `uvicorn --workers`.
 5. **Concept questions before coding:**
    a. Why is `.env` never copied into the image?
    <details><summary>Answer key (tutor only)</summary>Secrets baked into an image leak to every registry that holds it. The container gets its config at run time.</details>
-   b. Why more than one worker means more than one queue and playlist store?
+   b. Why does more than one worker mean more than one queue and playlist store?
    <details><summary>Answer key (tutor only)</summary>Each worker process has its own in-process structures (ADR-004, ADR-006). Multiple workers need the shared stores first.</details>
 6. **Pseudocode:**
    1. Build from a slim Python image; install the pinned requirements; copy the app and not `.env`.
    2. Run `uvicorn app.main:app` with one worker.
    3. Health check on `/health`.
-   4. Retro: list the measured numbers, the chaos results, the cost per approved variant, and the refill source mix (llm vs rule_based).
-7. **Learner writes:** the Dockerfile, the deploy file, the retro in the learner's folder.
+7. **Learner writes:** the Dockerfile, the deploy file (env names only), and the `.dockerignore` that lists `.env`.
 8. **Review checklist (tutor):**
-   - `.env` is in `.dockerignore`.
+   - `.env` is in `.dockerignore`, and the Dockerfile copies the app without it.
    - The health check targets `/health`.
-   - The retro states measured numbers and labels assumptions.
+   - The run command starts one worker.
+   - The deploy file holds env names only, never a value.
 9. **Common mistakes:**
    - Running more than one worker with in-process state. Spot: duplicate playlists and queue loss.
-   - Quoting the assumed price as a measured cost. Spot: the retro has no evidence.
-10. **Verify:** `docker build` and a `curl` to `/health` in staging (the learner runs these, not the tutor).
-11. **Known reference issues:** no migrations exist; the first deploy needs `create_all` or a migration tool (README verify step 6).
+   - Baking `.env` into the image with a broad `COPY .`. Spot: `.env` appears in the image layers.
+10. **Verify:** `docker build` and a `curl` to `/health` in staging (the learner runs these, not the tutor). By hand: `.dockerignore` lists `.env`.
+11. **Known reference issues:** no migrations exist. The first deploy needs `create_all` or a migration tool (README verify step 6).
 12. **Recall questions after the stage:**
 <details><summary>Answer points (tutor only)</summary>
 1. Why keep `.env` out of the image? Points: secrets in an image leak.
 2. Why one worker? Points: in-process state.
-3. What must the retro label as assumption? Points: prices and per-instance capacity.
+3. What does a 200 from `/health` prove, and what does it not? Points: the process answers HTTP. It does not prove the live LLM provider works.
 </details>
-13. **Done when:** the container answers `/health` in staging and the retro is written with measured numbers.
+13. **Done when:** the container answers `/health` in staging.
+
+### Stage 13.2: Retro with measured numbers and the ADR review
+1. **Goal:** the retro states the measured P99, hit ratios, cost per approved variant and refill source mix, labels every assumption, and gives each ADR a decision.
+2. **Files the learner creates or edits:** the retro file in the learner's folder. Nothing in the reference.
+3. **Reference:** `../docs/adr/` (the six ADRs, ADR-001 to ADR-006, for the review list); `../docs/DESIGN.md` section 11 (cost); `code/app/adaptive.py:99` (the `refill_{source}` counter that gives the llm versus rule_based mix); `code/app/cost_cap.py:84` (`DailyCostCap.totals`, which gives the spent figure).
+4. **Concepts to look up:** ADR records (context, decision, consequences); `Counters` and the `/metrics` snapshot; `DailyCostCap.totals`.
+5. **Concept questions before coding:**
+   a. What separates a measured number from an assumed one in the retro?
+   <details><summary>Answer key (tutor only)</summary>A measured number has its run, its date and its load. An assumed number is a configured price or a design capacity, and the retro must say so.</details>
+   b. Which ADR do you revisit first after the load and chaos runs?
+   <details><summary>Answer key (tutor only)</summary>The one whose stated assumption a run contradicted. For example ADR-004 if the shared-state assumption fails with more than one replica, or ADR-001 (the read-through cache) if the content hit ratio falls below 95%.</details>
+6. **Pseudocode:**
+   1. Copy the measured P99 and the content and pointer hit ratios from the Stage 12.1 report, each with its run date.
+   2. Cost per approved variant: divide the spent figure from `DailyCostCap.totals()` by the number of approved variants in the same window.
+   3. Refill source mix: read the `refill_llm` and `refill_rule_based` counters and state each share.
+   4. Copy the chaos results from the Stage 12.2 report.
+   5. Walk each file in `docs/adr/` and mark it kept, revised or superseded, citing the measured number that decided it.
+   6. Label every assumption: configured prices, per-instance capacity, and any figure not measured.
+7. **Learner writes:** the retro file, with the measured numbers, the chaos summary, the cost per approved variant, the refill mix, and one decision line per ADR.
+8. **Review checklist (tutor):**
+   - Every number has its run and date.
+   - The cost per approved variant comes from the cap's spent total, not from a list price.
+   - The refill mix comes from the counters, not an estimate.
+   - Each of the six ADRs has a decision line.
+   - Every assumption is labelled as an assumption.
+9. **Common mistakes:**
+   - Quoting an assumed price as measured. Spot: the retro has no run reference beside the number.
+   - Averaging P99 across runs. Spot: the retro quotes a mean of P99s, which is not a P99.
+10. **Verify:** by hand: each number in the retro appears in the Stage 12.1 or 12.2 report under the same run, and there are six ADR decision lines.
+11. **Known reference issues:** none specific to this stage. The cost figures depend on the price settings in `.env`, so the retro calls them configured prices, not invoices.
+12. **Recall questions after the stage:**
+<details><summary>Answer points (tutor only)</summary>
+1. What must the retro label as an assumption? Points: prices and per-instance capacity.
+2. Why not average P99 across runs? Points: a percentile of a mixed sample is not the mean of percentiles.
+3. Why report the refill source mix? Points: the llm and rule_based shares show how much of the sequencing is the fallback.
+</details>
+13. **Done when:** the retro records the measured P99, hit ratios, cost per approved variant and refill mix, each with its run, and has one decision line per ADR.
 
 **Phase 13 end**
 - **Evidence Ledger prompt:** *Ran & Passed* (the health check in staging), *Read statically* (the Dockerfile), *Untested* (the retro numbers until measured).

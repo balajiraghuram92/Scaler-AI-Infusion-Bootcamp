@@ -1,4 +1,5 @@
-# Deletes the resource group, and optionally the Entra app registration, its service principal and its federated credential.
+# Deletes the resource group, and by default also the Entra app registration, its service principal and its federated credential.
+# Tick keep_entra_app to keep the identity (for example, when you will deploy again without repeating setup).
 # Manual only: Actions > destroy-inventory > Run workflow. You must type the word destroy.
 # To run it, copy this file to <repo root>/.github/workflows/destroy.yml.
 name: destroy-inventory
@@ -10,8 +11,8 @@ on:
         description: "Type the word destroy to delete the resource group"
         required: true
         type: string
-      delete_identity:
-        description: "Also delete the Entra app, its service principal and its federated credential (end of course). Leave unticked if you will deploy again."
+      keep_entra_app:
+        description: "Keep the Entra app, its service principal and its federated credential. Leave unticked (default) to delete them too."
         required: false
         type: boolean
         default: false
@@ -66,22 +67,31 @@ jobs:
           echo "::error::Resource group still not deleted after 3 attempts. Read the error above."
           exit 1
 
-      - name: Delete the Entra app, service principal and federated credential (only when delete_identity is ticked)
-        if: ${{ inputs.delete_identity }}
+      - name: Delete the Entra app, service principal and federated credential (skipped when keep_entra_app is ticked)
+        if: ${{ !inputs.keep_entra_app }}
         env:
           APP_ID: ${{ secrets.AZURE_CLIENT_ID }}
         run: |
+          echo "keep_entra_app is off: deleting the Entra identity. Tick keep_entra_app next time to keep it."
           # Order: federated credential, then service principal, then app registration.
           # Needs the Microsoft Graph permission Application.ReadWrite.All (or OwnedBy, if this app owns itself), with
           # admin consent. Check it first with the commands in code/README.md ("Permissions needed for the identity cleanup").
           # Without it this step fails with Authorization_RequestDenied; the manual fallback is in the same README.
-          OBJECT_ID="$(az ad app show --id "$APP_ID" --query id -o tsv)"
+          # A list with a filter returns nothing (no error) when the app is already gone, so a re-run is safe.
+          OBJECT_ID="$(az ad app list --filter "appId eq '${APP_ID}'" --query "[0].id" -o tsv)"
+          if [ -z "$OBJECT_ID" ]; then
+            echo "Entra app ${APP_ID} is already gone. Nothing to delete."
+            exit 0
+          fi
           for cred in $(az ad app federated-credential list --id "$OBJECT_ID" --query "[].name" -o tsv); do
+            echo "Deleting federated credential ${cred}"
             az ad app federated-credential delete --id "$OBJECT_ID" --federated-credential-id "$cred"
           done
           if az ad sp show --id "$APP_ID" >/dev/null 2>&1; then
+            echo "Deleting service principal ${APP_ID}"
             az ad sp delete --id "$APP_ID"
           fi
+          echo "Deleting app registration ${APP_ID}"
           az ad app delete --id "$OBJECT_ID"
           echo "Entra app, service principal and federated credential deleted."
 
@@ -89,14 +99,14 @@ jobs:
         if: always()
         env:
           APP_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          DELETE_IDENTITY: ${{ inputs.delete_identity }}
+          KEEP_ENTRA_APP: ${{ inputs.keep_entra_app }}
         run: |
           set +e # best effort: an empty answer is the expected result after a delete
           {
             echo "## Verification after destroy"
             echo "Each line should read false or be empty."
             echo "- Resource group exists: $(az group exists --name "$AZ_RESOURCE_GROUP" 2>/dev/null)"
-            if [ "$DELETE_IDENTITY" = "true" ]; then
+            if [ "$KEEP_ENTRA_APP" != "true" ]; then
               echo "- App registration still active (empty = gone): $(az ad app show --id "$APP_ID" --query displayName -o tsv 2>/dev/null)"
               echo "- Service principal still present (empty = gone): $(az ad sp show --id "$APP_ID" --query displayName -o tsv 2>/dev/null)"
               echo "- Deleted apps stay in Entra's recycle bin for 30 days. They are inactive; restore or purge them only if you need to."

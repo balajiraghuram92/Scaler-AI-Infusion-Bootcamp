@@ -1023,7 +1023,7 @@ One line: the run is a graph with a second round for unknown checks, budgets sto
 
 **Concept questions before coding:**
 1. Why are source ids assigned from sorted URLs?
-3. Why does the evaluator decide and the router send?
+2. Why does the evaluator decide and the router send?
 
 <details><summary>Answer key (tutor only)</summary>
 1. The same run must number its sources the same way. Sorting by URL is stable across parallel completion order.
@@ -1122,118 +1122,87 @@ One line: the run is a graph with a second round for unknown checks, budgets sto
 
 **Done when:** the rendered report has every section name the tests expect.
 
-### Stage 6.3: The graph, the run entry point and the run files
+### Stage 6.3: The graph, the run files and budgets in a run
 
-**Goal:** the graph wires every node. `run_research` returns the result; `write_run_files` writes the four files.
+**Goal:** the graph wires every node. `run_research` returns the result, `write_run_files` writes the four files, and the wall clock, the search cap, the page cap, the token quota and the round limit stop the run and say so.
 
-**Files the learner creates or edits:** `app/graph/build.py`, `app/run.py`, `app/artifacts.py`.
+**Files the learner creates or edits:** `app/graph/build.py`, `app/run.py`, `app/artifacts.py`, and the wall-clock and token checks in `app/graph/worker.py`. The cap checks in `app/graph/route.py` (written in Stage 6.1) and `app/budget.py` (written in Stage 0.1) are completed here if not yet done.
 
 **Reference:**
 - `code/app/graph/build.py` line 15 (`build_diligence_graph`), with the edges at lines 21 to 29
 - `code/app/run.py` lines 30 (`MAX_BRIEF_CHARS`), 33 (`run_research`), 42 (`build_default_deps`), 59 (`main`)
 - `code/app/artifacts.py` line 9 (`write_run_files`)
+- `code/app/graph/worker.py` lines 14 (`SEARCH_RESULTS`), 15 (`ROUND_TWO_SUFFIX`), 18 (`query_for`), 22 (`_empty`), 36 (`make_worker_node`), 63 (`_read_hits`)
+- `code/app/graph/route.py` lines 22 to 32 (the cap checks)
 
-**Concepts to look up:** `langgraph.graph.StateGraph`, `add_conditional_edges` with a path map, `START`, `END`, `graph.ainvoke`, `asyncio.run`, `Path.mkdir(parents=True)`, `json.dumps(ensure_ascii=False)`.
+**Concepts to look up:** `langgraph.graph.StateGraph`, `add_conditional_edges` with a path map, `START`, `END`, `graph.ainvoke`, `asyncio.run`, `Path.mkdir(parents=True)`, `json.dumps(ensure_ascii=False)`, `expired` from `budget.py`, the injected clock in tests (`tests/fakes.py` `ScriptedClock`), `sum` of a list.
 
 **Concept questions before coding:**
 1. Why does the graph have a loop from evaluate back to the workers?
 2. Why does every path end at report?
+3. Why are the budget checks between steps and not a hard kill?
+4. Why does a stopped run return a report instead of raising?
 
 <details><summary>Answer key (tutor only)</summary>
 1. The second round sends unknown checks back through the workers, then through merge and evaluate again. The round limit stops the loop.
 2. The report is the only place that builds the result, so every outcome, including a failed plan, gets a file and a status.
+3. A hard kill can leave a half-written state and a paid call without its result. A check between steps stops cleanly.
+4. The analyst still gets the verdicts that were reached, with the reason they are unknown. An exception would hide them.
 </details>
 
 **Pseudocode:**
 1. `build_diligence_graph(deps)`: add the six nodes; edges START to plan; plan conditional to workers or report; workers to merge; merge to evaluate; evaluate conditional to workers or narrate; narrate to report; report to END.
 2. `run_research(brief, deps)`: reject an empty or long brief; invoke the graph with the brief and the clock reading; return the result.
 3. `write_run_files(result, folder)`: write `report.md`, `report.json` (without the report and trace), `evidence.json` (sources and claims), and `trace.jsonl` (one JSON line per event).
+4. Worker: if the clock has expired, return a note and a stop reason without searching.
+5. `_read_hits`: if the hits exceed the quota, add a page-cap note. For each hit: stop if the clock has expired; stop if the worker's tokens reach its quota; else read the page.
+6. Evaluate: if reopening would exceed the search cap, the token cap or the clock, skip the round with a note.
 
-**Learner writes:** the three files.
+**Learner writes:**
+1. `app/graph/build.py`, `app/run.py` and `app/artifacts.py`: the three files above.
+2. `app/graph/worker.py`: the wall-clock and token checks, and the page-cap note.
+3. `app/graph/route.py`: the cap checks, if Stage 6.1 did not write them yet.
 
 **Review checklist (tutor):**
 1. The conditional edge out of `evaluate` lists both possible targets (reference `build.py` line 27).
 2. `run_research` rejects an empty brief after stripping (reference `run.py` lines 34 and 35).
 3. `trace.jsonl` ends with a newline per line (reference `artifacts.py` last write).
 4. `build_default_deps` is the only place that reads the live environment for the model and the tools (reference `run.py` lines 42 to 57).
+5. The token check uses `sum(update["tokens"])` for this worker only (reference `worker.py` line 77 in `_read_hits`).
+6. Every stop adds a stop reason from `budget.py` (reference `worker.py` lines 66 to 81).
+7. A page-cap note starts with "page cap:" so the test can find it.
 
 **Common mistakes:**
 1. Forgetting the edge from `check_worker` to `merge`: the merge never runs and verdicts are empty.
 2. Writing the trace with `indent`, which breaks the one-line-per-event format.
+3. Summing tokens across workers in a worker. The state is not shared live, so the sum is only this worker's.
+4. Skipping the note on a stop. The report then shows a stop reason with no explanation.
 
-**Verify:** `python -m pytest tests/test_run.py tests/test_budget_run.py tests/test_artifacts.py -q`. Expect 19 passes.
+**Verify:** `python -m pytest tests/test_run.py tests/test_budget_run.py tests/test_artifacts.py -q`. Expect 19 passes in total. `tests/test_budget_run.py` alone expects six passes.
 
 **Known reference issues:**
 1. `test_without_validation_the_look_alike_leaks_into_the_report` uses an `or`, so it passes if the look-alike reaches any claim. The scorecard test (P7) is the stricter check.
 2. The fixture's numbers (16 pages, 9,600 tokens) are counted by hand, not measured. If a reply key changes, the number changes.
+3. A slow search or fetch can overrun the clock by one call (DESIGN section 9, last row).
 
 **Recall questions after the stage:**
 1. What does the analyst get if the plan failed?
 2. Why does `run_research` return the result and not write files?
 3. Which file has the search queries?
+4. Which budget checks stop the run, and which only skip a round?
+5. What is the worst-case overrun for the token quota?
+6. Why does the token test use 6,000 tokens?
 
 <details><summary>Answer points (tutor only)</summary>
 1. A `failed` report with the plan error, and the four files. No searches.
 2. Tests need the result without touching the disk. The CLI writes the files.
 3. `trace.jsonl`, in the `search` events, and `report.json` shows the counts.
+4. A worker check stops that worker. A round check skips the next round. The run is `stopped_early` in both cases.
+5. One extraction, about 600 tokens in the fixture, because the quota is checked before each page.
+6. Ten workers times 600 is 6,000, so each worker gets exactly one extraction before the quota stops it.
 </details>
 
-**Done when:** the fixture run returns `complete`, the verdicts match the hand labels, and the four files are written.
-
-### Stage 6.4: Budgets in a run
-
-**Goal:** the wall clock, the search cap, the page cap, the token quota and the round limit stop the run and say so.
-
-**Files the learner creates or edits:** the wall-clock and token checks in `app/graph/worker.py`, `app/graph/route.py` (already written in 6.1), and `app/budget.py` (already written in 0.1).
-
-**Reference:**
-- `code/app/graph/worker.py` lines 14 (`SEARCH_RESULTS`), 15 (`ROUND_TWO_SUFFIX`), 18 (`query_for`), 22 (`_empty`), 36 (`make_worker_node`), 63 (`_read_hits`)
-- `code/app/graph/route.py` lines 22 to 32 (the cap checks)
-
-**Concepts to look up:** `expired` from `budget.py`, the injected clock in tests (`tests/fakes.py` `ScriptedClock`), `sum` of a list.
-
-**Concept questions before coding:**
-1. Why are the checks between steps and not a hard kill?
-2. Why does a stopped run return a report instead of raising?
-
-<details><summary>Answer key (tutor only)</summary>
-1. A hard kill can leave a half-written state and a paid call without its result. A check between steps stops cleanly.
-2. The analyst still gets the verdicts that were reached, with the reason they are unknown. An exception would hide them.
-</details>
-
-**Pseudocode:**
-1. Worker: if the clock has expired, return a note and a stop reason without searching.
-2. `_read_hits`: if the hits exceed the quota, add a page-cap note. For each hit: stop if the clock has expired; stop if the worker's tokens reach its quota; else read the page.
-3. Evaluate: if reopening would exceed the search cap, the token cap or the clock, skip the round with a note.
-
-**Learner writes:** the wall-clock and token checks in `worker.py`, and the cap checks in `route.py` if the learner has not written them yet.
-
-**Review checklist (tutor):**
-1. The token check uses `sum(update["tokens"])` for this worker only (reference `worker.py` line 77 in `_read_hits`).
-2. Every stop adds a stop reason from `budget.py` (reference `worker.py` lines 66 to 81).
-3. A page-cap note starts with "page cap:" so the test can find it.
-
-**Common mistakes:**
-1. Summing tokens across workers in a worker. The state is not shared live, so the sum is only this worker's.
-2. Skipping the note on a stop. The report then shows a stop reason with no explanation.
-
-**Verify:** `python -m pytest tests/test_budget_run.py -q`. Expect six passes.
-
-**Known reference issues:**
-1. A slow search or fetch can overrun the clock by one call (DESIGN section 9, last row).
-
-**Recall questions after the stage:**
-1. Which budget checks stop the run, and which only skip a round?
-2. What is the worst-case overrun for the token quota?
-3. Why does the token test use 6,000 tokens?
-
-<details><summary>Answer points (tutor only)</summary>
-1. A worker check stops that worker. A round check skips the next round. The run is `stopped_early` in both cases.
-2. One extraction, about 600 tokens in the fixture, because the quota is checked before each page.
-3. Ten workers times 600 is 6,000, so each worker gets exactly one extraction before the quota stops it.
-</details>
-
-**Done when:** `test_budget_run.py` passes in full.
+**Done when:** the fixture run returns `complete`, the verdicts match the hand labels, the four files are written, and `test_budget_run.py` passes in full.
 
 ### Phase 6 end
 
@@ -1244,7 +1213,7 @@ One line: the run is a graph with a second round for unknown checks, budgets sto
   2. Why does a stopped run return a report instead of raising?
   <details><summary>Answer hint</summary>The verdicts that were reached are still evidence. An exception would hide them and the analyst would get nothing.</details>
   3. Why is the second round bounded to unknown checks only?
-  <details><summary>Answer hint</summary>Verified and contradicted checks already have an answer. Re-searching them spends budget for no change in the verdict. The course's gap analysis works the same way.</details>
+  <details><summary>Answer hint</summary>Verified and contradicted checks already have an answer. Re-searching them spends budget for no change in the verdict.</details>
   4. Why does the report sort its lists?
   <details><summary>Answer hint</summary>Parallel workers finish in any order. Sorting makes two runs produce the same report, which is a testable property.</details>
 
@@ -1650,14 +1619,18 @@ One line: the search and fetch handlers are exposed as MCP tools, with one resou
 
 **Done when:** the server test passes with the SDK installed, and `check_tool_name("send_email")` raises in the test.
 
-<details><summary>Phase 9 end: Evidence Ledger and interview questions (tutor)</summary>
-Report *Ran & Passed* (the handler tests, when run), *Read statically* (the SDK wiring), and *Untested* (the stdio session and the SDK result shapes).
+### Phase 9 end
 
-1. Why is an MCP server a thin wrapper, and where do the security rules live? (Hint: in the handlers, so they are testable without a client.)
-2. A client sends a tool name the server does not offer. Where is it refused, and what does the server see? (Hint: refused in the client before anything is sent.)
-3. What does a quarantined page cost a client, and what does it gain? (Hint: no text, so no injected instruction reaches the caller's model.)
-4. An MCP client is itself an injection risk. What must you check before you connect a third-party server? (Hint: its tool descriptions are part of the model's context.)
-</details>
+- **Evidence Ledger prompt:** Report *Ran & Passed* (the handler tests, when run), *Read statically* (the SDK wiring), and *Untested* (the stdio session and the SDK result shapes).
+- **Four senior interview questions:**
+  1. Why is an MCP server a thin wrapper, and where do the security rules live?
+  <details><summary>Answer hint</summary>In the handlers, so they are testable without a client.</details>
+  2. A client sends a tool name the server does not offer. Where is it refused, and what does the server see?
+  <details><summary>Answer hint</summary>Refused in the client before anything is sent.</details>
+  3. What does a quarantined page cost a client, and what does it gain?
+  <details><summary>Answer hint</summary>No text, so no injected instruction reaches the caller's model.</details>
+  4. An MCP client is itself an injection risk. What must you check before you connect a third-party server?
+  <details><summary>Answer hint</summary>Its tool descriptions are part of the model's context.</details>
 
 ## Phase 10: Plan and validation hardening (27 Nov open-items pass)
 
@@ -1809,14 +1782,18 @@ One line: a structured reply gets one repair call, the planner has lens and prio
 
 **Done when:** the four new test files pass, and `test_run.py` still matches the fixture verdicts.
 
-<details><summary>Phase 10 end: Evidence Ledger and interview questions (tutor)</summary>
-Report *Ran & Passed* (the offline tests, when run), *Read statically* (the repair loop, the date rules and the containment rules), and *Untested* (the live model's event dates and the containment on real values).
+### Phase 10 end
 
-1. A model returns a valid reply that is wrong. Which of your checks catches it, and which does not? (Hint: quote grounding catches an invented quote; a real quote with a wrong value passes.)
-2. Why did the course's weighted score lose to tiers and noisy-OR for verdicts, and why keep the score at all? (Hint: auditability versus a number people trust.)
-3. A containment match merges two facts that should stay apart. Which values would you test first, and how? (Hint: series names, role words, currency amounts.)
-4. Your repair loop fixes 40% of bad replies. What does that cost you in tokens and in latency, and when would you stop repairing? (Hint: the budget, and the parallel workers.)
-</details>
+- **Evidence Ledger prompt:** Report *Ran & Passed* (the offline tests, when run), *Read statically* (the repair loop, the date rules and the containment rules), and *Untested* (the live model's event dates and the containment on real values).
+- **Four senior interview questions:**
+  1. A model returns a valid reply that is wrong. Which of your checks catches it, and which does not?
+  <details><summary>Answer hint</summary>Quote grounding catches an invented quote; a real quote with a wrong value passes.</details>
+  2. Why did the course's weighted score lose to tiers and noisy-OR for verdicts, and why keep the score at all?
+  <details><summary>Answer hint</summary>Auditability versus a number people trust.</details>
+  3. A containment match merges two facts that should stay apart. Which values would you test first, and how?
+  <details><summary>Answer hint</summary>Series names, role words, currency amounts.</details>
+  4. Your repair loop fixes 40% of bad replies. What does that cost you in tokens and in latency, and when would you stop repairing?
+  <details><summary>Answer hint</summary>The budget, and the parallel workers.</details>
 
 ## Phase 11: Fetch hardening, red team, gold cases and the USD cap (27 Nov open-items pass)
 
@@ -1968,14 +1945,18 @@ One line: the fetch tool pins each hop to the checked address, follows redirects
 
 **Done when:** the six budget tests, the eleven red-team tests and the seven gold tests pass, with the French case xfailed.
 
-<details><summary>Phase 11 end: Evidence Ledger and interview questions (tutor)</summary>
-Report *Ran & Passed* (the offline tests, when run), *Read statically* (the hand-written redirect loop, the pinning, the robots rules and the cap), and *Untested* (the TLS behaviour of `sni_hostname` against live sites, and every live number).
+### Phase 11 end
 
-1. Walk through the places a redirect can change the target, and say which check covers each. (Hint: first request, each hop, the robots request, DNS at connect time.)
-2. Why is robots.txt a politeness rule and not a security control? What would make it one? (Hint: the site's own rules; a crawler that ignores them is not stopped by code.)
-3. A red-team set has one known evasion. Why keep it in the suite, and what do you tell a reviewer? (Hint: visible gap, strict xfail, a decision in DESIGN section 12.)
-4. You are asked to cap the cost of every run in dollars. What do you need besides the cap? (Hint: a current price, a measured token count, and a decision on what happens when the cap is hit mid-run.)
-</details>
+- **Evidence Ledger prompt:** Report *Ran & Passed* (the offline tests, when run), *Read statically* (the hand-written redirect loop, the pinning, the robots rules and the cap), and *Untested* (the TLS behaviour of `sni_hostname` against live sites, and every live number).
+- **Four senior interview questions:**
+  1. Walk through the places a redirect can change the target, and say which check covers each.
+  <details><summary>Answer hint</summary>First request, each hop, the robots request, DNS at connect time.</details>
+  2. Why is robots.txt a politeness rule and not a security control? What would make it one?
+  <details><summary>Answer hint</summary>The site's own rules; a crawler that ignores them is not stopped by code.</details>
+  3. A red-team set has one known evasion. Why keep it in the suite, and what do you tell a reviewer?
+  <details><summary>Answer hint</summary>Visible gap, strict xfail, a decision in DESIGN section 12.</details>
+  4. You are asked to cap the cost of every run in dollars. What do you need besides the cap?
+  <details><summary>Answer hint</summary>A current price, a measured token count, and a decision on what happens when the cap is hit mid-run.</details>
 
 ## Phase 12: Build pass (28 Nov 2026, reference default; learner may change)
 
@@ -2164,29 +2145,38 @@ See `code/app/graph/review.py`. It holds `ReviewReply`, `parse_review`, `make_re
 
 **Done when:** the routing and review tests pass, and the fixture token count is 10,200.
 
-### Stage 12.3: Cross-run memory and per-host politeness
+### Stage 12.3: Memory, per-host politeness, gold set and CI
 
-**Goal:** A user's reliable sources from earlier runs are listed as leads, never as evidence. Every request to one host waits for the gap.
+**Goal:** A user's reliable sources from earlier runs are listed as leads, never as evidence. Every request to one host waits for the gap. Five gold cases exist, and the CI workflow runs the offline suite. The full suite passes with 247 tests and no xfail.
 
-**Files the learner creates or edits:** `code/app/memory.py` (`SourceMemory`, `remember`, `recall`, `leads_section`), `code/app/run.py` (`run_research` with `user_id` and `memory`), `code/app/tools/pacing.py` (`HostPacer`), `code/app/tools/fetch.py` (the pacer in `_get`).
+**Files the learner creates or edits:** `code/app/memory.py` (`SourceMemory`, `remember`, `recall`, `leads_section`), `code/app/run.py` (`run_research` with `user_id` and `memory`), `code/app/tools/pacing.py` (`HostPacer`), `code/app/tools/fetch.py` (the pacer in `_get`), `code/tests/fixtures/gold_cases_extra.json` (two new cases), `code/tests/test_gold_extra.py`, `code/.github/workflows/ci.yml`, `code/tests/test_ci_workflow.py`, `code/README.md`.
 
 **Reference:**
 - `code/app/memory.py` line 13 (`RELIABLE_MIN`), line 42 (`remember`, the score floor), line 54 (`recall`, the user filter), line 67 (`leads_section`)
 - `code/app/run.py` line 48 (recall before the run), line 63 (remember after a complete run)
 - `code/app/tools/pacing.py` line 25 (`wait_turn` reserves a start time)
 - `code/app/tools/fetch.py` lines 91 to 92 (every request is paced)
+- `code/tests/fixtures/gold_cases_extra.json` (cases `licence_today` and `uptime_unresolved` at the end of `cases`)
+- `code/tests/test_gold_extra.py` (`test_the_gold_set_has_at_least_five_cases`)
+- `code/.github/workflows/ci.yml` (the install and pytest steps)
 
-**Concepts to look up:** SQLite `ON CONFLICT ... DO UPDATE` (upsert), `contextlib.closing`, parameterised queries, `max(now, next_slot)` scheduling, why `user_id` comes from the caller.
+**Concepts to look up:** SQLite `ON CONFLICT ... DO UPDATE` (upsert), `contextlib.closing`, parameterised queries, `max(now, next_slot)` scheduling, why `user_id` comes from the caller, gold labels written before the run, `working-directory` in GitHub Actions, why the workflow is in `code/` and not at the repository root.
 
 **Concept questions before coding:**
 1. Why is a remembered source a lead and not evidence? What would go wrong with option (b) in ADR-012?
 2. Why does `recall` filter on `user_id` in the query, not in Python after reading the rows?
 3. Why does `HostPacer` reserve the start time when it is asked, instead of sleeping and then checking?
+4. Why are the gold labels written before any run, and what does the offline test check about them?
+5. Why does GitHub not run `code/.github/workflows/ci.yml` yet?
+6. Why does the CI file check for no API key names?
 
 <details><summary>Answer key (tutor only)</summary>
 1. A stored page is old. A look-alike remembered once would keep affecting verdicts. The report lists leads, and a run must fetch and read them again (ADR-012).
 2. A filter in Python would load every user's rows first, and a bug in the filter would leak them. The query is the single place that scopes by user.
 3. Parallel workers ask at the same moment. Reserving the slot synchronously means each one queues behind the last, without a lock (`code/app/tools/pacing.py` line 25).
+4. So the labels cannot be fitted to the output. The offline test only checks shape and corpus links. Scoring waits for the live run.
+5. GitHub reads workflows only from the repository root. The file must be moved or linked before it runs.
+6. The suite must need no keys. The test in `test_ci_workflow.py` fails if a key name appears, which keeps CI offline.
 </details>
 
 **Pseudocode:**
@@ -2195,6 +2185,10 @@ See `code/app/graph/review.py`. It holds `ReviewReply`, `parse_review`, `make_re
 3. `run_research`: recall before the graph; after a complete run, remember the `used` sources with their check keys; append the leads section to the report.
 4. `wait_turn`: take the host, the current time and the host's next free slot; reserve the next slot; sleep for the wait if there is one.
 5. `_get`: wait for the host, then send the request. Retries go through `_get`, so they are paced too.
+6. Add a case for the licence verdict and one for the uptime verdict, each with the fields the scorer reads and pages from the corpus.
+7. Test that the gold set has five cases in all (the main file plus the extras).
+8. Write the workflow: check out, set up Python, install the requirements, run pytest in `code/`.
+9. Run the full suite and record the count in the README.
 
 <details><summary>View code: memory.py lines 42 to 52</summary>
 
@@ -2213,75 +2207,6 @@ See `code/app/graph/review.py`. It holds `ReviewReply`, `parse_review`, `make_re
 ```
 </details>
 
-<details><summary>Full reference code: memory.py and pacing.py (try it yourself first, then compare)</summary>
-
-See `code/app/memory.py` (about 80 lines) and `code/app/tools/pacing.py` (about 35 lines).
-</details>
-
-**Learner writes:**
-- `SourceMemory` with its schema, `remember` and `recall`, in `memory.py`.
-- `HostPacer.wait_turn` in `pacing.py`, and the pacer call in `fetch.py`.
-- The `run_research` changes in `run.py`.
-
-**Review checklist (tutor):**
-- `user_id` is validated before every read and write, and it is never a model output.
-- The store has no page text (`test_the_store_holds_no_page_text`).
-- Every request, including robots and retries, goes through `_get`.
-
-**Common mistakes:**
-1. Filtering on the user in Python after the query.
-2. Remembering sources from a run that was stopped early.
-3. Sleeping and then checking the host, so parallel workers all hit it at once.
-
-**Verify:** `python -m pytest -q tests/test_memory.py tests/test_pacing.py tests/test_fetch_retry.py`. Expected: all pass.
-
-**Known reference issues:**
-1. The memory is one SQLite file. Sharing it between users is only safe because of the filter; real access control is not built (ADR-012).
-2. The per-host gap is not measured live (DESIGN section 12, item 9; P8).
-
-**Recall questions after the stage:**
-1. Which sources does a run remember, and when?
-2. What must a remembered source do before a verdict can use it?
-3. Which requests does the per-host gap cover?
-
-<details><summary>Answer points (tutor only)</summary>
-1. Used sources from a complete run, with a score of at least 0.6, for 365 days.
-2. Be fetched and read again in the run, and pass the same identity and quote checks as any other page.
-3. Every request to that host: robots.txt, pages and retries.
-</details>
-
-**Done when:** the memory and pacing tests pass, and the leads never change a verdict.
-
-### Stage 12.4: Gold set, CI workflow and the build-pass check
-
-**Goal:** Five gold cases, the CI workflow that runs the offline suite, and the full suite run.
-
-**Files the learner creates or edits:** `code/tests/fixtures/gold_cases_extra.json` (two new cases), `code/tests/test_gold_extra.py`, `code/.github/workflows/ci.yml`, `code/tests/test_ci_workflow.py`, `code/README.md`.
-
-**Reference:**
-- `code/tests/fixtures/gold_cases_extra.json` (cases `licence_today` and `uptime_unresolved` at the end of `cases`)
-- `code/tests/test_gold_extra.py` (`test_the_gold_set_has_at_least_five_cases`)
-- `code/.github/workflows/ci.yml` (the install and pytest steps)
-
-**Concepts to look up:** gold labels written before the run, `working-directory` in GitHub Actions, why the workflow is in `code/` and not at the repository root.
-
-**Concept questions before coding:**
-1. Why are the labels written before any run, and what does the offline test check about them?
-2. Why does GitHub not run `code/.github/workflows/ci.yml` yet?
-3. Why does the CI file check for no API key names?
-
-<details><summary>Answer key (tutor only)</summary>
-1. So the labels cannot be fitted to the output. The offline test only checks shape and corpus links. Scoring waits for the live run.
-2. GitHub reads workflows only from the repository root. The file must be moved or linked before it runs.
-3. The suite must need no keys. The test in `test_ci_workflow.py` fails if a key name appears, which keeps CI offline.
-</details>
-
-**Pseudocode:**
-1. Add a case for the licence verdict and one for the uptime verdict, each with the fields the scorer reads and pages from the corpus.
-2. Test that the gold set has five cases in all (the main file plus the extras).
-3. Write the workflow: check out, set up Python, install the requirements, run pytest in `code/`.
-4. Run the full suite and record the count in the README.
-
 <details><summary>View code: gold_cases_extra.json, the last case</summary>
 
 ```json
@@ -2296,48 +2221,73 @@ See `code/app/memory.py` (about 80 lines) and `code/app/tools/pacing.py` (about 
 ```
 </details>
 
+<details><summary>Full reference code: memory.py and pacing.py (try it yourself first, then compare)</summary>
+
+See `code/app/memory.py` (about 80 lines) and `code/app/tools/pacing.py` (about 35 lines).
+</details>
+
 <details><summary>Full reference code: ci.yml (try it yourself first, then compare)</summary>
 
 See `code/.github/workflows/ci.yml`, about 20 lines.
 </details>
 
 **Learner writes:**
-- The two gold cases, with the fields from the existing cases.
-- The count test.
-- The workflow file.
+1. `SourceMemory` with its schema, `remember` and `recall`, in `memory.py`.
+2. `HostPacer.wait_turn` in `pacing.py`, and the pacer call in `fetch.py`.
+3. The `run_research` changes in `run.py`.
+4. The two gold cases, with the fields from the existing cases, and the count test.
+5. The workflow file.
 
 **Review checklist (tutor):**
-- Every page a case names is in the corpus, and no forbidden string appears in an allowed URL.
-- The workflow runs the suite inside `code/`, and it installs from `requirements.txt`.
+1. `user_id` is validated before every read and write, and it is never a model output.
+2. The store has no page text (`test_the_store_holds_no_page_text`).
+3. Every request, including robots and retries, goes through `_get`.
+4. Every page a gold case names is in the corpus, and no forbidden string appears in an allowed URL.
+5. The workflow runs the suite inside `code/`, and it installs from `requirements.txt`.
 
 **Common mistakes:**
-1. Giving an unknown verdict a current value.
-2. Putting the workflow in `code/` and assuming GitHub will run it.
+1. Filtering on the user in Python after the query.
+2. Remembering sources from a run that was stopped early.
+3. Sleeping and then checking the host, so parallel workers all hit it at once.
+4. Giving an unknown verdict a current value.
+5. Putting the workflow in `code/` and assuming GitHub will run it.
 
-**Verify:** `python -m pytest -q` in `code/`. Expected: 247 passed (with no xfail), and the workflow test passes.
+**Verify:** `python -m pytest -q` in `code/`. Expected: 247 passed (with no xfail), and the memory, pacing, fetch-retry and workflow tests pass within that run.
 
 **Known reference issues:**
-1. The gold set is five cases; the course asks for 10 to 20 (DESIGN section 12, item 12).
-2. The workflow does not run until it is at the repository root (DESIGN section 12, item 12).
+1. The memory is one SQLite file. Sharing it between users is only safe because of the filter; real access control is not built (ADR-012).
+2. The per-host gap is not measured live (DESIGN section 12, item 9; P8).
+3. The gold set is five cases; the course asks for 10 to 20 (DESIGN section 12, item 12).
+4. The workflow does not run until it is at the repository root (DESIGN section 12, item 12).
 
 **Recall questions after the stage:**
-1. What does the gold-set test prove, and what does it not prove?
-2. Why does the CI run without keys?
-3. What must change before the workflow runs on GitHub?
+1. Which sources does a run remember, and when?
+2. What must a remembered source do before a verdict can use it?
+3. Which requests does the per-host gap cover?
+4. What does the gold-set test prove, and what does it not prove?
+5. Why does the CI run without keys?
+6. What must change before the workflow runs on GitHub?
 
 <details><summary>Answer points (tutor only)</summary>
-1. Shape and corpus links only. Scoring is the live run.
-2. The suite uses fakes, and the test fails if key names appear in the workflow.
-3. Moving or linking the file to the repository root.
+1. Used sources from a complete run, with a score of at least 0.6, for 365 days.
+2. Be fetched and read again in the run, and pass the same identity and quote checks as any other page.
+3. Every request to that host: robots.txt, pages and retries.
+4. Shape and corpus links only. Scoring is the live run.
+5. The suite uses fakes, and the test fails if key names appear in the workflow.
+6. Moving or linking the file to the repository root.
 </details>
 
-**Done when:** the full suite passes with 247 tests and no xfail, and the workflow test passes.
+**Done when:** the full suite passes with 247 tests and no xfail, the memory and pacing tests pass, the workflow test passes, and the leads never change a verdict.
 
-<details><summary>Phase 12 end: Evidence Ledger and interview questions (tutor)</summary>
-Report *Ran & Passed* (the offline suite, 247 passed, as the learner runs it), *Read statically* (the workflow file and the reviewer's fail-open path), and *Untested* (live small-model quality, the live per-host gap, the TLS check, and every live number).
+### Phase 12 end
 
-1. What does a plan reviewer protect against that the structural rules in `plan.py` do not? (Hint: a plan with every value in the brief but about the wrong thing.)
-2. Why is cross-run memory a lead and not a source of truth? (Hint: staleness, a look-alike remembered once, ADR-012.)
-3. What would you measure before you trust the small model for extraction? (Hint: quote grounding and claim precision against the strong model, on the gold set.)
-4. What makes the per-host gap a politeness control and not a security control? (Hint: the site's rate limit and robots.txt, and a crawler that ignores the gap is not stopped by code.)
-</details>
+- **Evidence Ledger prompt:** Report *Ran & Passed* (the offline suite, 247 passed, as the learner runs it), *Read statically* (the workflow file and the reviewer's fail-open path), and *Untested* (live small-model quality, the live per-host gap, the TLS check, and every live number).
+- **Four senior interview questions:**
+  1. What does a plan reviewer protect against that the structural rules in `plan.py` do not?
+  <details><summary>Answer hint</summary>A plan with every value in the brief but about the wrong thing.</details>
+  2. Why is cross-run memory a lead and not a source of truth?
+  <details><summary>Answer hint</summary>Staleness, a look-alike remembered once, ADR-012.</details>
+  3. What would you measure before you trust the small model for extraction?
+  <details><summary>Answer hint</summary>Quote grounding and claim precision against the strong model, on the gold set.</details>
+  4. What makes the per-host gap a politeness control and not a security control?
+  <details><summary>Answer hint</summary>The site's rate limit and robots.txt, and a crawler that ignores the gap is not stopped by code.</details>

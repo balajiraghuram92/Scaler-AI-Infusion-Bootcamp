@@ -10,7 +10,7 @@ from collections.abc import Callable
 from datetime import date
 from typing import Any
 
-from app.site.facts import extract_facts
+from app.site.facts import DEFAULT_MAX_AGE_DAYS, extract_facts
 from app.site.guardrails import enforce_evidence
 from app.site.rules import evaluate
 from app.site.types import Assessment, Outcome, RequirementResult, SiteRequirement, SiteVendor, Tier, Page
@@ -50,14 +50,17 @@ def assess(
     internal: list[dict[str, Any]],
     as_of: date,
     classifier: Callable[[str], bool] | None = None,
+    max_age_days: int = DEFAULT_MAX_AGE_DAYS,
 ) -> Assessment:
-    facts, drops = extract_facts(vendor, pages, groups=groups, internal=internal, classifier=classifier)
+    facts, drops = extract_facts(vendor, pages, groups=groups, internal=internal, as_of=as_of,
+                                 classifier=classifier, max_age_days=max_age_days)
     raw = [evaluate(r, facts, as_of, tier) if tier in r.tiers else _not_applicable(r) for r in requirements]
     results, downgraded = enforce_evidence(raw)
     trace = [{"step": "drop", "source": d.source_id, "catch": d.catch, "reason": d.reason} for d in drops]
     trace += [{"step": "output", "source": c, "catch": "output guardrail", "reason": "no cited evidence"}
               for c in downgraded]
-    trace += [{"step": "fact", "source": f.source_id, "catch": "-", "reason": f"{f.field} ({f.evidence})"}
+    trace += [{"step": "fact", "source": f.source_id, "catch": "-",
+               "reason": f"{f.field} ({f.evidence}){', stale' if f.stale else ''}"}
               for f in facts.values()]
     return Assessment(
         case_id=case_id, requester_id=requester_id, vendor_id=vendor.vendor_id, tier=tier, as_of=as_of,

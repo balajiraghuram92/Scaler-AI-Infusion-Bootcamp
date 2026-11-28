@@ -316,7 +316,7 @@ Verdict rule: any lens in error gives "incomplete", and no rating is issued. Oth
 | Double run or restart | No state is written; a rerun gives the same numbers | P12: two CLI runs compared |
 | Analysts not running together | `--trace` prints the finish order | `test_cli::test_trace_shows_all_five_lenses_before_the_pm` |
 | Cross-user access | Not applicable in v1 (no users) | Re-open when an API is added |
-| Provider timeout on a live call | Not covered offline. Later phase adds a per-call timeout and a retry cap | Open (§12) |
+| Provider call hangs (no timeout) | `LLM_TIMEOUT_S` (default 60 s) is passed to `ChatAnthropic(timeout=)` and checked before the client is built. A timed-out call is one failed attempt: the analyst retries once, then shows an error report. The SDK's own `max_retries=2` also retries timeouts, so one call can take up to about three timeouts plus the backoff. Live timeout not run | `test_llm_timeout::test_get_llm_passes_the_timeout_to_the_client`; live run Untested |
 
 ## 10. Evaluation plan
 
@@ -363,7 +363,7 @@ Latency: prepare and maths take under 50 ms. The five lenses run in parallel, so
 4. **Retries, backoff and a USD cap (27 Nov; closed 28 Nov, reference defaults).** Each lens gets one retry (`analysts.MAX_ATTEMPTS = 2`), covering a provider error, a bad JSON reply and a number the metrics do not hold.
    - Decided 28 Nov: reference default; learner may change. Exponential backoff: 1 s before the retry, doubling per retry (`app/retry.py` `BACKOFF_BASE_SECONDS = 1.0`). The sleep is injectable, and the test suite sets the base to zero. Test: `tests/test_analyst_retry.py`.
    - Decided 28 Nov: reference default; learner may change. USD cap of 0.05 per run (`app/budget.py` `DEFAULT_CAP_USD`), priced at the small tier in `app/costs.py`, from the token counts each reply reports. The cap is checked before each call, so one call can overshoot by its own cost. A call refused by the cap becomes an error report. Test: `tests/test_budget.py`.
-   - Still open: a per-call timeout. The learner picks that value.
+   - Decided 29 Nov: reference default; learner may change. Per-call timeout `LLM_TIMEOUT_S` in seconds, default 60, in `app/core/llminfo.py` (`llm_timeout_seconds`, passed as `timeout=` to `ChatAnthropic`). Unset or blank means 60. A value that is not a finite positive number raises `ValueError` before any client is built. The SDK's default `max_retries=2` is kept, so the worst case per call is about three timeouts plus the analyst retry. Tests: `tests/test_llm_timeout.py` (offline). No tool timeout: v1 makes no search or HTTP call (the payload is read from the file), so `TOOL_TIMEOUT_S` is not added; add it with the live fetch (row 18).
 5. **Verdict rule.** Should "incomplete" still show a partial verdict? Today the rating is withheld.
 6. **PM inputs.** Should the portfolio manager also see the raw metrics, or only the reports and labels?
 7. **Hosting.** Stay a CLI, or add a FastAPI router like Trip Buddy's? An API brings the `user_id` rules into scope.

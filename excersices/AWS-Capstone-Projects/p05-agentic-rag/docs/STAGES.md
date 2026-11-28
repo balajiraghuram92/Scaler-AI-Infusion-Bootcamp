@@ -3,7 +3,7 @@
 How to use: one stage per tutoring turn group. Do the stages in order. Never skip "Learner writes" or "Review checklist".
 Learner folder: `excersices/Capstone-Practice/p05-agentic-rag/`. Reference: `excersices/AWS-Capstone-Projects/p05-agentic-rag/code/`.
 In this file, "Files" paths are relative to the learner folder. "Reference" paths are relative to the reference `code/` folder, with line ranges read from the real files.
-Status (27 Nov 2026 fix pass): phases 1 to 7 and phase 10 have reference code (never run). Phase 8 stage 8.2 (plain baseline) has code. Stages 8.1 and 8.3 and phase 9 have no code yet, so their Reference lines say "none" and the learner builds from the spec.
+Status (27 Nov 2026 fix pass): phases 1 to 7 and phase 10 have reference code (never run). Phase 8 stage 8.2 (plain baseline) has code. Stages 8.1 and 8.3 have no code yet, and stages 9.2 and 9.3 have none either. Stage 9.1 (run deadline) has reference code from 27 Nov. Where a stage has no code, its Reference line says "none" and the learner builds from the spec.
 
 ## Module warm-up (once, before Phase 1)
 
@@ -50,9 +50,9 @@ Delivers the package, `Settings`, the provider switch and the fast model helper.
    1. Create the empty package `__init__.py` files with one docstring line each.
    2. Write three helpers (int, float, string). Each reads an env var, strips it, returns the default when empty, and converts otherwise.
    3. Write `DEFAULT_TOPIC`, a one-line description of the handbook.
-   4. Write a frozen dataclass with ten fields and defaults: `max_rounds` 3, `top_k` 3, `min_relevant` 1, `min_coverage` 0.6, `web_max_results` 3, `max_rpm` 60, `pdf_topic` (`DEFAULT_TOPIC`), `answers_log` "answers_log.md", `doc_path` (the fixture), `doc_url` "".
-   5. In `__post_init__`, reject `max_rounds` outside 1 to 5, counts below 1, `min_coverage` outside (0, 1], `max_rpm` below 1, and an empty `pdf_topic`. Each message names the env variable.
-   6. Write `from_env` as a classmethod. Read nine env values through the helpers. Read `ANSWERS_LOG` with `os.environ.get(..., "answers_log.md").strip()`.
+   4. Write a frozen dataclass with ten fields and defaults: `max_rounds` 3, `top_k` 3, `min_relevant` 1, `min_coverage` 0.6, `web_max_results` 3, `max_rpm` 60, `pdf_topic` (`DEFAULT_TOPIC`), `answers_log` "answers_log.md", `doc_path` (the fixture), `doc_url` "". The 27 Nov reference also has an eleventh field, `run_deadline_s` (env `RUN_DEADLINE_S`, field at `code/app/core/config.py:37`); read its default there, because the eight tests include its case.
+   5. In `__post_init__`, reject `max_rounds` outside 1 to 5, counts below 1, `min_coverage` outside (0, 1], `max_rpm` below 1, an empty `pdf_topic`, and `run_deadline_s` outside its range (`code/app/core/config.py:52-53`). Each message names the env variable.
+   6. Write `from_env` as a classmethod. Read the nine env values listed above, and `RUN_DEADLINE_S` (`code/app/core/config.py:65`), through the helpers. Read `ANSWERS_LOG` with `os.environ.get`, default `answers_log.md`, then strip it, so an empty value stays empty.
    7. Write `pytest.ini` with `pythonpath = .` and `testpaths = tests`.
    8. Copy the fixture handbook into `tests/fixtures/`.
 
@@ -67,17 +67,20 @@ Delivers the package, `Settings`, the provider switch and the fast model helper.
    - `Settings` is `frozen=True`.
    - `max_rounds` accepts 1 and 5, and rejects 0 and 6.
    - Every `ValueError` message names an env variable and prints no value.
-   - `from_env` reads `AGENT_MAX_ROUNDS`, `AGENT_TOP_K`, `AGENT_MIN_COVERAGE`, `WEB_MAX_RESULTS`, `MAX_RPM`, `PDF_TOPIC`, `ANSWERS_LOG`, `DOC_PATH`, `DOC_URL`.
+   - `from_env` reads `AGENT_MAX_ROUNDS`, `AGENT_TOP_K`, `AGENT_MIN_COVERAGE`, `WEB_MAX_RESULTS`, `MAX_RPM`, `PDF_TOPIC`, `ANSWERS_LOG`, `DOC_PATH`, `DOC_URL` and `RUN_DEADLINE_S`.
    - `pytest.ini` sets `pythonpath = .`, so `from app...` works from the learner folder.
 
 9. **Common mistakes:**
    - Calling `int(os.getenv(...))`. Spot it: `None` or `""` crashes at import. Fix: the `_int_env` helper.
    - An off-by-one range, such as `1 <= max_rounds < 5`. Spot it: `max_rounds=5` raises. The spec says 1 to 5 inclusive.
    - Reading `ANSWERS_LOG` with `_str_env`. Spot it: `test_empty_answers_log_turns_logging_off` fails. Fix: `os.environ.get`.
+   - Adding the `run_deadline_s` field without its range check. Spot it: the `RUN_DEADLINE_S` bad-limit case does not raise. Fix: the check in `__post_init__`.
 
 10. **Verify:** from the learner folder, run `pytest tests/test_config.py -q`. Expect 8 passed. Then `python -c "from app.core.config import Settings; print(Settings.from_env())"` and check the defaults print as 3, 3, 0.6, 3, 60.
 
 11. **Known reference issues:** `min_relevant` is not read from the environment (`code/app/core/config.py:33`). This is intentional as far as the code shows, but it is not documented. The site's `TOP_K` default is 4; ours is 3, so set `AGENT_TOP_K=4` to match the site.
+
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
 
 <details><summary>Recall questions (answer before reading the points)</summary>
 
@@ -87,7 +90,7 @@ Delivers the package, `Settings`, the provider switch and the fast model helper.
 
 </details>
 
-12. **Done when:** `pytest tests/test_config.py -q` passes all eight tests, and `Settings.from_env()` prints the expected defaults.
+13. **Done when:** `pytest tests/test_config.py -q` passes all eight tests, and `Settings.from_env()` prints the expected defaults.
 
 ### Stage 1.2: Model helpers
 
@@ -140,6 +143,8 @@ Delivers the package, `Settings`, the provider switch and the fast model helper.
     - From `code/README.md` "Verify on first install": `ChatOllama(client_kwargs=...)` (`code/app/core/llminfo.py:63`) and `ChatAnthropic(timeout=...)` (`:76-82`) are written from memory. If the installed package rejects one, the constructor fails in `test_llminfo.py`. Check the installed signature, then update ADR-002.
     - `get_llm` default `max_tokens=400` (`code/app/core/llminfo.py:31`) is a risk in Phase 6. See Stage 6.2. `get_fast_llm` defaults to 200 (`:36`). The CLI passes 400 and 200 (`code/app/cli.py:59` and the `Deps` call below it).
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. What happens for `LLM_PROVIDER=OLLAMA` (upper case)? Points: `.lower()` at `code/app/core/llminfo.py:45` makes it work.
@@ -148,7 +153,7 @@ Delivers the package, `Settings`, the provider switch and the fast model helper.
 
 </details>
 
-12. **Done when:** `pytest tests/test_llminfo.py -q` passes all nine tests, and the learner can say why `get_llm` has no fallback.
+13. **Done when:** `pytest tests/test_llminfo.py -q` passes all nine tests, and the learner can say why `get_llm` has no fallback.
 
 ### Phase 1 end
 
@@ -220,6 +225,8 @@ Delivers the reader interface, the chunker, the `Passage` type, the store interf
     - Code README "Known gaps": PDFs with single line breaks become one large passage per page, which dilutes coverage. The PDF path is untested (`code/README.md` "Not tested"). Scanned PDFs raise "no text found".
     - `code/app/ingest/chunker.py:42` joins a paragraph's words with one space. A paragraph that is one long block is cut into pieces by `split_long` (Stage 2.3).
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. What id does the fourth paragraph of page 3 get? Points: `p3-c4`.
@@ -228,7 +235,7 @@ Delivers the reader interface, the chunker, the `Passage` type, the store interf
 
 </details>
 
-12. **Done when:** the four `test_ingest.py` tests in the verify command pass, and the learner can list the 11 ids in order without looking.
+13. **Done when:** the four `test_ingest.py` tests in the verify command pass, and the learner can list the 11 ids in order without looking.
 
 ### Stage 2.2: Term coverage and the in-memory store
 
@@ -279,6 +286,8 @@ Delivers the reader interface, the chunker, the `Passage` type, the store interf
     - Word forms are a suffix stripper, not a stemmer. Irregular forms and synonyms miss: "charged" vs "charge", "cancel" vs "cancellation" (`code/app/core/text.py:3-5`, `code/README.md` "Known gaps").
     - Closed 27 Nov: a plural "es" was only half stripped ("passes" became "passe"). `_stem` now strips "es" after s, x, ch or sh (`code/app/core/text.py:22`, `:25-37`), so "passes" matches "pass" and "bases" still becomes "base". "addresses" becomes "address". Tests: `code/tests/test_text.py` (the "-es" cases). The learner should still decide whether to accept the remaining misses and record them in the eval.
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. Why does "need" stay "need"? Points: it ends in `ed`, but the stem would be 2 letters, below `MIN_STEM` 3.
@@ -287,7 +296,7 @@ Delivers the reader interface, the chunker, the `Passage` type, the store interf
 
 </details>
 
-12. **Done when:** `pytest tests/test_text.py tests/test_ingest.py -q` passes, and the learner has written a test for "passes" vs "pass" and knows the result (the reference test is in `code/tests/test_text.py`).
+13. **Done when:** `pytest tests/test_text.py tests/test_ingest.py -q` passes, and the learner has written a test for "passes" vs "pass" and knows the result (the reference test is in `code/tests/test_text.py`).
 
 ### Stage 2.3: Long paragraphs and the document download
 
@@ -335,6 +344,8 @@ Delivers the reader interface, the chunker, the `Passage` type, the store interf
 
 11. **Known reference issues:** the download path is not run offline. The live check is the PDF on the first install (`code/README.md` "Verify on first install"). `pypdf` can join words with single line breaks, so the split only helps long paragraphs.
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. How many characters does the piece after a full piece share with it? Points: `OVERLAP_CHARS` (150), because `start` moves back by exactly the overlap.
@@ -343,7 +354,7 @@ Delivers the reader interface, the chunker, the `Passage` type, the store interf
 
 </details>
 
-12. **Done when:** the three test files in the verify command pass, and the learner can explain why cuts land on spaces.
+13. **Done when:** the three test files in the verify command pass, and the learner can explain why cuts land on spaces.
 
 ### Phase 2 end
 
@@ -409,6 +420,8 @@ Delivers the schemas, the fail-closed parsers, `ask()`, the shared state and dep
 11. **Known reference issues:**
     - `Claim.text` has `max_length=400` (`code/app/graph/schemas.py:19`). One long claim makes the whole draft fail validation. `generate` then sets `draft = None`, so the citation check says "draft could not be read". The message is misleading, and no test covers it. Phase 8 should count these.
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. What does `parse_model` return for `'{"verdict": "maybe"}'`? Points: `ValueError`, with "does not match YesNoGrade".
@@ -417,7 +430,7 @@ Delivers the schemas, the fail-closed parsers, `ask()`, the shared state and dep
 
 </details>
 
-12. **Done when:** `pytest tests/test_parsing.py -q` passes, and the learner can say what each caller does on failure.
+13. **Done when:** `pytest tests/test_parsing.py -q` passes, and the learner can say what each caller does on failure.
 
 ### Stage 3.2: State, deps, prompts and the document grader
 
@@ -470,6 +483,8 @@ Delivers the schemas, the fail-closed parsers, `ask()`, the shared state and dep
 
 11. **Known reference issues:** none for this stage. The `ROLE_*` constants for later phases (generator, grounding, answer grader, direct) are defined here (`code/app/graph/prompts.py:18-23`). `ROLE_PLAIN` comes in Stage 8.2. The grader test passes `web=None`, because grading never searches the web.
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. What happens to a passage whose grader reply is `"maybe"`? Points: `parse_grade` returns `no`, so the passage is dropped.
@@ -478,7 +493,7 @@ Delivers the schemas, the fail-closed parsers, `ask()`, the shared state and dep
 
 </details>
 
-12. **Done when:** `pytest tests/test_graders.py -q` passes all six tests, and the learner can explain why the tag is in the system message.
+13. **Done when:** `pytest tests/test_graders.py -q` passes all six tests, and the learner can explain why the tag is in the system message.
 
 ### Stage 3.3: The rate gate and the 429 retry in `ask()`
 
@@ -525,9 +540,11 @@ Delivers the schemas, the fail-closed parsers, `ask()`, the shared state and dep
    - Retrying every exception. Spot it: `test_other_errors_are_not_retried` fails. Fix: the `is_rate_limit` check.
    - Using `time.time` instead of `time.monotonic`. Spot it: a clock change can break spacing. Fix: monotonic.
 
-10. **Verify:** `pytest tests/test_ratelimit.py tests/test_ask.py tests/test_graders.py -q`. Expect 3 + 5 + 6 = 14 passed. Then `pytest tests/test_rate_limit_and_deadline.py -q`. Expect 14 passed.
+10. **Verify:** `pytest tests/test_ratelimit.py tests/test_ask.py tests/test_graders.py -q`. Expect 3 + 5 + 6 = 14 passed. Then `pytest tests/test_rate_limit_and_deadline.py -q`. Its rate-limit and retry cases should pass now. Its deadline cases need the deadline code from Stage 9.1, so they fail until then. Expect the full 14 passed only after Stage 9.1.
 
 11. **Known reference issues:** the 429 retry assumes `anthropic.RateLimitError` carries `status_code == 429` (`code/README.md` "Verify on first install"). Check it on the installed SDK. The site's CrewAI retry count is not documented, so the count of three tries is a choice (ADR-004 does not cover it; DESIGN section 4 does).
+
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
 
 <details><summary>Recall questions (answer before reading the points)</summary>
 
@@ -537,7 +554,7 @@ Delivers the schemas, the fail-closed parsers, `ask()`, the shared state and dep
 
 </details>
 
-12. **Done when:** the 14 tests in the verify command pass, and the learner can explain the backoff numbers.
+13. **Done when:** the 14 tests in the verify command pass, and the learner can explain the backoff numbers.
 
 ### Phase 3 end
 
@@ -601,6 +618,8 @@ Delivers the router node, the direct-answer node, and the first graph edges. Don
 
 11. **Known reference issues:** none. The router rule sentence is the site's first fix, so keep it when you edit the rules.
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. Which function turns the router reply into a route, and what does it default to? Points: `parse_route`, `pdf`.
@@ -609,7 +628,7 @@ Delivers the router node, the direct-answer node, and the first graph edges. Don
 
 </details>
 
-12. **Done when:** the `router_rules` test passes, and both nodes return the trace names the reference uses (`route_question`, `direct_answer`).
+13. **Done when:** the `router_rules` test passes, and both nodes return the trace names the reference uses (`route_question`, `direct_answer`).
 
 ### Stage 4.2: The graph start, the runner and the direct route
 
@@ -660,6 +679,8 @@ Delivers the router node, the direct-answer node, and the first graph edges. Don
     - `from langgraph.graph.state import CompiledStateGraph` (`code/app/graph/build.py:4`, `code/app/graph/runner.py:6`) is written from memory. Check the import on first install (`code/README.md` "Verify on first install").
     - `code/tests/test_routing.py:92-105` needs the full handbook path. Only the direct and validation tests run at this stage.
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. What happens if `after_route` returns a value that is not in the mapping? Points: an error at run time; every value must be a registered node.
@@ -668,7 +689,7 @@ Delivers the router node, the direct-answer node, and the first graph edges. Don
 
 </details>
 
-12. **Done when:** the three named tests pass, and the direct route trace is exactly `route_question` then `direct_answer`.
+13. **Done when:** the three named tests pass, and the direct route trace is exactly `route_question` then `direct_answer`.
 
 ### Phase 4 end
 
@@ -735,6 +756,8 @@ Delivers the `WebSearch` interface, the Tavily adapter, the `web_search` node, t
     - Tavily reply shape: the code accepts a list and a dict with `results`. Confirm which one `langchain-tavily` returns on the first live search (`code/README.md` "Verify on first install").
     - `from langchain_tavily import TavilySearch` and `invoke({"query": ...})` (`code/app/tools/tavily_search.py:33`, `:45`) are from memory. Open-items table, row P5.
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. Why does a row with an empty `url` disappear without an error? Points: `parse_tavily_rows` filters it out, because a result without a link cannot be cited.
@@ -743,7 +766,7 @@ Delivers the `WebSearch` interface, the Tavily adapter, the `web_search` node, t
 
 </details>
 
-12. **Done when:** `pytest tests/test_tavily_parse.py -q` passes all seven tests.
+13. **Done when:** `pytest tests/test_tavily_parse.py -q` passes all seven tests.
 
 ### Stage 5.2: The retrieve node, the web_search node and the fallback edges
 
@@ -794,6 +817,8 @@ Delivers the `WebSearch` interface, the Tavily adapter, the `web_search` node, t
     - `code/tests/test_loop.py:70-81` expects the trace `route_question, retrieve, grade_documents, web_search, refuse`. `refuse` lands in Stage 7.2, so until then this test fails with a missing-node error.
     - Word-form misses change which passages grade as relevant. Keep this in mind when a fallback fires unexpectedly (`code/README.md` "Known gaps").
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. Why does the web route set `web_used`, and what reads it later? Points: `retry_or_refuse` reads it to limit the widen to once.
@@ -802,7 +827,7 @@ Delivers the `WebSearch` interface, the Tavily adapter, the `web_search` node, t
 
 </details>
 
-12. **Done when:** the learner can state both fallback traces from memory, and the web route, both fallback tests and the no-evidence test pass after Stage 7.2.
+13. **Done when:** the learner can state both fallback traces from memory, and the web route, both fallback tests and the no-evidence test pass after Stage 7.2.
 
 ### Phase 5 end
 
@@ -868,6 +893,8 @@ Delivers the deterministic citation check and the `generate` and `verify_citatio
 11. **Known reference issues:**
     - ADR-003 records that suffix stripping is in place, but a claim using "charged" for a passage that says "charge" is still flagged. Count these in the Phase 8 eval (`docs/adr/ADR-003-json-graders-and-citation-check.md`).
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. What does `find_citation_problems(None, ...)` return? Points: `["draft could not be read"]`.
@@ -876,7 +903,7 @@ Delivers the deterministic citation check and the `generate` and `verify_citatio
 
 </details>
 
-12. **Done when:** `pytest tests/test_citations.py -q` passes all five tests.
+13. **Done when:** `pytest tests/test_citations.py -q` passes all five tests.
 
 ### Stage 6.2: The generate and verify_citations nodes
 
@@ -927,6 +954,8 @@ Delivers the deterministic citation check and the `generate` and `verify_citatio
 
 11. **Known reference issues:** the `max_tokens=400` default (`code/app/core/llminfo.py:31`) is shared by every role. See the common mistakes.
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. What does `cited_ids` return for citations `p2-c1, p2-c1, p2-c2`? Points: `["p2-c1", "p2-c2"]`, deduplicated, first-cited order.
@@ -935,7 +964,7 @@ Delivers the deterministic citation check and the `generate` and `verify_citatio
 
 </details>
 
-12. **Done when:** the learner can explain the two behaviours (unreadable draft, feedback) and has the edge in `build.py`.
+13. **Done when:** the learner can explain the two behaviours (unreadable draft, feedback) and has the edge in `build.py`.
 
 ### Stage 6.3: Fencing passages against injected text
 
@@ -983,6 +1012,8 @@ Delivers the deterministic citation check and the `generate` and `verify_citatio
 
 11. **Known reference issues:** the fence and the rules lower the risk (ADR-007). Phase 8 adds hostile passages to the eval, so the claim is measured, not assumed.
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. Why does the escape replace `</passage` without the `>`? Points: the `>` stays, so `</passage>` no longer appears in the text, and both forms are caught.
@@ -991,7 +1022,7 @@ Delivers the deterministic citation check and the `generate` and `verify_citatio
 
 </details>
 
-12. **Done when:** the 15 tests in the verify command pass, and the learner can say which code (not the prompt) stops an injected route.
+13. **Done when:** the 15 tests in the verify command pass, and the learner can say which code (not the prompt) stops an injected route.
 
 ### Phase 6 end
 
@@ -1057,6 +1088,8 @@ Delivers the two LLM graders, the exits (`finalize`, `refuse`), `REFUSAL_TEXT`, 
 
 11. **Known reference issues:** the grader prompts are untested against a real model. ADR-003 notes that a grounding grader can disagree with the citation check; the Phase 8 agreement check measures it.
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. Which evidence does `grade_grounding` send? Points: only passages whose id is cited in the draft.
@@ -1065,7 +1098,7 @@ Delivers the two LLM graders, the exits (`finalize`, `refuse`), `REFUSAL_TEXT`, 
 
 </details>
 
-12. **Done when:** the learner can show each grader returns `no` for an unreadable reply.
+13. **Done when:** the learner can show each grader returns `no` for an unreadable reply.
 
 ### Stage 7.2: The exits: finalize, refuse, and REFUSAL_TEXT
 
@@ -1114,6 +1147,8 @@ Delivers the two LLM graders, the exits (`finalize`, `refuse`), `REFUSAL_TEXT`, 
 
 11. **Known reference issues:** none for these nodes. `code/tests/test_routing.py:39-56` expects the handbook reply to contain `[p2-c1]`, which depends on the footer format above.
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. Why does `finalize` map ids to sources from `evidence`? Points: the evidence is the only set the citation check approved.
@@ -1122,7 +1157,7 @@ Delivers the two LLM graders, the exits (`finalize`, `refuse`), `REFUSAL_TEXT`, 
 
 </details>
 
-12. **Done when:** the handbook and web route traces pass, and the learner can show the reply format on one example.
+13. **Done when:** the handbook and web route traces pass, and the learner can show the reply format on one example.
 
 ### Stage 7.3: The loop control, the round cap and the full run
 
@@ -1175,6 +1210,8 @@ Delivers the two LLM graders, the exits (`finalize`, `refuse`), `REFUSAL_TEXT`, 
     - No overall run deadline. A run can make up to 13 model calls at the default cap, each with a 30 s (Azure) or 120 s (Ollama) timeout (`code/README.md` "Known gaps"; Phase 9 adds a deadline).
     - `code/app/core/config.py:33` (`min_relevant`) is not read from the env. Fine for now, but say so in the retro.
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. With `max_rounds=3`, how many generator calls happen when every check fails and the route is `pdf`? Points: 3 (the test `test_loop_stops_at_the_round_cap_then_refuses`); the widen is one extra web call, not a model call.
@@ -1183,7 +1220,7 @@ Delivers the two LLM graders, the exits (`finalize`, `refuse`), `REFUSAL_TEXT`, 
 
 </details>
 
-12. **Done when:** `pytest -q` passes in the learner folder, and the learner can explain the cap test's expected numbers.
+13. **Done when:** `pytest -q` passes in the learner folder, and the learner can explain the cap test's expected numbers.
 
 ### Phase 7 end
 
@@ -1220,7 +1257,7 @@ Stage 8.2 (the plain RAG baseline) has reference code. Stages 8.1 and 8.3 have n
 </details>
 
 6. **Pseudocode:**
-   1. Write 10 routing labels, 12 passage labels (question to expected ids), 5 unanswerable questions, and the sample of 20 answers. Use the handbook fixture only.
+   1. Build the labelled set of 14 questions from the handbook fixture only: 12 answerable questions, each with its expected passage ids and expected route, and 2 unanswerable questions, routed to the web. The reference fixture already holds these 14 (`tests/fixtures/eval_questions.json`); check each label against the handbook before you trust it.
    2. Load the JSON. For each passage label, run `store.search(question, k=3)` and check whether any expected id is in the result.
    3. Compute Recall@3 (share of labels with a hit) and MRR@3 (mean of 1/rank of the first hit, or 0).
    4. Test: every expected id in every label exists in the fixture passages.
@@ -1240,19 +1277,21 @@ Stage 8.2 (the plain RAG baseline) has reference code. Stages 8.1 and 8.3 have n
    - MRR with rank starting at 0. Spot it: a first hit scores 0. Fix: rank starts at 1.
    - Counting a "hit" on any passage, not an expected one. Spot it: the number is inflated.
 
-10. **Verify:** `pytest tests/test_eval_fixture.py -q`. Pass: the id check and the offline harness both run with no network.
+10. **Verify:** `pytest tests/test_eval_questions.py -q`. Pass: the id check and the offline harness both run with no network.
 
 11. **Known reference issues:** none. The keyword store has the misses listed in `code/README.md` "Known gaps"; Recall@3 will show them.
+
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
 
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. What does a Recall@3 of 0.80 mean for 12 labels? Points: at least 10 of 12 have an expected id in the top 3.
-2. Why keep the 5 unanswerable questions separate? Points: they measure refusal, not retrieval.
+2. Why keep the 2 unanswerable questions separate? Points: they measure routing and refusal, not retrieval.
 3. Why is the offline check on ids run before the live check? Points: a bad label gives a meaningless live number.
 
 </details>
 
-12. **Done when:** both offline tests pass and the learner has a Recall@3 number from the keyword store.
+13. **Done when:** both offline tests pass and the learner has a Recall@3 number from the keyword store.
 
 ### Stage 8.2: The plain RAG baseline
 
@@ -1297,6 +1336,8 @@ Stage 8.2 (the plain RAG baseline) has reference code. Stages 8.1 and 8.3 have n
 
 11. **Known reference issues:** none. The baseline's answer is not checked, which is the point of the comparison. Its numbers are measured in Stage 8.3.
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. Why does the baseline return `NOT_FOUND` for the chess question without a model call? Points: nothing in the handbook shares a term with it, so `search` is empty.
@@ -1305,7 +1346,7 @@ Stage 8.2 (the plain RAG baseline) has reference code. Stages 8.1 and 8.3 have n
 
 </details>
 
-12. **Done when:** `pytest tests/test_baseline.py -q` passes, and the learner has one plain answer and one agent answer for the same question.
+13. **Done when:** `pytest tests/test_baseline.py -q` passes, and the learner has one plain answer and one agent answer for the same question.
 
 ### Stage 8.3: Live timing, token capture and the numbers
 
@@ -1352,6 +1393,8 @@ Stage 8.2 (the plain RAG baseline) has reference code. Stages 8.1 and 8.3 have n
 
 11. **Known reference issues:** the reference never ran, so there is no baseline number. The Phase 8 numbers are the first real data. The pacing at `MAX_RPM` adds to the latency; record the setting with each run.
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. What is p95 and why do users feel it? Points: the time 95 percent of runs beat; the slow tail is what people notice.
@@ -1360,7 +1403,7 @@ Stage 8.2 (the plain RAG baseline) has reference code. Stages 8.1 and 8.3 have n
 
 </details>
 
-12. **Done when:** the results table exists, every number has a provider, and the learner has critiqued one number that missed its target.
+13. **Done when:** the results table exists, every number has a provider, and the learner has critiqued one number that missed its target.
 
 ### Phase 8 end
 
@@ -1375,13 +1418,13 @@ Stage 8.2 (the plain RAG baseline) has reference code. Stages 8.1 and 8.3 have n
 
 ## Phase 9: Ship and retro
 
-No code exists for this phase yet. The learner builds the run deadline, the persistent store and the retro from the spec. Reference: none. The spec is `docs/PHASES.md` row 9, and `docs/DESIGN.md:170-192` (section 9, the run-deadline and store rows), `docs/DESIGN.md:151-161` (section 7, the pgvector table).
+Stage 9.1 (the run deadline) has reference code, added 27 Nov. Stages 9.2 (the pgvector store) and 9.3 (the retro) have no code, so the learner builds them from the spec. The spec is `docs/PHASES.md` row 9, and `docs/DESIGN.md:170-192` (section 9, the run-deadline and store rows), `docs/DESIGN.md:151-161` (section 7, the pgvector table).
 
 ### Stage 9.1: Run deadline for the whole question
 
 1. **Goal:** a question that runs past a deadline returns an error, never a partial answer.
 2. **Files the learner creates or edits:** `app/core/deadline.py` (`RunDeadline`, `RunDeadlineExceeded`), `app/core/config.py` (a `run_deadline_s` setting), `app/graph/prompts.py` (the deadline check in `ask`), `app/graph/runner.py` (the timeout result), `tests/test_run_deadline.py`.
-3. **Reference (built 27 Nov):** `code/app/core/deadline.py:11-28` (`RunDeadlineExceeded`, `RunDeadline` with an injected clock); `code/app/core/config.py:37` (`run_deadline_s`), `:52-53` (range check), `:65` (`RUN_DEADLINE_S`); `code/app/graph/prompts.py:105-106` (check before each attempt), `:118-121` (no retry pause that outlasts the deadline); `code/app/graph/state.py:11` (`TIMEOUT_TEXT`), `:33` (`initial_state(question, deadline)`); `code/app/graph/runner.py:27-58` (`answer_question` builds the deadline and catches `RunDeadlineExceeded`). Tests: `code/tests/test_run_deadline.py` (ticking clock; the generator is never called), `code/tests/test_rate_limit_and_deadline.py`. Design note: `docs/DESIGN.md` section 12, decided 27 Nov.
+3. **Reference:** (built 27 Nov) `code/app/core/deadline.py:11-28` (`RunDeadlineExceeded`, `RunDeadline` with an injected clock); `code/app/core/config.py:37` (`run_deadline_s`), `:52-53` (range check), `:65` (`RUN_DEADLINE_S`); `code/app/graph/prompts.py:105-106` (check before each attempt), `:118-121` (no retry pause that outlasts the deadline); `code/app/graph/state.py:11` (`TIMEOUT_TEXT`), `:33` (`initial_state(question, deadline)`); `code/app/graph/runner.py:27-58` (`answer_question` builds the deadline and catches `RunDeadlineExceeded`). Tests: `code/tests/test_run_deadline.py` (ticking clock; the generator is never called), `code/tests/test_rate_limit_and_deadline.py`. Design note: `docs/DESIGN.md` section 12, decided 27 Nov.
 4. **Concepts to look up:** `time.monotonic`, `concurrent.futures` timeout or `asyncio.wait_for` (pick one and say why), a timeout error type of your own.
 5. **Concept questions before coding:**
    - Why must a deadline return an error, not the partial reply?
@@ -1422,6 +1465,8 @@ No code exists for this phase yet. The learner builds the run deadline, the pers
 
 11. **Known reference issues:** an in-flight model call is not cancelled at the deadline, so one call can run past the budget until its own timeout. The README lists this as open.
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. Why does a deadline error beat a partial reply? Points: the partial one skipped checks.
@@ -1430,7 +1475,7 @@ No code exists for this phase yet. The learner builds the run deadline, the pers
 
 </details>
 
-12. **Done when:** `tests/test_run_deadline.py` passes and the ADR on the in-flight call is written.
+13. **Done when:** `tests/test_run_deadline.py` passes and the ADR on the in-flight call is written.
 
 ### Stage 9.2: The pgvector store behind the same interface
 
@@ -1475,6 +1520,8 @@ No code exists for this phase yet. The learner builds the run deadline, the pers
 
 11. **Known reference issues:** none in code (not built). The live pgvector path is untested until a database is available.
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. What makes a contract test useful for two stores? Points: the same assertions run on both.
@@ -1483,7 +1530,7 @@ No code exists for this phase yet. The learner builds the run deadline, the pers
 
 </details>
 
-12. **Done when:** the contract tests pass for both stores offline.
+13. **Done when:** the contract tests pass for both stores offline.
 
 ### Stage 9.3: The retro and the interview critique
 
@@ -1529,6 +1576,8 @@ No code exists for this phase yet. The learner builds the run deadline, the pers
 
 11. **Known reference issues:** the open items in `excersices/AWS-Capstone-Projects/README.md` for P5 (Tavily shapes and import paths) stay open until the first live run is recorded in the retro.
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. Which number did the eval show as the weakest? Points: the learner names one with its target and actual value.
@@ -1537,7 +1586,7 @@ No code exists for this phase yet. The learner builds the run deadline, the pers
 
 </details>
 
-12. **Done when:** `docs/RETRO.md` is written with measured numbers, and the four answers are critiqued.
+13. **Done when:** `docs/RETRO.md` is written with measured numbers, and the four answers are critiqued.
 
 ### Phase 9 end
 
@@ -1547,6 +1596,8 @@ No code exists for this phase yet. The learner builds the run deadline, the pers
   2. One interface, two stores: what proves they behave the same? <details><summary>Hint</summary>the shared contract tests, run against both.</details>
   3. Managed identity or an API key in the container? <details><summary>Hint</summary>managed identity removes a secret from the image; name the trade-off in setup effort and local testing.</details>
   4. What did the numbers show, and what changes first? <details><summary>Hint</summary>one measured number, one change, one target that proves it.</details>
+
+---
 
 ## Phase 10: Operator surface: simulator, CLI, chat, journey line and answers log
 
@@ -1597,6 +1648,8 @@ Delivers the no-key simulator, the journey line, the answers log and the CLI. Do
 
 11. **Known reference issues:** `RulesChatModel(BaseChatModel)` needs `_generate` and `_llm_type` on the installed langchain-core (`code/README.md` "Verify on first install").
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. Which node sends the web question to the web line, and what rule decides it? Points: the router; the rule is a time-word list in `_reply`.
@@ -1605,7 +1658,7 @@ Delivers the no-key simulator, the journey line, the answers log and the CLI. Do
 
 </details>
 
-12. **Done when:** the two tests pass and the command prints two traces with no keys set.
+13. **Done when:** the two tests pass and the command prints two traces with no keys set.
 
 ### Stage 10.2: Journey line, answers log, chat mode and the CLI
 
@@ -1655,6 +1708,8 @@ Delivers the no-key simulator, the journey line, the answers log and the CLI. Do
 
 11. **Known reference issues:** `cli.py` is not tested offline (`code/README.md` "Not tested"). The log write is not guarded against errors (DESIGN section 9, a known gap).
 
+12. **Recall questions** (ask these after the stage; the points are in the dropdown):
+
 <details><summary>Recall questions (answer before reading the points)</summary>
 
 1. Why does `--ask` with `--chat` only use the chat questions? Points: `_questions` returns the chat generator when `--chat` is set.
@@ -1663,7 +1718,7 @@ Delivers the no-key simulator, the journey line, the answers log and the CLI. Do
 
 </details>
 
-12. **Done when:** the three tests pass and one `--chat` session has been run by hand.
+13. **Done when:** the three tests pass and one `--chat` session has been run by hand.
 
 ### Phase 10 end
 

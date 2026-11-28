@@ -6,11 +6,15 @@ A grader reads JSON parsed into GradeReply. A bad reply means not supported, so 
 """
 
 import re
+import time
+from collections.abc import Callable
 from typing import Literal, NamedTuple
 
 from langchain_core.language_models import BaseChatModel
 from pydantic import BaseModel, Field, ValidationError
 
+from app.core.llminfo import LLM_TRANSIENT
+from app.core.retry import RetryExhausted, call_with_retry
 from app.graph.state import ReviewState
 from app.schemas import Finding, Requirement, Vendor, VendorCheck
 
@@ -58,9 +62,13 @@ def parse_grade(text: str) -> GradeReply:
         return GradeReply(supported=False, reason="grader reply was not valid JSON")
 
 
-def _ask(model: BaseChatModel, prompt: str) -> GradeReply:
+def _ask(model: BaseChatModel, prompt: str, *, sleep: Callable[[float], None] = time.sleep) -> GradeReply:
+    """One grader call. Transient provider errors are retried a bounded number of times (S15). After that, or on any
+    other error, the grader fails closed and the reason keeps the error type name and the attempt count."""
     try:
-        reply = model.invoke(prompt)
+        reply = call_with_retry(lambda: model.invoke(prompt), transient=LLM_TRANSIENT, sleep=sleep)
+    except RetryExhausted as exc:
+        return GradeReply(supported=False, reason=f"grader call failed ({exc})")
     except Exception as exc:  # provider error: keep the type name only, and fail closed
         return GradeReply(supported=False, reason=f"grader call failed ({type(exc).__name__})")
     return parse_grade(str(reply.content))

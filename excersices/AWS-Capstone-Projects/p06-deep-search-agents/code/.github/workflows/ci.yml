@@ -1,4 +1,4 @@
-# Offline CI for the p06 deep-search code. No keys and no network: the suite uses fakes only (tests/fakes.py, fake_web.py).
+# Offline CI for the p06 deep-search code. GitHub reads workflows only from the repository root, so copy or link this file to .github/workflows/ at the root. No keys and no network: the suite uses fakes only (tests/fakes.py, fake_web.py).
 name: p06-deep-search-agents
 on:
   push:
@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: code
+        working-directory: excersices/AWS-Capstone-Projects/p06-deep-search-agents/code
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

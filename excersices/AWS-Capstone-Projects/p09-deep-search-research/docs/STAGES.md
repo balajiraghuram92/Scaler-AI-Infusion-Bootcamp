@@ -34,7 +34,7 @@ Delivers the settings, budget, model factory and Pydantic contracts. Done when: 
 
 **Files the learner creates or edits:** `app/__init__.py` (a one-line docstring is fine), `app/config.py`, `app/budget.py`, `app/core/__init__.py`, `app/core/llminfo.py`, `requirements.txt`, `pytest.ini`, `tests/__init__.py`.
 
-**Reference:** `code/app/config.py:12-13` (`_raw`), `:16-23` (`_int_env`), `:26-33` (`_float_env`), `:36-41` (`budget_from_env`); `code/app/budget.py:5-9` (fields), `:11-15` (`__post_init__`), `:18-20` (`expired`); `code/app/core/llminfo.py:11-12` (`_env`), `:15-23` (`get_llm` signature and checks), `:16` (endpoint suffix strip), `:25-27` (`ChatAnthropic` return with `temperature`); `code/requirements.txt:1-10`; `code/pytest.ini:1-3`; `code/tests/test_llminfo.py:1-11`; `code/tests/test_budget.py:8-14` (zero-limit test) and `:17-19` (`expired` boundary).
+**Reference:** `code/app/config.py:12-13` (`_raw`), `:16-23` (`_int_env`), `:26-33` (`_float_env`), `:37-62` (the timeout helpers, added in the timeout pass; optional, see Known reference issues), `:65-70` (`budget_from_env`); `code/app/budget.py:5-9` (fields), `:11-15` (`__post_init__`), `:18-20` (`expired`); `code/app/core/llminfo.py:13-14` (`_env`), `:17-26` (`get_llm` signature and checks), `:19` (endpoint suffix strip), `:28-35` (`ChatAnthropic` return with `temperature` and `timeout`); `code/requirements.txt:1-10`; `code/pytest.ini:1-3`; `code/tests/test_llminfo.py:1-11`; `code/tests/test_budget.py:8-14` (zero-limit test) and `:17-19` (`expired` boundary).
 
 **Concepts to look up:** `dataclasses.dataclass(frozen=True)`, `__post_init__`, `os.getenv`, `str.removesuffix`, `dotenv.load_dotenv`, `langchain_anthropic.ChatAnthropic`, `pytest.raises`, `monkeypatch.delenv`.
 
@@ -81,7 +81,7 @@ Delivers the settings, budget, model factory and Pydantic contracts. Done when: 
 
 **Verify:** `python -m pytest -q tests/test_llminfo.py` gives `1 passed`. `python -m pytest -q tests/test_budget.py` gives `2 passed` (zero limits and the `expired` boundary). Both files import only Phase 0 modules, so both collect now.
 
-**Known reference issues:** fixed in the 27 Nov fix pass. `code/tests/test_budget.py` used to import `app.run` at the top, so it could not be collected until stage 4.2. It now imports only `app.budget`, and the run-level tests are in `code/tests/test_budget_run.py`. `code/README.md` "Verify on first install" does not cover this stage.
+**Known reference issues:** fixed in the 27 Nov fix pass. `code/tests/test_budget.py` used to import `app.run` at the top, so it could not be collected until stage 4.2. It now imports only `app.budget`, and the run-level tests are in `code/tests/test_budget_run.py`. `code/README.md` "Verify on first install" does not cover this stage. The reference also has per-call timeouts (added 28 Nov): `LLM_TIMEOUT_S` is read in `get_llm` (`code/app/core/llminfo.py:28-35`), and `TOOL_TIMEOUT_S` is read in the helpers at `code/app/config.py:37-62`. They are optional extras here. `code/tests/test_timeouts.py` tests them, and `code/README.md` "Timeouts" explains them. The stage tests above pass without them.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only): the three questions</summary>
@@ -153,6 +153,15 @@ Delivers the settings, budget, model factory and Pydantic contracts. Done when: 
 </details>
 
 **Done when:** the one-line `ResearchPlan` check raises `ValidationError`, `tests/test_question_limit.py` gives `3 passed`, and the graph types import.
+
+**Phase 0 end**
+
+- **Evidence Ledger prompt:** ask the learner to report *Ran & Passed* (`test_question_limit.py` 3, `test_llminfo.py` 1, `test_budget.py` 2), *Read statically* (the env parsing in `config.py`, and the order of checks in `get_llm`), and *Untested* (a real Azure call, and the request shape `ChatAnthropic` sends to the live endpoint).
+- **Four senior interview questions:**
+  1. Why fail at construction when the endpoint is missing, instead of returning a canned answer? <details><summary>Answer hint</summary>A canned answer looks like a real result, so a demo could ship made-up memos. A `ValueError` at start-up names the missing variable and stops the run before any call. This is the repo rule on fail-fast, with no silent fallback.</details>
+  2. `Budget` is a frozen dataclass. What do you gain, and what do you give up? <details><summary>Answer hint</summary>A run cannot change its limits halfway, and a shared instance is safe for parallel workers. The cost is that a test needing other limits must build a new `Budget`.</details>
+  3. `ResearchState` is a `TypedDict`, not a Pydantic model. Where does validation happen instead? <details><summary>Answer hint</summary>LangGraph merges the partial dicts that nodes return, and `TypedDict` adds no runtime check. Validation happens at the edges: `ResearchPlan` for the planner reply, and `Source` for each admitted hit.</details>
+  4. You set `temperature=0.0`. What does that promise, and what does it not? <details><summary>Answer hint</summary>It lowers the randomness of the reply, so repeat runs look more alike. It does not guarantee identical text across model versions or providers. The code-side figure guard, not the temperature, protects the memo's figures.</details>
 
 ## Phase 1: Planner as JSON (extra)
 
@@ -285,7 +294,7 @@ Delivers the search interface, the Tavily adapter, the graph state, the Send fan
 
 **Files the learner creates or edits:** `app/tools/__init__.py` (docstring or empty), `app/tools/search.py`, `app/graph/state.py` (add the reducers to the list keys; the plain types came in stage 0.2), `tests/fakes.py` (add `StubSearchTool`, plus `threading` and `SearchHit` imports).
 
-**Reference:** `code/app/tools/search.py:10-11` (`SearchTool`), `:14-26` (`parse_date`), `:29-44` (`parse_results`), `:47-59` (`TavilySearchTool`; `:50-52` key check, `:53` lazy import, `:57-59` search); `code/app/graph/state.py:8-13` (`WorkerInput`), `:16-30` (`ResearchState`; the reducer keys are at `:21-24`); `code/tests/fakes.py:14-31` (`StubSearchTool`).
+**Reference:** `code/app/tools/search.py:16-17` (`SearchTool`), `:20-32` (`parse_date`), `:35-50` (`parse_results`), `:53-54` (`ToolTimeoutError`) and `:57-72` (`call_with_timeout`, added in the timeout pass; optional extras), `:75-90` (`TavilySearchTool`; `:80-81` key check, `:82` lazy import, `:85` timeout, `:87-90` search); `code/app/graph/state.py:8-13` (`WorkerInput`), `:16-30` (`ResearchState`; the reducer keys are at `:21-24`); `code/tests/fakes.py:14-31` (`StubSearchTool`).
 
 **Concepts to look up:** `typing.Protocol`, `email.utils.parsedate_to_datetime`, `datetime.fromisoformat`, `TypedDict(total=False)`, `Annotated[..., operator.add]`, `threading.Lock`, `langchain_tavily.TavilySearch` (imported inside the class).
 
@@ -325,7 +334,7 @@ Delivers the search interface, the Tavily adapter, the graph state, the Send fan
 
 **Verify:** `python -m pytest -q tests/test_tavily_parse.py` gives `3 passed`. This file imports only `app.tools.search`.
 
-**Known reference issues:** `code/README.md` "Verify on first install" item 1: the `TavilySearch` constructor arguments and the shape returned by `tool.invoke` are written from memory (`tools/search.py:57-59`). The offline tests check the shape the reference assumes, so they cannot catch a wrong shape from the real library. The open-items table in `excersices/AWS-Capstone-Projects/README.md` has no P9 row, but the same check is listed for P5, P12, P20 and P7.
+**Known reference issues:** The reference also caps each Tavily call at `TOOL_TIMEOUT_S` (default 20 s) through `call_with_timeout` (added 28 Nov), because langchain-tavily sets no timeout of its own. `code/README.md` "Verify on first install" item 1: the `TavilySearch` constructor arguments and the shape returned by `tool.invoke` are written from memory (`tools/search.py:87-90`). The offline tests check the shape the reference assumes, so they cannot catch a wrong shape from the real library. The open-items table in `excersices/AWS-Capstone-Projects/README.md` has no P9 row, but the same check is listed for P5, P12, P20 and P7.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only): the three questions</summary>
@@ -467,7 +476,7 @@ Delivers URL normalisation, the duplicate and freshness checks, and the collect 
 
 **Files the learner creates or edits:** `app/checks/sources.py` (add `admit` and `distinct_domains`), `app/graph/collect.py`.
 
-**Reference:** `code/app/checks/sources.py:45-63` (`admit`), `:66-67` (`distinct_domains`); `code/app/graph/collect.py:8-19` (`make_collect_node`), `:22-23` (`route_after_collect`).
+**Reference:** `code/app/checks/sources.py:45-63` (`admit`), `:66-67` (`distinct_domains`); `code/app/graph/collect.py:13-26` (`make_collect_node`), `:29-30` (`route_after_collect`). `apply_page_cap` at `:8-10` was added on 28 Nov and belongs to stage 28N.1.
 
 **Concepts to look up:** `set` membership, dict counters, `sorted(..., key=..., reverse=True)`, `enumerate(start=1)`, `Source(**hit.model_dump(), id=..., domain=...)`.
 
@@ -667,7 +676,7 @@ Delivers the figure guard, the syndicated-copy rule, the writer, the memo render
 - **Four senior interview questions:**
   1. Why is the figure guard code and not a judge model? <details><summary>Answer hint</summary>Deterministic, free, testable offline (ADR-002). Name the false negatives: figures in words, and the same figure in two units. Say which measurement would make you change your mind.</details>
   2. Two outlets carry the same wire story. Does your two-domain rule hold? <details><summary>Answer hint</summary>Exact copies are merged by title or text hash (DESIGN section 13 item 4). Near-copies still pass, so the rule is partial. A similarity score or a source-of-origin field would finish it. Name the error you would rather make.</details>
-  3. Why `Send` with reducers instead of `asyncio.gather` in one node? <details><summary>Answer hint</summary>The count is known only after planning. Each branch is a visible step. The cost is no per-branch retry in v1 (ADR-001).</details>
+  3. Why does the writer's memo carry `[S#]` ids, and what happens when the model invents one? <details><summary>Answer hint</summary>The ids let code check each claim: the guard maps every cited id to an admitted source. An invented id is reported as unknown and does not count as support, so the sentence is withheld. `test_numbers.py` covers unknown ids.</details>
   4. Your memo passes the guard, but a human says a sentence is wrong. What do you check first? <details><summary>Answer hint</summary>Whether the figure was in a cited source (the guard checks presence, not meaning). Then whether the sentence's citation ids match the claim. Then whether two domains were really independent.</details>
 
 ## Phase 5: Budget and clean stop (extra)
@@ -889,7 +898,7 @@ Delivers an injection fixture and a two-runs-at-once test. Done when: the full o
 
 **Verify:** `python -m pytest -q tests/test_concurrency.py`, run three times in a row. All three pass. Then `python -m pytest -q` for the whole suite.
 
-**Known reference issues:** `code/app/config.py:9` and `code/app/core/llminfo.py:8` call `load_dotenv(override=True)` once at import, not per run. That is outside the runs, so it does not affect isolation, but say so if the learner asks.
+**Known reference issues:** `code/app/config.py:10` and `code/app/core/llminfo.py:10` call `load_dotenv(override=True)` once at import, not per run. That is outside the runs, so it does not affect isolation, but say so if the learner asks.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only): the three questions</summary>
@@ -920,13 +929,13 @@ Delivers a live run on the real endpoint and a measured table. Done when: the of
 
 **Files the learner creates or edits:** `.env.example` in the learner folder (variable names with placeholder text only), `requirements.txt` (pins from `pip freeze` for the packages in use). The learner keeps their own `.env` locally and never pastes its values into chat or a file.
 
-**Reference:** `code/.env.example:1-17` (the names only; the tutor must not read the reference's `.env`, which the learner keeps locally); the "Verify on first install" and "What is not tested" sections of `code/README.md` (the section names are stable; the line numbers moved in the fix pass); `code/app/run.py:44-60` (`build_default_deps`, `main`); `code/app/tools/search.py:47-59` (Tavily adapter); `code/app/core/llminfo.py:15-24` (model factory).
+**Reference:** `code/.env.example:1-21` (the names only; the tutor must not read the reference's `.env`, which the learner keeps locally); the "Verify on first install" and "What is not tested" sections of `code/README.md` (the section names are stable; the line numbers moved in the fix pass); `code/app/run.py:44-60` (`build_default_deps`, `main`); `code/app/tools/search.py:75-90` (Tavily adapter, with its timeout); `code/app/core/llminfo.py:17-35` (model factory, with `LLM_TIMEOUT_S`).
 
 **Concepts to look up:** `pip freeze`, `langchain_tavily.TavilySearch`, `ChatAnthropic(base_url=...)`, `python -m app.run`.
 
 **Concept questions before coding:**
 1. Which three library shapes are unverified, and how would you check each?
-<details><summary>Answer key (tutor only)</summary>The `TavilySearch` arguments and the `invoke` return shape (`tools/search.py:53-59`); the `langgraph` import paths (`Send`, `StateGraph`); `ChatAnthropic` with the Azure `base_url` (`llminfo.py:24`). Check each by reading the installed package, then by one live call.</details>
+<details><summary>Answer key (tutor only)</summary>The `TavilySearch` arguments and the `invoke` return shape (`tools/search.py:82-90`); the `langgraph` import paths (`Send`, `StateGraph`); `ChatAnthropic` with the Azure `base_url` (`llminfo.py:28-35`). Check each by reading the installed package, then by one live call.</details>
 2. Why should a missing key stop the run before any call is made?
 <details><summary>Answer key (tutor only)</summary>A live run costs money and calls external services. A missing key is a configuration error, and `get_llm` and `TavilySearchTool` raise `ValueError` before any call (AGENTS.md fail-fast rule).</details>
 
@@ -1155,7 +1164,7 @@ Delivers a clean-venv setup, reviewed ADRs and a retro with measured numbers. Do
 
 - **Evidence Ledger prompt:** *Ran & Passed* (the offline suite on a clean venv, with the count); *Read statically* (the ADR edits and the retro numbers); *Untested* (anything the live run did not cover, and the near-copy gap).
 - **Four senior interview questions:**
-  1. What is the riskiest assumption in v1? <details><summary>Answer hint</summary>The search provider's result shape and its published dates. Every source depends on `published_date`; the offline tests assume the shape, and only a live run tests it (`tools/search.py:57-59`).</details>
+  1. What is the riskiest assumption in v1? <details><summary>Answer hint</summary>The search provider's result shape and its published dates. Every source depends on `published_date`; the offline tests assume the shape, and only a live run tests it (`tools/search.py:87-90`).</details>
   2. Why no checkpointer in this app? <details><summary>Answer hint</summary>No interrupts and no side effects; a failed run is re-run from the question (DESIGN section 4). Say when that changes: a run longer than the request timeout (ADR-004 revisit).</details>
   3. What would you measure to choose between Tavily and an Azure grounding option? <details><summary>Answer hint</summary>Cost per run, p95 latency, date coverage (share of sources with a date), and the withheld rate on the same 20 questions (DESIGN section 12 item 7).</details>
   4. What does the app retain, and what leaves the process? <details><summary>Answer hint</summary>It keeps nothing: runs live in graph state and are returned to the caller. The question and source text go only to the model endpoint and the search provider, under their own terms (DESIGN sections 2 and 8).</details>
@@ -1375,7 +1384,7 @@ Delivers the planner reply parser, the offline payload parsers, and the live cli
 
 **Files the learner creates or edits:** `app/fin/plan.py`, `app/fin/live.py`, `tests/test_fin_plan.py`, `tests/test_fin_live.py`.
 
-**Reference:** `code/app/fin/plan.py:9` (`FENCE_RE`), `:11-24` (`PLANNER_RULES`; the ticker rule at `:16` and the `ticker` reply shape at `:23` come in stage F3.3), `:27-28` (`PlanError`), `:31-36` (`reply_text`), `:39-43` (`build_finance_plan_prompt`), `:46-55` (`parse_finance_plan`), `:58-60` (`plan_finance`); `code/app/fin/live.py:13-17` (constants), `:20-24` (`_required_env`), `:27-41` (`FinancialDatasetsClient`), `:44-66` (`EdgarClient`), `:69-80` (`TavilyNews`); `code/tests/test_fin_plan.py`, `code/tests/test_fin_live.py` (whole files).
+**Reference:** `code/app/fin/plan.py:9` (`FENCE_RE`), `:11-24` (`PLANNER_RULES`; the ticker rule at `:16` and the `ticker` reply shape at `:23` come in stage F3.3), `:27-28` (`PlanError`), `:31-36` (`reply_text`), `:39-43` (`build_finance_plan_prompt`), `:46-55` (`parse_finance_plan`), `:58-60` (`plan_finance`); `code/app/fin/live.py:15-19` (constants), `:22-26` (`_required_env`), `:29-33` (`_timeout_s`, added in the timeout pass), `:36-53` (`FinancialDatasetsClient`), `:55-77` (`EdgarClient`), `:81-94` (`TavilyNews`); `code/tests/test_fin_plan.py`, `code/tests/test_fin_live.py` (whole files).
 
 **Concepts to look up:** `re.sub` with a fence pattern, `PlanReply.model_validate_json`, `SubTask.model_copy(update=...)`, `httpx.Client(base_url=, headers=, timeout=)`, `response.raise_for_status()`, `langchain_tavily.TavilySearch` (lazy import), `monkeypatch.delenv`.
 
@@ -1413,7 +1422,7 @@ Delivers the planner reply parser, the offline payload parsers, and the live cli
 
 **Verify:** `python -m pytest -q tests/test_fin_plan.py tests/test_fin_live.py` gives `14 passed` (eleven plan cases, three live cases).
 
-**Known reference issues:** `live.py` is reference code and has never run. The Tavily `include_domains` argument, the EDGAR JSON fields and the Financial Datasets routes are unchecked (DESIGN section 14.6, item 8).
+**Known reference issues:** `live.py` is reference code and has never run. Its clients also take `TOOL_TIMEOUT_S` (timeout pass, 28 Nov; `code/app/fin/live.py:29-33`), which is an optional extra for this stage. The Tavily `include_domains` argument, the EDGAR JSON fields and the Financial Datasets routes are unchecked (DESIGN section 14.6, item 8).
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only): the three questions</summary>
@@ -1737,73 +1746,117 @@ Delivers the memo writer, the confidence score, the re-plan loop and the regress
 
 Delivers the live entry point, a measured live run, and the golden set of 20 to 30 labelled questions. Done when: the offline suite is green on a clean venv, and DESIGN section 14.5 holds measured values, not estimates.
 
-### Stage F5.1: Live run, measurement and the golden set
+### Stage F5.1: Live run and measurement
 
-**Goal:** `app/fin/run.py` runs one question live. The learner labels 20 to 30 questions with expected figures and runs the gate on the labelled set.
+**Goal:** `app/fin/run.py` runs one question live, and each run records its wall-clock time, attempts, tool calls and token counts, so DESIGN section 14.5 can hold measured values.
 
-**Files the learner creates or edits:** `app/fin/run.py`, a labelled question file the learner writes (for example `golden/finance_questions.json`, kept outside `tests/`), and the table in `docs/DESIGN.md` section 14.5.
+**Files the learner creates or edits:** `app/fin/run.py` (only if the learner changes the entry point), and the table in `docs/DESIGN.md` section 14.5.
 
-**Reference:** `code/app/fin/run.py:15-16` (tickers and names), `:19-34` (`build_live_context`), `:37-46` (`main`); `docs/DESIGN.md` section 14.5 (the estimates to replace); `code/app/fin/evalgate.py:23-28` (`score_metrics`, which scores a labelled answer).
+**Reference:** `code/app/fin/run.py:15-16` (tickers and names), `:19-34` (`build_live_context`), `:37-46` (`main`); `docs/DESIGN.md` section 14.5 (the estimates to replace).
 
-**Concepts to look up:** `time.monotonic`, `argparse` (optional), `json.loads` for the labelled set, `Decimal` comparisons, the Azure price sheet on the run day.
+**Concepts to look up:** `time.monotonic`, `argparse` (optional), the Azure price sheet on the run day.
 
 **Concept questions before coding:**
 1. Why is the live run measured separately from the offline suite?
 <details><summary>Answer key (tutor only)</summary>The offline suite uses scripted models and stub tools, so it proves the code path but not the model's behaviour or the provider's latency (DESIGN section 10, live evals).</details>
-2. What makes a golden set honest?
-<details><summary>Answer key (tutor only)</summary>The expected figures come from the filing or the payload, labelled before the run. The set is run on every change, and the score is compared with the previous run, not with a target.</details>
+2. Why keep the memo next to its numbers?
+<details><summary>Answer key (tutor only)</summary>A number without its memo cannot be checked later. The memo is the evidence for the numbers, so the two are saved together.</details>
 
 **Pseudocode:**
 1. Set the three keys and the Azure settings in `.env` (names only, from `.env.example`).
 2. Run `python -m app.fin.run "<question>"` on one company question, then the three-company question. Save the memo.
 3. Record: wall-clock seconds, attempts, the number of tool calls, and the model's token counts from the provider's usage field.
-4. For the labelled set: for each question, run `deep_search`, then `score_metrics` each company's metrics against the labelled figures; record the score and the pass.
-5. Compare the score with the previous run using `regression_gate`; record the result.
-6. Replace the estimates in DESIGN section 14.5 with the measured values.
+4. Replace the estimates in DESIGN section 14.5 with the measured values.
 
 **Learner writes:**
-- The labelled question file (20 to 30 entries, each with the question, the tickers and the expected figures and their source).
 - A short log of each run in the learner's retro (not in the repo).
 - The measured table in DESIGN section 14.5.
 
 **Review checklist (tutor):**
-1. Each expected figure in the labelled set has a source the learner can open.
-2. The run is repeated at least once to show the noise.
-3. The memo for each question is saved beside its score.
-4. No key or `.env` value is written to a file or to the retro.
-5. The cost line uses the price sheet dated on the run day.
-6. The estimates in section 14.5 are replaced, not kept beside the measured numbers.
+1. The run is repeated at least once to show the noise.
+2. The memo for each question is saved beside its record.
+3. No key or `.env` value is written to a file or to the retro.
+4. The cost line uses the price sheet dated on the run day.
+5. The estimates in section 14.5 are replaced, not kept beside the measured numbers.
 
 **Common mistakes:**
-- Labelling the expected figures after seeing the model's answer. Check the order and the dates in the file.
 - Reporting only the best run. Check that every run is in the log.
 - Reading the key from `.env` into a printed config. Check that nothing prints the environment.
 
-**Verify:** `python -m app.fin.run "Compare NVIDIA, AMD and Intel on revenue growth and risk."` prints a memo with a `**Status:**` line and a `**Confidence:**` line. Then run the offline suite on a clean venv: `python -m pytest -q` gives the count in DESIGN section 14.8 (107 functions, 110 items across both tracks, before any change of the learner's own).
+**Verify:** `python -m app.fin.run "Compare NVIDIA, AMD and Intel on revenue growth and risk."` prints a memo with a `**Status:**` line and a `**Confidence:**` line. Then run the offline suite on a clean venv: `python -m pytest -q` must give the count in `code/README.md` (162 collected items after the 28 Nov timeout pass).
 
-**Known reference issues:** the live clients and `run.py` have never run. See DESIGN section 14.6 and `code/README.md` "Verify on first install". The first live run is the test of the field names.
+**Known reference issues:** the live clients and `run.py` have never run. See DESIGN section 14.6 and `code/README.md` "Verify on first install". The first live run is the test of the field names. `TOOL_TIMEOUT_S` and `LLM_TIMEOUT_S` (`code/README.md` "Timeouts") have never been checked against a live service; the first run should show whether 20 s and 60 s are too short.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only): the three questions</summary>
 
 1. What does "measured, not target" mean in the table? Points: each cell holds a number from a run; the target is in its own column.
-2. What does a regression gate tell you that a single score does not? Points: whether a change made things worse than the run-to-run noise.
-3. Which estimate in 14.5 would you check first, and why? Points: the attempts multiplier, because each re-plan repeats the paid calls.
+2. Which estimate in 14.5 would you check first, and why? Points: the attempts multiplier, because each re-plan repeats the paid calls.
+3. What does a repeated run show that one run does not? Points: the run-to-run noise, which sets how much a change in the numbers can mean.
 </details>
 
-**Done when:** one live memo has a status and a confidence line, the golden set is labelled with sources, and DESIGN section 14.5 holds measured values.
+**Done when:** one live memo has a status and a confidence line, and DESIGN section 14.5 holds measured values.
+
+### Stage F5.2: Labelled set and the regression gate
+
+**Goal:** the learner's labelled set of 20 to 30 questions exists, each expected figure has a source the learner can open, and the regression gate has been run on it against the previous run.
+
+**Files the learner creates or edits:** a labelled question file the learner writes (for example `golden/finance_questions.json`, kept outside `tests/`), and the score log in the learner's retro.
+
+**Reference:** `code/app/fin/evalgate.py:7` (`MAX_DROP`), `:11-13` (`regression_gate`), `:23-28` (`score_metrics`, which scores a labelled answer); `code/tests/test_fin_evalgate.py` (the gate and scoring cases, offline). The 20 to 30 labelled questions are the learner's own. The reference's `code/tests/fixtures/golden_set.json` has 10 fictional items and is not a substitute.
+
+**Concepts to look up:** `json.loads` for the labelled set, `Decimal` comparisons, `score_metrics`, `regression_gate`.
+
+**Concept questions before coding:**
+1. What makes a golden set honest?
+<details><summary>Answer key (tutor only)</summary>The expected figures come from the filing or the payload, labelled before the run. The set is run on every change, and the score is compared with the previous run, not with a target.</details>
+2. Why compare with the previous run and not with a target?
+<details><summary>Answer key (tutor only)</summary>A target is a guess made before the data. The previous run shows what the change did, and the gate asks whether a change made things worse than the run-to-run noise.</details>
+3. What does a score of 1.0 on the offline fixture prove?
+<details><summary>Answer key (tutor only)</summary>That the scoring code and the site's numbers agree (`test_fin_evalgate.py`). It does not show the live model's accuracy, which only the labelled live runs can show.</details>
+
+**Pseudocode:**
+1. For the labelled set: for each question, run `deep_search`, then `score_metrics` each company's metrics against the labelled figures; record the score and the pass.
+2. Compare the score with the previous run using `regression_gate`; record the result.
+
+**Learner writes:**
+- The labelled question file (20 to 30 entries, each with the question, the tickers and the expected figures and their source).
+- The score log for each labelled question, in the learner's retro (not in the repo).
+
+**Review checklist (tutor):**
+1. Each expected figure in the labelled set has a source the learner can open.
+2. The memo for each labelled question is saved beside its score.
+3. Each score is compared with the previous run through `regression_gate`, and the decision is recorded.
+
+**Common mistakes:**
+- Labelling the expected figures after seeing the model's answer. Check the order and the dates in the file.
+- Comparing the score with a target instead of the previous run. Spot: the gate never runs, and a regression is not seen.
+
+**Verify:** `python -m pytest -q tests/test_fin_evalgate.py` passes with no failures. Then, in a Python shell, run `score_metrics` for one labelled question and check that the score is between 0 and 1, and that `regression_gate(previous, current)` returns `False` for a drop of more than 5 points.
+
+**Known reference issues:** the reference has no labelled set of the learner's size. `MAX_DROP` is 0.05 (`code/app/fin/evalgate.py:7`), so a drop of 5 points or less passes the gate.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only): the three questions</summary>
+
+1. What does a regression gate tell you that a single score does not? Points: whether a change made things worse than the run-to-run noise.
+2. Why must the labelled figures be written before the run? Points: otherwise the labels follow the model's answer, and the score measures agreement with the model.
+3. How many labelled questions does the site ask for, and what does a small set cost you? Points: 20 to 30; a small set gives a wide interval on the score.
+</details>
+
+**Done when:** the labelled set holds 20 to 30 questions with sources, the regression gate has been run on it, and the decision is in the learner's retro.
 
 **Phase F5 end**
 
 - **Evidence Ledger prompt:** *Ran & Passed* (the offline suite on a clean venv, with the count; the live run's memo); *Read statically* (the measured table and the cost formula); *Untested* (the labelled set's noise, if only one run was made).
 - **Four senior interview questions:**
-  1. With 20 runs, what does your p95 tell you, and what does it not? <details><summary>Answer hint</summary>It is the 19th of 20 values. It says little about the tail beyond one run, and the spread depends on the provider.</details>
+  1. Your live cost comes out below the estimate in DESIGN section 14.5. What do you check before you believe it? <details><summary>Answer hint</summary>The attempt count, and the token counts from the provider's usage field, then the price sheet dated on the run day. One run with few attempts is noise until it is repeated.</details>
   2. Your live confidence is high and the memo is wrong. What do you check first? <details><summary>Answer hint</summary>The validator's coverage and the source of each figure. Confidence counts checks, so a wrong figure that passes every check gets a high score.</details>
   3. What does one live run cost, and how do you keep that number honest? <details><summary>Answer hint</summary>Tokens times the price on the run day, times attempts, plus tool credits. Record the attempts, since a re-plan multiplies the cost.</details>
   4. Name the one measurement you would trust least. <details><summary>Answer hint</summary>Human precision on a small set. Twenty labels leave a wide interval, so say so.</details>
 
 
-## Phase 28 Nov build pass: page cap, bare parentheses, run cost and the golden set (extra)
+## Phase 28N (extra): 28 Nov build pass: page cap, bare parentheses, run cost and the golden set
 Delivers: a page cap in collect, the bare-parenthesis decision in the table parser, run cost as one function, and a first golden set. Done when: `pytest .` in `code/` passes (143 tests).
 
 ### Stage 28N.1: The page cap and the bare parenthesised number
@@ -1844,7 +1897,7 @@ Delivers: a page cap in collect, the bare-parenthesis decision in the table pars
 ### Stage 28N.2: Run cost and the first golden set
 1. **Goal:** run cost is one plain Decimal function that scales with attempts, and the golden set holds at least 10 fictional questions whose expected facts pass the number guard.
 2. **Files the learner creates or edits:** `app/cost.py` (`Prices`, `attempt_cost`, `run_cost`), `tests/fixtures/golden_set.json`, `tests/test_cost.py`, `tests/test_golden_set.py`.
-3. **Reference:** `code/app/cost.py:11-14` (`Prices`), `:17-25` (`attempt_cost`), `:28-36` (`run_cost`). `code/tests/fixtures/golden_set.json` (10 items; `q10` carries `single_source_facts` for `13`). `code/tests/test_golden_set.py:17-18` (`ITEMS`), `:21-22` (`_cites_containing`), `:25-27` (the size check), `:30-41` (the two-domain parametrized test), `:44-53` (the single-domain withheld test). `code/tests/test_cost.py` (worked example: 0.085 per attempt, 0.2550 for three).
+3. **Reference:** `code/app/cost.py:11-14` (`Prices`), `:17-25` (`attempt_cost`), `:28-36` (`run_cost`). `code/tests/fixtures/golden_set.json` (10 items; `q10` carries `single_source_facts` for `13`). `code/tests/test_golden_set.py:11-12` (`GOLDEN`, `ITEMS`), `:19-22` (`_cites_containing`), `:25-27` (the size check), `:30-41` (the two-domain parametrized test), `:44-53` (the single-domain withheld test). `code/tests/test_cost.py` (worked example: 0.085 per attempt, 0.2550 for three).
 4. **Concepts to look up:** `Decimal(int)`, `Decimal.quantize`, `@dataclass(frozen=True)`, `pytest.mark.parametrize` with `ids=`, `check_memo` in `app/checks/numbers.py`.
 5. **Concept questions before coding:**
    a. Why does the run cost multiply the whole attempt, searches included?
@@ -1875,9 +1928,9 @@ Delivers: a page cap in collect, the bare-parenthesis decision in the table pars
 2. What does a fictional golden set prove? Points: the guard and the scoring, offline only.
 3. Why two domains per fact? Points: the guard requires it.
 </details>
-13. **Done when:** the cost and golden set tests pass, and F5.1 is still listed as the learner's live work.
+13. **Done when:** the cost and golden set tests pass, and F5.1 and F5.2 are still listed as the learner's live work.
 
-**Phase 28 Nov end**
+**Phase 28N end**
 - **Evidence Ledger prompt:** *Ran & Passed* (the full suite, 143 tests, from `code/`); *Read statically* (the sign rule and the cap); *Untested* (the live filing layout, and the real 20 to 30 labelled questions).
 - **Four senior interview questions:**
   1. Why does a page cap belong in code and not in the prompt? <details><summary>Hint (tutor only)</summary>The model can ignore a prompt. The cap is a plain check the run cannot skip.</details>

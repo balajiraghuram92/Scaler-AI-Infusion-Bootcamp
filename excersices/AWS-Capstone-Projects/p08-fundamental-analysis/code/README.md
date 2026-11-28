@@ -27,7 +27,7 @@ code/
     conftest.py  fakes.py
     test_ratios.py  test_valuation_quality.py  test_metrics_stance.py  test_narrative.py
     test_extra_ratios.py  test_dcf.py  test_peers.py  test_news.py  test_numbercheck.py  test_analyst_retry.py
-    test_risk.py  test_verdicts.py  test_graph.py  test_costs.py  test_cli.py
+    test_risk.py  test_verdicts.py  test_graph.py  test_costs.py  test_cli.py  test_llm_timeout.py
     fixtures/kestrel_financials.json  fixtures/scripted_replies.json
   pytest.ini  requirements.txt  .env.example
 ```
@@ -73,7 +73,7 @@ Money is a JSON string in USD millions, for example `"1210.00"`, never a bare nu
 
 ## Limits
 
-- One company per run. One retry per lens (`analysts.MAX_ATTEMPTS = 2`), no backoff, no per-call timeout and no persistence.
+- One company per run. One retry per lens (`analysts.MAX_ATTEMPTS = 2`), backoff 1 s then 2 s, a per-call LLM timeout (`LLM_TIMEOUT_S`, default 60 s), and no persistence. The SDK's own retries (`max_retries=2`) also apply, so a call can take about three timeouts.
 - A ratio, CAGR, DCF or peer premium with a zero or negative denominator, or with a negative start, is reported as an error. It is never estimated.
 - The DCF terminal growth never goes above 3%, and the discount rate must be above it.
 - Narrative numbers are checked against the metrics (`app/numbercheck.py`), but words written as numbers and the portfolio manager's thesis are not.
@@ -133,7 +133,7 @@ Scope from the site page was added to `docs/DESIGN.md` (92 rows). Code, tests an
 | Words written as numbers are not checked; the PM thesis is not checked | DESIGN §12 item 1 |
 | Live data source and field mapping | DESIGN §12 item 2, ADR-004, P13 stage 13.1 |
 | Stance, label and rating thresholds per sector | DESIGN §12 item 3 |
-| Backoff, per-call timeout and USD cap per run | DESIGN §12 item 4 |
+| Live timeout behaviour and the SDK retry count (both untested live) | DESIGN §12 item 4, §9 |
 | Sensitivity of our stated choices | DESIGN §12 item 9 |
 | Peer median versus cap | DESIGN §12 item 8 |
 | Our own choices need a sensitivity check | DESIGN §12 item 9, ADR-003 |
@@ -154,3 +154,13 @@ Test run 27 Nov: 151 passed (fixed: tests/test_numbercheck.py fraction-as-percen
 - Decisions for open items 1, 4 and 9 recorded in `docs/DESIGN.md` section 12.
 
 Test run on 28 Nov: `pytest -q -p no:cacheprovider .` from `code/`, 173 passed.
+
+## Fix pass (29 Nov 2026): per-call LLM timeout
+
+- `app/core/llminfo.py`: `LLM_TIMEOUT_S` (seconds, default 60) read by `llm_timeout_seconds()` and passed to `ChatAnthropic(timeout=...)`. A value that is not a finite positive number raises `ValueError` with the variable name, before any client is built. Blank or unset uses 60. No silent fallback for a bad value.
+- `.env.example`: `LLM_TIMEOUT_S=` added (name only).
+- `tests/test_llm_timeout.py` (new, 16 tests): default and blank values, parsing, bad values, the value reaching the client (fake and the real `ChatAnthropic.default_request_timeout`), and fail-fast order. `load_dotenv` is stubbed so no `.env` is read.
+- No tool timeout (`TOOL_TIMEOUT_S`): v1 makes no search or HTTP call; the payload is read from the file. It is added with the live fetch (DESIGN row 18).
+- The SDK keeps its default `max_retries=2`, so a timed-out call can take up to about three timeouts before the analyst's own retry. Not run live.
+
+Test run 29 Nov: `python -m pytest -q -p no:cacheprovider` from `code/`, 189 passed (173 before this pass plus 16).

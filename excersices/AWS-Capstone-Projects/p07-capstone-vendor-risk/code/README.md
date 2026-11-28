@@ -1,6 +1,6 @@
 # P7 vendor risk assessor: code
 
-**Status: written, not run.** Nothing in this folder has been executed. The offline tests and the API are untested until you run them.
+**Status: offline tests run (28 Nov 2026): 200 passed.** The live model, live search and live Azure steps have not been run. The API has been imported and tested through TestClient only.
 
 The assessor answers one question for a support team: *can we use this AI tool with customer data?* It takes a vendor, a requirement list and yes/no answers to controls. It checks the requirements against the vendor's policy clauses, runs open-web checks on the vendor, and produces a review file with a risk level. Medium and high risk pause for a human reviewer, who approves or rejects a specific version of the review. A requester cannot sign their own review. All vendor and person data is fictional.
 
@@ -14,7 +14,8 @@ code/
     api.py              HTTP: POST /reviews, GET /reviews/{id}, POST /reviews/{id}/resume, GET /health
     config.py           env settings, fail-fast checks, the trusted domain list (re-exported from research/)
     gate.py             decide() and payload_hash_of(): who may sign, and what they sign
-    core/llminfo.py     get_llm(), get_embeddings(): the only place that knows the provider
+    core/llminfo.py     get_llm(), get_embeddings(): the only place that knows the provider; LLM_TRANSIENT (retry types)
+    core/retry.py       (28 Nov) call_with_retry(): bounded retry with backoff, then RetryExhausted (S15)
     graph/
       state.py          ReviewState (plain dicts, checkpoint-safe)
       nodes.py          intake, policy_answers, rule_match, combine_findings
@@ -27,12 +28,17 @@ code/
       offline.py        NullChatModel: the offline model, which answers nothing
     policy/, matcher/, questionnaire/, research/, evaluation/, starter/   other agents' packages
     policy/loader.py    (27 Nov) the policy library for one owner: current, trusted, unflagged chunks only
+    site/access.py      (28 Nov) groups_for(): groups from the server roster for the authenticated id, never the body (S23)
+    site/facts.py       (28 Nov) flag_stale(): per-field as_of and stale flag (rule 8, flag only)
   tests/
     conftest.py         fictional fixtures and the make_graph factory
     fakes.py            RoleFakeModel: scripted GenericFakeChatModel replies by role
     test_graph_flow.py  graph order, the approval pause, the grader path, resume and refusals
     test_gate.py        self-approval, wrong hash, one decision, hash stability
     test_risk.py        risk level rules: low, medium, high; a budget stop needs approval
+    test_retry.py       (28 Nov) bounded retry: search, graders, transient vs non-transient, fail closed
+    test_access.py      (28 Nov) server-side groups: roster, env parsing, GET /me, body cannot set groups
+    test_site_freshness.py (28 Nov) as_of on every fact, stale flag by max age, undated is stale
   requirements.txt      ranges, not pins (pin them after your first install)
   pytest.ini
   .env.example          variable names only
@@ -58,6 +64,7 @@ Expected: no network, no keys. The tests use fictional data and scripted model r
 | `VENDOR_POLICY_OWNER` | a user id, or unset | The user id that owns the policy library loaded from `data/policies` (27 Nov). Unset means an empty store. |
 | `VENDOR_AS_OF` | `YYYY-MM-DD` | The fixed date for check windows. Default 2026-11-26. |
 | `VENDOR_REVIEWER_IDS` | comma-separated user ids | Who may read any review and decide one. Requesters can always read their own. |
+| `VENDOR_USER_GROUPS` | `user=group1,group2;user2=group3` | (28 Nov) The server's roster of groups per user id. `GET /me` reads it. The request body never sets groups. `all` is refused. |
 
 Names for the live model are in `.env.example`: `AZURE_HAIKU_ENDPOINT`, `AZURE_HAIKU_MODEL_NAME`, `AZURE_API_KEY`, `TAVILY_API_KEY`. Put the values in the repo-root `.env`. Never commit it.
 
@@ -162,3 +169,13 @@ Test run 27 Nov: 171 passed. Fixed: tests/fakes.py return annotation named InMem
 - Live items (live search, live router and grader, live policy answers, queue, UI, live eval, LLM judge) stay out of scope, as the 27 Nov decision says.
 
 Test run on 28 Nov: `pytest -q -p no:cacheprovider .` from `code/`, 171 passed.
+
+## Closed in the 28 Nov Phase A pass (retry, freshness, groups)
+
+Three gaps from the second audit, each with offline tests. The suite ran offline: **200 passed** (171 before this pass, plus 29 new). No live endpoint was called.
+
+- **S15 bounded retry.** `app/core/retry.py::call_with_retry` retries transient errors 3 times with backoff (0.5 s, 1.0 s), then raises `RetryExhausted`. `_SafeSearch` (`app/graph/research.py`) turns that into a failure state: the check is unknown and `research_errors` says `TimeoutError after 3 attempts`. The graders (`app/graph/router.py::_ask`) retry provider errors listed in `LLM_TRANSIENT` (`app/core/llminfo.py`) and then fail closed. Tests: `tests/test_retry.py` (12 tests).
+- **Rule 8 freshness.** `app/site/facts.py::flag_stale` stamps every fact with `as_of` and sets `stale` when its source date is older than `max_age_days` (default 730) or missing. `extract_facts` now requires `as_of`. The trace marks stale facts. Flags only: no verdict changes. Tests: `tests/test_site_freshness.py` (7 tests).
+- **S23 server-side groups.** `app/site/access.py::groups_for` maps the authenticated id to groups from the roster `VENDOR_USER_GROUPS` (`app/config.py::user_groups_from_env`). The v1 API has `GET /me`, which shows the derived groups and the reviewer role. A request body that carries `groups` gets 422. Tests: `tests/test_access.py` (10 tests, including the API).
+
+Still open: the stale flag does not change a verdict; the retry numbers and the stale threshold are reference defaults (DESIGN section 12, items 15 to 17); the provider's transient error classes are unverified against a live endpoint. ADR-008 records the Azure and LangChain provider choice.

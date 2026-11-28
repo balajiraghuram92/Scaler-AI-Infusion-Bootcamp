@@ -2,7 +2,7 @@
 
 A small coding agent for one project folder, in the terminal. It lists, finds and reads files, runs read-only commands, and asks you before every write and every pytest run. It refuses paths outside the folder, secret files (`.env`, `.ssh`, `.aws`, keys), and any command that chains, redirects or leaves the allow-list. It reports the test result that the tool saw, not the model's claim.
 
-**Status:** written, not run. Nothing in this folder has been executed yet. The site's acceptance tests 1, 2, 3 and 5 are offline tests with a scripted model. Test 4 (web search) is not built.
+**Status:** written, not run live. The offline suite runs; no live model or Tavily call has been made. The site's acceptance tests 1, 2, 3 and 5 are offline tests with a scripted model. Test 4 (web search) is wired offline with a fake search; its live run is not done.
 
 > **Warning: pytest runs the workspace's own Python code, and that code is not sandboxed.**
 > The guards stop the agent from naming files and commands. They do not stop a test from reading any file your account can read (including `code/.env` and `~/.ssh`), opening network connections, or deleting files. Approval stops the run from starting; it does not limit what the test code does. Clearing the environment keeps API keys out of environment variables only. Point the agent only at folders whose code you have read and trust. Run the live demo only on a copy of the sample project. A container with no network and no secrets is open question 1 in `docs/DESIGN.md`. It is not built.
@@ -31,6 +31,7 @@ code/
     tools/common.py    cap() for long output
     tools/runner.py    pytest and run_captured: process-tree kill, opt-in sandbox (27 Nov)
     tools/newlines.py  CRLF and LF helpers for the file tools (27 Nov)
+    tools/search.py    web_search tool: Tavily by default, injected Searcher in tests (28 Nov)
     tools/web_search.py  phase 8 hosted-search reference, live only, not wired (27 Nov)
   tests/
     helpers.py         scripted fake model, action builders, Approvals
@@ -105,7 +106,7 @@ Nothing here has been run. Check these first, because the offline suite depends 
 
 ## Not built (reference code not written)
 
-- **Hosted web search (acceptance 4, DESIGN S9, S27, Phase 8):** the reference is written, live only and flagged: `app/tools/web_search.py` (not wired into `dispatch.py`; never run against a provider). Offline tests cover only reading a reply (`tests/test_web_search.py`). `test_4_checks_the_latest_pytest_version_with_web_search` stays a skipped placeholder.
+- **Live web search (acceptance 4, DESIGN S27, section 12 item 11):** the `web_search` tool is wired offline (see "Web search wired" below). Never run against Tavily or a live model. `test_4_checks_the_latest_pytest_version_with_web_search` stays a skipped placeholder. The hosted-tool alternative `app/tools/web_search.py` is still unwired and unrun.
 - **Terminal transcripts and the GIF (S33, S35):** a live run and a recording by the learner.
 - **Stretch goals (Phase 10):** `edit_file`, token streaming, git checkpoints, a Docker container for pytest, AST code search.
 - **Sandbox for pytest (open question 1):** an opt-in wrapper exists since 27 Nov (`MINI_CURSOR_TEST_SANDBOX`, see "Closed" below). No container image is built, and it is off by default.
@@ -171,12 +172,20 @@ Read statically only. Nothing was run in this pass.
 - **Web search reference (phase 8):** `app/tools/web_search.py` with `extract_answer` (reads text and cited URLs) and `ask_with_web_search` (one hosted-tool call). LIVE ONLY, flagged; the tool type string must be checked on first install. Tests: `tests/test_web_search.py` (reading and the empty-question check only).
 - `app/agent.py` 148 lines; `app/tools/runner.py` 114; `app/tools/files.py` 129; `app/tools/newlines.py` 28; `app/tools/web_search.py` 56.
 
+## Web search wired (28 Nov 2026, offline only)
+
+- `web_search` takes `{"query": "..."}`. It is in the action schema (`app/schemas.py` `WebSearchCall`), the dispatch (`app/tools/dispatch.py`) and the system prompt. Read-only: no approval.
+- `app/tools/search.py`: `web_search` calls `ToolContext.search` when one is injected. Otherwise `build_tavily_search()` uses `langchain_tavily.TavilySearch` (3 results). The key is read when the tool runs. A missing or blank `TAVILY_API_KEY` raises `ValueError` (fail fast; it is not turned into an observation, so the question stops). Add `langchain-tavily` (in `requirements.txt`) and `TAVILY_API_KEY` (in `.env.example`) before a live run.
+- A blank query is an observation: `error: web_search needs a query`. Results are cut to 4,000 characters.
+- Tests: `tests/test_search_tool.py` (13 cases): routing to the fake, a blank query, the cap, a missing or blank key, other tools still work, unknown names and extra fields refused, the chat loop passes the result back, the result format, and the prompt lists the tool. Offline suite: 182 passed, 1 skipped (test 4).
+- Not run: the Tavily call, and the result keys in `format_results` (check them against one real `TavilySearch` output on first install).
+
 ## Still open after the 27 Nov pass
 
 - Not run: everything. No pytest, no live model, no Windows run.
 - `run_command` for `grep -r` and `find` on large trees still has no file-count cap (only the output cap).
 - The denylist is a name rule (`tokenizer.py` false positive).
-- The web search reference is not wired to the agent and has no live run.
+- The web search tool is wired offline (28 Nov); the live Tavily run is not done.
 
 ## Review pass (26 Nov 2026, static reads only, nothing run)
 

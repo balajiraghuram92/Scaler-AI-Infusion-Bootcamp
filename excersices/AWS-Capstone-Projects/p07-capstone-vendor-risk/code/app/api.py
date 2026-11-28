@@ -20,6 +20,7 @@ from app.config import (
     require_live_model,
     reviewer_ids,
     run_mode,
+    user_groups_from_env,
 )
 from app.core.llminfo import get_llm
 from app.graph.offline import NullChatModel
@@ -28,6 +29,7 @@ from app.policy.loader import load_policy_store
 from app.policy.store import InMemoryPolicyStore
 from app.research.search import StubSearchClient, TavilySearchClient
 from app.schemas import Requirement, RiskReview, Vendor
+from app.site.access import groups_for
 
 
 class ReviewIn(BaseModel):
@@ -92,6 +94,15 @@ def create_app(graph_factory: Callable[[], Any] = default_graph) -> FastAPI:
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok", "mode": run_mode()}
+
+    @app.get("/me")
+    def me(user_id: str = Depends(caller)) -> dict[str, Any]:
+        """Who the server says the caller is. Groups and reviewer role come from server config, never from the request (S23)."""
+        return {
+            "user_id": user_id,
+            "groups": groups_for(user_id, user_groups_from_env()),
+            "reviewer": user_id in reviewer_ids(),
+        }
 
     @app.post("/reviews")
     def create_review(body: ReviewIn, user_id: str = Depends(caller)) -> dict[str, Any]:

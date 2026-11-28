@@ -5,6 +5,7 @@ Config is read at call time, not import time. Missing config raises ValueError. 
 
 import os
 
+from anthropic import APIConnectionError, APITimeoutError, InternalServerError, RateLimitError
 from dotenv import load_dotenv
 from langchain_anthropic import ChatAnthropic
 from langchain_core.embeddings import Embeddings
@@ -12,6 +13,12 @@ from langchain_core.language_models import BaseChatModel
 from langchain_openai import AzureOpenAIEmbeddings
 
 load_dotenv()
+
+# Provider errors worth one more try (S15): timeouts, dropped connections, rate limits and 5xx. Anything else fails
+# closed at once. Kept here because the exception classes belong to the provider SDK, which this file already imports.
+LLM_TRANSIENT: tuple[type[BaseException], ...] = (
+    TimeoutError, ConnectionError, APIConnectionError, APITimeoutError, RateLimitError, InternalServerError,
+)
 
 
 def _env(name: str) -> str:

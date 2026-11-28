@@ -38,6 +38,10 @@ class RunCommandArgs(_Strict):
     command: str
 
 
+class WebSearchArgs(_Strict):
+    query: str  # a short search question, e.g. "latest pytest release"
+
+
 class FinishArgs(_Strict):
     summary: str
     tests_passed: bool  # the model's claim; the loop checks it against the last pytest run
@@ -68,13 +72,18 @@ class RunCommandCall(_Strict):
     args: RunCommandArgs
 
 
+class WebSearchCall(_Strict):
+    tool: Literal["web_search"]
+    args: WebSearchArgs
+
+
 class FinishCall(_Strict):
     tool: Literal["finish"]
     args: FinishArgs
 
 
 AgentAction = Annotated[
-    Union[ListFilesCall, ReadFileCall, FindFilesCall, WriteFileCall, RunCommandCall, FinishCall],
+    Union[ListFilesCall, ReadFileCall, FindFilesCall, WriteFileCall, RunCommandCall, WebSearchCall, FinishCall],
     Field(discriminator="tool"),
 ]
 _ONE: TypeAdapter = TypeAdapter(AgentAction)

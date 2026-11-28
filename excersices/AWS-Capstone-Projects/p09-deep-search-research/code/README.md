@@ -79,7 +79,7 @@ No network, no keys, no `.env` needed:
 python -m pytest -q
 ```
 
-Expected: 116 test functions, 121 collected items (the count is from reading the files after the 27 Nov open-items pass; nothing has run).
+Last run (28 Nov, after the timeout pass): `python -m pytest -q -p no:cacheprovider` gave **162 passed**, from 143 test functions (162 collected items with the parametrized cases). Expected output: all passed, no network.
 
 | File | What it proves |
 |---|---|
@@ -92,6 +92,7 @@ Expected: 116 test functions, 121 collected items (the count is from reading the
 | `test_numbers.py` | Figure from two domains kept; absent figure withheld; one-domain figure withheld; unknown ids reported; syndicated copies count once |
 | `test_end_to_end.py` | Whole news run on the fictional Harbourline fixture; no-fresh-source case |
 | `test_llminfo.py` | Missing Azure settings raise `ValueError` |
+| `test_timeouts.py` | `LLM_TIMEOUT_S` (default 60) reaches the model as `timeout=`; `TOOL_TIMEOUT_S` (default 20) applies to Tavily and the finance HTTP clients; zero, negative, `nan`, `inf` and non-numbers raise `ValueError` naming the variable; a slow search or news call raises `ToolTimeoutError` (a `TimeoutError`) instead of hanging. The Tavily package is replaced by a fake module |
 | `test_tavily_parse.py` | Result parsing and date formats; missing Tavily key raises `ValueError` |
 | `test_fin_graph.py` | Site's plan runs in waves [1-5], [6], [7]; cycles, unknown or self dependencies, duplicate ids and eight tasks rejected |
 | `test_fin_ratios_fiscal.py` | Site's NVIDIA ratios (125.9, 72.7, 54.1, 68.5); None for unknown; FY2024 months; Q4 spans two calendar quarters; ties |
@@ -117,6 +118,18 @@ The live path needs paid keys and the network, so it is not part of the offline 
 | `FINANCIAL_DATASETS_API_KEY` | `fin/live.py` | finance track |
 | `SEC_EDGAR_EMAIL` | `fin/live.py` (User-Agent) | finance track |
 | `RESEARCH_MAX_SEARCHES`, `RESEARCH_MAX_PAGES`, `RESEARCH_TIMEOUT_S`, `RESEARCH_MAX_AGE_DAYS`, `RESEARCH_AS_OF` | `config.py` | no (defaults in `config.py`) |
+| `LLM_TIMEOUT_S` | `core/llminfo.py` (per model call) | no (default 60; must be above 0) |
+| `TOOL_TIMEOUT_S` | `tools/search.py`, `fin/live.py` (per search or HTTP call) | no (default 20; must be above 0) |
+
+## Timeouts
+
+Every call that leaves the process has a limit, and a bad value stops the run at start-up with a `ValueError` that names the variable.
+
+- **Model calls:** `LLM_TIMEOUT_S` (default 60) is passed as `timeout=` to `ChatAnthropic` in `app/core/llminfo.py`. The SDK raises `APITimeoutError` when it is hit. The SDK also retries twice by default (`max_retries=2`), so one model call can take up to about three times the limit.
+- **Search and news:** `TOOL_TIMEOUT_S` (default 20) caps each Tavily call with `call_with_timeout` in `app/tools/search.py`. langchain-tavily sends its request with `requests.post` and sets no timeout, so this wrapper is the only limit. On timeout it raises `ToolTimeoutError`. The helper thread is abandoned, not cancelled, so its socket may stay open until the OS gives up.
+- **Finance HTTP:** the Financial Datasets and EDGAR clients in `app/fin/live.py` use the same `TOOL_TIMEOUT_S` as httpx `timeout=`. httpx applies it to each socket step (connect, read, write, pool), so a slow response that keeps trickling can take longer than the number.
+
+Timeouts are not tested against a live service. The offline tests use a fake slow tool and a fake Tavily module (`tests/test_timeouts.py`). The 20 s and 60 s defaults are a first guess to check on the first live run. The decision is in `../docs/DESIGN.md` section 12.
 
 ```
 python -m app.run "<your research question>"          # news track
@@ -149,7 +162,7 @@ These were written from memory or from the site's sample, not checked against th
 
 ## Evidence
 
-Ran & Passed: none. Nothing has been run.
+Ran & Passed: the offline suite, `python -m pytest -q -p no:cacheprovider` from `code/`, 162 passed on 28 Nov 2026 after the per-call timeout pass (143 before it). The live path (model, Tavily, Financial Datasets, EDGAR) has not run.
 
 Read statically: every Python file and test in `app/` and `tests/` was read for imports, names and syntax during the 27 Nov fix pass, and the site page was read in full. The open-items pass (27 Nov) re-read `app/fin/ratelimit.py`, `execute.py`, `models.py`, `plan.py`, `data.py`, `live.py`, `run.py`, `tests/fin_fakes.py` and the four finance test files it touched.
 

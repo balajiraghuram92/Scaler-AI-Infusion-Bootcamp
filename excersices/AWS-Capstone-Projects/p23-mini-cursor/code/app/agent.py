@@ -16,7 +16,7 @@ from app.guards import Workspace
 from app.prompts import SYSTEM_PROMPT
 from app.report import build_report
 from app.schemas import AgentAction, FinishCall, parse_actions
-from app.state import Approver, RunLog, TestStatus, ToolContext, deny_all
+from app.state import Approver, RunLog, Searcher, TestStatus, ToolContext, deny_all
 from app.tools.dispatch import execute
 
 StopReason = Literal["finished", "step_limit", "model_error"]
@@ -48,12 +48,14 @@ class ChatSession:
         limits: Limits = DEFAULT_LIMITS,
         approve: Approver = deny_all,
         emit: Emitter = _silent,
+        search: Searcher | None = None,
     ) -> None:
         self.llm = llm
         self.ws = Workspace(workspace)
         self.limits = limits
         self.approve = approve  # the human answers every write and pytest run through this
         self.emit = emit  # live step lines for the terminal
+        self.search = search  # None: web_search uses Tavily from TAVILY_API_KEY
         self.messages: list[BaseMessage] = []
         self.new()
 
@@ -61,7 +63,7 @@ class ChatSession:
         self.messages = [SystemMessage(content=SYSTEM_PROMPT)]
 
     def ask(self, question: str) -> RunOutcome:
-        ctx = ToolContext(ws=self.ws, log=RunLog(), limits=self.limits, approve=self.approve)
+        ctx = ToolContext(ws=self.ws, log=RunLog(), limits=self.limits, approve=self.approve, search=self.search)
         if isinstance(self.messages[-1], HumanMessage):
             # The last question ended on an observation (step limit) or an outage, with no model reply.
             # Two human turns in a row break some providers, so a short note closes that turn first.
@@ -99,9 +101,10 @@ def run_agent(
     limits: Limits = DEFAULT_LIMITS,
     approve: Approver = deny_all,
     emit: Emitter = _silent,
+    search: Searcher | None = None,
 ) -> RunOutcome:
     """One question in a new conversation. Used by the tests and by scripts."""
-    return ChatSession(llm, workspace, limits, approve, emit).ask(task)
+    return ChatSession(llm, workspace, limits, approve, emit, search).ask(task)
 
 
 def _args_text(action: AgentAction) -> str:

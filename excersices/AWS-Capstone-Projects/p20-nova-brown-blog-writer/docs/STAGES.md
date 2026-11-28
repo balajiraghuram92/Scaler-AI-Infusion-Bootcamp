@@ -1413,7 +1413,7 @@ Read `code/app/tools/transcripts.py` (52 lines) only after you have written your
 - Joining the segments without stripping. The result has double spaces. Check the joined text in `test_reader_joins_the_non_empty_segments`.
 - Returning `""` for no captions. `ingest_media` then reports success with an empty note. Check the empty-transcript test.
 
-**Verify:** from `code/`, `pytest tests/test_transcripts.py -q` gives 12 passed (4 watch and short links, 4 refused links, join, empty, refused-never-reaches-client, ingest with one good and one bad link).
+**Verify:** from the learner folder, `pytest tests/test_transcripts.py -q` gives 12 passed (4 watch and short links, 4 refused links, join, empty, refused-never-reaches-client, ingest with one good and one bad link).
 
 **Known reference issues:** the live transcript service is not chosen. `UnwiredTranscriptReader` in `app/tools/media_clients.py` still fails when called, and the live run needs a chosen client (`code/README.md`, open items).
 
@@ -1432,7 +1432,7 @@ Read `code/app/tools/transcripts.py` (52 lines) only after you have written your
 
 ### Phase 6b end
 
-- **Evidence Ledger prompt:** ask the tutor to report *Read statically* (the design notes), and *Untested* (all of it; no code was written).
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (`test_media.py` and `test_transcripts.py`, only if the learner ran them and recorded the output), *Read statically* (the design notes and the two modules), and *Untested* (the GitHub API call and any live transcript reader).
 - **Four senior interview questions:**
   1. Which inputs do you trust least, and why?
   <details><summary>Hint</summary>Repositories and videos are user-supplied and large. Limits on size, time and cost come before any model reads them.</details>
@@ -1727,7 +1727,7 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the final offlin
 
 **Goal:** the README gets the learner from clone to a first article in 15 minutes, and every ADR's status and evidence lines match what ran.
 
-**Files the learner creates or edits:** `code/README.md`, `docs/adr/ADR-001` to `ADR-009` (status and evidence lines only).
+**Files the learner creates or edits:** `README.md`, `docs/adr/ADR-001` to `ADR-009` (status and evidence lines only).
 
 **Reference:**
 - `code/README.md:33-38` (setup)
@@ -1762,7 +1762,7 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the final offlin
 2. Pasting a key into the README as an example. Use names and placeholders.
 3. Forgetting that ADR-006 still describes the old reviewer shape. Update it.
 
-**Verify:** `grep -rn "Accepted" docs/adr/` shows each status line; `grep -rn "sk-\|AZURE_API_KEY=[a-z0-9]" docs code/README.md` finds nothing.
+**Verify:** `grep -rn "Accepted" docs/adr/` shows each status line; `grep -rn "sk-\|AZURE_API_KEY=[a-z0-9]" docs README.md` finds nothing.
 
 **Known reference issues:**
 - ADR-006 is out of date after the fix pass (the reviewer returns `reviews`, not `issues`).
@@ -1795,7 +1795,7 @@ Evidence Ledger prompt: ask the tutor to report *Ran & Passed* (the final offlin
 1. Which of your numbers were measured, and which were estimated?
 <details><summary>Answer key (tutor only)</summary>Latency and cost in DESIGN section 11 are estimates until Phase 8 runs. The retro must say which is which.</details>
 2. What is the honest statement about the offline suite?
-<details><summary>Recall: points for the tutor</summary>It passes offline with fake models. It says nothing about the real model's quality.</details>
+<details><summary>Answer key (tutor only)</summary>It passes offline with fake models. It says nothing about the real model's quality.</details>
 
 **Pseudocode:**
 1. Write what went well, what was wrong, and what you would change, with one line each.
@@ -1936,7 +1936,7 @@ Evidence Ledger prompt: ask the tutor to report *Read statically* (`app/client.p
 - Passing `uri=` to `mcp.resource` as a keyword in the wrong place. Check the signature: the URI is the first positional argument.
 - Writing the writing step first in the end-to-end prompt. The writer needs `research.md`, so research must come first.
 
-**Verify:** from `code/`, `pytest tests/test_composed_server.py -q` gives 5 passed.
+**Verify:** from the learner folder, `pytest tests/test_composed_server.py -q` gives 5 passed.
 
 **Known reference issues:** the composed server is not run over stdio or HTTP (`python -m app.servers.composed_server`). Only the registration and one tool call are tested in-process.
 
@@ -1994,7 +1994,7 @@ Evidence Ledger prompt: ask the tutor to report *Read statically* (`app/client.p
 - Returning the last text at the cap. A half answer looks like success; raise instead.
 - Using `FakeListChatModel` for tool calls. It has no `bind_tools`, so the test fails with `NotImplementedError`.
 
-**Verify:** from `code/`, `pytest tests/test_tool_loop.py -q` gives 11 passed.
+**Verify:** from the learner folder, `pytest tests/test_tool_loop.py -q` gives 11 passed.
 
 **Known reference issues:** the live Azure chat model supports `bind_tools` (`AzureChatOpenAI`), but the loop has not been run against a live deployment. The terminal client does not drive this loop yet (`code/README.md`, open items).
 

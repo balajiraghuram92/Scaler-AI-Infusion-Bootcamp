@@ -18,7 +18,7 @@ class ReviewState(TypedDict, total=False):
     route_reason: str
     findings: list[dict[str, Any]]  # one per requirement, rules first
     checks: list[dict[str, Any]]
-    research_errors: list[str]  # exception type names only
+    research_errors: list[str]  # exception type names only, plus the attempt count when a transient error was retried
     stopped_reason: str | None  # set by run_checks when the search budget or the clock stopped research
     risk: str  # "low" | "medium" | "high"
     needs_human_approval: bool

@@ -105,3 +105,7 @@ Read-only audit by parallel agents against the same five checks; doc-only fixes 
 **Other open items found:** P6 CI workflow sits in `code/.github/` and runs from the repo root only; P7 has no retry loop (S15), per-field freshness (rule 8) or server-side group derivation (S23); P8 and P9 have no per-call provider timeout; P14 `scan()` has no offline test; P15 Python health check script added but no Dockerfile exists; P17 admin password on the az command line (known); P18 destroy leaves the Entra app by default; P23 `web_search` is not wired into dispatch (live-only); P16 accepts numeric strings (decision pending).
 
 **Security checks passed:** P11 every per-user read filters on `user_id` (and the owner filter is now tested through a graph path); P22 roles come only from the verified token, no route reads `X-User-Id` or `X-User-Roles`.
+
+### Fix pass (29 Nov 2026)
+
+Closed: the shared STAGES.md gap (every phase now has 2 or 3 stages and a phase-end block, all 22 projects) and the code gaps for P7 (retry, per-field freshness, server-side groups), P8 and P9 (per-call timeouts), P16 (strict numeric input, decided: numeric strings rejected), P23 (web_search wired) and P14 (scan tests). P18 destroy now deletes the Entra app by default. Offline suites: 2,962 passed, 2 skipped. Still open: merged stages exceed the per-block question limits; P17 admin password stays on the az command line (no CLI alternative); live steps unrun.

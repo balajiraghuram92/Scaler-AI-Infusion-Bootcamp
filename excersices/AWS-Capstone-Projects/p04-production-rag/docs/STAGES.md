@@ -44,7 +44,7 @@ Phase 0 (stage 0.3) asks you to confirm points 1 and 2 in your own files.
 | `tests/test_upload.py` | 6.1 | 6.1 |
 | `tests/test_worker.py` | 6.2 | 6.2 |
 | `tests/test_documents_api.py` | 6.2 | 6.2 |
-| `tests/test_job_store.py` | 6.4 | 6.4 |
+| `tests/test_job_store.py` | 6.3 | 6.3 |
 | `tests/test_metrics_and_eval.py` | 7.2 | 7.2 |
 | `tests/test_migration.py` | 7.2 | 7.2 |
 | `tests/test_cache.py` | 8.1 | 8.1 |
@@ -844,12 +844,12 @@ Delivers the answer-time sanitize, which runs again on every candidate before th
 ---
 
 ## Phase 6: API, ingestion service and observability (extra: upload, jobs, retries, dead-letter, dedupe, delete, durable job table with restart requeue (28 Nov))
-Delivers the HTTP routes for questions and documents, the upload checks, the job store, the queue with back-off, the worker and the composition root. Done when: `tests/test_api.py`, `tests/test_upload.py`, `tests/test_worker.py`, `tests/test_documents_api.py` and `tests/test_job_store.py` pass. A duplicate upload returns 200. A failing job retries at 10, 30 and 60 s, then fails. `POST /ask` without the tenant header returns 400.
+Delivers the HTTP routes for questions and documents, the upload checks, the job store, the queue with back-off, the worker, the composition root, and the durable job table with restart requeue. Done when: `tests/test_api.py`, `tests/test_upload.py`, `tests/test_worker.py`, `tests/test_documents_api.py` and `tests/test_job_store.py` pass. A duplicate upload returns 200. A failing job retries at 10, 30 and 60 s, then fails. `POST /ask` without the tenant header returns 400.
 
 ### Stage 6.1: Upload checks and the job store
 
 1. **Goal:** validate uploads (type, size, content, UTF-8, SHA-256), and track each document as one job with a status.
-2. **Files:** `app/ingest/upload.py`, `app/ingest/jobs.py` (the `JobRepository` interface and the in-memory `JobStore` fake; the durable store is stage 6.4), `app/ingest/blobs.py`.
+2. **Files:** `app/ingest/upload.py`, `app/ingest/jobs.py` (the `JobRepository` interface and the in-memory `JobStore` fake; the durable store is stage 6.3), `app/ingest/blobs.py`.
 3. **Reference:** `code/app/ingest/upload.py:9-12` (limits, magic bytes, executables), `:23-42` (`validate_upload`). `code/app/ingest/jobs.py:16-21` (`JobStatus`), `:24-25` (`MAX_ATTEMPTS`, `BACKOFF_SECONDS`), `:29-41` (`JobRecord`), `:44-57` (`JobRepository`, the interface), `:63-100` (`JobStore`, the in-memory fake). `code/app/ingest/blobs.py:13-21` (`LocalBlobStore.save`). Tests: `code/tests/test_upload.py`.
 4. **Concepts:** `hashlib.sha256`, `bytes.startswith`, `bytes.decode("utf-8")`, `enum.Enum`, `dataclasses.replace` for a frozen record, `Path(name).name` to drop directories.
 5. **Concept questions before coding:**
@@ -881,7 +881,7 @@ Delivers the HTTP routes for questions and documents, the upload checks, the job
    - A global hash map shared across tenants, so tenant B's upload is a duplicate of tenant A's. Spot: the key tuple.
    - Refusing executables by suffix only. Spot: `_EXECUTABLE` check.
 10. **Verify:** `python -m pytest tests/test_upload.py -q`. Pass: each refusal and the hash equality test pass.
-11. **Known reference issues:** the in-memory `JobStore` is the test fake, and production uses the durable `PgJobStore` (stage 6.4; ADR-005). An uploaded file with the same bytes but a failed job returns the failed job as a duplicate; there is no retry endpoint yet (DESIGN open item 14, built 28 Nov; the live check is open).
+11. **Known reference issues:** the in-memory `JobStore` is the test fake, and production uses the durable `PgJobStore` (stage 6.3; ADR-005). An uploaded file with the same bytes but a failed job returns the failed job as a duplicate; there is no retry endpoint yet (DESIGN open item 14, built 28 Nov; the live check is open).
 12. **Recall questions (answer after the stage):**
     1. Why is a PDF checked with magic bytes? <details><summary>Points</summary>The suffix is chosen by the uploader. The first bytes show the real format.</details>
     2. What does the de-duplication key protect against? <details><summary>Points</summary>Paying twice to index the same file, and two jobs fighting over the same rows.</details>
@@ -933,22 +933,28 @@ Delivers the HTTP routes for questions and documents, the upload checks, the job
     3. What makes a retry safe? <details><summary>Points</summary>Replace in one transaction and deterministic chunk ids: a second run writes the same rows.</details>
 13. **Done when:** the worker tests pass, including the dead-letter at t = 100 s.
 
-### Stage 6.3: HTTP routes and the composition root
+### Stage 6.3: HTTP routes, composition root and durable job table
 
-1. **Goal:** the API answers questions with `X-Tenant-Id` and `X-Groups`, takes uploads with 202 or 200, and reports or deletes documents.
-2. **Files:** `app/api.py`, `app/api_documents.py`, `app/main.py`.
-3. **Reference:** `code/app/api.py:15-19` (`require_tenant`), `:22-26` (`require_groups`), `:29-48` (`create_app`, `/health`, `/ask`). `code/app/api_documents.py:17-25` (`_job_view`), `:28-60` (`register_document_routes`), upload `:29-47`, status `:49-54`, delete `:56-60`. `code/app/main.py:55-64` (`build_service_from_env`, with the `SemanticCache()` argument at `:63`), `:67-73` (`_start_worker`), `:76-85` (`get_app`, which builds `PgJobStore` at `:79` and calls `requeue_unfinished` at `:81`), `:88-105` (`_cli`, where `init-db` runs `create_schema` and then the job migration). Tests: `code/tests/test_api.py`, `code/tests/test_documents_api.py`.
-4. **Concepts:** `fastapi.Depends`, `Header(default=None)`, `File(...)`, `Form(alias=...)`, `Response` to set the status code, `TestClient`, `threading.Thread(daemon=True)`, `python-multipart`.
+1. **Goal:** the API answers questions with `X-Tenant-Id` and `X-Groups`, takes uploads with 202 or 200, and reports or deletes documents. Each job is kept in a durable table, so a restart does not lose a queued job, and the unfinished jobs go back on the queue at start-up.
+2. **Files:** `app/api.py`, `app/api_documents.py`, `app/main.py`, `migrations/001_ingest_jobs.sql`, `app/ingest/pg_jobs.py`, `app/ingest/jobs.py` (the `JobRepository` interface), `app/ingest/worker.py` (`requeue_unfinished`).
+3. **Reference:** HTTP part: `code/app/api.py:15-19` (`require_tenant`), `:22-26` (`require_groups`), `:29-48` (`create_app`, `/health`, `/ask`). `code/app/api_documents.py:17-25` (`_job_view`), `:28-60` (`register_document_routes`), upload `:29-47`, status `:49-54`, delete `:56-60`. `code/app/main.py:55-64` (`build_service_from_env`, with the `SemanticCache()` argument at `:63`), `:67-73` (`_start_worker`), `:76-85` (`get_app`, which builds `PgJobStore` at `:79` and calls `requeue_unfinished` at `:81`), `:88-105` (`_cli`, where `init-db` runs `create_schema` and then the job migration). Durable table part: `code/migrations/001_ingest_jobs.sql:5-20` (the table, with the composite key `PRIMARY KEY (tenant_id, doc_id)` and `UNIQUE (tenant_id, sha256)` at `:18-19`). `code/app/ingest/pg_jobs.py:15` (`MIGRATION`), `:22-37` (`JobRow`, the ORM mirror of the table), `:40-54` (`_to_record`), `:57-71` (`_to_row`), `:74-77` (`apply_job_migration`), `:80-131` (`PgJobStore`: `create` at `:84`, `update` at `:104`, `list_unfinished` at `:128`). `code/app/ingest/jobs.py:44-57` (`JobRepository`), `:63-100` (`JobStore`, the in-memory fake). `code/app/ingest/worker.py:28-38` (`requeue_unfinished`). Tests: `code/tests/test_api.py`, `code/tests/test_documents_api.py`, `code/tests/test_job_store.py` (the same contract on both stores, the SQL columns against the ORM, and the restart test).
+4. **Concepts:** `fastapi.Depends`, `Header(default=None)`, `File(...)`, `Form(alias=...)`, `Response` to set the status code, `TestClient`, `threading.Thread(daemon=True)`, `python-multipart`. Durable table: `typing.Protocol` for an interface, a composite primary key with `session.get(Model, (a, b))`, `sqlalchemy.exc.IntegrityError` turned into a `ValueError`, `StaticPool` for an in-memory SQLite test database, and an `Enum` stored as its `.value`.
 5. **Concept questions before coding:**
    1. Why does the upload return before indexing?
    2. Why does `require_groups` return 400 for a bad value and not default to public?
    3. Why is the worker a daemon thread?
+   4. Why does every method of the repository take `tenant_id`, and what would one method without it allow?
+   5. The Python `find_by_hash` check runs before `create`. What does the `UNIQUE (tenant_id, sha256)` constraint add?
+   6. Why is `processing` included in `list_unfinished`?
 
 <details><summary>Answer key (tutor only)</summary>
 
 1. Indexing can take minutes for a scanned file. The request must not wait for it.
 2. A bad header is a caller error. Defaulting to public could hide the mistake; defaulting to public for a missing header is fail-closed.
 3. The process can exit without waiting for it, and the API does not hang on shutdown.
+4. A method without the tenant can read or change another tenant's job. The scope is the isolation rule.
+5. Two requests can both pass the Python check at the same moment. The database refuses the second write, so the race cannot create two jobs for one file.
+6. A worker that died while processing left the row in `processing`. Without it the job is never retried.
 
 </details>
 
@@ -960,7 +966,13 @@ Delivers the HTTP routes for questions and documents, the upload checks, the job
    5. `GET /documents/{id}`: return the job view or 404.
    6. `DELETE /documents/{id}`: 404 when unknown; else return the removed chunk count.
    7. `get_app`: build the store, service, job store, queue, worker, start the worker thread, and the intake.
-7. **Learner writes:** the dependency functions, `create_app`, `register_document_routes`, `get_app`.
+   8. `PgJobStore.create`: add the row in a session; on `IntegrityError`, raise `ValueError` that names the document.
+   9. `PgJobStore.update`: refuse a field name that is not a column; load the row by (tenant, doc) and raise `KeyError` if missing; set each field, storing an enum as its `.value`; flush, build the record, commit.
+   10. `PgJobStore.list_unfinished`: select the rows whose status is queued or processing, for all tenants (the worker is system-wide, and each job keeps its own tenant).
+   11. `requeue_unfinished`: for each unfinished record, push its (tenant, doc) key with its priority; return the count.
+   12. `get_app`: build `PgJobStore` on the engine, call `requeue_unfinished` before the worker thread starts.
+   13. `_cli` `init-db`: run `create_schema`, then run the SQL file with `apply_job_migration`.
+7. **Learner writes:** the dependency functions, `create_app`, `register_document_routes`, and `get_app`. Then `JobRow`, `PgJobStore.create`, `PgJobStore.update`, and `requeue_unfinished`. The table is written by the learner from the SQL file's column list.
 8. **Review checklist (tutor):**
    1. The tenant comes only from the header.
    2. A missing tenant returns 400 on every route.
@@ -968,62 +980,28 @@ Delivers the HTTP routes for questions and documents, the upload checks, the job
    4. A duplicate returns 200 and the same document id.
    5. Deleting an unknown document returns 404.
    6. `main.py` loads `.env` before the app modules are imported.
+   7. Every query that reads or writes one job has `tenant_id` in its filter.
+   8. The SQL columns are the same names and count as `JobRow` (`test_sql_migration_has_the_same_columns_as_the_orm` checks this).
+   9. The unique (tenant, sha256) key exists, so the de-duplication check is race-safe.
+   10. `update` refuses an unknown field, rather than setting an attribute that is not a column.
+   11. `requeue_unfinished` runs before the worker thread starts.
 9. **Common mistakes:**
    - Reading the whole upload into memory with no limit. Spot: the `read(MAX_UPLOAD_BYTES + 1)` call.
    - Taking the tenant from the body. Spot: the request models.
    - Starting the worker in the tests. Spot: `get_app` is not called by tests; tests build their own intake.
-10. **Verify:** `python -m pytest tests/test_api.py tests/test_documents_api.py -q`. Pass: 400 without a tenant, 202 and 200 for upload, the status and delete routes, the `grounded` difference for public and HR callers.
-11. **Known reference issues:** `python-multipart` is needed for the upload route; without it the app fails at startup. The live API is one process only (ADR-005).
+   - Calling `session.get(JobRow, doc_id)` with one value for a two-column key. Spot: `session.get(JobRow, (tenant_id, doc_id))`.
+   - Writing an enum object into a `VARCHAR` column. Spot: `status.value` in `update`.
+   - Relying on `create_all` for production, so the SQL file never runs. Spot: `apply_job_migration` in `init-db`.
+10. **Verify:** `python -m pytest tests/test_api.py tests/test_documents_api.py tests/test_job_store.py -q`. Pass: 400 without a tenant, 202 and 200 for upload, the status and delete routes, and the `grounded` difference for public and HR callers pass. The job store file (offline, SQLite stands in for PostgreSQL) passes 16 tests: seven contract tests on each of the two stores, plus the SQL parity test and the restart test.
+11. **Known reference issues:** `python-multipart` is needed for the upload route; without it the app fails at startup. The live API is one process only (ADR-005). The SQL file runs only on PostgreSQL, so it is untested live (open item 14). The queue is still in process (ADR-005). Two API replicas would each run a worker and could index the same job, since the claim is not a lease. A lease or a `SELECT ... FOR UPDATE SKIP LOCKED` claim is the next step, and it needs the live database.
 12. **Recall questions (answer after the stage):**
     1. Where does a group come from in production? <details><summary>Points</summary>A verified token, through the gateway. The header is a stand-in in v1 (ADR-003).</details>
     2. What does the 202 promise? <details><summary>Points</summary>The job is accepted and queued. It does not promise the document is searchable yet.</details>
     3. Why does `get_app` not run in tests? <details><summary>Points</summary>It needs a real database and environment. Tests build the same pieces with fakes.</details>
-13. **Done when:** the API and document tests pass and `uvicorn app.main:get_app --factory` starts (live).
-
-### Stage 6.4: Durable job table and restart requeue
-
-1. **Goal:** keep each job in a table, so a restart does not lose a queued job, and put the unfinished jobs back on the queue at start-up.
-2. **Files:** `migrations/001_ingest_jobs.sql`, `app/ingest/pg_jobs.py`, `app/ingest/jobs.py` (the `JobRepository` interface), `app/ingest/worker.py` (`requeue_unfinished`), `app/main.py` (`get_app` and `init-db`).
-3. **Reference:** `code/migrations/001_ingest_jobs.sql:5-20` (the table, with the composite key `PRIMARY KEY (tenant_id, doc_id)` and `UNIQUE (tenant_id, sha256)` at `:18-19`). `code/app/ingest/pg_jobs.py:15` (`MIGRATION`), `:22-37` (`JobRow`, the ORM mirror of the table), `:40-54` (`_to_record`), `:57-71` (`_to_row`), `:74-77` (`apply_job_migration`), `:80-131` (`PgJobStore`: `create` at `:84`, `update` at `:104`, `list_unfinished` at `:128`). `code/app/ingest/jobs.py:44-57` (`JobRepository`), `:63-100` (`JobStore`, the in-memory fake). `code/app/ingest/worker.py:28-38` (`requeue_unfinished`). Tests: `code/tests/test_job_store.py` (the same contract on both stores, the SQL columns against the ORM, and the restart test).
-4. **Concepts:** `typing.Protocol` for an interface, a composite primary key with `session.get(Model, (a, b))`, `sqlalchemy.exc.IntegrityError` turned into a `ValueError`, `StaticPool` for an in-memory SQLite test database, and an `Enum` stored as its `.value`.
-5. **Concept questions before coding:**
-   1. Why does every method of the repository take `tenant_id`, and what would one method without it allow?
-   2. The Python `find_by_hash` check runs before `create`. What does the `UNIQUE (tenant_id, sha256)` constraint add?
-   3. Why is `processing` included in `list_unfinished`?
-
-<details><summary>Answer key (tutor only)</summary>
-
-1. A method without the tenant can read or change another tenant's job. The scope is the isolation rule.
-2. Two requests can both pass the Python check at the same moment. The database refuses the second write, so the race cannot create two jobs for one file.
-3. A worker that died while processing left the row in `processing`. Without it the job is never retried.
-
-</details>
-
-6. **Pseudocode:**
-   1. `PgJobStore.create`: add the row in a session; on `IntegrityError`, raise `ValueError` that names the document.
-   2. `PgJobStore.update`: refuse a field name that is not a column; load the row by (tenant, doc) and raise `KeyError` if missing; set each field, storing an enum as its `.value`; flush, build the record, commit.
-   3. `PgJobStore.list_unfinished`: select the rows whose status is queued or processing, for all tenants (the worker is system-wide, and each job keeps its own tenant).
-   4. `requeue_unfinished`: for each unfinished record, push its (tenant, doc) key with its priority; return the count.
-   5. `get_app`: build `PgJobStore` on the engine, call `requeue_unfinished` before the worker thread starts.
-   6. `_cli` `init-db`: run `create_schema`, then run the SQL file with `apply_job_migration`.
-7. **Learner writes:** `JobRow`, `PgJobStore.create`, `PgJobStore.update`, and `requeue_unfinished`. The table is written by the learner from the SQL file's column list.
-8. **Review checklist (tutor):**
-   1. Every query that reads or writes one job has `tenant_id` in its filter.
-   2. The SQL columns are the same names and count as `JobRow` (`test_sql_migration_has_the_same_columns_as_the_orm` checks this).
-   3. The unique (tenant, sha256) key exists, so the de-duplication check is race-safe.
-   4. `update` refuses an unknown field, rather than setting an attribute that is not a column.
-   5. `requeue_unfinished` runs before the worker thread starts.
-9. **Common mistakes:**
-   - Calling `session.get(JobRow, doc_id)` with one value for a two-column key. Spot: `session.get(JobRow, (tenant_id, doc_id))`.
-   - Writing an enum object into a `VARCHAR` column. Spot: `status.value` in `update`.
-   - Relying on `create_all` for production, so the SQL file never runs. Spot: `apply_job_migration` in `init-db`.
-10. **Verify:** `python -m pytest tests/test_job_store.py -q` (offline, SQLite stands in for PostgreSQL). Pass: 16 tests (seven contract tests on each of the two stores, plus the SQL parity test and the restart test).
-11. **Known reference issues:** the SQL file runs only on PostgreSQL, so it is untested live (open item 14). The queue is still in process (ADR-005). Two API replicas would each run a worker and could index the same job, since the claim is not a lease. A lease or a `SELECT ... FOR UPDATE SKIP LOCKED` claim is the next step, and it needs the live database.
-12. **Recall questions (answer after the stage):**
-    1. Why keep the in-memory queue after adding a table? <details><summary>Points</summary>The queue holds only order and delay. The table is the source of truth, and the queue is rebuilt from it at start-up.</details>
-    2. What happens to a job that was `processing` when the process died? <details><summary>Points</summary>The attempt was counted when it went to `processing`, so `requeue_unfinished` pushes it back with that count. A job that always crashes still reaches the dead-letter state.</details>
-    3. Why does the restart test use a file database and not an in-memory one? <details><summary>Points</summary>An in-memory database disappears with its engine. A file lets a second engine stand in for a new process.</details>
-13. **Done when:** `tests/test_job_store.py` passes (16 tests), and the two live steps in `code/README.md` ("Verify on first install", steps 2 and 3) have evidence written in the README.
+    4. Why keep the in-memory queue after adding a table? <details><summary>Points</summary>The queue holds only order and delay. The table is the source of truth, and the queue is rebuilt from it at start-up.</details>
+    5. What happens to a job that was `processing` when the process died? <details><summary>Points</summary>The attempt was counted when it went to `processing`, so `requeue_unfinished` pushes it back with that count. A job that always crashes still reaches the dead-letter state.</details>
+    6. Why does the restart test use a file database and not an in-memory one? <details><summary>Points</summary>An in-memory database disappears with its engine. A file lets a second engine stand in for a new process.</details>
+13. **Done when:** the API and document tests pass, `tests/test_job_store.py` passes (16 tests), `uvicorn app.main:get_app --factory` starts (live), and the two live steps in `code/README.md` ("Verify on first install", steps 2 and 3) have evidence written in the README.
 
 **Phase 6 end.**
 - **Evidence Ledger prompt:** report *Ran & Passed* (phase 6 tests), *Read statically* (routes and composition root), *Untested* (the live upload with a real file and the worker thread under load).

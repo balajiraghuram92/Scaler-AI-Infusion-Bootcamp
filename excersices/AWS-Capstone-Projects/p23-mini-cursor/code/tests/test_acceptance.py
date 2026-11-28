@@ -102,7 +102,7 @@ def test_3_adds_a_function_and_a_test_then_runs_the_whole_suite(workspace: Path)
     assert "5 passed" in outcome.log.test_runs[-1].output
 
 
-@pytest.mark.skip(reason="Test 4 needs the hosted web_search tool and a live model. Not built in this project (DESIGN section 2, F9).")
+@pytest.mark.skip(reason="Test 4 needs a live model and a TAVILY_API_KEY. The tool is wired offline (DESIGN section 12, item 11); the live run is not done.")
 def test_4_checks_the_latest_pytest_version_with_web_search(workspace: Path) -> None:
     """Live only: see code/README.md, 'Not built'. Expected: web_search runs, the answer names a version and cites its sources."""
 

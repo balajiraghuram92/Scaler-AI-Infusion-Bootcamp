@@ -237,9 +237,7 @@ Delivers: the `products`, `stock_movements` and `chat_log` tables, a PostgreSQL-
 
 **Files the learner creates or edits:** `app/db/models.py`, `app/db/session.py`, `tests/test_config.py` (add the `make_engine` import inside the engine test, and the test itself).
 
-**Reference:** `p15-inventory-start-here/code/app/db/models.py:1-49` (Base 16-17, Product 20-30, StockMovement 32-39, ChatLog 42-49); `code/app/db/session.py:1-26` (TLS_MODES 13, make_engine 16-22, make_session_factory 25-26); `code/tests/test_config.py:50-54` (non-PostgreSQL test), `:57-61` (no TLS refused), `:64-70` (`sslmode=require` accepted).
-
-**Azure mapping in this stage:** the course's SQLite file on EFS becomes Azure Database for PostgreSQL Flexible Server (`docs/adr/ADR-001-sqlite-efs-to-postgresql.md`). The database is a public endpoint with TLS (`docs/DESIGN.md` section 4, D10).
+**Reference:** `p15-inventory-start-here/code/app/db/models.py:1-49` (Base 16-17, Product 20-30, StockMovement 32-39, ChatLog 42-49); `code/app/db/session.py:1-26` (TLS_MODES 13, make_engine 16-22, make_session_factory 25-26); `code/tests/test_config.py:50-54` (non-PostgreSQL test), `:57-61` (no TLS refused), `:64-70` (`sslmode=require` accepted). **Azure mapping:** the course's SQLite file on EFS becomes Azure Database for PostgreSQL Flexible Server (`docs/adr/ADR-001-sqlite-efs-to-postgresql.md`). The database is a public endpoint with TLS (`docs/DESIGN.md` section 4, D10).
 
 **Concepts to look up:** `sqlalchemy.orm.DeclarativeBase`, `Mapped`, `mapped_column`, `sqlalchemy.Numeric(12, 2)` and `Numeric(10, 2)`, `ForeignKey("products.sku")`, `index=True`, `func.now()`, `sqlalchemy.Text`, `sqlalchemy.create_engine` with `pool_pre_ping=True`, `sqlalchemy.orm.sessionmaker`.
 
@@ -265,7 +263,7 @@ Delivers: the `products`, `stock_movements` and `chat_log` tables, a PostgreSQL-
 2. `Product`: `__tablename__ = "products"`. `sku` is a `String(32)` primary key. `name` and `supplier` are `String(120)`. `unit_cost` is `Numeric(12, 2)` typed as `Decimal`. `avg_daily_demand` is `Numeric(10, 2)`. `lead_time_days` and `safety_stock` are `Integer`.
 3. `StockMovement`: `__tablename__ = "stock_movements"`. `id` is an autoincrement primary key. `sku` is a `ForeignKey("products.sku")` with `index=True`. `qty_change` is an `Integer` (positive for receipts, negative for sales). `reason` is `String(64)`. `created_at` is `DateTime(timezone=True)` with `server_default=func.now()`.
 4. `ChatLog`: `__tablename__ = "chat_log"`. `id` autoincrement. `message`, `reply` and `tools_called` are `Text`. `created_at` as above.
-5. `make_engine(database_url)`: if the URL does not start with `postgresql`, raise `ValueError` that says PostgreSQL. Then read `sslmode` with `make_url(database_url).query.get("sslmode")`. If it is not `require`, `verify-ca` or `verify-full`, raise `ValueError` that names `sslmode=require` (added 27 Nov). Otherwise return `create_engine(database_url, pool_pre_ping=True, pool_size=5, max_overflow=5)`.
+5. `make_engine(database_url)`: if the URL does not start with `postgresql`, raise `ValueError` that says PostgreSQL. Then read `sslmode` with `make_url(database_url).query.get("sslmode")`. If it is not `require`, `verify-ca` or `verify-full`, raise `ValueError` that names `sslmode=require` (added 27 Nov). Otherwise return the engine from `create_engine`, with `pool_pre_ping` set to True, `pool_size` 5 and `max_overflow` 5.
 6. `make_session_factory(engine)`: `sessionmaker(bind=engine, expire_on_commit=False)`.
 7. Test: `make_engine("sqlite:///inventory.db")` raises `ValueError` with `match="PostgreSQL"`. Import `make_engine` inside the test.
 
@@ -321,9 +319,7 @@ Delivers: the `products`, `stock_movements` and `chat_log` tables, a PostgreSQL-
 
 **Files the learner creates or edits:** `app/db/seed.py`, `tests/fixtures/inventory_seed.csv` (header and three fictional rows), `tests/test_seed.py` (fixture test now; the database test later, opt-in).
 
-**Reference:** `p15-inventory-start-here/code/app/db/seed.py:24` (DEFAULT_CSV), `:27-35` (SeedRow), `:38-40` (read_seed_rows), `:43-61` (load_seed), `:64-67` (seed_url, the admin URL), `:70-77` (main); `code/tests/fixtures/inventory_seed.csv:1-4`; `code/tests/test_seed.py:11` (FIXTURE), `:14-20` (fixture test), `:23-40` (seed_url tests, 27 Nov), `:44-60` (database fixture), `:63-80` (idempotence test).
-
-**Azure mapping in this stage:** no p17 script loads this CSV into Azure, so a stock question returns "not found" until someone seeds the database (`docs/DESIGN.md` section 12, open question 9). The image excludes `tests/` (`code/.dockerignore:4`), so `DEFAULT_CSV` at `seed.py:24` is missing inside the image.
+**Reference:** `p15-inventory-start-here/code/app/db/seed.py:24` (DEFAULT_CSV), `:27-35` (SeedRow), `:38-40` (read_seed_rows), `:43-61` (load_seed), `:64-67` (seed_url, the admin URL), `:70-77` (main); `code/tests/fixtures/inventory_seed.csv:1-4`; `code/tests/test_seed.py:11` (FIXTURE), `:14-20` (fixture test), `:23-40` (seed_url tests, 27 Nov), `:44-60` (database fixture), `:63-80` (idempotence test). **Azure mapping:** no p17 script loads this CSV into Azure, so a stock question returns "not found" until someone seeds the database (`docs/DESIGN.md` section 12, open question 9). The image excludes `tests/` (`code/.dockerignore:4`), so `DEFAULT_CSV` at `seed.py:24` is missing inside the image.
 
 **Concepts to look up:** `pydantic.BaseModel`, `Field(min_length, max_length, gt, ge, max_digits, decimal_places)`, `csv.DictReader`, `open(..., newline="", encoding="utf-8")`, `Session.get`, `Session.scalar`, `sessionmaker.begin()`, `select(...).limit(1)`, `Path(__file__).resolve().parents`.
 
@@ -436,9 +432,7 @@ Delivers: the reorder maths in plain Python, the repository they read, and tools
 
 **Files the learner creates or edits:** `app/agent/reorder.py`, `tests/test_reorder.py`.
 
-**Reference:** `p15-inventory-start-here/code/app/agent/reorder.py:1-39` (module docstring with the formulas 1-13, DAYS_PLACES 15, ReorderResult 18-23, calculate 26-39); `code/tests/test_reorder.py:12-18` (the due SKU), `:21-25` (days rounding), `:28-32` (fractional demand), `:35-44` (refused inputs).
-
-**Azure mapping in this stage:** none. This is pure Python. It is the reason the live eval can check every number in a reply against SQL (`docs/adr/ADR-006-reorder-maths-in-code.md`).
+**Reference:** `p15-inventory-start-here/code/app/agent/reorder.py:1-39` (module docstring with the formulas 1-13, DAYS_PLACES 15, ReorderResult 18-23, calculate 26-39); `code/tests/test_reorder.py:12-18` (the due SKU), `:21-25` (days rounding), `:28-32` (fractional demand), `:35-44` (refused inputs). **Azure mapping:** none. This is pure Python. It is the reason the live eval can check every number in a reply against SQL (`docs/adr/ADR-006-reorder-maths-in-code.md`).
 
 **Concepts to look up:** `dataclasses.dataclass(frozen=True)`, `decimal.Decimal` arithmetic with `int`, `Decimal.quantize`, `decimal.ROUND_CEILING`, `decimal.ROUND_HALF_EVEN`, `Decimal.to_integral_value`, `pytest.mark.parametrize`, `pytest.raises(..., match=...)`.
 
@@ -521,9 +515,7 @@ Check each point above against the learner's answer. Accept equivalent wording. 
 
 **Files the learner creates or edits:** `app/db/repository.py` (StockLevel, protocol, `_LEVELS`, `_to_level`, `SqlInventoryRepository`, and `log_chat` in Stage 5.2), `app/agent/tools.py` (constants, `_error`, `_never_raise`, `_clean_sku`, `_result_view`, `_level_view`, `check_stock`, `low_stock_items`), `tests/conftest.py` (`make_levels`, FakeRepo, `fake_repo` fixture), `tests/test_tools.py` (BrokenRepo and the first six tests).
 
-**Reference:** `p15-inventory-start-here/code/app/db/repository.py:20-28` (StockLevel), `:31-46` (ProductIn, 27 Nov), `:48-55` (protocol), `:58-62` (_LEVELS), `:65-76` (_to_level), `:79-104` (SqlInventoryRepository); `code/app/agent/tools.py:21-28` (constants and _error), `:31-40` (_never_raise), `:43-44` (_clean_sku), `:47-58` (_result_view and _level_view), `:61-69` (check_stock), `:72-79` (low_stock_items); `code/tests/conftest.py:20-37` (make_levels), `:40-72` (FakeRepo, with `upsert_product` at 62-68 since 27 Nov), `:82-84` (fake_repo); `code/tests/test_tools.py:11-18` (BrokenRepo), `:21-26`, `:29-32`, `:35-39`, `:42-52`, `:54-58`.
-
-**Azure mapping in this stage:** the SQL class talks to PostgreSQL built by `make_session_factory` (`docs/adr/ADR-001-sqlite-efs-to-postgresql.md`). Exceptions are logged on the server and never returned (`code/app/agent/tools.py:33`; `docs/DESIGN.md` section 8).
+**Reference:** `p15-inventory-start-here/code/app/db/repository.py:20-28` (StockLevel), `:31-46` (ProductIn, 27 Nov), `:48-55` (protocol), `:58-62` (_LEVELS), `:65-76` (_to_level), `:79-104` (SqlInventoryRepository); `code/app/agent/tools.py:21-28` (constants and _error), `:31-40` (_never_raise), `:43-44` (_clean_sku), `:47-58` (_result_view and _level_view), `:61-69` (check_stock), `:72-79` (low_stock_items); `code/tests/conftest.py:20-37` (make_levels), `:40-72` (FakeRepo, with `upsert_product` at 62-68 since 27 Nov), `:82-84` (fake_repo); `code/tests/test_tools.py:11-18` (BrokenRepo), `:21-26`, `:29-32`, `:35-39`, `:42-52`, `:54-58`. **Azure mapping:** the SQL class talks to PostgreSQL built by `make_session_factory` (`docs/adr/ADR-001-sqlite-efs-to-postgresql.md`). Exceptions are logged on the server and never returned (`code/app/agent/tools.py:33`; `docs/DESIGN.md` section 8).
 
 **Concepts to look up:** `typing.Protocol`, `pydantic.BaseModel`, `sqlalchemy.select`, `Select.outerjoin`, `func.coalesce`, `func.sum`, `Result.one_or_none`, `functools.wraps`, `logging.getLogger`, `log.exception`.
 
@@ -611,9 +603,7 @@ Check each point above against the learner's answer. Accept equivalent wording. 
 
 **Files the learner creates or edits:** `app/agent/tools.py` (draft_reorder and calculate_reorder), `tests/test_tools.py` (the draft, no-write, site-numbers and zero-demand tests).
 
-**Reference:** `p15-inventory-start-here/code/app/agent/tools.py:82-104` (draft_reorder, decorator at 82); `code/app/agent/tools.py:107-114` (calculate_reorder); `code/tests/test_tools.py:61-68` (draft total), `:70-75` (no draft above the point), `:77-83` (no write), `:85-93` (site numbers), `:95-99` (zero demand).
-
-**Azure mapping in this stage:** a draft is a dict only. There is no order table and no write tool (`docs/adr/ADR-002-draft-only-reorder.md`). Nothing in these functions can write to the Azure database.
+**Reference:** `p15-inventory-start-here/code/app/agent/tools.py:82-104` (draft_reorder, decorator at 82); `code/app/agent/tools.py:107-114` (calculate_reorder); `code/tests/test_tools.py:61-68` (draft total), `:70-75` (no draft above the point), `:77-83` (no write), `:85-93` (site numbers), `:95-99` (zero demand). **Azure mapping:** a draft is a dict only. There is no order table and no write tool (`docs/adr/ADR-002-draft-only-reorder.md`). Nothing in these functions can write to the Azure database.
 
 **Concepts to look up:** `Decimal.quantize`, `decimal.ROUND_HALF_UP`, `Decimal("0.01")`, `str(Decimal)`, `Decimal(str(float))`, `ArithmeticError` (the parent of `InvalidOperation`), the dict return contract.
 
@@ -726,9 +716,7 @@ Delivers: a LangGraph agent loop with an agent node, a tools node, four tools an
 
 **Files the learner creates or edits:** `app/agent/graph.py` (SYSTEM_PROMPT, AgentState, make_tools, build_agent), `tests/conftest.py` (ScriptedToolModel and the `make_model` fixture), `tests/test_agent.py` (the ToolMessage test, lines 32-49).
 
-**Reference:** `p15-inventory-start-here/code/app/agent/graph.py:25-31` (SYSTEM_PROMPT); `:34-35` (AgentState); `:38-61` (make_tools with four wrappers); `:64-82` (build_agent); `code/tests/conftest.py:75-79` (ScriptedToolModel), `:87-92` (make_model); `code/tests/test_agent.py:32-49`.
-
-**Azure mapping in this stage:** the live model is Claude Haiku on Azure AI Foundry through ChatAnthropic (ADR-005). Wiring comes in Phase 4. These tests use a scripted model, so nothing calls Azure (`docs/DESIGN.md` section 4, D5).
+**Reference:** `p15-inventory-start-here/code/app/agent/graph.py:25-31` (SYSTEM_PROMPT); `:34-35` (AgentState); `:38-61` (make_tools with four wrappers); `:64-82` (build_agent); `code/tests/conftest.py:75-79` (ScriptedToolModel), `:87-92` (make_model); `code/tests/test_agent.py:32-49`. **Azure mapping:** the live model is Claude Haiku on Azure AI Foundry through ChatAnthropic (ADR-005). Wiring comes in Phase 4. These tests use a scripted model, so nothing calls Azure (`docs/DESIGN.md` section 4, D5).
 
 **Concepts to look up:** `langgraph.graph.StateGraph`, `START`, `END`, `langgraph.graph.message.add_messages`, `langgraph.prebuilt.ToolNode`, `add_conditional_edges`, `BaseChatModel.bind_tools`, `AIMessage.tool_calls`, `SystemMessage`, `langchain_core.language_models.fake_chat_models.GenericFakeChatModel`, `langchain_core.tools.tool`, `typing.Annotated`.
 
@@ -817,9 +805,7 @@ Check each point above against the learner's answer. Accept equivalent wording. 
 
 **Files the learner creates or edits:** `app/agent/graph.py` (the two constants, `_text`, `ask_agent`), `tests/test_agent.py` (restore the `ask_agent` import; the first, calculator and step-limit tests).
 
-**Reference:** `p15-inventory-start-here/code/app/agent/graph.py:23-24` (MAX_TOOL_ROUNDS and RECURSION_LIMIT), `:85-90` (_text), `:93-103` (ask_agent); `code/tests/test_agent.py:14-29` (first test), `:51-72` (calculator test), `:76-86` (step-limit test).
-
-**Azure mapping in this stage:** the API maps `GraphRecursionError` to HTTP 503 (`code/app/api.py:80-82`; `docs/DESIGN.md` section 9). Each step can be a paid model call, so the limit bounds the cost of one turn (`docs/DESIGN.md` section 11).
+**Reference:** `p15-inventory-start-here/code/app/agent/graph.py:23-24` (MAX_TOOL_ROUNDS and RECURSION_LIMIT), `:85-90` (_text), `:93-103` (ask_agent); `code/tests/test_agent.py:14-29` (first test), `:51-72` (calculator test), `:76-86` (step-limit test). **Azure mapping:** the API maps `GraphRecursionError` to HTTP 503 (`code/app/api.py:80-82`; `docs/DESIGN.md` section 9). Each step can be a paid model call, so the limit bounds the cost of one turn (`docs/DESIGN.md` section 11).
 
 **Concepts to look up:** `CompiledStateGraph.ainvoke`, `asyncio.run`, `config={"recursion_limit": n}`, `langgraph.errors.GraphRecursionError`, `AIMessage.content` (string or list of blocks), `pytest.raises`.
 
@@ -936,9 +922,7 @@ Delivers: `get_llm` and `enquire_llm` on Claude Haiku through ChatAnthropic, wit
 
 **Files the learner creates or edits:** `app/core/llminfo.py` (constants, `_env`, `get_llm`; `enquire_llm` comes in Stage 4.2), `tests/test_config.py` (the `get_llm` tests, with the `llminfo` import inside each test).
 
-**Reference:** `p15-inventory-start-here/code/app/core/llminfo.py:15-17` (constants, with TEMPERATURE at 17), `:20-21` (_env), `:24-42` (get_llm; the ChatAnthropic call is 34-42); `code/tests/test_config.py:23-31` (missing config), `:34-46` (deterministic and bounded).
-
-**Azure mapping in this stage:** Claude Haiku on Azure AI Foundry, reached through `AZURE_HAIKU_ENDPOINT`. In Azure the key is a Key Vault secret reference (`docs/DESIGN.md` section 3). `removesuffix("/v1/messages")` at `llminfo.py:26` lets the endpoint be pasted either way.
+**Reference:** `p15-inventory-start-here/code/app/core/llminfo.py:15-17` (constants, with TEMPERATURE at 17), `:20-21` (_env), `:24-42` (get_llm; the ChatAnthropic call is 34-42); `code/tests/test_config.py:23-31` (missing config), `:34-46` (deterministic and bounded). **Azure mapping:** Claude Haiku on Azure AI Foundry, reached through `AZURE_HAIKU_ENDPOINT`. In Azure the key is a Key Vault secret reference (`docs/DESIGN.md` section 3). `removesuffix("/v1/messages")` at `llminfo.py:26` lets the endpoint be pasted either way.
 
 **Concepts to look up:** `langchain_anthropic.ChatAnthropic` with the field names `model`, `anthropic_api_key`, `anthropic_api_url`, `max_tokens`, `temperature`, `default_request_timeout`, `max_retries` (the aliases `api_key`, `base_url` and `timeout` differ across versions); `str.rstrip`; `str.removesuffix`; `monkeypatch.setattr(llminfo, "load_env", ...)`; `monkeypatch.setenv`.
 
@@ -964,7 +948,7 @@ Delivers: `get_llm` and `enquire_llm` on Claude Haiku through ChatAnthropic, wit
 2. `_env(name)`: `os.getenv(name)`, stripped, or an empty string.
 3. `get_llm(max_tokens=500)`: call `load_env()`. Read the endpoint, strip the trailing slash and remove `/v1/messages`. Read the model name and the key.
 4. If any of the three is empty, raise `ValueError` that names the three variables. Never include a value.
-5. Return `ChatAnthropic(model=..., anthropic_api_key=..., anthropic_api_url=..., max_tokens=max_tokens, temperature=TEMPERATURE, default_request_timeout=REQUEST_TIMEOUT_SECONDS, max_retries=MAX_RETRIES)`. Field names, not aliases, since 27 Nov (`llminfo.py:34-42`).
+5. Return a `ChatAnthropic` object. Pass the model name as `model`, the key as `anthropic_api_key`, the endpoint as `anthropic_api_url`, `max_tokens` as the argument, and `temperature`, `default_request_timeout` and `max_retries` from the constants. Use these field names, not the aliases, since 27 Nov (`llminfo.py:34-42`).
 6. Tests: the missing-config test patches `llminfo.load_env` and expects `ValueError` with `match="AZURE_HAIKU_ENDPOINT"`. The settings test sets dummy values, builds the object (no call is made), and checks `temperature`, `max_retries` and `default_request_timeout`.
 
 **Learner writes:**
@@ -1021,9 +1005,7 @@ Check each point above against the learner's answer. Accept equivalent wording. 
 
 **Files the learner creates or edits:** none in the repo. Your own notes record the result.
 
-**Reference:** `p15-inventory-start-here/code/app/core/llminfo.py:45-46` (enquire_llm).
-
-**Azure mapping in this stage:** the endpoint and key are the learner's Azure AI Foundry deployment. Keep them in `.env` locally and in Key Vault in Azure (`docs/DESIGN.md` section 3).
+**Reference:** `p15-inventory-start-here/code/app/core/llminfo.py:45-46` (enquire_llm). **Azure mapping:** the endpoint and key are the learner's Azure AI Foundry deployment. Keep them in `.env` locally and in Key Vault in Azure (`docs/DESIGN.md` section 3).
 
 **Concepts to look up:** `ChatAnthropic.invoke`, `AIMessage.content`, the timeout behaviour, a one-off command versus a committed script.
 
@@ -1129,9 +1111,7 @@ Delivers: a FastAPI app with `GET /health`, `POST /chat` (logged to `chat_log`),
 
 **Files the learner creates or edits:** `app/api.py` (imports, ChatIn, ChatOut, require_api_key, build_default_repo, create_app with the lifespan and `/health`), `tests/test_api.py` (the helper, the health test, two 401 tests).
 
-**Reference:** `p15-inventory-start-here/code/app/api.py:1-7` (docstring), `:9-29` (imports), `:31-32` (MAX_MESSAGE_CHARS, TOOL_ERROR_STATUS), `:35-41` (ChatIn, ChatOut), `:44-47` (require_api_key), `:50-53` (build_default_repo, no `create_all` since 27 Nov), `:56-64` (create_app and lifespan), `:72-74` (health); `code/tests/test_api.py:20-22` (helper), `:45-50` (health), `:53-65` (the two 401 tests).
-
-**Azure mapping in this stage:** the key is `inventory-api-key` in Key Vault, referenced by the api container (`docs/adr/ADR-004-shared-api-key-header.md`). The api is public so the p18 smoke test can call `/health` (`docs/adr/ADR-003-container-apps-not-fargate.md`).
+**Reference:** `p15-inventory-start-here/code/app/api.py:1-7` (docstring), `:9-29` (imports), `:31-32` (MAX_MESSAGE_CHARS, TOOL_ERROR_STATUS), `:35-41` (ChatIn, ChatOut), `:44-47` (require_api_key), `:50-53` (build_default_repo, no `create_all` since 27 Nov), `:56-64` (create_app and lifespan), `:72-74` (health); `code/tests/test_api.py:20-22` (helper), `:45-50` (health), `:53-65` (the two 401 tests). **Azure mapping:** the key is `inventory-api-key` in Key Vault, referenced by the api container (`docs/adr/ADR-004-shared-api-key-header.md`). The api is public so the p18 smoke test can call `/health` (`docs/adr/ADR-003-container-apps-not-fargate.md`).
 
 **Concepts to look up:** `FastAPI(lifespan=...)`, `contextlib.asynccontextmanager`, `fastapi.Depends`, `fastapi.Header(default=None)`, `hmac.compare_digest` on bytes, `request.app.state`, `fastapi.testclient.TestClient` used with `with`.
 
@@ -1217,9 +1197,7 @@ Check each point above against the learner's answer. Accept equivalent wording. 
 
 **Files the learner creates or edits:** `app/api.py` (the exception handler, the chat route), `app/db/repository.py` (`log_chat` in the protocol and the SQL class), `tests/test_api.py` (the 200, 503, 500, repeat and failed-log tests).
 
-**Reference:** `p15-inventory-start-here/code/app/api.py:66-70` (generic 500 handler), `:76-84` (chat route); `code/app/db/repository.py:53` (protocol method), `:93-95` (log_chat), `:97-104` (upsert_product, 27 Nov); `code/tests/test_api.py:67-75` (200 and log), `:77-86` (503), `:88-95` (generic 500), `:123-133` (repeated send), `:135-145` (failed log write).
-
-**Azure mapping in this stage:** the public ingress carries the request to the api (`docs/adr/ADR-003-container-apps-not-fargate.md`). The model never sees the key. The 503 message tells the user to ask a simpler question (`docs/DESIGN.md` section 9). The chat log is the only write the API makes (ADR-002, amended).
+**Reference:** `p15-inventory-start-here/code/app/api.py:66-70` (generic 500 handler), `:76-84` (chat route); `code/app/db/repository.py:53` (protocol method), `:93-95` (log_chat), `:97-104` (upsert_product, 27 Nov); `code/tests/test_api.py:67-75` (200 and log), `:77-86` (503), `:88-95` (generic 500), `:123-133` (repeated send), `:135-145` (failed log write). **Azure mapping:** the public ingress carries the request to the api (`docs/adr/ADR-003-container-apps-not-fargate.md`). The model never sees the key. The 503 message tells the user to ask a simpler question (`docs/DESIGN.md` section 9). The chat log is the only write the API makes (ADR-002, amended).
 
 **Concepts to look up:** route `dependencies=[Depends(...)]`, `response_model=`, `fastapi.HTTPException(status_code, detail)`, `langgraph.errors.GraphRecursionError`, `starlette.concurrency.run_in_threadpool`, `@app.exception_handler(Exception)`, `TestClient(app, raise_server_exceptions=False)`, `Session.begin()`.
 
@@ -1302,17 +1280,15 @@ Check each point above against the learner's answer. Accept equivalent wording. 
 
 **Done when:** the chat tests pass, and the 500 response carries no provider text.
 
-### Stage 5.3: GET /inventory/{sku} and the lookup failure rows
+### Stage 5.3: GET /inventory/{sku}, the lookup failure rows and the reference-data upsert (extra, 27 Nov)
 
-**Goal:** `GET /inventory/{sku}` needs the key, returns one SKU's numbers, and maps tool errors to HTTP codes: 404 for an unknown SKU, 400 for invalid input, 503 when the database cannot answer. The lookup tests pass.
+**Goal:** `GET /inventory/{sku}` needs the key, returns one SKU's numbers, and maps tool errors to HTTP codes: 404 for an unknown SKU, 400 for invalid input, 503 when the database cannot answer. The lookup tests pass. `POST /inventory` needs the key and adds or updates one product's reference data. Its body has no stock field, a price of zero or less is a 422, and an existing SKU keeps its on-hand count. The five upsert tests pass.
 
-**Files the learner creates or edits:** `app/api.py` (`TOOL_ERROR_STATUS`, the lookup route), `tests/test_api.py` (the three lookup tests).
+**Files the learner creates or edits:** `app/api.py` (`TOOL_ERROR_STATUS`, the lookup route), `tests/test_api.py` (the three lookup tests). For the upsert: `app/db/repository.py` (`ProductIn`, `upsert_product` in the protocol and the SQL class), `app/api.py` (the POST route), `tests/conftest.py` (`FakeRepo.upsert_product`), `tests/test_api_upsert.py` (the upsert tests).
 
-**Reference:** `p15-inventory-start-here/code/app/api.py:32` (TOOL_ERROR_STATUS), `:86-92` (lookup route); `code/tests/test_api.py:97-104` (200 lookup), `:106-113` (401 and 404), `:115-120` (503 without the host).
+**Reference:** `p15-inventory-start-here/code/app/api.py:32` (TOOL_ERROR_STATUS), `:86-92` (lookup route); `code/tests/test_api.py:97-104` (200 lookup), `:106-113` (401 and 404), `:115-120` (503 without the host). `p15-inventory-start-here/code/app/db/repository.py:31-46` (ProductIn and the SKU validator at 42-45), `:55` (protocol), `:97-104` (SqlInventoryRepository.upsert_product); `code/app/api.py:94-98` (route); `code/tests/conftest.py:62-68` (FakeRepo.upsert_product); `code/tests/test_api_upsert.py:16-19` (NEW_PRODUCT), `:42-48` (needs the key), `:51-59` (creates, then the lookup sees it), `:62-70` (update keeps stock), `:73-80` (422 writes nothing). **Azure mapping:** the lookup is the site's "Lookup SKU" button, served by the API. The Lookup SKU button is built in Stage 6.3 (`app/ui.py`). `POST /inventory` is built later in this stage, for reference data only (ADR-002, amended 27 Nov). the app role has INSERT and UPDATE on `products` and no write on `stock_movements` (`code/scripts/least_privilege.sql`). A stock write would need the approval design in ADR-002 first.
 
-**Azure mapping in this stage:** the lookup is the site's "Lookup SKU" button, served by the API. The Lookup SKU button is built in Stage 6.3 (`app/ui.py`). `POST /inventory` is built in Stage 5.4, for reference data only (ADR-002, amended 27 Nov).
-
-**Concepts to look up:** `dict` indexing, a dict-to-status map, `HTTPException(status_code, detail)`, `TestClient.get(headers=...)`.
+**Concepts to look up:** `dict` indexing, a dict-to-status map, `HTTPException(status_code, detail)`, `TestClient.get(headers=...)`. `pydantic.field_validator(..., mode="before")`, `Field(gt=0, max_digits=12, decimal_places=2)`, `Session.get(Model, pk)`, `BaseModel.model_dump(exclude={...})`, `setattr`, `starlette.concurrency.run_in_threadpool`.
 
 **Concept questions before coding:**
 1. Why does the lookup route call `inventory.check_stock` and not the repository directly?
@@ -1330,6 +1306,21 @@ Check each point above against the learner's answer. Accept equivalent wording. 
 
    Stock numbers are internal data. Only `/health` is meant to be public for the platform and the smoke test (ADR-004).
    </details>
+4. Why does `ProductIn` have no `on_hand` field?
+   <details><summary>Answer key (tutor only)</summary>
+
+   Stock is `SUM(stock_movements.qty_change)`. A stock field in the body would let one request overwrite what the ledger says, and the ledger would no longer explain the number. Stock changes only through receipts (ADR-002).
+   </details>
+5. Why is the SKU validator `mode="before"`?
+   <details><summary>Answer key (tutor only)</summary>
+
+   A before-validator runs before the length rule. It strips and upper-cases `" sku004 "` to `"SKU004"`, so the cleaned value is what the `min_length=3` check sees.
+   </details>
+6. Why does an upsert on an existing SKU leave the stock alone?
+   <details><summary>Answer key (tutor only)</summary>
+
+   The upsert changes only the `products` row. The on-hand figure is a sum over `stock_movements`, which the upsert never touches.
+   </details>
 
 **Pseudocode:**
 1. `TOOL_ERROR_STATUS = {"not_found": 404, "invalid_input": 400, "tool_failed": 503}`.
@@ -1338,11 +1329,23 @@ Check each point above against the learner's answer. Accept equivalent wording. 
 4. If `result["ok"]` is False, raise `HTTPException` with the status from the map and the tool's message.
 5. Return the result dict.
 6. Tests: a 200 for SKU002 with `on_hand` 40 and `reorder_point` "55.0". A 401 without the key and a 404 for NOPE-9. A repository that raises, with a 503 and no host name in the body.
+7. `ProductIn(BaseModel)`: the seven fields `sku`, `name`, `supplier`, `unit_cost`, `avg_daily_demand`, `lead_time_days`, `safety_stock`, with the same limits as the seed row. No stock field.
+8. The `sku` validator (mode before): strip and upper-case when the value is a string.
+9. `SqlInventoryRepository.upsert_product(product)`: inside `self._session_factory.begin()`, `session.get(Product, product.sku)`. If it is None, create a `Product(sku=...)` and `session.add` it. Then `setattr` each field from `product.model_dump(exclude={"sku"})`.
+10. Protocol: add `upsert_product(self, product: ProductIn) -> None`.
+11. Route: `@app.post("/inventory", dependencies=[Depends(require_api_key)])`, `async def`, body `ProductIn`. `await run_in_threadpool(request.app.state.repo.upsert_product, body)`. Return `{"ok": True, "sku": body.sku}`.
+12. `FakeRepo.upsert_product`: keep the existing on-hand count, and replace the other fields with a new `StockLevel`.
+13. Tests: the key is required and the snapshot is unchanged. A new SKU004 is found by the lookup with `on_hand` 0. SKU002 keeps 40 on hand after an update. A price of "-1" is a 422 and the snapshot is unchanged.
 
 **Learner writes:**
 - [ ] `TOOL_ERROR_STATUS`
 - [ ] the lookup route
 - [ ] the three lookup tests
+- [ ] `ProductIn` with the seven fields and the `sku` validator
+- [ ] `upsert_product` in the protocol and in `SqlInventoryRepository`
+- [ ] the `POST /inventory` route
+- [ ] `FakeRepo.upsert_product` in `conftest.py`
+- [ ] the five tests in `tests/test_api_upsert.py`
 
 **Review checklist (tutor):**
 1. The route has the key dependency (`api.py:86`).
@@ -1350,17 +1353,27 @@ Check each point above against the learner's answer. Accept equivalent wording. 
 3. The detail is the tool's message, which never contains an exception text (`api.py:91`).
 4. The route is a plain `def`, so the blocking database call runs in the threadpool (`api.py:87`).
 5. The route only reads: it calls `check_stock`, which has no write (`api.py:88`).
+6. `ProductIn` has no stock field (`repository.py:31-46`).
+7. The validator runs in `mode="before"` (`repository.py:42-45`).
+8. `upsert_product` does not touch `StockMovement` (`repository.py:97-104`).
+9. The route has the key dependency and runs the write in the threadpool (`api.py:94-98`).
+10. The 422 test and the no-key test both compare `fake_repo.snapshot()` before and after (`test_api_upsert.py:73-80`, `:42-48`).
 
 **Common mistakes:**
 - Returning 200 with `ok: false` in the body. Spot: a client that checks only the status code shows a blank SKU.
 - Missing status for `tool_failed`. Spot: a `KeyError` at request time.
 - A lookup with no key. Spot: the 200 test passes, and the 401 test is missing.
+- A stock field in `ProductIn`. Spot: the body can set stock. The snapshot tests catch a stock change, but only if the body is posted with that field.
+- Upper-casing after the length check. Spot: `" sku4 "` passes the check and fails the lookup.
+- `session.add` on an existing row. Spot: a duplicate primary key error, which becomes the generic 500.
 
-**Verify:** `pytest tests/test_api.py -q -k inventory`. Pass: `3 passed`. The `database outage` test uses `BrokenRepo` and must not print `db.internal`.
+**Verify:** `pytest tests/test_api.py -q -k inventory`. Pass: `3 passed`. The `database outage` test uses `BrokenRepo` and must not print `db.internal`. `pytest tests/test_api_upsert.py -q -k upsert` gives `4 passed`. `pytest tests/test_api_upsert.py::test_the_app_never_creates_tables -q` gives `1 passed`. With a throwaway PostgreSQL, a repeat of the POST leaves `stock_movements` row counts unchanged (check with `psql`).
 
 **Known reference issues:**
 - The lookup route is an addition over the first draft. Its maths comes from the tool, so its numbers agree with the chat.
-- The site's `POST /inventory` upsert is built in Stage 5.4 for reference data only. A stock write still needs the design in ADR-002.
+- The site's `POST /inventory` upsert is built later in this stage for reference data only. A stock write still needs the design in ADR-002.
+- `upsert_product` is not run against PostgreSQL. Only the fake repository runs offline.
+- A new product has 0 on hand until a receipt is entered as a `stock_movements` row by a person or a system (ADR-002). The API cannot set it.
 
 **Recall questions after the stage:**
 1. Which status does an unknown SKU get, and why not 200 with an empty body?
@@ -1378,98 +1391,28 @@ Check each point above against the learner's answer. Accept equivalent wording. 
 
    Product reference data: name, supplier, price, demand, lead time and cushion. It cannot set on-hand stock, because `ProductIn` has no stock field and the app role cannot write `stock_movements` (ADR-002, amended).
    </details>
-<details><summary>Answer key (tutor only)</summary>
-
-Check each point above against the learner's answer. Accept equivalent wording. Ask again if a point is missing.
-</details>
-
-**Done when:** the three lookup tests pass, and the lookup route returns the same `reorder_point` as the chat tool.
-
-### Stage 5.4: POST /inventory, the reference-data upsert (extra, 27 Nov)
-
-**Goal:** `POST /inventory` needs the key and adds or updates one product's reference data. Its body has no stock field, a price of zero or less is a 422, and an existing SKU keeps its on-hand count. The five upsert tests pass.
-
-**Files the learner creates or edits:** `app/db/repository.py` (`ProductIn`, `upsert_product` in the protocol and the SQL class), `app/api.py` (the POST route), `tests/conftest.py` (`FakeRepo.upsert_product`), `tests/test_api_upsert.py` (the upsert tests).
-
-**Reference:** `p15-inventory-start-here/code/app/db/repository.py:31-46` (ProductIn and the SKU validator at 42-45), `:55` (protocol), `:97-104` (SqlInventoryRepository.upsert_product); `code/app/api.py:94-98` (route); `code/tests/conftest.py:62-68` (FakeRepo.upsert_product); `code/tests/test_api_upsert.py:16-19` (NEW_PRODUCT), `:42-48` (needs the key), `:51-59` (creates, then the lookup sees it), `:62-70` (update keeps stock), `:73-80` (422 writes nothing).
-
-**Azure mapping in this stage:** the app role has INSERT and UPDATE on `products` and no write on `stock_movements` (`code/scripts/least_privilege.sql`). A stock write would need the approval design in ADR-002 first.
-
-**Concepts to look up:** `pydantic.field_validator(..., mode="before")`, `Field(gt=0, max_digits=12, decimal_places=2)`, `Session.get(Model, pk)`, `BaseModel.model_dump(exclude={...})`, `setattr`, `starlette.concurrency.run_in_threadpool`.
-
-**Concept questions before coding:**
-1. Why does `ProductIn` have no `on_hand` field?
-   <details><summary>Answer key (tutor only)</summary>
-
-   Stock is `SUM(stock_movements.qty_change)`. A stock field in the body would let one request overwrite what the ledger says, and the ledger would no longer explain the number. Stock changes only through receipts (ADR-002).
-   </details>
-2. Why is the SKU validator `mode="before"`?
-   <details><summary>Answer key (tutor only)</summary>
-
-   A before-validator runs before the length rule. It strips and upper-cases `" sku004 "` to `"SKU004"`, so the cleaned value is what the `min_length=3` check sees.
-   </details>
-3. Why does an upsert on an existing SKU leave the stock alone?
-   <details><summary>Answer key (tutor only)</summary>
-
-   The upsert changes only the `products` row. The on-hand figure is a sum over `stock_movements`, which the upsert never touches.
-   </details>
-
-**Pseudocode:**
-1. `ProductIn(BaseModel)`: the seven fields `sku`, `name`, `supplier`, `unit_cost`, `avg_daily_demand`, `lead_time_days`, `safety_stock`, with the same limits as the seed row. No stock field.
-2. The `sku` validator (mode before): strip and upper-case when the value is a string.
-3. `SqlInventoryRepository.upsert_product(product)`: inside `self._session_factory.begin()`, `session.get(Product, product.sku)`. If it is None, create a `Product(sku=...)` and `session.add` it. Then `setattr` each field from `product.model_dump(exclude={"sku"})`.
-4. Protocol: add `upsert_product(self, product: ProductIn) -> None`.
-5. Route: `@app.post("/inventory", dependencies=[Depends(require_api_key)])`, `async def`, body `ProductIn`. `await run_in_threadpool(request.app.state.repo.upsert_product, body)`. Return `{"ok": True, "sku": body.sku}`.
-6. `FakeRepo.upsert_product`: keep the existing on-hand count, and replace the other fields with a new `StockLevel`.
-7. Tests: the key is required and the snapshot is unchanged. A new SKU004 is found by the lookup with `on_hand` 0. SKU002 keeps 40 on hand after an update. A price of "-1" is a 422 and the snapshot is unchanged.
-
-**Learner writes:**
-- [ ] `ProductIn` with the seven fields and the `sku` validator
-- [ ] `upsert_product` in the protocol and in `SqlInventoryRepository`
-- [ ] the `POST /inventory` route
-- [ ] `FakeRepo.upsert_product` in `conftest.py`
-- [ ] the five tests in `tests/test_api_upsert.py`
-
-**Review checklist (tutor):**
-1. `ProductIn` has no stock field (`repository.py:31-46`).
-2. The validator runs in `mode="before"` (`repository.py:42-45`).
-3. `upsert_product` does not touch `StockMovement` (`repository.py:97-104`).
-4. The route has the key dependency and runs the write in the threadpool (`api.py:94-98`).
-5. The 422 test and the no-key test both compare `fake_repo.snapshot()` before and after (`test_api_upsert.py:73-80`, `:42-48`).
-
-**Common mistakes:**
-- A stock field in `ProductIn`. Spot: the body can set stock. The snapshot tests catch a stock change, but only if the body is posted with that field.
-- Upper-casing after the length check. Spot: `" sku4 "` passes the check and fails the lookup.
-- `session.add` on an existing row. Spot: a duplicate primary key error, which becomes the generic 500.
-
-**Verify:** `pytest tests/test_api_upsert.py -q -k upsert` gives `4 passed`. `pytest tests/test_api_upsert.py::test_the_app_never_creates_tables -q` gives `1 passed`. With a throwaway PostgreSQL, a repeat of the POST leaves `stock_movements` row counts unchanged (check with `psql`).
-
-**Known reference issues:**
-- `upsert_product` is not run against PostgreSQL. Only the fake repository runs offline.
-- A new product has 0 on hand until a receipt is entered as a `stock_movements` row by a person or a system (ADR-002). The API cannot set it.
-
-**Recall questions after the stage:**
-1. What happens to the stock of SKU002 when someone posts a new name for it?
+4. What happens to the stock of SKU002 when someone posts a new name for it?
    <details><summary>Points a good answer must contain</summary>
 
    Nothing. The row in `products` changes its name, and the on-hand figure (the sum over `stock_movements`) stays 40.
    </details>
-2. Why is a price of zero refused?
+5. Why is a price of zero refused?
    <details><summary>Points a good answer must contain</summary>
 
    `unit_cost` is `Field(gt=0)`. A zero price would make the draft total zero, which is a wrong order, so the request is a 422 before any write.
    </details>
-3. Which role does the API connect as, and what does it lack for this route?
+6. Which role does the API connect as, and what does it lack for this route?
    <details><summary>Points a good answer must contain</summary>
 
    `inventory_app`. It has SELECT, INSERT and UPDATE on `products` and no write on `stock_movements` (`code/scripts/least_privilege.sql`).
    </details>
+
 <details><summary>Answer key (tutor only)</summary>
 
 Check each point above against the learner's answer. Accept equivalent wording. Ask again if a point is missing.
 </details>
 
-**Done when:** the five upsert tests pass, and a product created through the route is found by `GET /inventory/{sku}`.
+**Done when:** the three lookup tests pass, and the lookup route returns the same `reorder_point` as the chat tool; and the five upsert tests pass, and a product created through the route is found by `GET /inventory/{sku}`.
 
 ### Phase 5 end
 
@@ -1506,9 +1449,7 @@ Delivers: a Gradio chat window that calls `POST /chat` with httpx, the Lookup SK
 
 **Files the learner creates or edits:** `app/ui.py` (REQUEST_TIMEOUT_SECONDS, make_ask), `tests/test_ui.py` (the three tests).
 
-**Reference:** `p15-inventory-start-here/code/app/ui.py:1-16` (docstring, imports, timeout at 16), `:19-36` (make_ask); `code/tests/test_ui.py:18-32` (header test), `:35-45` (HTTP error test), `:47-55` (API down test).
-
-**Azure mapping in this stage:** the web container calls the api by its public URL and has no database access (`docs/DESIGN.md` section 5). The key reaches the web container through a Key Vault secret reference (`docs/adr/ADR-004-shared-api-key-header.md`).
+**Reference:** `p15-inventory-start-here/code/app/ui.py:1-16` (docstring, imports, timeout at 16), `:19-36` (make_ask); `code/tests/test_ui.py:18-32` (header test), `:35-45` (HTTP error test), `:47-55` (API down test). **Azure mapping:** the web container calls the api by its public URL and has no database access (`docs/DESIGN.md` section 5). The key reaches the web container through a Key Vault secret reference (`docs/adr/ADR-004-shared-api-key-header.md`).
 
 **Concepts to look up:** `httpx.post(url, json=..., headers=..., timeout=...)`, `httpx.Response(status, json=..., request=...)`, `httpx.HTTPError`, `httpx.ConnectError`, `raise ... from exc`, `gradio.Error`, closures, `monkeypatch.setattr` on a module attribute.
 
@@ -1592,9 +1533,7 @@ Check each point above against the learner's answer. Accept equivalent wording. 
 
 **Files the learner creates or edits:** `app/ui.py` (`build_ui` and the `__main__` block).
 
-**Reference:** `p15-inventory-start-here/code/app/ui.py:65-79` (build_ui, which also builds the Lookup panel from Stage 6.3), `:82-83` (main); `code/README.md`, Live run (commands).
-
-**Azure mapping in this stage:** the web container listens on `PORT`, default 7860 (`code/app/ui.py:83`). The ingress target port is set by the p17 scripts, which this guide does not read. The two values must match.
+**Reference:** `p15-inventory-start-here/code/app/ui.py:65-79` (build_ui, which also builds the Lookup panel from Stage 6.3), `:82-83` (main); `code/README.md`, Live run (commands). **Azure mapping:** the web container listens on `PORT`, default 7860 (`code/app/ui.py:83`). The ingress target port is set by the p17 scripts, which this guide does not read. The two values must match.
 
 **Concepts to look up:** `gradio.ChatInterface(fn=..., title=..., description=...)`, `load_env`, `require_env`, `Blocks.launch(server_name=..., server_port=...)`, `os.getenv`.
 
@@ -1671,9 +1610,7 @@ Check each point above against the learner's answer. Accept equivalent wording. 
 
 **Files the learner creates or edits:** `app/ui.py` (`make_lookup`, and the `gr.Blocks` layout in `build_ui`), `tests/test_ui.py` (the two lookup tests).
 
-**Reference:** `p15-inventory-start-here/code/app/ui.py:39-62` (make_lookup), `:65-79` (build_ui: the Blocks layout and `lookup_button.click` at 78); `code/tests/test_ui.py:58-76` (numbers and the key header), `:79-87` (failed lookup and blank SKU).
-
-**Azure mapping in this stage:** the panel calls the same `GET /inventory/{sku}` route as the API tests, through the same key header. Nothing new is exposed to the internet, because the web container already reaches the API.
+**Reference:** `p15-inventory-start-here/code/app/ui.py:39-62` (make_lookup), `:65-79` (build_ui: the Blocks layout and `lookup_button.click` at 78); `code/tests/test_ui.py:58-76` (numbers and the key header), `:79-87` (failed lookup and blank SKU). **Azure mapping:** the panel calls the same `GET /inventory/{sku}` route as the API tests, through the same key header. Nothing new is exposed to the internet, because the web container already reaches the API.
 
 **Concepts to look up:** `httpx.get(url, headers=..., timeout=...)`, `str.strip().upper()`, `gr.Blocks`, `gr.Row`, `gr.Column(scale=...)`, `gr.Textbox`, `gr.Button.click(fn, inputs=..., outputs=...)`, `gr.Markdown`.
 
@@ -1768,10 +1705,10 @@ Check each point above against the learner's answer. Accept equivalent wording. 
 
      Patch `httpx.post` with a fake that returns a 200 with a reply, a 401 and one that raises `httpx.ConnectError`. That is what `tests/test_ui.py` does.
      </details>
-  4. What is worse, a Gradio error or a wrong answer in the chat?
+  4. Why does the chat not remember earlier turns, and what would change if it did?
      <details><summary>Answer hint</summary>
 
-     A wrong answer that looks right. The eval exists to catch it. Reference: `docs/DESIGN.md` section 10.
+     In v1 the UI sends one message per turn, so a follow-up question has no memory. Memory is a later phase: the frontend resends the history, or the server keeps it with a checkpointer. Either way the history adds input tokens to every call. Reference: `docs/DESIGN.md` D12 and open question 3.
      </details>
 
 ## Phase 7: Images and live eval
@@ -1784,9 +1721,7 @@ Delivers: images that hold no secrets, and a 20-question eval with measured numb
 
 **Files the learner creates or edits:** `.dockerignore` in the learner folder (confirm or fix). The Dockerfiles are written in p17 phase 5 (`excersices/AWS-Capstone-Projects/p17-inventory-deploy-by-hand/`), not in this folder.
 
-**Reference:** `p15-inventory-start-here/code/.dockerignore:1-8`; `code/README.md`, Container images.
-
-**Azure mapping in this stage:** images go to Azure Container Registry (Basic). The managed identity pulls them with AcrPull (`docs/DESIGN.md` section 3). Secrets stay in Key Vault and never enter an image (`docs/DESIGN.md` section 8).
+**Reference:** `p15-inventory-start-here/code/.dockerignore:1-8`; `code/README.md`, Container images. **Azure mapping:** images go to Azure Container Registry (Basic). The managed identity pulls them with AcrPull (`docs/DESIGN.md` section 3). Secrets stay in Key Vault and never enter an image (`docs/DESIGN.md` section 8).
 
 **Concepts to look up:** Docker build context, `.dockerignore`, image layers, `docker run --rm IMAGE ls -a /srv`.
 
@@ -1863,9 +1798,7 @@ Check each point above against the learner's answer. Accept equivalent wording. 
 
 **Files the learner creates or edits:** `eval/questions.csv` (the learner picks the folder and name; 20 rows and a header), `docs/EVAL.md`.
 
-**Reference:** `p15-inventory-start-here/docs/DESIGN.md` section 10 (eval plan and targets), section 11 (cost per turn), scope rows 4 to 6. The reference has no eval CSV, no harness and no EVAL.md.
-
-**Azure mapping in this stage:** the price is the Foundry price sheet for Haiku, read on the day (`docs/DESIGN.md` section 11). The target is under US$0.01 per turn (`docs/DESIGN.md` N2). Latency is measured on the deployed Container Apps URL.
+**Reference:** `p15-inventory-start-here/docs/DESIGN.md` section 10 (eval plan and targets), section 11 (cost per turn), scope rows 4 to 6. The reference has no eval CSV, no harness and no EVAL.md. **Azure mapping:** the price is the Foundry price sheet for Haiku, read on the day (`docs/DESIGN.md` section 11). The target is under US$0.01 per turn (`docs/DESIGN.md` N2). Latency is measured on the deployed Container Apps URL.
 
 **Concepts to look up:** tool-choice accuracy, p95 latency, warm versus cold requests, token counts from the response metadata, the per-turn cost formula.
 
@@ -1972,15 +1905,13 @@ Check each point above against the learner's answer. Accept equivalent wording. 
 
 Delivers: the app on Azure through the p17 scripts, a smoke test, and a retro. Done when (PHASES.md, Phase 8 row): the public URL answers a stock question, `07-restart-test.sh` prints PASS, and the retro answers the four interview questions with a critique.
 
-### Stage 8.0: Least-privilege roles and the Azure seed (extra, 27 Nov)
+### Stage 8.1: Least-privilege roles and the Azure seed (extra, 27 Nov)
 
 **Goal:** the API connects as `inventory_app`, the retention job connects as `inventory_retention`, and the Azure database has its tables and the three fictional SKUs, loaded by the admin login. A `psql` check shows that the app role cannot write `stock_movements`.
 
 **Files the learner creates or edits:** no files in the learner app folder. Run `code/scripts/least_privilege.sql` and `code/scripts/seed_azure.sh` from the learner's checkout, as the admin. Keep the passwords and the admin URL in your shell or Key Vault, never in a file or in chat.
 
-**Reference:** `p15-inventory-start-here/code/scripts/least_privilege.sql:1-26` (roles at 8-9, grants at 17-23, the check at 25); `code/scripts/seed_azure.sh:8-11` (the required `SEED_DATABASE_URL`, then the seed); `code/app/db/seed.py:64-67` (`seed_url`); `code/app/db/retention.py:1-52` (the retention job; the cutoff at 22-25, the DELETE at 28-29).
-
-**Azure mapping in this stage:** the roles are PostgreSQL roles on the Azure Flexible Server. The admin login is the server's own login. The `inventory_app` password goes into Key Vault as the `database-url` secret, and only the API container reads it (`docs/DESIGN.md` section 8).
+**Reference:** `p15-inventory-start-here/code/scripts/least_privilege.sql:1-26` (roles at 8-9, grants at 17-23, the check at 25); `code/scripts/seed_azure.sh:8-11` (the required `SEED_DATABASE_URL`, then the seed); `code/app/db/seed.py:64-67` (`seed_url`); `code/app/db/retention.py:1-52` (the retention job; the cutoff at 22-25, the DELETE at 28-29). **Azure mapping:** the roles are PostgreSQL roles on the Azure Flexible Server. The admin login is the server's own login. The `inventory_app` password goes into Key Vault as the `database-url` secret, and only the API container reads it (`docs/DESIGN.md` section 8).
 
 **Concepts to look up:** `CREATE ROLE ... LOGIN PASSWORD`, `GRANT ... ON TABLE`, `GRANT USAGE ON SEQUENCE`, `REVOKE CREATE ON SCHEMA public FROM PUBLIC`, `psql -v name=value` and `:'name'` quoting, `\gexec`, `\du`, `\dp`.
 
@@ -2052,15 +1983,13 @@ Check each point above against the learner's answer. Accept equivalent wording. 
 
 **Done when:** the admin check shows the grants, and `inventory_app` is refused a write to `stock_movements`.
 
-### Stage 8.1: Deploy, seed and smoke test
+### Stage 8.2: Deploy, seed and smoke test
 
 **Goal:** the api and web apps run on Container Apps with secrets from Key Vault, the Azure database is seeded, `/health` returns 200, `/chat` returns 401 without the key, and `GET /inventory/SKU002` returns the site's numbers.
 
 **Files the learner creates or edits:** no files in the learner app folder. Run the p17 scripts (`excersices/AWS-Capstone-Projects/p17-inventory-deploy-by-hand/`, scripts 01 to 07). This guide did not read them. Keep a deploy log with script output and URLs. Never write a key into it.
 
-**Reference:** `p15-inventory-start-here/docs/DESIGN.md` section 3 (Azure mapping), section 8 (secrets, identity, database), section 2 (N7, max replicas), section 11 (budget); `docs/adr/ADR-001-sqlite-efs-to-postgresql.md` (PostgreSQL version check); `docs/adr/ADR-003-container-apps-not-fargate.md` (Consumption, one replica).
-
-**Azure mapping in this stage:** Container Apps (Consumption) for `web` and `api`; Azure Container Registry (Basic); Key Vault secret references; a user-assigned managed identity with AcrPull and Key Vault Secrets User; PostgreSQL Flexible Server with a public endpoint and firewall rules (`docs/DESIGN.md` section 3 and section 8).
+**Reference:** `p15-inventory-start-here/docs/DESIGN.md` section 3 (Azure mapping), section 8 (secrets, identity, database), section 2 (N7, max replicas), section 11 (budget); `docs/adr/ADR-001-sqlite-efs-to-postgresql.md` (PostgreSQL version check); `docs/adr/ADR-003-container-apps-not-fargate.md` (Consumption, one replica). **Azure mapping:** Container Apps (Consumption) for `web` and `api`; Azure Container Registry (Basic); Key Vault secret references; a user-assigned managed identity with AcrPull and Key Vault Secrets User; PostgreSQL Flexible Server with a public endpoint and firewall rules (`docs/DESIGN.md` section 3 and section 8).
 
 **Concepts to look up:** Container Apps revision, scale to zero, managed identity, Key Vault secret reference, PostgreSQL firewall rule, `curl -w "%{http_code}"`.
 
@@ -2084,7 +2013,7 @@ Check each point above against the learner's answer. Accept equivalent wording. 
 **Pseudocode:**
 1. Create the budget alert (p17 phase 0).
 2. Run the p17 scripts 01 to 06 in order. Check each output before the next script.
-3. Before the smoke test, do Stage 8.0: the least-privilege script and the Azure seed, both run as the admin login. Then point `database-url` at `inventory_app` (`docs/DESIGN.md` section 12, open questions 8 and 9).
+3. Before the smoke test, do Stage 8.1: the least-privilege script and the Azure seed, both run as the admin login. Then point `database-url` at `inventory_app` (`docs/DESIGN.md` section 12, open questions 8 and 9).
 4. Call the public `/health` (expect 200), `/chat` with no key (expect 401), and `GET /inventory/SKU002` with the key (expect `on_hand` 40 and `reorder_point` "55.0").
 5. Ask the web UI one stock question.
 
@@ -2107,7 +2036,7 @@ Check each point above against the learner's answer. Accept equivalent wording. 
 **Verify:** `curl -s -o /dev/null -w "%{http_code}\n" https://<api-host>/health` prints `200`. `curl -s -o /dev/null -w "%{http_code}\n" -X POST https://<api-host>/chat -H "Content-Type: application/json" -d '{"message":"hi"}'` prints `401`. With the key, `GET /inventory/SKU002` returns `"reorder_point":"55.0"`.
 
 **Known reference issues:**
-- The roles and the Azure seed are written (27 Nov, Stage 8.0), but the p17 scripts still write the admin URL into `database-url` (p17 is outside this folder). Point `database-url` at `inventory_app` when you run them.
+- The roles and the Azure seed are written (27 Nov, Stage 8.1), but the p17 scripts still write the admin URL into `database-url` (p17 is outside this folder). Point `database-url` at `inventory_app` when you run them.
 - The Azure-services firewall rule (`docs/DESIGN.md` section 8) is open. `sslmode` is enforced in code now (`code/app/db/session.py:19-20`).
 - `.dockerignore` excludes `tests/` (see Stage 7.1), so seeding from inside the image needs an explicit CSV path.
 - The root open-items table lists the admin login as open (`excersices/AWS-Capstone-Projects/README.md`, the P15 row).
@@ -2135,15 +2064,13 @@ Check each point above against the learner's answer. Accept equivalent wording. 
 
 **Done when:** `/health` returns 200, `/chat` without the key returns 401, and a stock question works after seeding.
 
-### Stage 8.2: Restart test and the retro
+### Stage 8.3: Restart test and the retro
 
 **Goal:** the restart test prints PASS, and the retro answers the four interview questions with a measured number and a critique for each.
 
 **Files the learner creates or edits:** the retro, in the learner's own notes or a file the learner chooses. Run `07-restart-test.sh` from p17 (not read by this guide).
 
-**Reference:** `p15-inventory-start-here/docs/DESIGN.md` section 9 (restart row, cold start row), section 13 (interview questions and hints); `code/app/db/session.py:21` (pool_pre_ping).
-
-**Azure mapping in this stage:** state lives in Azure PostgreSQL. A revision restart loses only in-flight requests (`docs/DESIGN.md` section 9). A cold start after scale to zero has a 30-second budget (`docs/DESIGN.md` N1).
+**Reference:** `p15-inventory-start-here/docs/DESIGN.md` section 9 (restart row, cold start row), section 13 (interview questions and hints); `code/app/db/session.py:21` (pool_pre_ping). **Azure mapping:** state lives in Azure PostgreSQL. A revision restart loses only in-flight requests (`docs/DESIGN.md` section 9). A cold start after scale to zero has a 30-second budget (`docs/DESIGN.md` N1).
 
 **Concepts to look up:** Container Apps revision restart, `pool_pre_ping`, cold start versus model latency, measured versus estimated numbers.
 
@@ -2234,10 +2161,10 @@ Check each point above against the learner's answer. Accept equivalent wording. 
 
      Done in code on 27 Nov: `code/scripts/least_privilege.sql` creates `inventory_app` (SELECT, INSERT and UPDATE on `products`, SELECT on `stock_movements`, INSERT on `chat_log`) and keeps the admin login for the seed. Point `database-url` at it and check the refusal with `psql`. Reference: `docs/DESIGN.md` section 8, open question 8.
      </details>
-  2. How would you replace the shared API key with per-user identity?
+  2. What does the Azure-services firewall rule let in, and what replaces it?
      <details><summary>Answer hint</summary>
 
-     Entra ID sign-in for users, and a managed identity for the web-to-api call. Reference: `docs/DESIGN.md` open question 1, `docs/adr/ADR-004-shared-api-key-header.md`.
+     Any Azure service can reach the server, not only your app. The planned fix is a private endpoint, with the rule removed. Reference: `docs/DESIGN.md` section 8 (the known weakness) and section 12, item 2.
      </details>
   3. What is the trade-off of scale to zero?
      <details><summary>Answer hint</summary>

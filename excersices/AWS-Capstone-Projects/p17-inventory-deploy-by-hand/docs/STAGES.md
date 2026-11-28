@@ -697,7 +697,7 @@ Teardown: this stage bills while the server exists. End with `bash code/deploy/9
 - Fixed: the comment on the firewall rule cited "DESIGN D10", which does not exist. It now cites DESIGN section 12 item 2.
 - Fixed: `database-url` used to be passed to `az keyvault secret set --value`, which put the password on the command line. It now goes through `kv_set` and a file.
 - Residual (not fixed, by design of the Azure CLI): `--admin-password` on the server create. See ADR-002.
-- Fixed 28 Nov: the app connects as `inventory_app`, not the admin (`03-postgres.sh:74`, DESIGN section 12 item 5). The role itself is made by script 09 (stage 9.1b).
+- Fixed 28 Nov: the app connects as `inventory_app`, not the admin (`03-postgres.sh:74`, DESIGN section 12 item 5). The role itself is made by script 09 (stage 9.1).
 
 **Recall questions after the stage:**
 1. What does `sslmode=require` protect?
@@ -728,7 +728,7 @@ Four senior interview questions:
 
 1. One authorization model across resources.
 2. Any tenant's service can reach the port; next step is a private endpoint (DESIGN section 12 item 2, phase 12).
-3. Least privilege (DESIGN section 12 item 5). Done 28 Nov: the api's login is `inventory_app`, with the grants in stage 9.1b.
+3. Least privilege (DESIGN section 12 item 5). Done 28 Nov: the api's login is `inventory_app`, with the grants in stage 9.1.
 4. Check for existing names before create, and skip the create when the resource exists.
 
 </details>
@@ -1690,148 +1690,119 @@ Critique every answer bluntly after the learner gives it. Name what is missing a
 
 ## Phase 9: Extra. Seed, first check and the classroom experiment (manual)
 
-Delivers: p15's fictional seed in the Azure database, the least-privilege logins (stage 9.1b), the five-minute check with fixture numbers, the check from inside the web container, and the restart experiment with a visible change. Done when: `products` has 12 rows, the two logins exist, the five answers match the numbers below, and the inside check returns HTTP 200 with a `tools_called` list. **Reference code not written.** These are commands the learner runs by hand.
+Delivers: p15's fictional seed in the Azure database, the least-privilege logins (stage 9.1), the five-minute check with fixture numbers, the check from inside the web container, and the restart experiment with a visible change. Done when: `products` has 3 rows, the two logins exist, the five answers match the numbers below, and the inside check returns HTTP 200 with a `tools_called` list. **Reference code not written.** These are commands the learner runs by hand.
 
-### Stage 9.1: Load the seed by hand
+### Stage 9.1: Seed the database, then create the least-privilege logins
 
-**Goal:** the 3 fictional products and their opening stock are in the Azure database, loaded from p15's CSV by p15's loader with the admin login (`SEED_DATABASE_URL`, built from `pg-admin-password`), never printed or saved.
+**Goal:** the three fictional products and their opening stock are in the Azure database, loaded by p15's loader with the admin login (`SEED_DATABASE_URL`, built from `pg-admin-password`, never printed or saved). Then the two logins exist, `inventory_app` (the api) and `inventory_retention` (the retention job), with only the grants in p15's `scripts/least_privilege.sql`. The api's `database-url` uses `inventory_app`, so the api cannot work until this stage has run.
 
-**Files the learner creates or edits:** none in this project. The learner's p15 copy is read, not changed.
+**Files the learner creates or edits:** none in this project. The learner's p15 copy is read, not changed. Script 09 (`code/deploy/09-least-privilege.sh`, written 28 Nov) reads p15's SQL file through `APP_CODE_DIR` and does not copy it.
 
-**Reference:** p15 `code/app/db/seed.py:1-5` (usage and idempotence), `:22` (the default CSV path), `:40-57` (`load_seed`). Fixture: p15 `code/tests/fixtures/inventory_seed.csv` (3 data rows: `SKU001` Widget A, `SKU002` Widget B, `SKU003` Gadget X). `DESIGN.md` section 12 item 6 (why this is manual).
+**Reference:** p15 `code/app/db/seed.py:1-5` (usage and idempotence), `:22` (default CSV path), `:40-57` (`load_seed`). Fixture: p15 `code/tests/fixtures/inventory_seed.csv` (3 data rows: `SKU001` Widget A, `SKU002` Widget B, `SKU003` Gadget X). `code/deploy/09-least-privilege.sh:16-20` (SQL file path and check), `:22-26` (FQDN and the three passwords from Key Vault), `:27` (connection target), `:29-35` (table check, which stops until the seed has run), `:37-42` (passwords on stdin, then the SQL file), `:44-45` (unset and message). p15 `scripts/least_privilege.sql` (the grants). `docs/DESIGN.md` section 12 items 5 and 6.
 
-**Concepts to look up:** `az keyvault secret show --query value -o tsv`, `export` in a subshell, `unset`, `python -m app.db.seed <path.csv>`, `python -m venv`, `pip install -r requirements.txt` (p15), `psql` for the count, `SUM(qty_change)`.
+**Concepts to look up:** `az keyvault secret show --query value -o tsv`, `export` in a subshell, `unset`, `python -m app.db.seed <path.csv>`, `python -m venv`, `pip install -r requirements.txt` (p15), `psql` for the count, `SUM(qty_change)`, `CREATE ROLE ... LOGIN PASSWORD`, `GRANT ... ON TABLE`, `REVOKE CREATE ON SCHEMA public FROM PUBLIC`, `psql \set` and `:'name'` quoting, `ON_ERROR_STOP`, `information_schema.tables`, least privilege.
 
 **Concept questions before coding:**
 1. Why load the seed with p15's loader and not with a SQL file in this project?
+   <details><summary>Answer key (tutor only)</summary>
+
+   The data lives in p15's fixture. Copying it into this project would make two copies. AGENTS.md also asks that seed data not be committed as code.
+   </details>
+
 2. Why must `SEED_DATABASE_URL` never be printed or written to a file?
+   <details><summary>Answer key (tutor only)</summary>
+
+   It holds the admin password. Read it into a shell variable for one command, and `unset` it after (`03-postgres.sh:75` does the same for the password).
+   </details>
+
 3. What does the loader do when you run it twice?
+   <details><summary>Answer key (tutor only)</summary>
 
-<details><summary>Answer key (tutor only)</summary>
+   It is idempotent: it updates product details, and it adds opening stock only for SKUs with no movements yet (`seed.py:3`).
+   </details>
 
-1. The data lives in p15's fixture. Copying it into this project would make two copies. AGENTS.md also asks that seed data not be committed as code.
-2. It holds the admin password. Read it into a shell variable for one command, and `unset` it after (`03-postgres.sh:75` does the same for the password).
-3. It is idempotent: it updates product details, and it adds opening stock only for SKUs with no movements yet (`seed.py:3`).
-
-</details>
-
-**Pseudocode:**
-1. Create a virtual environment in p15's `code/` folder and install its requirements (not this project's).
-2. Read `pg-admin-password` into a shell variable without printing it, then build `SEED_DATABASE_URL="postgresql+psycopg://$PG_ADMIN:<password>@<FQDN>:5432/$PG_DB?sslmode=require"` and export it. Do not use `database-url`: that is the app's login.
-3. From p15's `code/` folder, run `python -m app.db.seed tests/fixtures/inventory_seed.csv`.
-4. Count the rows with `psql` (the same connection as script 07, with `PGPASSWORD` set in that one command).
-5. `unset SEED_DATABASE_URL` and the password variable.
-
-**Learner writes:**
-- Nothing in the repo. Commands only, typed in the shell.
-
-**Review checklist (tutor):**
-1. The learner read `pg-admin-password` from Key Vault, and did not paste it.
-2. The count is 3.
-3. `unset SEED_DATABASE_URL` was run.
-4. Your IP is still in the firewall (`MY_PUBLIC_IP`). Otherwise the loader cannot connect.
-
-**Common mistakes:**
-- Running the loader from this project's folder. The path to the CSV is then wrong. Run from p15's `code/`.
-- Pasting the URL into a notes file. Tell the learner to delete it.
-- Skipping `unset`. The URL stays in the shell.
-
-**Verify:** `PGPASSWORD=...` is not needed for this count; use the same `psql` command as script 07 with the password set only for that command. `SELECT count(*) FROM products;` returns `3`. `SELECT sku, sum(qty_change) FROM stock_movements GROUP BY sku ORDER BY sku LIMIT 2;` shows `SKU001` at `100` and `SKU002` at `40`.
-Teardown: the database bills while it exists. End with `bash code/deploy/99-teardown.sh` when done with the project.
-
-**Known reference issues:**
-- None in code. The loader is p15's. Its fixture has 3 fictional SKUs, `SKU001` to `SKU003`.
-
-**Recall questions after the stage:**
-1. Why is the seed not in this project?
-2. Why is the loader safe to run twice?
-3. Why must the URL be unset afterwards?
-
-<details><summary>Answer points (tutor only)</summary>
-
-1. Must say: the data belongs to p15, and copies drift apart.
-2. Must say: it updates details, and it adds opening stock only for SKUs with no movements.
-3. Must say: the password is inside the URL, and the shell should not keep it.
-
-</details>
-
-**Done when:** the count is 3, `SKU001` sums to 100, and the learner has unset the URL.
-
-### Stage 9.1b: Least-privilege logins (script 09)
-
-**Goal:** the two logins exist, `inventory_app` (the api) and `inventory_retention` (the retention job), with only the grants in p15's `scripts/least_privilege.sql`. The api's `database-url` uses `inventory_app`, so the api cannot work until this stage has run.
-
-**Files the learner creates or edits:** none. The script is `code/deploy/09-least-privilege.sh` (written 28 Nov). It reads p15's SQL file through `APP_CODE_DIR`. It does not copy it.
-
-**Reference:** `code/deploy/09-least-privilege.sh:16-20` (SQL file path and check), `:22-26` (FQDN and the three passwords from Key Vault), `:27` (connection target), `:29-35` (table check, which stops until the seed has run), `:37-42` (passwords on stdin, then the SQL file), `:44-45` (unset and message). p15 `scripts/least_privilege.sql` (the grants). DESIGN section 12 item 5.
-
-**Concepts to look up:** `CREATE ROLE ... LOGIN PASSWORD`, `GRANT ... ON TABLE`, `REVOKE CREATE ON SCHEMA public FROM PUBLIC`, `psql \set` and `:'name'` quoting, `ON_ERROR_STOP`, `information_schema.tables`, least privilege.
-
-**Concept questions before coding:**
-1. Why does the api need `inventory_app` and not the admin login?
+4. Why does the api need `inventory_app` and not the admin login?
    <details><summary>Answer key (tutor only)</summary>
 
    The admin can drop tables and create roles. A compromised api should only read stock, upsert products and append to `chat_log` (p15 `scripts/least_privilege.sql`, the grant comments).
    </details>
 
-2. Why does the script send passwords on stdin and not with `psql -v`?
+5. Why does the script send passwords on stdin and not with `psql -v`?
    <details><summary>Answer key (tutor only)</summary>
 
    A `-v name=value` argument shows in the process list. Stdin does not (`code/deploy/09-least-privilege.sh:37-42`).
    </details>
 
-3. Why does the script count three tables first?
+6. Why does the script count three tables first?
    <details><summary>Answer key (tutor only)</summary>
 
    The grants name the tables, and PostgreSQL refuses a grant on a missing table. The check gives a clear message (`code/deploy/09-least-privilege.sh:29-35`).
    </details>
 
 **Pseudocode:**
-1. Set variables from `01-env.sh`, check `psql` is installed.
-2. Find p15's `scripts/least_privilege.sql` under `APP_CODE_DIR`. Stop if missing.
-3. Read the FQDN and the three passwords from Key Vault.
-4. Count `products`, `stock_movements`, `chat_log`. Stop unless the count is 3.
-5. Pipe two `\set` lines and the SQL file into `psql` with `ON_ERROR_STOP=1`.
-6. Unset the variables.
+Seed part:
+1. Create a virtual environment in p15's `code/` folder and install its requirements (not this project's).
+2. Read `pg-admin-password` into a shell variable without printing it, then build `SEED_DATABASE_URL="postgresql+psycopg://$PG_ADMIN:<password>@<FQDN>:5432/$PG_DB?sslmode=require"` and export it. Do not use `database-url`: that is the app's login.
+3. From p15's `code/` folder, run `python -m app.db.seed tests/fixtures/inventory_seed.csv`.
+4. Count the rows with `psql` (the same connection as script 07, with `PGPASSWORD` set in that one command).
+5. `unset SEED_DATABASE_URL` and the password variable.
+
+Logins part (run after the seed, because step 9 counts the tables the seed creates):
+6. Set the variables from `01-env.sh`, and check `psql` is installed.
+7. Find p15's `scripts/least_privilege.sql` under `APP_CODE_DIR`. Stop if it is missing.
+8. Read the FQDN and the three passwords from Key Vault.
+9. Count `products`, `stock_movements` and `chat_log`. Stop unless the count is 3.
+10. Pipe two `\set` lines and the SQL file into `psql` with `ON_ERROR_STOP=1`.
+11. Unset the variables.
 
 **Learner writes:**
-- [ ] Nothing in the repo. Run the script, then check the grants below.
+- Seed: nothing in the repo. Commands typed in the shell only (venv, export, loader, count, unset).
+- Logins: nothing in the repo. Run `09-least-privilege.sh`, then check the grants below.
+- Teaching-tip exercise (after the verify): write down which login the api, the web app and the retention job each use.
 
 **Review checklist (tutor):**
-1. The SQL is read from `APP_CODE_DIR`, not a copy (`09-least-privilege.sh:16`).
-2. Passwords never follow `-v` or appear in `--command` (`:39-40`).
-3. The count check runs before the SQL (`:32-35`).
-4. The script says it is not idempotent (`:6`).
+1. The learner read `pg-admin-password` from Key Vault, and did not paste it.
+2. The count is 3, and `unset SEED_DATABASE_URL` was run. Your IP is still in the firewall (`MY_PUBLIC_IP`), or the loader cannot connect.
+3. The SQL is read from `APP_CODE_DIR`, not a copy (`09-least-privilege.sh:16`).
+4. Passwords never follow `-v` or appear in `--command` (`:39-40`).
+5. The count check runs before the SQL (`:32-35`).
+6. The script says it is not idempotent (`:6`).
 
 **Common mistakes:**
-- Running it before the seed. Spot: `FAIL: found 0 of 3 tables`.
-- Running it twice. Spot: `role "inventory_app" already exists`. Drop both roles by hand first.
+- Running the loader from this project's folder. The CSV path is then wrong. Run it from p15's `code/`.
+- Pasting the URL into a notes file, or skipping `unset`. The URL holds the admin password. Tell the learner to delete any copy and to unset the variable.
+- Running 09 before the seed (spot: `FAIL: found 0 of 3 tables`), or running it twice (spot: `role "inventory_app" already exists`; drop both roles by hand first).
 - Using `database-url` for the seed. The seed uses the admin login.
 
-**Verify:** run `bash code/deploy/09-least-privilege.sh` and read the last line. With the admin login, `\du inventory_*` lists both roles. As `inventory_app`, `INSERT INTO stock_movements ...` must fail with "permission denied". `INSERT INTO chat_log ...` must work.
+**Verify:**
+- Seed: `SELECT count(*) FROM products;` returns `3`. `SELECT sku, sum(qty_change) FROM stock_movements GROUP BY sku ORDER BY sku LIMIT 2;` shows `SKU001` at `100` and `SKU002` at `40`. Use the same `psql` command as script 07, with the password set only for that command.
+- Logins: run `bash code/deploy/09-least-privilege.sh` and read the last line. With the admin login, `\du inventory_*` lists both roles. As `inventory_app`, `INSERT INTO stock_movements ...` must fail with "permission denied", and `INSERT INTO chat_log ...` must work.
+Teardown: the database bills while it exists. End with `bash code/deploy/99-teardown.sh` when you are done with the project.
 
-**Known reference issues:** no schedule runs the retention job. Script 07 still uses the admin login (DESIGN section 12 item 5).
-
-**Teaching-tip exercise (after the verify):** write down which login the api, the web app and the retention job each use.
+**Known reference issues:**
+- Seed: none in code. The loader is p15's. Its fixture has 3 fictional SKUs, `SKU001` to `SKU003`.
+- Logins: no schedule runs the retention job. Script 07 still uses the admin login (DESIGN section 12 item 5).
 
 **Recall questions after the stage:**
-1. Which login does `database-url` hold, and which secret holds its password?
-   <details><summary>Answer key (tutor only)</summary>
+1. Why is the seed not in this project?
+2. Why is the loader safe to run twice?
+3. Why must the URL be unset afterwards?
+4. Which login does `database-url` hold, and which secret holds its password?
+5. Why can the api not write `stock_movements`?
+6. What does the script do if the tables are missing?
 
-   `inventory_app`; the secret `inventory-app-db-password` (`code/deploy/03-postgres.sh:48`, `:74`).
-   </details>
-2. Why can the api not write `stock_movements`?
-   <details><summary>Answer key (tutor only)</summary>
+<details><summary>Answer points (tutor only)</summary>
 
-   The app role has SELECT only on `stock_movements` (p15 grants).
-   </details>
-3. What does the script do if the tables are missing?
-   <details><summary>Answer key (tutor only)</summary>
+1. Must say: the data belongs to p15, and copies drift apart.
+2. Must say: it updates details, and it adds opening stock only for SKUs with no movements.
+3. Must say: the password is inside the URL, and the shell should not keep it.
+4. Must say: `inventory_app`; the secret `inventory-app-db-password` (`code/deploy/03-postgres.sh:48`, `:74`).
+5. Must say: the app role has SELECT only on `stock_movements` (p15 grants).
+6. Must say: it stops before any grant with "Run the seed (stage 9.1) first".
 
-   It stops before any grant with "Run the seed (stage 9.1) first".
-   </details>
+</details>
 
-**Done when:** the script prints the "Roles created" line, `\du` shows both roles, and the `stock_movements` insert as `inventory_app` fails with "permission denied".
+**Done when:** the count is 3, `SKU001` sums to 100, and the learner has unset the URL. The script prints its "Roles created" line, `\du` shows both roles, and the `stock_movements` insert as `inventory_app` fails with "permission denied".
 
 ### Stage 9.2: The five-minute check and the test from inside
 
@@ -2225,54 +2196,124 @@ Critique every answer bluntly after the learner gives it. Name what is missing a
 
 Delivers: a practised four-question method, applied to a fault the learner causes on purpose. Done when: the learner names the failing resource, the revision state, the stop reason and the log line that show the cause, then fixes it. **Reference code not written.**
 
-### Stage 11.1: Break one thing, then find it
+### Stage 11.1: Break one thing on purpose
 
-**Goal:** the learner breaks one thing in a copy of the deploy (for example a wrong secret name in the api's secret list), then uses the four questions to find and fix it.
+**Goal:** a copy of the api deploy step has one deliberate error, and the learner has seen the api revision fail to become Healthy.
 
-**Files the learner creates or edits:** a copy of `code/deploy/06-deploy-apps.sh` in the learner's folder, with one deliberate error. The learner reverts the error afterwards.
+**Files the learner creates or edits:** a copy of `code/deploy/06-deploy-apps.sh` in the learner's folder, with one deliberate error. The learner reverts it in stage 11.2.
 
-**Reference:** `docs/PHASES.md` "Troubleshooting" (the symptom table) and the four questions in this stage. `code/deploy/06-deploy-apps.sh:32-36` (the secrets array, where the error goes).
+**Reference:** `code/deploy/06-deploy-apps.sh:32-36` (the secrets array, where the error goes), `:37-43` (the env array, which refers to those names with `secretref:`), `:63-69` (the create). `docs/PHASES.md` "Troubleshooting" (the symptom table).
 
-**Concepts to look up:** `az containerapp show --query properties.provisioningState`, `az containerapp revision list --query "[].{name:name,active:properties.active,health:properties.healthState,running:properties.runningState}" -o table`, `az containerapp logs show --type system` (check with `--help`), `az containerapp logs show --follow --tail`.
+**Concepts to look up:** `keyvaultref:` and `secretref:`, `az containerapp show --query properties.provisioningState -o tsv`, `az containerapp revision list --query "[].{name:name,active:properties.active,health:properties.healthState,running:properties.runningState}" -o table`, `diff`.
 
 **Concept questions before coding:**
-1. Why start with the resource that failed, and not with the logs?
-2. What does `healthState` tell you that `runningState` does not?
-3. Why read system logs before console logs?
+1. Which lines of 06 name the Key Vault secrets, and which lines refer to them by name?
+   <details><summary>Answer key (tutor only)</summary>
 
-<details><summary>Answer key (tutor only)</summary>
+   `:32-36` build the secrets (a name plus a `keyvaultref:`). `:37-43` use `secretref:` with the same names. A name that matches nothing in Key Vault fails when the revision starts, not when the script runs.
+   </details>
 
-1. The failure's owner is the cheapest place to look. A resource that never started has no application log, so the logs show nothing.
-2. `runningState` says whether the revision is provisioned and running. `healthState` says whether its probes pass. A revision can run and still be unhealthy.
-3. System logs show the platform's view: image pulls, secret references, probe failures. Console logs show the application's own output, which exists only after the app starts.
+2. Why run the deliberate error against a group you do not care about?
+   <details><summary>Answer key (tutor only)</summary>
+
+   Running the copy changes the real app in that group. Use a group you can delete with teardown.
+   </details>
+
+**Pseudocode:**
+1. Copy `code/deploy/06-deploy-apps.sh` into your learner folder.
+2. In the copy only, change one secret name in the secrets array to a name that does not exist (for example `database-urll`). Add a comment `# deliberate error` on that line.
+3. Run the copy against a group you do not care about.
+4. Write down the error message and the name of the revision that failed.
+
+**Learner writes:**
+- A copy of 06 with exactly one changed name, marked with the comment.
+- Notes: the error message and the failed revision's name.
+
+**Review checklist (tutor):**
+1. `diff code/deploy/06-deploy-apps.sh <your copy>` shows exactly one changed line, inside `:32-36`.
+2. The error was made on purpose, and the learner knows which line it is.
+3. The learner's main 06 is unchanged, and the reference is not edited.
+4. The copy was run only against a group the learner can delete.
+
+**Common mistakes:**
+- Changing several things at once, so the cause is unclear. Spot it with `diff`.
+- Running the copy against the live app's group, which changes the running app. Spot the group name in `$RG_NAME`.
+- Editing the file under `excersices/AWS-Capstone-Projects/`. That is the reference, which is read-only. Spot the path.
+
+**Verify:** `diff` as in the review checklist shows one changed line. After the run, the api revision is not Healthy, which is the expected result. Untested: the exact wording of the error, which is checked on the day.
+Teardown: the broken revision may keep a replica. End with `bash code/deploy/99-teardown.sh` when the project is finished.
+
+**Known reference issues:** none.
+
+**Recall questions after the stage:**
+1. Where does the platform check a Key Vault secret name?
+2. Why change one thing at a time?
+3. Why keep the broken copy in the learner's folder?
+
+<details><summary>Answer points (tutor only)</summary>
+
+1. Must say: when the revision starts, through the managed identity that reads Key Vault.
+2. Must say: one change keeps the cause easy to find.
+3. Must say: the reference is an answer key, and the learner's main script stays correct.
 
 </details>
 
+**Done when:** the learner's copy differs from 06 on exactly one line, and the api revision did not become Healthy.
+
+### Stage 11.2: Find it with the four questions and fix it
+
+**Goal:** the learner names the failing resource, the revision state, the stop reason and the log line that show the cause, then reverts the error and confirms the revision is Healthy.
+
+**Files the learner creates or edits:** the learner's copy of `06-deploy-apps.sh` (revert the one line from stage 11.1). The four answers go in the notes.
+
+**Reference:** `docs/PHASES.md` "Troubleshooting" (row: "Revision fails with a Key Vault reference error"). `code/deploy/06-deploy-apps.sh:32-36` (the names to compare against Key Vault).
+
+**Concepts to look up:** `az containerapp show --query properties.provisioningState -o tsv`, `az containerapp revision list` with `healthState` and `runningState`, `az containerapp logs show --type system --tail 50` (check the flag with `--help`), `az containerapp logs show --follow --tail 100`, `az keyvault secret list --vault-name "$KV_NAME" --query "[].name" -o tsv`.
+
+**Concept questions before coding:**
+1. Why start with the resource that failed, and not with the logs?
+   <details><summary>Answer key (tutor only)</summary>
+
+   The failure's owner is the cheapest place to look. A resource that never started has no application log, so the logs show nothing.
+   </details>
+
+2. What does `healthState` tell you that `runningState` does not?
+   <details><summary>Answer key (tutor only)</summary>
+
+   `runningState` says whether the revision is provisioned and running. `healthState` says whether its probes pass. A revision can run and still be unhealthy.
+   </details>
+
+3. Why read system logs before console logs?
+   <details><summary>Answer key (tutor only)</summary>
+
+   System logs show the platform's view: image pulls, secret references, probe failures. Console logs show the application's own output, which exists only after the app starts.
+   </details>
+
 **Pseudocode:**
-1. Make one error on purpose in your copy of 06: a secret name that does not exist in Key Vault (for example `database-urll`). Run 06 against a group you do not care about.
-2. Question 1, which resource failed: `az containerapp show --name "$API_APP" --resource-group "$RG_NAME" --query properties.provisioningState -o tsv`, and read the error from the 06 run.
-3. Question 2, what is the app doing: list the revisions with their `healthState` and `runningState`.
-4. Question 3, why did it stop: read the system log for the api (`--type system`).
-5. Question 4, what did the code print: read the console log, if the app ever started.
-6. Fix the name, re-run 06, and confirm the revision is Healthy.
+1. Question 1, which resource failed: read the api's `provisioningState`, and the error message from the run in stage 11.1.
+2. Question 2, what the revision is doing: list the revisions with their `healthState` and `runningState`.
+3. Question 3, why it stopped: read the system log for the api (`--type system`).
+4. Question 4, what the code printed: read the console log, if the app ever started. If it never started, say so.
+5. Compare the name the log points to with the Key Vault list, then revert the error in your copy.
+6. Re-run 06 with the reverted copy, and confirm the revision is Healthy and Running.
 
 **Learner writes:**
-- One deliberate error, in the learner's copy of 06.
-- The four answers, in the notes.
+- The four answers in the notes: the failing resource, the revision state, the stop reason and the log line.
+- The reverted copy of 06 (the stage 11.1 line goes back).
 
 **Review checklist (tutor):**
-1. The learner made the error on purpose, in a copy, and reverted it.
-2. The learner named the failing resource before reading logs.
-3. The learner used `healthState` and `runningState` together.
-4. The learner fixed the cause, not the symptom (for example, did not switch to a different secret without knowing why).
+1. The learner named the failing resource before reading any logs.
+2. The learner used `healthState` and `runningState` together.
+3. The learner fixed the cause (the secret name), not the symptom. Switching to another secret without knowing why is wrong.
+4. The copy matches the reference after the revert (`diff` shows nothing).
 
 **Common mistakes:**
-- Reading console logs first, and finding nothing. The app never started.
-- Changing many things at once, so the cause is unclear.
-- Forgetting to revert the error in the copy.
+- Reading console logs first and finding nothing. The app never started, so there is nothing to read yet.
+- Changing many things at once, so the fix is unclear.
+- Skipping the revert, so the copy keeps the error. Spot it: `diff` shows the old name.
 
-**Verify:** the revision is Healthy after the fix, and the learner's four answers name the failing secret. Untested: the exact wording of the system log message on the day.
-Teardown: the broken revision may keep a replica. End with `bash code/deploy/99-teardown.sh` when the project is finished.
+**Verify:** after the fix, the revision list shows the api revision as `Healthy` and `Running`. The four answers name the failing secret. `diff` against the reference shows no change. Untested: the exact system log wording and the flag, which are checked on the day.
+Teardown: End with `bash code/deploy/99-teardown.sh` when the project is finished.
 
 **Known reference issues:**
 - The system log flag is to be checked with `--help` on the day.
@@ -2284,13 +2325,13 @@ Teardown: the broken revision may keep a replica. End with `bash code/deploy/99-
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. Must say: which resource failed, because the cause is usually there and the logs may not exist yet.
-2. Must say: runningState is provisioning and running; healthState is whether the probes pass.
+1. Must say: which resource failed, because the cause is usually there, and the logs may not exist yet.
+2. Must say: `runningState` is provisioning and running; `healthState` is whether the probes pass.
 3. Must say: after the app starts, for its own errors and tracebacks.
 
 </details>
 
-**Done when:** the learner has found and fixed the error, and written the four answers.
+**Done when:** the learner has found and fixed the error, and has written the four answers.
 
 ### Phase 11 end: Evidence Ledger and senior questions
 
@@ -2317,49 +2358,46 @@ Critique every answer bluntly after the learner gives it. Name what is missing a
 
 Delivers: a one-page design for removing the Azure-services firewall rule and putting the database and the environment on private networking. Done when: the learner can draw the path from the web app to PostgreSQL with no public address, and name the resources they would add. **Reference code not written.** No script changes in this phase.
 
-### Stage 12.1: Draw the private path
+### Stage 12.1: Draw the current and target paths
 
-**Goal:** the learner writes a design, not code: the resources that change, the order, the DNS needed, and the cost and latency effect, and adds a decision row to `docs/DESIGN.md` section 4.
+**Goal:** the learner has a diagram of today's path from the web app to PostgreSQL, and of the target path with no public address on the database, and can name each hop and its address type.
 
-**Files the learner creates or edits:** a design note in the learner's notebook, and one decision row in the learner's copy of `docs/DESIGN.md` section 4.
+**Files the learner creates or edits:** a design note in the learner's notebook (Mermaid or on paper). No repo files.
 
-**Reference:** `docs/DESIGN.md` section 12 item 2 (the open question), section 8 (the firewall rule and the admin login), section 4 D5 and D9 (the alternatives). `docs/adr/ADR-004-private-api-and-revision-check-for-restart-test.md` (the "private endpoint and VNet now" alternative, rejected for this pass).
+**Reference:** `docs/DESIGN.md` section 12 item 2 (the open question) and section 8 (the firewall rule and the admin login). `docs/adr/ADR-004-private-api-and-revision-check-for-restart-test.md` (the "private endpoint and VNet now" alternative, rejected for this pass).
 
-**Concepts to look up:** VNet integration of a Container Apps environment (the infrastructure subnet, check the flag with `--help`), a delegated subnet for PostgreSQL Flexible Server, a private DNS zone linked to the VNet, a private endpoint for Key Vault (optional), the difference between a private endpoint and VNet integration.
+**Concepts to look up:** VNet integration of a Container Apps environment (the infrastructure subnet; check the flag with `--help`), a delegated subnet for PostgreSQL Flexible Server, a private DNS zone linked to the VNet, a private endpoint for Key Vault (optional), the difference between a private endpoint and VNet integration.
 
 **Concept questions before coding:**
-1. What does the Azure-services firewall rule let in, and what does removing it break?
+1. What does the Azure-services firewall rule let in?
+   <details><summary>Answer key (tutor only)</summary>
+
+   It lets any Azure tenant's service reach the server on the network path. It exists because the apps need a route to the database. Removing it breaks the apps unless the environment is on the same private network as the server.
+   </details>
+
 2. Why does the database need its own subnet and a private DNS zone?
-3. What does a private endpoint add to the cost and to the latency?
+   <details><summary>Answer key (tutor only)</summary>
 
-<details><summary>Answer key (tutor only)</summary>
-
-1. It lets any Azure tenant's service reach the server on the network path, and it is the reason the rule exists (the apps need a route to the database). Removing it breaks the apps unless the environment is on the same private network as the server.
-2. The server's private address must resolve by name inside the network. A delegated subnet holds the server, and the private DNS zone maps its name to that address.
-3. A small hourly cost for the endpoint and the zone, and a little extra latency for the hop. The latency is usually small compared with the model call.
-
-</details>
+   The server's private address must resolve by name inside the network. A delegated subnet holds the server, and the private DNS zone maps its name to that address.
+   </details>
 
 **Pseudocode:**
-1. Draw the current path: the web app to the api (inside the environment), the api to PostgreSQL over the public endpoint with TLS and the Azure-services rule.
+1. Draw the current path: the web app to the api, inside the environment; then the api to PostgreSQL over the public endpoint with TLS, admitted by the Azure-services rule and your IP rule.
 2. Draw the target path: the environment in a VNet, the server in a delegated subnet, a private DNS zone for the server's name, and no public address on the server.
-3. List the resources you would add, in order, and the one you would remove (the Azure-services rule).
-4. Write the decision row for `docs/DESIGN.md` section 4 (D12, alternatives, chosen, why).
-5. Write what proves it: the server shows no public access, and the DNS name resolves inside the network only.
+3. Mark each hop as private or public.
 
 **Learner writes:**
-- A diagram (Mermaid or on paper) and the decision row. No code.
+- Two diagrams, current and target, in the notebook. No code.
 
 **Review checklist (tutor):**
 1. The target path has no public address for the database.
 2. The learner names the DNS zone and the subnet delegation.
-3. The learner states the cost and the latency effect, not just "it is better".
-4. The learner names what breaks during the change (the apps lose the route until the change is complete).
+3. The current path shows the Azure-services rule and the IP rule on the server.
+4. Each hop is marked private or public, and the link from the environment to the server is not drawn over the public internet.
 
 **Common mistakes:**
 - Calling the private endpoint and VNet integration the same thing. They are different resources.
-- Forgetting the DNS zone. The server name then resolves to a public address or to nothing.
-- Removing the firewall rule before the apps can reach the database through the private path.
+- Forgetting the DNS zone. The server name then resolves to a public address, or to nothing.
 
 **Verify:** the learner walks the target path aloud, from the chat box to the database row, and names each hop and its address type. Untested: nothing is built.
 Teardown: none. This stage creates nothing.
@@ -2368,19 +2406,82 @@ Teardown: none. This stage creates nothing.
 - No reference code. The subnet, DNS and endpoint flags are to be checked with `--help` and the current Azure docs before any build.
 
 **Recall questions after the stage:**
-1. What does the Azure-services rule let in?
-2. Why a private DNS zone?
-3. What does a private endpoint cost?
+1. Which hops of the current path are public?
+2. Why does the server need a delegated subnet?
+3. What does VNet integration give the environment?
 
 <details><summary>Answer points (tutor only)</summary>
 
-1. Must say: any Azure service's traffic from any tenant can reach the server's port.
-2. Must say: so the server's name resolves to its private address inside the network.
-3. Must say: a small hourly fee, plus a little latency on the hop.
+1. Must say: the api-to-database hop over the server's public endpoint. The chat box to the web app is public by design.
+2. Must say: the server needs a subnet of its own, and delegation gives that subnet to the database service.
+3. Must say: the apps get addresses inside the learner's network, so they can reach private addresses.
 
 </details>
 
-**Done when:** the learner has the target diagram, the decision row, and can walk the path aloud with no public address on the database.
+**Done when:** both diagrams are drawn, and the learner walks the target path aloud with each hop named.
+
+### Stage 12.2: Decide the change and the proof
+
+**Goal:** the learner has an ordered list of resources to add and the one rule to remove, a decision row for DESIGN section 4, and the checks that prove no public path to the database remains.
+
+**Files the learner creates or edits:** the learner's copy of `docs/DESIGN.md`, one new decision row (D12) in section 4. The order and the proof go in the notebook. No code.
+
+**Reference:** `docs/DESIGN.md` section 4 D5 and D9 (the alternatives), section 8 (the firewall rule). `docs/adr/ADR-004-private-api-and-revision-check-for-restart-test.md` (the rejected alternative).
+
+**Concepts to look up:** a private DNS zone linked to the VNet, the order of changes (network first, rule removal last), the server's public access setting (check the property name with `--help`), `nslookup` or `getent hosts` from inside the web container (check the tool exists in the image before relying on it).
+
+**Concept questions before coding:**
+1. In what order do you add the network and DNS, and remove the Azure-services rule?
+   <details><summary>Answer key (tutor only)</summary>
+
+   Build the private path first, and check that the name resolves to the private address from inside the environment. Remove the rule last. Removing it first cuts the apps off from the database.
+   </details>
+
+2. What does a private endpoint add to cost and to latency?
+   <details><summary>Answer key (tutor only)</summary>
+
+   A small hourly fee for the endpoint and the zone, and one extra network hop. The latency is usually small compared with the model call.
+   </details>
+
+**Pseudocode:**
+1. List the resources to add, in order: the VNet and its subnets, the environment's VNet integration, the delegated subnet and private access for the server, and the private DNS zone with its link to the VNet.
+2. Name the one rule to remove (the Azure-services firewall rule). Say that it goes last.
+3. Write the decision row D12 for `docs/DESIGN.md` section 4: the alternatives you considered, the one you chose, and why.
+4. Write the proof: the server's public access setting is off, and the server name resolves only inside the network.
+
+**Learner writes:**
+- The ordered resource list, the proof list, and the D12 decision row. No code.
+
+**Review checklist (tutor):**
+1. The order puts the rule removal last.
+2. The decision row lists the alternatives, the chosen design and the reason.
+3. The proof includes a name-resolution check from inside the network, and a check that public access is off.
+4. The learner states the cost and latency effect, and says what breaks during the change (the apps lose the route until the change is complete).
+
+**Common mistakes:**
+- Removing the firewall rule before the private path works. The apps then cannot reach the database.
+- Writing "more secure" with no cost or latency effect. Ask for the number or the direction of each.
+
+**Verify:** the learner reads the D12 row and the proof list aloud, and says which step breaks the apps if it is done too early. Untested: nothing is built.
+Teardown: none. This stage creates nothing.
+
+**Known reference issues:**
+- No reference code. The decision is a design-only record.
+
+**Recall questions after the stage:**
+1. What does the Azure-services rule let in?
+2. What does a private endpoint cost?
+3. What proves there is no public path to the database?
+
+<details><summary>Answer points (tutor only)</summary>
+
+1. Must say: any Azure tenant's service can reach the server's port.
+2. Must say: a small hourly fee, plus a little latency on the hop.
+3. Must say: public access is off, the name resolves only inside the network, and a connection attempt from outside fails.
+
+</details>
+
+**Done when:** the D12 row is written, the order and the proof are written, and the learner has said which step breaks the apps if it runs too early.
 
 ### Phase 12 end: Evidence Ledger and senior questions
 

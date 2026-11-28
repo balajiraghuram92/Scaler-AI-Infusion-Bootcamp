@@ -839,7 +839,7 @@ Delivers: the header-based identity dependencies, the store with a per-user filt
    2. `get_current_roles(x_user_roles)`: split on commas, strip spaces, drop empties, return a frozenset.
    3. `require_reviewer(user_id, roles)`: `user_id` depends on `get_current_user` and `roles` on `get_current_roles`. If `reviewer` is not in roles, 403. Return the user id.
    4. Docstring: say the headers are not authentication (`code/app/auth.py:3-4`).
-7. **The approval limit (teach this explicitly).** Walk the learner through this path on paper first, then write the test in Learner writes.
+   **The approval limit (teach this explicitly).** Walk the learner through this path on paper first, then write the test in Learner writes.
    1. The owner creates a claim with `X-User-Id` = A.
    2. The owner reads the claim with A. The response includes `review.payload_hash` (`code/app/api/claims.py:61-71`), the hash the reviewer must echo.
    3. The owner sends `POST .../resume` with `X-User-Id` = B, a UUID they made up, and `X-User-Roles: reviewer`, plus the hash from step 2.
@@ -849,7 +849,7 @@ Delivers: the header-based identity dependencies, the store with a per-user filt
    7. The claim is approved. The owner approved their own claim.
    8. Why the hash does not help: it binds the decision shown, not who approved it. A forged id still gets a valid hash.
    9. What the current code does protect: the owner's own real id. The reference README says so (`code/README.md:74`), and DESIGN section 12 items 5 and 9 record it as a limit.
-8. **The token fix (not in the reference; design it first, then record it in an ADR).**
+   **The token fix (not in the reference; design it first, then record it in an ADR).**
    1. The caller signs in with the identity provider (Entra ID in production) and sends `Authorization: Bearer <token>`.
    2. The server reads only that header. It does not read `X-User-Id` or `X-User-Roles` for identity or roles.
    3. Verify the token with `jwt.decode` using the provider's public keys (`jwt.PyJWKClient` fetches them from the JWKS URL), `algorithms=["RS256"]`, the expected `audience` and `issuer`, and checks `exp`.
@@ -857,32 +857,32 @@ Delivers: the header-based identity dependencies, the store with a per-user filt
    5. Take `sub` as the user id (parsed as UUID) and the app role `reviewer` from the `roles` claim.
    6. Tests: generate an RSA key pair inside the test, sign tokens with it, and never commit a private key. Cover: a valid token with the reviewer role passes; the same token without the role gets 403; an expired token gets 401; the owner's token gets 403 on their own claim; a forged second id in headers is ignored.
    7. Record the decision in `docs/adr/ADR-005-*.md` (ADR-005 does not exist in the reference). Do not build this before the header version passes Stage 7.2 and 7.3.
-9. **Learner writes:**
+7. **Learner writes:**
    - `app/auth.py`: `REVIEWER_ROLE`, `get_current_user`, `get_current_roles`, `require_reviewer`, with the docstring.
    - `tests/test_auth_limit.py`: one test named `test_owner_with_a_second_id_and_reviewer_role_can_resume_own_claim`. It asserts the forged resume returns 200. This documents the gap. When the token fix lands, the learner flips the assertion to 401.
-10. **Review checklist (tutor):**
+8. **Review checklist (tutor):**
     1. `get_current_user` returns 401 for a missing or non-UUID value.
     2. `require_reviewer` depends on `get_current_user`, so a missing id gives 401, not 403.
     3. The roles parser strips spaces and drops empty items.
     4. No default role is granted.
     5. The docstring says the headers are not authentication.
     6. The forged-id test asserts the current behaviour and says why in a comment.
-11. **Common mistakes:**
+9. **Common mistakes:**
     1. A default of `reviewer` in the roles header. Anyone gets the role. Check the default value.
     2. A parameter named `user_id` maps to the header `user-id`, not `X-User-Id`. Check the parameter name.
     3. Accepting any string as the user id. Check the UUID parse.
-12. **Verify (superseded 28 Nov):** the header test was replaced by `tests/test_auth_tokens.py` (see Stage F8.1). `pytest tests/test_auth_limit.py` no longer exists.
-13. **Known reference issues:**
+10. **Verify (superseded 28 Nov):** the header test was replaced by `tests/test_auth_tokens.py` (see Stage F8.1). `pytest tests/test_auth_limit.py` no longer exists.
+11. **Known reference issues:**
     - Both headers are forgeable (`code/README.md:72`, open item 4; DESIGN section 12 item 9).
     - Roles are case-sensitive: `Reviewer` does not match `reviewer`. The reference has no test for this.
     - The reference has no test for a forged second id, which is the limit above.
-14. **Recall questions after the stage:**
+12. **Recall questions after the stage:**
     <details><summary>Answer key (tutor only)</summary>
     1. Why is a header not authentication? Points: any caller can send any value; no signature.
     2. What does the token fix check that the header does not? Points: signature, issuer, audience, expiry, and a role the identity provider issued.
     3. Why does the owner check fail to stop a forged id? Points: it compares a string the caller chose.
     </details>
-15. **Done when:** the 401 test passes, the limit test passes and shows the forged resume succeeds, and the learner has a one-paragraph token-fix plan.
+13. **Done when:** the 401 test passes, the limit test passes and shows the forged resume succeeds, and the learner has a one-paragraph token-fix plan.
 
 ### Stage 7.2: Store, create and read routes, and the app factory
 
@@ -1201,8 +1201,8 @@ Delivers: a full offline pytest run, an Evidence Ledger, and a retro with the li
 **Phase 9 end.**
 - **Evidence Ledger prompt:** the tutor reviews the ledger for the three buckets and checks that nothing in *Ran & Passed* was only read.
 - **Senior interview questions (DESIGN section 13, reused for this phase only):**
-  1. Why does the LLM never compute the payable amount?
-   <details><summary>Hint (tutor only)</summary>Hint: money must be deterministic and auditable; the LLM only picks clause ids; show `calculate_payable` and its tests (`code/app/domain/money.py:46-70`).</details>
+  1. **What does one claim cost, and how do you know?**
+   <details><summary>Hint (tutor only)</summary>Hint: calls times tokens times the Foundry price; the price table is a stage, not a guess (DESIGN section 13, Q5).</details>
   2. How does a rejection avoid being finished without a human?
    <details><summary>Hint (tutor only)</summary>Hint: `interrupt()` before the final write; nodes re-run on resume, so no side-effecting write sits above the interrupt (`code/app/graph/nodes_review.py:26-36`).</details>
   3. What happens if the model cites a clause that was never retrieved?
@@ -1219,12 +1219,12 @@ These phases come from the site pages (DESIGN.md section 0). Each stage has the 
 
 Delivers: SQLite-backed claims and a SQLite graph checkpointer on one file. Done when (PHASES.md): `test_waiting_claim_survives_a_restart` and `test_checkpoint_file_is_sqlite_not_memory` pass offline.
 
-### Stage F1.1: The SQLite repository and the app factory
+### Stage F1.1: The SQLite repository
 
-1. **Goal:** after this stage, the claims table and the graph checkpoint are in one file, and a second repository and graph over that file see the waiting claim.
-2. **Files the learner creates or edits:** `app/store.py` (the `SCHEMA` string, `__init__`, `create`, `get_for_user`, `list_for_user`, `begin_resume`, `update`), `app/main.py` (`create_app` with `db_path`).
-3. **Reference:** `code/app/store.py:12-22` (`SCHEMA`), `:24-33` (class and `__init__`), `:42-48` (`create`), `:50-56` (`get_for_user`), `:69-77` (`begin_resume`), `:79-93` (`update`); `code/app/main.py:24-54` (`create_app`; db path 40-41; `SqliteSaver` 46-47).
-4. **Concepts to look up:** `sqlite3.connect(path, check_same_thread=False)`, `sqlite3.Row`, `cursor.rowcount`, parameter binding with `?`, `threading.Lock`, `langgraph.checkpoint.sqlite.SqliteSaver`, `json.dumps` for the claim column.
+1. **Goal:** after this stage, `ClaimRepository` stores claims in a SQLite file, every write is committed, and a second repository over the same file reads back the same claim.
+2. **Files the learner creates or edits:** `app/store.py` (the `SCHEMA` string, `__init__`, `create`, `get_for_user`, `get_for_reviewer`, `list_for_user`, `begin_resume`, `update`).
+3. **Reference:** `code/app/store.py:12-22` (`SCHEMA`), `:24-33` (class and `__init__`), `:42-48` (`create`), `:50-56` (`get_for_user`), `:58-62` (`get_for_reviewer`), `:64-67` (`list_for_user`), `:69-77` (`begin_resume`), `:79-93` (`update`).
+4. **Concepts to look up:** `sqlite3.connect(path, check_same_thread=False)`, `sqlite3.Row`, `cursor.rowcount`, parameter binding with `?`, `threading.Lock`, `json.dumps` for the claim column.
 5. **Concept questions before coding:**
    1. Why does `begin_resume` check the status inside one `UPDATE`, not with a `SELECT` first? <details><summary>Answer key (tutor only)</summary>Points: one statement is atomic; a second click sees `rowcount == 0`, so it gets 409 with no race.</details>
    2. Why `check_same_thread=False`, and what does the lock add? <details><summary>Answer key (tutor only)</summary>Points: FastAPI may run handlers on other threads; the lock serialises the writes on one connection.</details>
@@ -1234,111 +1234,213 @@ Delivers: SQLite-backed claims and a SQLite graph checkpointer on one file. Done
    2. In `create`, insert the row with status `processing`, the claim as JSON, and `NULL` decision and payable.
    3. In each read, select by `claim_id` and `user_id` together, return `None` for no row, and decode the JSON `claim` column.
    4. In `begin_resume`, run one `UPDATE ... WHERE status = 'awaiting_review'` and return `rowcount == 1`.
-   5. In `create_app`, open a second connection on the same `db_path` and pass `SqliteSaver(conn)` to `build_claim_graph`.
+   5. In `update`, build the SET clause only from keys on the allow-list.
 7. **Learner writes:**
    1. The `SCHEMA` string with the `claims` table (columns `claim_id`, `user_id`, `claim`, `status`, `decision`, `payable`).
    2. `__init__` with the connection, lock and `row_factory`.
    3. `create`, `get_for_user`, `get_for_reviewer`, `list_for_user`.
    4. `begin_resume` and `update` with the allow-list.
-   5. `create_app(db_path=...)` with the `SqliteSaver` and the `":memory:"` default.
 8. **Review checklist (tutor):**
    - Every per-user read has both `claim_id` and `user_id` in the `WHERE` clause (`store.py`, the `get_for_user` body).
    - `get_for_reviewer` is the only read without `user_id`, and its docstring says it runs after the role check.
    - `update` never builds SQL from a caller's key without the allow-list check.
    - `begin_resume` uses one `UPDATE`, not a `SELECT` followed by an `UPDATE`.
-   - `create_app` uses the same `db_path` for the claims and the checkpointer.
+   - Every write is followed by `commit()`.
 9. **Common mistakes:**
    - Calling `commit()` missing after a write, so the restart test sees nothing. Spot it: the test passes in one process and fails in the restart test.
-   - Using `":memory:"` for the restart test. Each connection gets its own empty database. Spot it: the restart test finds no claim.
+   - Building the SQL `SET` clause from the caller's keys. Spot it: `update` accepts a column name that is not on the allow-list.
+   - Using a `SELECT` before `begin_resume`. Spot it: two clicks can both pass the check.
+10. **Verify:** from the learner folder, `python -c "from app.store import ClaimRepository"` gives no `ImportError`. Then a short script of your own, using the constructor as `code/app/store.py:24-33` shows: create a claim for user A, read it as user B (expect `None`), then call `begin_resume` twice (expect `True`, then `False`). The restart test runs in Stage F1.2.
+11. **Known reference issues:** none for this part. The restart simulation and the one-replica limit are in Stage F1.2.
+12. **Recall questions after the stage:**
+    1. What does a second click on resume get? <details><summary>Answer key (tutor only)</summary>Points: 409 from `begin_resume` returning `False`.</details>
+    2. Why does `update` refuse keys that are not on the allow-list? <details><summary>Answer key (tutor only)</summary>Points: a caller's key used as a column name is an injection risk.</details>
+    3. Why does the lock sit around the connection? <details><summary>Answer key (tutor only)</summary>Points: FastAPI may run handlers on other threads; `check_same_thread=False` allows the shared connection, and the lock serialises the writes.</details>
+13. **Done when:** the import check passes, the hand check shows `None` for user B and `True` then `False` for `begin_resume`, and the learner can explain why `begin_resume` is one statement.
+
+### Stage F1.2: The app factory and the shared file
+
+1. **Goal:** `create_app(db_path=...)` opens the claims table and the `SqliteSaver` checkpointer on the same file, so a waiting claim survives a restart (simulated).
+2. **Files the learner creates or edits:** `app/main.py` (`create_app` with `db_path`, and the `SqliteSaver` connection).
+3. **Reference:** `code/app/main.py:24-54` (`create_app`; db path 40-41; `SqliteSaver` 46-47); `code/tests/test_restart.py` (the two tests).
+4. **Concepts to look up:** `sqlite3.connect` on a file path, `langgraph.checkpoint.sqlite.SqliteSaver`, `build_claim_graph(deps, checkpointer)`, `":memory:"`.
+5. **Concept questions before coding:**
+   1. Why must claims and checkpoints use the same file? <details><summary>Answer key (tutor only)</summary>Points: a restart needs both to match the same waiting claim; two files could drift.</details>
+   2. What does `":memory:"` do on a restart? <details><summary>Answer key (tutor only)</summary>Points: each connection gets its own empty database, so the restart test finds no claim.</details>
+6. **Pseudocode:**
+   1. In `create_app`, take `db_path` as an argument (default `":memory:"`).
+   2. Open the claims repository on `db_path`.
+   3. Open a second connection on the same `db_path` and pass `SqliteSaver(conn)` to `build_claim_graph`.
+   4. Simulate a restart the way the test does: build a second repository and graph over the same file, then read the waiting claim.
+7. **Learner writes:**
+   1. `create_app(db_path=...)` with the `SqliteSaver` and the `":memory:"` default.
+   2. Nothing else: the repository code is from Stage F1.1.
+8. **Review checklist (tutor):**
+   - `create_app` uses the same `db_path` for the claims and the checkpointer.
+   - The `":memory:"` default is for tests that do not restart; the restart test passes a real file path.
+9. **Common mistakes:**
    - Building the `SqliteSaver` with a connection to another file. Spot it: the graph state is missing after the restart.
+   - Using `":memory:"` for the restart test. Spot it: the restart test finds no claim.
 10. **Verify:** from the learner folder, `pytest tests/test_restart.py -q`. Pass: both tests pass with no network. A hand check: `sqlite3 claimsense.db ".tables"` after a run shows `claims` and the checkpoint tables.
 11. **Known reference issues:** the restart test is a same-machine simulation (ADR-007). The reference keeps one replica (`code/deploy/main.bicep:109`). Neither blocks this stage.
 12. **Recall questions after the stage:**
     1. Why is the same file used for claims and checkpoints? <details><summary>Answer key (tutor only)</summary>Points: a restart needs both to match the same waiting claim; two files could drift.</details>
-    2. What does a second click on resume get? <details><summary>Answer key (tutor only)</summary>Points: 409 from `begin_resume` returning `False`.</details>
-    3. What does the restart test not prove? <details><summary>Answer key (tutor only)</summary>Points: a real process restart and a second replica; both are live steps.</details>
+    2. What does the restart test not prove? <details><summary>Answer key (tutor only)</summary>Points: a real process restart and a second replica; both are live steps.</details>
+    3. Why can `":memory:"` never survive a restart? <details><summary>Answer key (tutor only)</summary>Points: every connection gets its own empty database.</details>
 13. **Done when:** `tests/test_restart.py` passes and the learner can say why `":memory:"` cannot survive a restart.
+
+**Phase F1 end.**
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (`tests/test_restart.py` and the Stage F1.1 hand checks), *Read statically* (the `SCHEMA` and the allow-list in `update`), and *Untested* (a real process restart and a second replica).
+- **Four senior interview questions:**
+  1. Why is the restart test a simulation, and what would a real one prove? <details><summary>Hint (tutor only)</summary>Hint: a second process over the same file; a second replica would not see the file (ADR-007).</details>
+  2. What does one SQLite file cost you at scale, and what is the migration path? <details><summary>Hint (tutor only)</summary>Hint: a single writer; one replica (`maxReplicas: 1`); PostgreSQL later (ADR-007; DESIGN sections 9 and 12).</details>
+  3. How do you make a resume safe against a double click without a transaction across the graph? <details><summary>Hint (tutor only)</summary>Hint: one conditional `UPDATE`, `rowcount`, and 409 on the second call.</details>
+  4. What happens to a claim already on disk when the schema changes? <details><summary>Hint (tutor only)</summary>Hint: a migration step; old checkpoints lack new keys, so read them with defaults and say so (Stage F8.2).</details>
+  Critique the learner's answers bluntly.
 
 ## Phase F2: Intake normalisation (extra)
 
 Delivers: Indian dates, 12-hour times and rupee amounts turned into ISO dates, 24-hour times and `Decimal`. Done when (PHASES.md): `tests/test_normalise.py` passes.
 
-### Stage F2.1: The three normalisers
+### Stage F2.1: Dates and times
 
-1. **Goal:** `to_iso_date`, `to_24h` and `to_rupees` return the site's worked values, and bad input raises `ValueError`.
-2. **Files the learner creates or edits:** `app/domain/normalise.py`.
-3. **Reference:** `code/app/domain/normalise.py:12-13` (regex patterns), `:16-25` (`to_iso_date`), `:28-40` (`to_24h`), `:43-52` (`to_rupees`); `code/tests/test_normalise.py:10-43`.
-4. **Concepts to look up:** `re.compile`, `re.fullmatch`, `date.fromisoformat`, `date(year, month, day)`, `str.removeprefix`, `Decimal(text)`, `InvalidOperation`, `Decimal.quantize` (through `to_cents`).
+1. **Goal:** `to_iso_date` and `to_24h` return the site's worked values, and an impossible date raises `ValueError` instead of being swapped.
+2. **Files the learner creates or edits:** `app/domain/normalise.py` (`to_iso_date`, `to_24h`, and the two regex patterns they use).
+3. **Reference:** `code/app/domain/normalise.py:12-13` (regex patterns), `:16-25` (`to_iso_date`), `:28-40` (`to_24h`); `code/tests/test_normalise.py:10-43`.
+4. **Concepts to look up:** `re.compile`, `re.fullmatch`, `date.fromisoformat`, `date(year, month, day)`, and the `ValueError` that `date` raises for an impossible day.
 5. **Concept questions before coding:**
-   1. Why is `21/10/2026` day first, and how does the code tell it from an ISO date? <details><summary>Answer key (tutor only)</summary>Points: Indian format is day, month, year; ISO is `YYYY-MM-DD` and matched by its own pattern first.</details>
+   1. Why is `21/10/2026` day first, and how does the code tell it from an ISO date? <details><summary>Answer key (tutor only)</summary>Points: the Indian format is day, month, year; ISO is `YYYY-MM-DD` and matched by its own pattern first.</details>
    2. Why does `12:05 AM` become `00:05`? <details><summary>Answer key (tutor only)</summary>Points: 12 AM is midnight, so the hour is 12 modulo 12 with no PM offset.</details>
-   3. Why is `Rs. twenty thousand` an error and not zero? <details><summary>Answer key (tutor only)</summary>Points: a silent zero would pay or reject the wrong amount; the error goes to review.</details>
 6. **Pseudocode:**
    1. `to_iso_date`: strip; if it matches `YYYY-MM-DD`, return it; else match `DD/MM/YYYY` and build `date(y, m, d)`; `date` raises for 31/02.
    2. `to_24h`: match `H:MM AM|PM`; check the hour is 1 to 12; hour = hour modulo 12, plus 12 for PM.
-   3. `to_rupees`: remove `Rs.` or `Rs` and commas; `Decimal(text)`; catch `InvalidOperation`; `to_cents`.
 7. **Learner writes:**
    1. `to_iso_date` with the two patterns.
    2. `to_24h` with the 12-hour pattern and a 24-hour pass-through.
-   3. `to_rupees` with the prefix and comma cleaning.
 8. **Review checklist (tutor):**
    - `to_iso_date` raises `ValueError` for `31/02/2026` (through `date`), not a silent swap.
    - `to_24h` treats `12 PM` as 12 and `12 AM` as 0.
-   - `to_rupees` returns a `Decimal` with two places, never a `float`.
-   - Every error path raises `ValueError` with the input in the message, and never prints a secret.
+   - The ISO pattern is tried before the day-first pattern.
 9. **Common mistakes:**
    - Reading `21/10/2026` as month first. Spot it: the test expects `2026-10-21`.
    - Adding 12 to 12 PM. Spot it: `12:30 PM` becomes `24:30`.
-   - Using `float()` for money. Spot it: `Decimal` is not used and the cents differ.
-10. **Verify:** from the learner folder, `pytest tests/test_normalise.py -q`. Pass: 10 collected items, all green.
-11. **Known reference issues:** none for this stage. The LLM that reads the PDF is not written (DESIGN.md section 0, row 29).
+10. **Verify:** from the learner folder, `python -c "from app.domain.normalise import to_iso_date, to_24h; print(to_iso_date('21/10/2026'), to_24h('6:40 PM'), to_24h('12:05 AM'))"`. Pass: `2026-10-21 18:40 00:05`. Then `to_iso_date('31/02/2026')` must raise `ValueError`.
+11. **Known reference issues:** none for this part. The rupee normaliser and the test file are in Stage F2.2.
 12. **Recall questions after the stage:**
     1. Why must dates be normalised before the rules run? <details><summary>Answer key (tutor only)</summary>Points: the policy and fraud rules compare dates; a string compare on `21/10` is wrong.</details>
-    2. What does `to_cents` add? <details><summary>Answer key (tutor only)</summary>Points: quantise to two places, half up.</details>
-    3. What is the risk of a silent default? <details><summary>Answer key (tutor only)</summary>Points: a wrong amount reaches a payout.</details>
+    2. How does `to_24h` turn `12:05 AM` into `00:05`? <details><summary>Answer key (tutor only)</summary>Points: 12 AM is midnight: the hour is taken modulo 12, with no PM offset.</details>
+    3. What happens to `31/02/2026`? <details><summary>Answer key (tutor only)</summary>Points: `date` raises `ValueError`; the input is not swapped or guessed.</details>
+13. **Done when:** the Verify print gives `2026-10-21 18:40 00:05`, the `31/02/2026` check raises, and the learner can say why the ISO pattern is tried first.
+
+### Stage F2.2: Rupee amounts and the normaliser tests
+
+1. **Goal:** `to_rupees` turns text such as `Rs. 22,500` into a two-decimal `Decimal`, bad text raises `ValueError` that names the input, and the whole normaliser test file passes.
+2. **Files the learner creates or edits:** `app/domain/normalise.py` (`to_rupees`; the same file as Stage F2.1).
+3. **Reference:** `code/app/domain/normalise.py:43-52` (`to_rupees`); `code/tests/test_normalise.py:10-43`.
+4. **Concepts to look up:** `str.removeprefix`, `Decimal(text)`, `InvalidOperation`, `Decimal.quantize` (through `to_cents`), `raise ... from exc`.
+5. **Concept questions before coding:**
+   1. Why is `Rs. twenty thousand` an error and not zero? <details><summary>Answer key (tutor only)</summary>Points: a silent zero would pay or reject the wrong amount; the error goes to review.</details>
+   2. Why strip the commas before `Decimal`? <details><summary>Answer key (tutor only)</summary>Points: `Decimal("22,500")` raises `InvalidOperation`; cleaning the text first keeps the parse exact.</details>
+6. **Pseudocode:**
+   1. `to_rupees`: remove `Rs.` or `Rs` and the commas; `Decimal(text)`; catch `InvalidOperation` and raise `ValueError` that names the input; `to_cents`.
+7. **Learner writes:** `to_rupees` with the prefix and comma cleaning.
+8. **Review checklist (tutor):**
+   - `to_rupees` returns a `Decimal` with two places, never a `float`.
+   - Every error path in the file raises `ValueError` with the input in the message, and never prints a secret.
+9. **Common mistakes:**
+   - Using `float()` for money. Spot it: `Decimal` is not used and the cents differ.
+   - Removing the prefix after the parse. Spot it: `Decimal("Rs. 22,500")` raises `InvalidOperation`.
+10. **Verify:** from the learner folder, `pytest tests/test_normalise.py -q`. Pass: 10 collected items, all green. This runs the Stage F2.1 functions too.
+11. **Known reference issues:** none for this stage. The LLM that reads the PDF is not written (DESIGN.md section 0, row 29).
+12. **Recall questions after the stage:**
+    1. What does `to_cents` add? <details><summary>Answer key (tutor only)</summary>Points: it quantises to two places, half up.</details>
+    2. What is the risk of a silent default? <details><summary>Answer key (tutor only)</summary>Points: a wrong amount reaches a payout.</details>
+    3. Which error path does a non-numeric amount take? <details><summary>Answer key (tutor only)</summary>Points: `ValueError`, with the input named and no amount guessed.</details>
 13. **Done when:** `tests/test_normalise.py` passes and the learner can explain each error path.
+
+**Phase F2 end.**
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (`tests/test_normalise.py` and the Stage F2.1 hand checks), *Read statically* (the regex patterns and the error paths), and *Untested* (the LLM reader that would read a PDF, which is not written).
+- **Four senior interview questions:**
+  1. Where is the line between normalising an input and rejecting it? <details><summary>Hint (tutor only)</summary>Hint: a silent default pays or rejects the wrong amount; a `ValueError` goes to review.</details>
+  2. Why is day-first parsing a risk, and how would you test it? <details><summary>Hint (tutor only)</summary>Hint: `05/06/2026` is ambiguous in isolation; test with real document samples and keep the rule in one function.</details>
+  3. Why parse money straight from text to `Decimal`? <details><summary>Hint (tutor only)</summary>Hint: no float step on the path; `to_cents` rounds half up.</details>
+  4. What does the system do with an input format it has never seen? <details><summary>Hint (tutor only)</summary>Hint: it raises and does not guess; the PDF reader is not built (DESIGN section 12, item 13).</details>
+  Critique the learner's answers bluntly.
 
 ## Phase F3: Line depreciation, deductible and total loss (extra)
 
 Delivers: per-line depreciation, the deductible by engine size, the IDV cap and the total-loss rule, all in `Decimal`. Done when (PHASES.md): the CLM-1001 payable is 12,050 and the CLM-1010 total loss is 239,000.
 
-### Stage F3.1: The motor assessment
+### Stage F3.1: Per-line depreciation and the deductible
 
-1. **Goal:** `assess_lines` and `assess_claim` reproduce the site's worked numbers exactly.
-2. **Files the learner creates or edits:** `app/domain/motor.py`.
-3. **Reference:** `code/app/domain/motor.py:13` (`TOTAL_LOSS_RATIO`), `:17-26` (`AssessedLine`), `:29-31` (`deductible_for`), `:34-39` (`metal_rate`), `:42-47` (`line_rate`), `:50-60` (`assess_lines`), `:63-81` (`assess_claim`); `code/tests/test_motor.py:25` (CLM-1001 lines), `:31` (payable 12,050), `:46` (total loss 239,000).
-4. **Concepts to look up:** `dataclass(frozen=True)`, `@property`, `Decimal` arithmetic, `quantize(..., rounding=ROUND_HALF_UP)`, `sum(..., Decimal("0"))`, `min` and `max` with `Decimal`.
+1. **Goal:** `assess_lines` gives each line's depreciation and net, rounded half up, using the deductible and metal-rate lookups from the site's tables.
+2. **Files the learner creates or edits:** `app/domain/motor.py` (`AssessedLine`, `deductible_for`, `metal_rate`, `line_rate`, `assess_lines`).
+3. **Reference:** `code/app/domain/motor.py:17-26` (`AssessedLine`), `:29-31` (`deductible_for`), `:34-39` (`metal_rate`), `:42-47` (`line_rate`), `:50-60` (`assess_lines`); `code/tests/test_motor.py:25` (CLM-1001 lines).
+4. **Concepts to look up:** `dataclass(frozen=True)`, `@property`, `Decimal` arithmetic, `quantize(..., rounding=ROUND_HALF_UP)`, `sum(..., Decimal("0"))`.
 5. **Concept questions before coding:**
    1. Why is depreciation rounded per line and not on the total? <details><summary>Answer key (tutor only)</summary>Points: each line is checkable against the surveyor's table; the audit shows every rupee.</details>
-   2. What does `TOTAL_LOSS_RATIO` compare, and what is paid? <details><summary>Answer key (tutor only)</summary>Points: gross against 75% of IDV; the payable is IDV minus the deductible.</details>
-   3. Why is the payable capped at IDV on the normal path? <details><summary>Answer key (tutor only)</summary>Points: the insurer never pays above the declared value.</details>
+   2. What does `metal_rate` return for an age past every band? <details><summary>Answer key (tutor only)</summary>Points: the last band's rate.</details>
 6. **Pseudocode:**
    1. `deductible_for`: 1000 when cc is 1500 or less, else 2000.
    2. `metal_rate`: walk the age bands in order and return the rate of the first band that covers the age.
    3. `line_rate`: zero dep gives 0; metal uses the bands; other categories use the table.
-   4. `assess_lines`: for each item, amount in `Decimal`, rate, depreciation = amount times rate over 100, rounded half up.
-   5. `assess_claim`: gross and depreciation sums; total loss when gross is above 75% of IDV; else `min(max(gross - dep - deductible, 0), idv)`.
+   4. `assess_lines`: for each item, amount in `Decimal`, rate, depreciation = amount times rate over 100, rounded half up. The division by 100 happens here, once.
 7. **Learner writes:**
-   1. `TOTAL_LOSS_RATIO` and `AssessedLine` with `net` as a property.
+   1. `AssessedLine` with `net` as a property.
    2. `deductible_for`, `metal_rate`, `line_rate`.
-   3. `assess_lines` and `assess_claim`, returning the keys `gross`, `depreciation`, `deductible`, `total_loss`, `payable`.
+   3. `assess_lines`.
 8. **Review checklist (tutor):**
    - Rates are percentages everywhere; the division by 100 happens once in `assess_lines`.
    - `metal_rate` returns the first band that covers the age, and the last rate for ages past every band.
-   - Total loss uses `>` against the 75% line, so exactly 75% is not a total loss.
-   - The payable on total loss is `idv - deductible` and is not capped again.
+   - Zero depreciation gives rate 0 on the parts line.
    - No `float` appears in any money path.
 9. **Common mistakes:**
    - Dividing by 100 twice. Spot it: the CLM-1001 depreciation is 0.5 rupees instead of 3,250.
-   - Using `>=` for the total-loss line. Spot it: a claim at exactly 75% is wrongly a total loss.
    - Forgetting the zero-dep case. Spot it: `test_zero_dep_removes_depreciation_on_parts` fails.
-10. **Verify:** from the learner folder, `pytest tests/test_motor.py -q`. Pass: 7 collected, all green. A hand check: 6,500 at 50% is 3,250; 1,200 at 25% is 300; the payable is 20,700 minus 7,650 minus 1,000, which is 12,050.
+10. **Verify:** from the learner folder, a short `python -c` call to `assess_lines` with 6,500 at 50 percent and 1,200 at 25 percent (the CLM-1001 items in `tests/test_motor.py:25`). Pass: depreciation 3,250.00 and 300.00. The full `tests/test_motor.py` run needs Stage F3.2 first.
 11. **Known reference issues:** the metal bands in `tests/test_motor.py` are a FICTIONAL test table. Only the 38-month to 25% point is the site's. The DEP-1 table comes from the data pack (DESIGN.md section 0, row 4).
 12. **Recall questions after the stage:**
     1. Why is the LLM kept out of this function? <details><summary>Answer key (tutor only)</summary>Points: money is code; the LLM supplies only clause ids and a verdict.</details>
     2. What does `deductible_for(1501)` return? <details><summary>Answer key (tutor only)</summary>Points: 2000.</details>
-    3. Why is the total-loss payable not capped again? <details><summary>Answer key (tutor only)</summary>Points: it is already IDV minus the deductible, so it cannot exceed IDV.</details>
+    3. Why is the division by 100 done only once? <details><summary>Answer key (tutor only)</summary>Points: a second division makes the CLM-1001 depreciation 0.5 rupees instead of 3,250.</details>
+13. **Done when:** the hand check prints 3,250.00 and 300.00, and the learner can say which table each rate comes from.
+
+### Stage F3.2: Claim totals and the total-loss rule
+
+1. **Goal:** `assess_claim` gives gross, depreciation, deductible, the total-loss flag and the payable. The normal path reproduces the site's 12,050, and a total loss pays IDV minus the deductible.
+2. **Files the learner creates or edits:** `app/domain/motor.py` (`TOTAL_LOSS_RATIO`, `assess_claim`).
+3. **Reference:** `code/app/domain/motor.py:13` (`TOTAL_LOSS_RATIO`), `:63-81` (`assess_claim`); `code/tests/test_motor.py:31` (payable 12,050), `:46` (total loss 239,000).
+4. **Concepts to look up:** `sum(..., Decimal("0"))`, `min` and `max` with `Decimal`, a strict `>` comparison on `Decimal`.
+5. **Concept questions before coding:**
+   1. What does `TOTAL_LOSS_RATIO` compare, and what is paid? <details><summary>Answer key (tutor only)</summary>Points: the gross against 75% of IDV; the payable is IDV minus the deductible.</details>
+   2. Why is the payable capped at IDV on the normal path? <details><summary>Answer key (tutor only)</summary>Points: the insurer never pays above the declared value.</details>
+6. **Pseudocode:**
+   1. `assess_claim`: gross and depreciation sums; total loss when gross is above 75% of IDV; else `min(max(gross - dep - deductible, 0), idv)`.
+   2. On total loss, return `idv - deductible` and do not cap it again.
+7. **Learner writes:** `TOTAL_LOSS_RATIO` and `assess_claim`, returning the keys `gross`, `depreciation`, `deductible`, `total_loss`, `payable`.
+8. **Review checklist (tutor):**
+   - Total loss uses `>` against the 75% line, so exactly 75% is not a total loss.
+   - The payable on total loss is `idv - deductible` and is not capped again.
+   - `assess_claim` returns exactly the five keys.
+9. **Common mistakes:**
+   - Using `>=` for the total-loss line. Spot it: a claim at exactly 75% is wrongly a total loss.
+   - Dropping the `max(..., 0)` floor on the normal path. Spot it: a loss smaller than the deductible gives a negative payable.
+10. **Verify:** from the learner folder, `pytest tests/test_motor.py -q`. Pass: 7 collected, all green. This run also covers Stage F3.1.
+11. **Known reference issues:** none beyond the fictional metal bands noted in Stage F3.1.
+12. **Recall questions after the stage:**
+    1. Why is the total-loss payable not capped again? <details><summary>Answer key (tutor only)</summary>Points: it is already IDV minus the deductible, so it cannot exceed IDV.</details>
+    2. Which number is compared with 75% of IDV? <details><summary>Answer key (tutor only)</summary>Points: the gross.</details>
+    3. Why is exactly 75% not a total loss? <details><summary>Answer key (tutor only)</summary>Points: the check is strictly greater than.</details>
 13. **Done when:** `tests/test_motor.py` passes and the learner can recompute 12,050 by hand.
+
+**Phase F3 end.**
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (the Stage F3.1 hand checks and `tests/test_motor.py`), *Read statically* (the rate lookups and the total-loss branch), and *Untested* (the depreciation table against the insurer's real table, and the rupee rates).
+- **Four senior interview questions:**
+  1. Why is depreciation rounded per line? <details><summary>Hint (tutor only)</summary>Hint: each line is checkable against the surveyor's table; the audit shows every rupee.</details>
+  2. What is the total-loss rule, and who owns the 75 percent number? <details><summary>Hint (tutor only)</summary>Hint: gross above 75% of IDV; a business rule to confirm with the insurer, not a code decision.</details>
+  3. How would you prove the depreciation table is the insurer's and not a guess? <details><summary>Hint (tutor only)</summary>Hint: the DEP-1 table comes from the data pack (DESIGN section 0, row 4); the test bands are fictional.</details>
+  4. How does a reviewer dispute one depreciation line? <details><summary>Hint (tutor only)</summary>Hint: the assessed lines in state, the rate they used, and the audit trail.</details>
+  Critique the learner's answers bluntly.
 
 ## Phase F4: Policy check, scored fraud and three queues (extra)
 
@@ -1420,46 +1522,85 @@ Delivers: hard policy checks, the scored fraud signals with the site's points, a
     3. What does an override without a note break? <details><summary>Answer key (tutor only)</summary>Points: the audit has no reason for a decision that differs from the AI (site M4).</details>
 13. **Done when:** `tests/test_motor_route.py` passes and the learner can name the three thresholds.
 
+**Phase F4 end.**
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (`tests/test_policy_check.py`, `tests/test_motor_fraud.py`, `tests/test_motor_route.py`), *Read statically* (the policy check, the points and the queue rules as pure functions), and *Untested* (the queues inside the graph, which are wired in Stage F7.2, and the 25 and 50 bands on real claims).
+- **Four senior interview questions:**
+  1. Why does the score, not the LLM, pick the queue? <details><summary>Hint (tutor only)</summary>Hint: explainable points; ADR-006; the LLM supplies only the severity.</details>
+  2. How would you tune the 25 and 50 bands without moving the goalposts? <details><summary>Hint (tutor only)</summary>Hint: freeze the labelled pack before tuning, and record each change in an ADR (ADR-006).</details>
+  3. How would you explain an SIU referral to a customer? <details><summary>Hint (tutor only)</summary>Hint: name the clause and the reason; keep internal signals internal.</details>
+  4. How do you know the fraud check works? <details><summary>Hint (tutor only)</summary>Hint: each signal is a pure rule with its own test; CLM-1019 scores 70 by hand; precision and recall come from the labelled scorecard, which has not been run (DESIGN section 13, Q6).</details>
+  Critique the learner's answers bluntly.
+
 ## Phase F5: Customer letter and scorecard (extra)
 
 Delivers: a template letter whose amounts come from the calculation, and the scorecard metrics. Done when (PHASES.md): the letter test and the scorecard test pass.
 
-### Stage F5.1: The letter and the scorecard
+### Stage F5.1: The customer letter
 
-1. **Goal:** `render_letter` states the exact payable and breakdown, and `scorecard` computes the site's metrics over labelled rows.
-2. **Files the learner creates or edits:** `app/domain/letter.py`, `evals/scorecard.py`.
-3. **Reference:** `code/app/domain/letter.py:9-22` (`render_letter`); `code/evals/scorecard.py:11-12` (`_pct`), `:15-39` (`scorecard`), `:42-48` (`wrong_answers`); `code/tests/test_letter_and_scorecard.py:11` (letter), `:46` (metrics on four rows), `:57` (wrong answers).
-4. **Concepts to look up:** f-string format `{value:,.2f}`, `Decimal` in f-strings, `round`, `sum` with a start value, zero division guards, `list` comprehensions.
+1. **Goal:** `render_letter` states the exact payable and breakdown from the calculation, for both the approval and the rejection.
+2. **Files the learner creates or edits:** `app/domain/letter.py`.
+3. **Reference:** `code/app/domain/letter.py:9-22` (`render_letter`); `code/tests/test_letter_and_scorecard.py:11` (the letter test).
+4. **Concepts to look up:** f-string format `{value:,.2f}`, `Decimal` in f-strings, `str.join`.
 5. **Concept questions before coding:**
    1. Why are the letter amounts passed in and not computed in the template? <details><summary>Answer key (tutor only)</summary>Points: the template formats only; the calculation stays in `motor.py` (ADR-008).</details>
-   2. What does `_pct` return when the denominator is zero? <details><summary>Answer key (tutor only)</summary>Points: `None`, so an empty class is not shown as 0 percent.</details>
-   3. Why keep the wrong answers list? <details><summary>Answer key (tutor only)</summary>Points: the site says explain every wrong answer; the list names the claims to open.</details>
+   2. What does `{Decimal('1234.5'):,.2f}` print? <details><summary>Answer key (tutor only)</summary>Points: `1,234.50`.</details>
 6. **Pseudocode:**
    1. `render_letter`: branch on APPROVED or not; build the lines; join with blank lines and the team signature.
-   2. `_pct`: return `None` for a zero denominator; else the percentage rounded to one place.
-   3. `scorecard`: refuse an empty list; count the route, recommendation, precision, recall, payable and straight-through matches; average the cost and latency.
-   4. `wrong_answers`: list the ids whose route or recommendation missed.
-7. **Learner writes:**
-   1. `render_letter` with the approval and rejection branches.
-   2. `_pct` and `scorecard` with every metric key named as in the test.
-   3. `wrong_answers`.
+7. **Learner writes:** `render_letter` with the approval and rejection branches.
 8. **Review checklist (tutor):**
    - The approval letter prints the payable with `,.2f` and the breakdown keys from `breakdown`.
+   - The file does formatting only, with no arithmetic (ADR-008).
+   - No LLM call is in the file.
+9. **Common mistakes:**
+   - Computing the amount inside the template. Spot it: the letter has arithmetic, not only formatting (ADR-008).
+   - Printing the payable without two decimal places. Spot it: `1234.5` instead of `1,234.50`.
+10. **Verify:** from the learner folder, `pytest tests/test_letter_and_scorecard.py -k approval_letter -q`. Pass: 1 passed. The whole file runs in Stage F5.2.
+11. **Known reference issues:** the template letter differs in wording from the site's LLM letter (ADR-008).
+12. **Recall questions after the stage:**
+    1. Why is the letter not written by an LLM? <details><summary>Answer key (tutor only)</summary>Points: the amounts must match the calculation; the template cannot invent one.</details>
+    2. What does the approval branch need that the rejection branch does not? <details><summary>Answer key (tutor only)</summary>Points: the breakdown keys; a policy-failed claim has none (Stage F7.3).</details>
+    3. Which text must the approval letter print exactly? <details><summary>Answer key (tutor only)</summary>Points: the payable to two decimal places, and the breakdown lines.</details>
+13. **Done when:** the approval-letter test passes and the learner can say which amounts come from the calculation.
+
+### Stage F5.2: The scorecard metrics
+
+1. **Goal:** `scorecard` computes route accuracy, recommendation accuracy, precision, recall, payable accuracy, straight-through rate, average cost and average latency over labelled rows. `wrong_answers` lists the ids that missed.
+2. **Files the learner creates or edits:** `evals/scorecard.py`.
+3. **Reference:** `code/evals/scorecard.py:11-12` (`_pct`), `:15-39` (`scorecard`), `:42-48` (`wrong_answers`); `code/tests/test_letter_and_scorecard.py:46` (metrics on four rows), `:57` (wrong answers).
+4. **Concepts to look up:** `round`, `sum` with a start value, zero-division guards, list comprehensions.
+5. **Concept questions before coding:**
+   1. What does `_pct` return when the denominator is zero? <details><summary>Answer key (tutor only)</summary>Points: `None`, so an empty class is not shown as 0 percent.</details>
+   2. Why keep the wrong answers list? <details><summary>Answer key (tutor only)</summary>Points: the site says explain every wrong answer; the list names the claims to open.</details>
+6. **Pseudocode:**
+   1. `_pct`: return `None` for a zero denominator; else the percentage rounded to one place.
+   2. `scorecard`: refuse an empty list; count the route, recommendation, precision, recall, payable and straight-through matches; average the cost and latency.
+   3. `wrong_answers`: list the ids whose route or recommendation missed.
+7. **Learner writes:** `_pct` and `scorecard` with every metric key named as in the test, and `wrong_answers`.
+8. **Review checklist (tutor):**
    - `scorecard` raises `ValueError` for no rows.
    - Payable accuracy counts only rows whose expected payable is not `None`.
    - Cost is summed as `Decimal`, not `float`.
-   - No LLM call is in either file.
+   - No LLM call is in the file.
 9. **Common mistakes:**
    - Counting rejected claims in payable accuracy. Spot it: the denominator includes rows with no payable.
-   - Dividing by the row count when the class is empty. Spot it: a zero division error.
+   - Dividing by the row count when the class is empty. Spot it: a zero-division error.
    - Summing cost as floats. Spot it: the average is off by a cent.
 10. **Verify:** from the learner folder, `pytest tests/test_letter_and_scorecard.py -q`. Pass: 5 collected, all green. Hand check: the four-row fixture gives route accuracy 50.0 and average cost `Decimal("0.45")`.
-11. **Known reference issues:** the scorecard runner that feeds 20 labelled claims is written on 28 Nov (Stage F8.4). Before that it was not. The template letter differs in wording from the site's LLM letter (ADR-008).
+11. **Known reference issues:** the scorecard runner that feeds 20 labelled claims is written on 28 Nov (Stage F8.3). Before that it was not.
 12. **Recall questions after the stage:**
-    1. Why is the letter not written by an LLM? <details><summary>Answer key (tutor only)</summary>Points: the amounts must match the calculation; the template cannot invent one.</details>
-    2. What does straight-through rate measure? <details><summary>Answer key (tutor only)</summary>Points: the share of claims auto-approved without a human.</details>
-    3. Why is one scorecard number not enough? <details><summary>Answer key (tutor only)</summary>Points: precision and recall trade off; the wrong-answer list explains the misses.</details>
-13. **Done when:** both tests pass and the learner can explain each metric from its numerator and denominator.
+    1. What does the straight-through rate measure? <details><summary>Answer key (tutor only)</summary>Points: the share of claims auto-approved without a human.</details>
+    2. Why is one scorecard number not enough? <details><summary>Answer key (tutor only)</summary>Points: precision and recall trade off; the wrong-answer list explains the misses.</details>
+    3. Why must payable accuracy skip rows with no expected payable? <details><summary>Answer key (tutor only)</summary>Points: those rows would count as misses for a number that does not exist.</details>
+13. **Done when:** all five tests pass and the learner can explain each metric from its numerator and denominator.
+
+**Phase F5 end.**
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (the five tests in `tests/test_letter_and_scorecard.py` once both stages are done), *Read statically* (the template letter wording against the LLM letter in ADR-008), and *Untested* (the scorecard over 20 labelled claims, which Stage F8.3 runs, and any live scorecard).
+- **Four senior interview questions:**
+  1. How do you know a scorecard number is honest? <details><summary>Hint (tutor only)</summary>Hint: labelled rows, the denominator, and the wrong-answer list; the runner in Stage F8.3 covers 20 claims.</details>
+  2. How do you keep the template letter honest when an LLM letter reads differently? <details><summary>Hint (tutor only)</summary>Hint: the amounts come from the calculation (ADR-008); compare wording, not figures.</details>
+  3. How would you test that a letter never states a payable different from the calculation? <details><summary>Hint (tutor only)</summary>Hint: assert the string built from the breakdown; a disagreement is a finding.</details>
+  4. What sample size would make these scorecard numbers trustworthy? <details><summary>Hint (tutor only)</summary>Hint: a small labelled set gives wide error bars; state the sample size next to every number.</details>
+  Critique the learner's answers bluntly.
 
 ## Phase F6: Container, wiring and the open steps (not built)
 
@@ -1533,6 +1674,15 @@ Delivers: a Dockerfile checked statically, and the wiring steps that are designe
     2. What happens if the note check runs after `begin_resume`? <details><summary>Answer key (tutor only)</summary>Points: the claim is stuck in `resuming`.</details>
     3. Which test proves the owner still cannot resume? <details><summary>Answer key (tutor only)</summary>Points: `test_claim_owner_cannot_resume_own_claim_even_with_the_reviewer_role`.</details>
 13. **Done when:** the learner's wiring passes the full suite, or the learner records in the retro that the wiring is still open.
+
+**Phase F6 end.**
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (`tests/test_deploy_files.py`, 2 tests, if the learner wrote them), *Read statically* (the Dockerfile text and the wiring design in Stage F6.2), and *Untested* (the image build and run, and the graph wiring, which is still open).
+- **Four senior interview questions:**
+  1. Why does the Dockerfile not hold the key, and how is that checked? <details><summary>Hint (tutor only)</summary>Hint: secrets stay in Key Vault and the image is shared; a static test reads the text, and the build is a live step.</details>
+  2. How do you keep a new graph step from skipping review? <details><summary>Hint (tutor only)</summary>Hint: write the edge test first; no write sits above `interrupt()`; the route test proves the edge.</details>
+  3. What would you check before a container image goes to a registry? <details><summary>Hint (tutor only)</summary>Hint: no key or `.env` in the image; the policy file is at `/app/policy.json`; the build itself is a live step.</details>
+  4. Which is riskier to wire first, the override note or the queue route, and why? <details><summary>Hint (tutor only)</summary>Hint: an unchecked override lets a note-free change through; a wrong queue sends the claim to the wrong reviewer.</details>
+  Critique the learner's answers bluntly.
 
 ## Phase F7: Open-items pass (27 Nov 2026): motor wiring, override note, list endpoint
 
@@ -1639,7 +1789,7 @@ Delivers: the motor path in the graph, read through a `DocumentReader` interface
     3. Why does the letter use the payable from the calculation and not from the LLM? <details><summary>Answer key (tutor only)</summary>Points: money is never LLM output (DESIGN.md section 4, D3).</details>
 13. **Done when:** the four API tests pass and the learner can say what the 400 protects against.
 
-## Phase F7 end
+**Phase F7 end.**
 
 - **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (only what the learner ran), *Read statically* (the reader, the motor nodes, the wiring, the resume route) and *Untested* (the LLM reader, the 20-claim scorecard, the teardown script, the rupee rates, a real process restart).
 - **Four senior interview questions:**
@@ -1648,14 +1798,6 @@ Delivers: the motor path in the graph, read through a `DocumentReader` interface
   3. What does the header-role limit allow, and what would signed tokens change? <details><summary>Hint (tutor only)</summary>Hint: any caller can send another id with the reviewer header; a validated token fixes it (DESIGN.md section 12, items 9 and 15).</details>
   4. Why does the cost function carry assumed rates, and what must happen before a cost is quoted? <details><summary>Hint (tutor only)</summary>Hint: check the provider's live price and today's rate; the test checks arithmetic, not the price.</details>
 
-## Fix pass phase end
-
-- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (only what the learner ran: the F1 to F5 test files, and F6.1 if run), *Read statically* (the Dockerfile, the Bicep replica count, the wiring design) and *Untested* (the restart in a real process, the PDF reading, the scorecard over 20 claims, the image build, the wiring).
-- **Four senior interview questions:**
-  1. Why is the restart test a simulation, and what would a real one prove? <details><summary>Hint (tutor only)</summary>Hint: a second process over the same file; a second replica would not see the file (ADR-007).</details>
-  2. Why does the score, not the LLM, pick the queue? <details><summary>Hint (tutor only)</summary>Hint: explainable points; ADR-006; the LLM supplies only the severity.</details>
-  3. How do you know a scorecard number is honest? <details><summary>Hint (tutor only)</summary>Hint: labelled rows, the denominator, the wrong-answer list; the runner is not written.</details>
-  4. What must the Dockerfile never contain, and how is that checked? <details><summary>Hint (tutor only)</summary>Hint: no key; a static test reads the text; the build is a live step.</details>
 
 ## Phase F8: Signed tokens, policy-failed approval, node split and the scorecard (28 Nov 2026, extra)
 
@@ -1757,20 +1899,32 @@ Delivers: HMAC bearer tokens for identity and role, a guard that stops a reviewe
     3. What does the old checkpoint gap teach? <details><summary>Answer key (tutor only)</summary>Points: state written by old code can lack new keys; read with defaults and say so.</details>
 13. **Done when:** the three policy tests pass and the learner can explain the order of the checks in one sentence.
 
-### Stage F8.3: Splitting the decision nodes
+### Stage F8.3: Splitting the decision nodes and the 20-claim scorecard runner
 
-1. **Goal:** `nodes_decision.py` (167 lines) holds only the payable, fraud and decide nodes. The coverage check and the citation check move to `nodes_coverage.py`. Each file is under 150 lines.
-2. **Files the learner creates or edits:** `app/graph/nodes_coverage.py` (new), `app/graph/nodes_decision.py` (trimmed), `app/graph/build.py` (imports).
-3. **Reference:** `code/app/graph/nodes_coverage.py:18-25` (`_ask_model`), `:28-40` (`_verdict_or_unclear`), `:42-57` (`make_coverage`), `:59-75` (`check_citations`); `code/app/graph/nodes_decision.py:17-43` (`make_payable`), `:45-72` (`make_fraud`), `:74-104` (`make_decide`); `code/app/graph/build.py` (the two import lines).
-4. **Concepts to look up:** module cohesion (one reason to change per file), import from the new module, the graph node factory pattern (`make_x(deps)` returns a function).
+1. **Goal:** `nodes_decision.py` holds only the payable, fraud and decide nodes, and the coverage and citation nodes move to `nodes_coverage.py` (each file under 150 lines). Then `data/claims_pack.json` (20 labelled motor claims) runs through the graph with fakes, and `python -m app.scorecard` prints the metrics.
+2. **Files the learner creates or edits:** `app/graph/nodes_coverage.py` (new), `app/graph/nodes_decision.py` (trimmed), `app/graph/build.py` (imports), `app/scorecard.py`, `tests/test_scorecard_runner.py`. `data/claims_pack.json` is read-only for the learner: check the labels, do not change them to match the code.
+3. **Reference:** split: `code/app/graph/nodes_coverage.py:18-25` (`_ask_model`), `:28-40` (`_verdict_or_unclear`), `:42-57` (`make_coverage`), `:59-75` (`check_citations`); `code/app/graph/nodes_decision.py:17-43` (`make_payable`), `:45-72` (`make_fraud`), `:74-104` (`make_decide`); `code/app/graph/build.py` (the two import lines). Scorecard: `code/app/scorecard.py:33-43` (`RecordingFake`, counts tokens per call), `:46-53` (`ScriptedReader`), `:64-97` (`run_claim`; the `try` at 74), `:99-104` (`run_pack`), `:107-117` (`by_outcome`), `:120-131` (`render`), `:134-` (`main`); `code/data/claims_pack.json` (20 claims); `code/tests/test_scorecard_runner.py:21` (pack shape), `:35` (metrics), `:45` (exact payables), `:52` (cost).
+4. **Concepts to look up:** module cohesion (one reason to change per file); `from app.graph.nodes_coverage import ...`; the node factory pattern (`make_x(deps)` returns a function); `usage_metadata` on an AI message; `time.perf_counter`; an `argparse` entry point under `python -m`.
 5. **Concept questions before coding:**
    1. Why split by "what changes together" rather than by line count? <details><summary>Answer key (tutor only)</summary>Points: the coverage nodes change with the prompt and the model; the decision nodes change with the money and fraud rules. Those are different reasons to change.</details>
    2. What breaks if `build.py` still imports from the old module? <details><summary>Answer key (tutor only)</summary>Points: an `ImportError` at graph build time, which the tests catch at collection.</details>
+   3. Why are the expected payables computed by hand and not read from the app? <details><summary>Answer key (tutor only)</summary>Points: a label copied from the output proves nothing. An independent calculation can disagree with the code, and that disagreement is the finding.</details>
+   4. Why does the cost come out to Rs. 0.30 and not Rs. 0.35? <details><summary>Answer key (tutor only)</summary>Points: three claims fail the policy check before any model call (no cost). 17 calls at Rs. 0.35 is Rs. 5.95; over 20 claims that is Rs. 0.30.</details>
+   5. Why is the fraud precision 100% with four SIU routes, and what does that not prove? <details><summary>Answer key (tutor only)</summary>Points: precision is 4 of 4 flagged claims being fraud in this pack. Twenty claims cannot show a real false-positive rate; say so.</details>
 6. **Pseudocode:**
+   Split (coverage and decision nodes):
    1. Cut the coverage functions (and their helpers) into the new file with the same imports they use.
    2. Leave the payable, fraud and decide factories in the old file.
    3. Point `build.py` at the right module for each name.
    4. Check both files with `wc -l`.
+
+   Scorecard runner:
+   5. Load the pack. For each claim: validate the claim body with the request model, seed prior claims for the user, create the claim row.
+   6. Build the graph with a fake that records tokens and returns the scripted reply.
+   7. Invoke the graph; read the final state; catch any exception and record it as an error for that claim only.
+   8. Build one row per claim: got and expected route, recommendation, fraud flag, payable, cost, latency, error.
+   9. Pass the rows to the metrics and to the per-outcome report; print them.
+
    <details><summary>View code: app/graph/build.py import block</summary>
 
    ```python
@@ -1790,32 +1944,6 @@ Delivers: HMAC bearer tokens for identity and role, a guard that stops a reviewe
 
    See `code/app/graph/build.py` in full (86 lines).
    </details>
-7. **Learner writes:** the new file with the moved functions, and the two import lines.
-8. **Review checklist (tutor):** no name is defined twice; no unused import in either file; the graph still compiles.
-9. **Common mistakes:** leaving the moved function in both files; forgetting `CoverageVerdict` in the new file's imports; a circular import from `nodes_decision` back to `nodes_coverage`.
-10. **Verify:** `wc -l app/graph/nodes_*.py` (both under 150) and `python -m pytest -o addopts="" -q` (all green).
-11. **Known reference issues:** `tests/test_graph_flow.py` (154 lines) is over the 150-line guideline and was not split on 28 Nov.
-12. **Recall questions after the stage:**
-    1. Which file would you open to change the coverage prompt? <details><summary>Answer key (tutor only)</summary>Points: `nodes_coverage.py`, through `app/domain/coverage.py` for the prompt text.</details>
-    2. Why do the payable nodes not call the LLM? <details><summary>Answer key (tutor only)</summary>Points: money is plain Python (DESIGN section 6); the LLM only picks clause ids.</details>
-13. **Done when:** the suite passes and the learner can say which module changes for a new fraud rule and which for a new prompt.
-
-### Stage F8.4: The 20-claim pack and the scorecard runner
-
-1. **Goal:** `data/claims_pack.json` holds 20 labelled motor claims (7 approve, 5 reject, 4 escalate, 4 fraud), each with the reader's facts, a scripted coverage reply, prior claims where the repeat rule needs them, and expected route, recommendation, fraud label and payable. `python -m app.scorecard` runs them through the graph with fakes and prints the metrics.
-2. **Files the learner creates or edits:** `app/scorecard.py`, `data/claims_pack.json` (read-only for the learner: check the labels, do not change them to match the code), `tests/test_scorecard_runner.py`.
-3. **Reference:** `code/app/scorecard.py:33-43` (`RecordingFake`, counts tokens per call), `:46-53` (`ScriptedReader`), `:64-97` (`run_claim`; the `try` at 74), `:99-104` (`run_pack`), `:107-117` (`by_outcome`), `:120-131` (`render`), `:134-` (`main`); `code/data/claims_pack.json` (20 claims); `code/tests/test_scorecard_runner.py:21` (pack shape), `:35` (metrics), `:45` (exact payables), `:52` (cost).
-4. **Concepts to look up:** `usage_metadata` on an AI message, `core/prices.py:cost_inr`, `Decimal` for payables, `time.perf_counter`, an `argparse` entry point under `python -m`, a label group report.
-5. **Concept questions before coding:**
-   1. Why are the expected payables computed by hand and not read from the app? <details><summary>Answer key (tutor only)</summary>Points: a label copied from the output proves nothing. An independent calculation can disagree with the code, and that disagreement is the finding.</details>
-   2. Why does the cost come out to Rs. 0.30 and not Rs. 0.35? <details><summary>Answer key (tutor only)</summary>Points: three claims fail the policy check before any model call (no cost). 17 calls at Rs. 0.35 is Rs. 5.95; over 20 claims that is Rs. 0.30.</details>
-   3. Why is the fraud precision 100% with four SIU routes, and what does that not prove? <details><summary>Answer key (tutor only)</summary>Points: precision is 4 of 4 flagged claims being fraud in this pack. Twenty claims cannot show a real false-positive rate; say so.</details>
-6. **Pseudocode:**
-   1. Load the pack. For each claim: validate the claim body with the request model, seed prior claims for the user, create the claim row.
-   2. Build the graph with a fake that records tokens and returns the scripted reply.
-   3. Invoke the graph; read the final state; catch any exception and record it as an error for that claim only.
-   4. Build one row per claim: got and expected route, recommendation, fraud flag, payable, cost, latency, error.
-   5. Pass the rows to the metrics and to the per-outcome report; print them.
    <details><summary>View code: app/scorecard.py lines 64-79</summary>
 
    ```python
@@ -1836,13 +1964,40 @@ Delivers: HMAC bearer tokens for identity and role, a guard that stops a reviewe
 
    See `code/app/scorecard.py` in full (145 lines).
    </details>
-7. **Learner writes:** `RecordingFake`, then `run_claim` (the row fields), then `by_outcome`. Check two labels by hand before running: CLM-2001 (9,025.00) and CLM-2013 (total loss, 499,000.00).
-8. **Review checklist (tutor):** the labels are not changed to match output; every row has an error field; the fake records one tuple per call; the cost uses both token counts.
-9. **Common mistakes:** copying the output into the labels; counting straight-through as "auto-approved" when a claim was recommended but routed elsewhere; forgetting that a retry is a second model call and so a second cost; computing payable from the claimed amount instead of the survey lines.
-10. **Verify:** `python -m app.scorecard` from `code/`. Pass: `Route accuracy: 100.0%`, `Cost per claim: Rs. 0.30`, `Wrong answers: none`. Then `python -m pytest -o addopts="" tests/test_scorecard_runner.py -q` (7 passed).
-11. **Known reference issues:** the pack has motor claims only, because the site asks for motor claims (a health path is not in the site's scope). The generator that wrote the pack is not committed; the labels are the reviewed data. The fake's fixed token count (2,500 in, 300 out) is the DESIGN section 11 estimate, not a measured count. Latency is zero-ish on fakes and is not a live measurement.
+7. **Learner writes:**
+   1. The new `nodes_coverage.py` with the moved functions, and the two import lines in `build.py`.
+   2. `RecordingFake`, then `run_claim` (the row fields), then `by_outcome`.
+   3. Check two labels by hand before running: CLM-2001 (9,025.00) and CLM-2013 (total loss, 499,000.00).
+8. **Review checklist (tutor):**
+   - No name is defined twice; no unused import in either file; the graph still compiles.
+   - Both split files are under 150 lines (`wc -l`).
+   - The labels are not changed to match the output; every row has an error field; the fake records one tuple per call; the cost uses both token counts.
+9. **Common mistakes:**
+   - Leaving the moved function in both files. Spot it: a duplicate name.
+   - Forgetting `CoverageVerdict` in the new file's imports.
+   - A circular import from `nodes_decision` back to `nodes_coverage`.
+   - Copying the output into the labels. Spot it: labels that match the code exactly, with no hand working.
+   - Counting straight-through as "auto-approved" when a claim was recommended but routed elsewhere.
+   - Forgetting that a retry is a second model call, and so a second cost.
+   - Computing payable from the claimed amount instead of the survey lines.
+10. **Verify:** from the learner folder, `wc -l app/graph/nodes_*.py` (both under 150) and `python -m pytest -o addopts="" -q` (all green). Then `python -m app.scorecard`. Pass: `Route accuracy: 100.0%`, `Cost per claim: Rs. 0.30`, `Wrong answers: none`. Then `python -m pytest -o addopts="" tests/test_scorecard_runner.py -q` (7 passed).
+11. **Known reference issues:**
+    - `tests/test_graph_flow.py` (154 lines) is over the 150-line guideline and was not split on 28 Nov.
+    - The pack has motor claims only, because the site asks for motor claims (a health path is not in the site's scope). The generator that wrote the pack is not committed; the labels are the reviewed data.
+    - The fake's fixed token count (2,500 in, 300 out) is the DESIGN section 11 estimate, not a measured count. Latency is near zero on fakes and is not a live measurement.
 12. **Recall questions after the stage:**
-    1. What would a wrong answer on CLM-2017 tell you? <details><summary>Answer key (tutor only)</summary>Points: the EARLY and WATCHLIST points (50) were not both scored, or the route rule changed. Check `motor_fraud` and `choose_queue`.</details>
-    2. Why report accuracy per outcome as well as the overall number? <details><summary>Answer key (tutor only)</summary>Points: an overall 90% can hide a 0% on fraud. The per-outcome line shows which group fails.</details>
-    3. What is the difference between a fake run and a live run here? <details><summary>Answer key (tutor only)</summary>Points: the fake returns the scripted reply, so routing is tested and the model's judgement is not. A live run measures the model.</details>
-13. **Done when:** `python -m app.scorecard` prints 20 claims with no wrong answers, the learner has hand-checked two payables, and the learner can say what the offline run does not prove.
+    1. Which file would you open to change the coverage prompt? <details><summary>Answer key (tutor only)</summary>Points: `nodes_coverage.py`, through `app/domain/coverage.py` for the prompt text.</details>
+    2. Why do the payable nodes not call the LLM? <details><summary>Answer key (tutor only)</summary>Points: money is plain Python (DESIGN section 6); the LLM only picks clause ids.</details>
+    3. What would a wrong answer on CLM-2017 tell you? <details><summary>Answer key (tutor only)</summary>Points: the EARLY and WATCHLIST points (50) were not both scored, or the route rule changed. Check `motor_fraud` and `choose_queue`.</details>
+    4. Why report accuracy per outcome as well as the overall number? <details><summary>Answer key (tutor only)</summary>Points: an overall 90% can hide a 0% on fraud. The per-outcome line shows which group fails.</details>
+    5. What is the difference between a fake run and a live run here? <details><summary>Answer key (tutor only)</summary>Points: the fake returns the scripted reply, so routing is tested and the model's judgement is not. A live run measures the model.</details>
+13. **Done when:** `python -m app.scorecard` prints 20 claims with no wrong answers, both split files are under 150 lines, the learner has hand-checked two payables, and the learner can say which module changes for a new fraud rule and which for a new prompt, and what the offline run does not prove.
+
+**Phase F8 end.**
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (only what the learner ran: `tests/test_auth_tokens.py`, `tests/test_policy_failed_approval.py`, `tests/test_scorecard_runner.py`), *Read statically* (the token code, the guard, the split modules), and *Untested* (a live sign-in, the Entra ID token path, key rotation, and a live model run).
+- **Four senior interview questions:**
+  1. Why is the signature checked before the payload is parsed? <details><summary>Hint (tutor only)</summary>Hint: an unverified payload is attacker-controlled; verify first, then trust (Stage F8.1).</details>
+  2. Why does a policy-failed approval need a server-side guard, not only a UI? <details><summary>Hint (tutor only)</summary>Hint: the guard runs before `begin_resume`; the graph backstop covers a direct caller (Stage F8.2).</details>
+  3. How would you rotate the signing secret without logging every user out? <details><summary>Hint (tutor only)</summary>Hint: two valid secrets during an overlap window; the secret lives in Key Vault. The reference has one secret and no rotation step (ADR-009).</details>
+  4. What makes a 20-claim pack trustworthy, and what would you not claim from it? <details><summary>Hint (tutor only)</summary>Hint: labels worked by hand, independent of the code; 20 claims cannot show a real false-positive rate.</details>
+  Critique the learner's answers bluntly.

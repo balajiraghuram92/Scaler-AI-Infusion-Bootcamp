@@ -285,7 +285,7 @@ v1 stores nothing. Each run lives in graph state and is written to files only wh
 | Principle | In practice | In our code |
 |---|---|---|
 | Purpose | The partner-file checks only | `CheckSpec` ties each claim to a check |
-| Minimisation | Company-level fields; no personal data in the schema | `EntityAnchor` and `Claim` have no personal fields; the CEO's name is the only personal data, and it is the subject of the check |
+| Minimisation | Company-level fields; no personal data in the schema | `EntityAnchor` and `Claim` have no personal fields; the CEO's name is a public-figure name in a business context; still log-redacted, and it is the subject of the check |
 | Accuracy | Provenance, dates, confidence, history kept | `evidence.json`, noisy-OR, supersession |
 | Storage | No persistence in the app; run files only when asked | `artifacts.py` writes only on the CLI |
 | Security | Keys in `.env`; no keys in traces | `.env.example`, error type names only |

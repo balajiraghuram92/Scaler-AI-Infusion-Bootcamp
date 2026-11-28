@@ -3,7 +3,7 @@
 How to use: one stage per tutoring turn group. Do the stages in order. Never skip "Learner writes" or "Review checklist". Keep the answer keys hidden until the learner has answered.
 
 - Learner folder: `excersices/Capstone-Practice/p18-inventory-github-actions/`. Mirror the reference layout inside it: `code/.github/workflows/`, `code/tests/`, `code/requirements.txt`. All "Files" paths are relative to the learner folder.
-- Reference: `excersices/AWS-Capstone-Projects/p18-inventory-github-actions/code/`. All "Reference" paths and line numbers are relative to that folder. The line numbers were read on 27 Nov 2026 after the fix pass. The reference was never run, so it can be wrong. Read the "Known reference issues" line of each stage before the learner runs anything.
+- Reference: `excersices/AWS-Capstone-Projects/p18-inventory-github-actions/code/`. All "Reference" paths and line numbers are relative to that folder. The line numbers were read on 27 Nov 2026 after the fix pass. `destroy.yml` line numbers were re-read on 28 Nov 2026 after the `keep_entra_app` change. The reference was never run, so it can be wrong. Read the "Known reference issues" line of each stage before the learner runs anything.
 - The workflows build images from p15 (app) and p17 (Dockerfiles), and update the apps that p17 created. Read p17's `docs/STAGES.md` first, and finish p17 phases 0 to 6 before phase 4 here.
 - The reference workflows read the project root from the `CAPSTONE_ROOT` repository variable (`deploy.yml:33`). Set it to the folder, from the repo root, that holds the learner's p15 and p17 folders. Without it, the pre-flight check stops the run (stage 4.1).
 
@@ -24,7 +24,7 @@ How to use: one stage per tutoring turn group. Do the stages in order. Never ski
 
 1. A client secret is long-lived, must be rotated by hand, and works from anywhere it is read (`docs/adr/ADR-001-oidc-over-client-secret.md:17`). OIDC issues a short-lived token per run.
 2. Issuer, audience and subject. A different branch, repository or environment gives a different subject, so the login fails. The error names no subject (`docs/adr/ADR-001-oidc-over-client-secret.md:24`).
-3. Pasting `${{ inputs.confirm }}` into a shell script lets the typed text run as shell code. Through `env:`, the text is only data (`destroy.yml:37-39`, DESIGN section 8).
+3. Pasting `${{ inputs.confirm }}` into a shell script lets the typed text run as shell code. Through `env:`, the text is only data (`destroy.yml:38-39`, DESIGN section 8).
 4. YAML 1.1 reads the bare key `on` as the boolean `True`. GitHub reads it as text. `triggers()` at `tests/test_workflows.py:37-38` handles both.
 
 </details>
@@ -98,7 +98,7 @@ Delivers: you can say what each `uses:` and `run:` line does, and the workflow f
 
 **Files the learner creates or edits:** `<repo root>/.github/workflows/deploy.yml` and `destroy.yml` (copies, not edits).
 
-**Reference:** `code/.github/workflows/destroy.yml:1-105` (trigger and inputs 6-17, permissions 19-21, concurrency 23-25, env 27-28, environment 34, check 36-43, login 45-50, group delete 52-67, identity 69-86 with the Graph note at 74-77, verify 88-105). `code/README.md`, section "Important: copy the .github folder to the repo root".
+**Reference:** `code/.github/workflows/destroy.yml:1-115` (trigger and inputs 7-18, permissions 20-22, concurrency 24-26, env 28-29, environment 35, check 37-44, login 46-51, group delete 53-68, identity 70-96 with the Graph note at 77-79, verify 98-115). `code/README.md`, section "Important: copy the .github folder to the repo root".
 
 **Concepts to look up:** `workflow_dispatch`, `inputs:` with `required`, `type` and `default`, `::error::` and `::warning::` annotations, `az group delete --yes`, `mkdir -p`, `cp`.
 
@@ -117,15 +117,15 @@ Delivers: you can say what each `uses:` and `run:` line does, and the workflow f
 1. From the repo root, create `.github/workflows` with `mkdir -p`.
 2. Copy the two `.yml` files from the reference into the repo root with `cp`, and into the learner folder's `code/.github/workflows/` so the offline tests have files to read. The learner folder copy is the one the tests and the phase stages edit.
 3. List the folder. Confirm the two names.
-4. Walk `destroy.yml` and say what happens before the login step (lines 36-43), and what the `delete_identity` input does (lines 13-17).
+4. Walk `destroy.yml` and say what happens before the login step (lines 37-44), and what the `keep_entra_app` input does (lines 14-18).
 
 **Learner writes:** the copy commands in its own shell. No new file. The copies at the repo root are the course step. Phases 4 and 5 then rewrite the learner folder copy block by block, and the root copy is refreshed at the end of stages 4.1 and 5.1.
 
 **Review checklist (tutor):**
 1. The files are at `<repo root>/.github/workflows/`, not under `code/`.
-2. The learner can say the confirm check runs before the login (line 35 before line 44).
+2. The learner can say the confirm check runs before the login (check step at line 37, login at line 46).
 3. The learner knows `workflow_dispatch` only works from the default branch (PHASES troubleshooting table).
-4. The learner knows `delete_identity` defaults to off (line 17).
+4. The learner knows `keep_entra_app` defaults to off, so the identity is deleted unless it is ticked (line 18).
 5. No file was edited to hard-code a value.
 
 **Common mistakes:**
@@ -152,23 +152,39 @@ Delivers: you can say what each `uses:` and `run:` line does, and the workflow f
 
 **Done when:** `ls .github/workflows` lists both files and the learner has explained the check order.
 
-<details><summary>Phase 0 end: Evidence Ledger and interview questions (tutor only)</summary>
+**Phase 0 end (tutor):**
 
-Ask the learner to report: **Ran & Passed** (commands and output, for example the `ls`), **Read statically** (the lines reviewed), **Untested** (anything not run).
+- **Evidence Ledger prompt:** Ask the learner to report **Ran & Passed** (commands and output, for example the `ls`), **Read statically** (the lines reviewed), **Untested** (anything not run).
 
-Interview questions:
+**Interview questions** (the four questions are visible; the hints are collapsed):
+
 1. Why does a workflow file have to be at the repo root?
+   <details><summary>Answer hint</summary>
+
+   GitHub reads workflows only from there (`code/README.md`).
+
+   </details>
+
 2. What would a reviewer check first in a workflow file?
+   <details><summary>Answer hint</summary>
+
+   The `permissions` block and the triggers.
+
+   </details>
+
 3. Which lines in `deploy.yml` decide what a push can change?
+   <details><summary>Answer hint</summary>
+
+   `on:`, the `branches` list and the `paths` list (`deploy.yml:13-22`).
+
+   </details>
+
 4. How would you show that a workflow reads no secret value?
+   <details><summary>Answer hint</summary>
 
-Answer hints:
-1. GitHub reads workflows only from there (`code/README.md`).
-2. The `permissions` block and the triggers.
-3. `on:`, the `branches` list and the `paths` list (`deploy.yml:13-22`).
-4. Only `secrets.*` and `vars.*` references appear, never a literal. The GUID test is `tests/test_workflows.py:99-103`.
+   Only `secrets.*` and `vars.*` references appear, never a literal. The GUID test is `tests/test_workflows.py:99-103`.
 
-</details>
+   </details>
 
 ## Phase 1: OIDC trust (extra)
 
@@ -266,6 +282,7 @@ Delivers: an Entra app registration with a federated credential for `main`, and 
 1. Exactly two roles. No `Owner`, no `User Access Administrator`.
 2. `AcrPush` is scoped to the registry, not the group.
 3. The principal type is `ServicePrincipal`.
+4. The learner can name the scope of each role: the registry for `AcrPush`, the group for `Contributor`.
 
 **Common mistakes:**
 - `AcrPull` only. The push step gets "denied" (PHASES troubleshooting table).
@@ -291,23 +308,39 @@ Delivers: an Entra app registration with a federated credential for `main`, and 
 
 **Done when:** the role list shows both roles at the expected scopes.
 
-<details><summary>Phase 1 end: Evidence Ledger and interview questions (tutor only)</summary>
+**Phase 1 end (tutor):**
 
-Ask the learner to report: **Ran & Passed** (the subject list and the role list, with output), **Read statically** (the setup script), **Untested** (a real login from GitHub, which phase 4 tests).
+- **Evidence Ledger prompt:** Ask the learner to report **Ran & Passed** (the subject list and the role list, with output), **Read statically** (the setup script), **Untested** (a real login from GitHub, which phase 4 tests).
 
-Interview questions:
+**Interview questions** (the four questions are visible; the hints are collapsed):
+
 1. Why no client secret?
+   <details><summary>Answer hint</summary>
+
+   Nothing long-lived to leak or rotate (ADR-001).
+
+   </details>
+
 2. What three values does an Entra federated credential check?
+   <details><summary>Answer hint</summary>
+
+   Issuer, audience and subject.
+
+   </details>
+
 3. What breaks if the repository is renamed?
+   <details><summary>Answer hint</summary>
+
+   The subject no longer matches; login fails.
+
+   </details>
+
 4. Why is `Contributor` on the group enough for the pipeline, and what does it still not allow?
+   <details><summary>Answer hint</summary>
 
-Answer hints:
-1. Nothing long-lived to leak or rotate (ADR-001).
-2. Issuer, audience and subject.
-3. The subject no longer matches; login fails.
-4. It can update apps and delete the group, but cannot grant roles. The identity cleanup needs a directory permission that `Contributor` does not give (`code/README.md`).
+   It can update apps and delete the group, but cannot grant roles. The identity cleanup needs a directory permission that `Contributor` does not give (`code/README.md`).
 
-</details>
+   </details>
 
 ## Phase 2: Secrets and variables (extra)
 
@@ -343,9 +376,10 @@ Delivers: three GitHub secrets and five GitHub variables, with names that match 
 **Learner writes:** the three secrets in GitHub. No file.
 
 **Review checklist (tutor):**
-1. The names match `deploy.yml:77-79`, `:106-108` and `destroy.yml:48-50` exactly.
+1. The names match `deploy.yml:77-79`, `:106-108` and `destroy.yml:49-51` exactly.
 2. No value is in a repo file, a notebook shared with others, or a chat message.
 3. The learner knows these are IDs, not passwords.
+4. The learner pastes only names from `gh secret list`, never a value.
 
 **Common mistakes:**
 - `AZURE_CLIENT_SECRET` added. It is not used; the design has no client secret (ADR-001).
@@ -434,23 +468,39 @@ Teardown: no Azure change in this stage.
 
 **Done when:** `gh variable list` shows the five names with the expected values.
 
-<details><summary>Phase 2 end: Evidence Ledger and interview questions (tutor only)</summary>
+**Phase 2 end (tutor):**
 
-Ask the learner to report: **Ran & Passed** (`gh secret list` and `gh variable list` output, names only), **Read statically** (the reference lines checked), **Untested** (the pre-flight step's real behaviour with a missing name, which stage 4.1 covers).
+- **Evidence Ledger prompt:** Ask the learner to report **Ran & Passed** (`gh secret list` and `gh variable list` output, names only), **Read statically** (the reference lines checked), **Untested** (the pre-flight step's real behaviour with a missing name, which stage 4.1 covers).
 
-Interview questions:
+**Interview questions** (the four questions are visible; the hints are collapsed):
+
 1. Why are the Azure IDs secrets when they are not passwords?
+   <details><summary>Answer hint</summary>
+
+   They are identifiers; keeping them secret limits attack surface.
+
+   </details>
+
 2. Why are the platform names variables?
+   <details><summary>Answer hint</summary>
+
+   They are names, not credentials, and they should change with the environment.
+
+   </details>
+
 3. What does log masking in the logs not protect against?
+   <details><summary>Answer hint</summary>
+
+   Transformed or split values can leak.
+
+   </details>
+
 4. Where should a new secret value go, and where should it never go?
+   <details><summary>Answer hint</summary>
 
-Answer hints:
-1. They are identifiers; keeping them secret limits attack surface.
-2. They are names, not credentials, and they should change with the environment.
-3. Transformed or split values can leak.
-4. GitHub secrets or Key Vault; never a file or a chat.
+   GitHub secrets or Key Vault; never a file or a chat.
 
-</details>
+   </details>
 
 ## Phase 3: Offline workflow tests (extra)
 
@@ -586,23 +636,39 @@ Teardown: no Azure change.
 
 **Done when:** the scoped command in Verify prints `10 passed` with no skips.
 
-<details><summary>Phase 3 end: Evidence Ledger and interview questions (tutor only)</summary>
+**Phase 3 end (tutor):**
 
-Ask the learner to report: **Ran & Passed** (the `pytest` output, `10 passed`), **Read statically** (the reference tests), **Untested** (the tests on a YAML the learner edited wrongly; try one broken key on a branch copy).
+- **Evidence Ledger prompt:** Ask the learner to report **Ran & Passed** (the `pytest` output, `10 passed`), **Read statically** (the reference tests), **Untested** (the tests on a YAML the learner edited wrongly; try one broken key on a branch copy).
 
-Interview questions:
+**Interview questions** (the four questions are visible; the hints are collapsed):
+
 1. Why test workflow files offline?
+   <details><summary>Answer hint</summary>
+
+   Fast, no network, catches config mistakes before a push.
+
+   </details>
+
 2. What does the GUID test catch, and what does it miss?
+   <details><summary>Answer hint</summary>
+
+   Literal IDs in files; it misses wrong but valid values.
+
+   </details>
+
 3. Why parametrize the tests?
+   <details><summary>Answer hint</summary>
+
+   One body, many files.
+
+   </details>
+
 4. What is the risk of a test that only checks key names?
+   <details><summary>Answer hint</summary>
 
-Answer hints:
-1. Fast, no network, catches config mistakes before a push.
-2. Literal IDs in files; it misses wrong but valid values.
-3. One body, many files.
-4. It passes a workflow that does the wrong thing with the right keys.
+   It passes a workflow that does the wrong thing with the right keys.
 
-</details>
+   </details>
 
 ## Phase 4: Deploy on push (extra)
 
@@ -796,35 +862,51 @@ Teardown: the smoke tests change nothing. End with the teardown rule at the top.
 
 **Done when:** the run is green, the web line prints HTTP 200, the API line prints Provisioned, the summary box shows the web URL, and the learner has recorded the run link. The scoped command reports 17 passed.
 
-<details><summary>Phase 4 end: Evidence Ledger and interview questions (tutor only)</summary>
+**Phase 4 end (tutor):**
 
-Ask the learner to report: **Ran & Passed** (the green run link, the two HTTP 200 lines, the `pytest` count), **Read statically** (the reference lines for the diagnostics commands), **Untested** (a red run and its diagnostics, a docs-only push that starts nothing, two quick pushes that queue).
+- **Evidence Ledger prompt:** Ask the learner to report **Ran & Passed** (the green run link, the two HTTP 200 lines, the `pytest` count), **Read statically** (the reference lines for the diagnostics commands), **Untested** (a red run and its diagnostics, a docs-only push that starts nothing, two quick pushes that queue).
 
-Interview questions:
+**Interview questions** (the four questions are visible; the hints are collapsed):
+
 1. What does concurrency protect, and what does it not protect?
+   <details><summary>Answer hint</summary>
+
+   Overlapping deploys and cut-off deploys. It does not stop a bad image from reaching live.
+
+   </details>
+
 2. Why tag with the SHA, and what does the tag give you during an incident?
+   <details><summary>Answer hint</summary>
+
+   One commit per image, a clean rollback target, and the run that built it.
+
+   </details>
+
 3. Why does a paths filter help, and what can it hide?
+   <details><summary>Answer hint</summary>
+
+   It saves runs. It hides a change that affects the image but is outside the paths (for example a shared file in another folder).
+
+   </details>
+
 4. What is the difference between CI and CD in this workflow?
+   <details><summary>Answer hint</summary>
 
-Answer hints:
-1. Overlapping deploys and cut-off deploys. It does not stop a bad image from reaching live.
-2. One commit per image, a clean rollback target, and the run that built it.
-3. It saves runs. It hides a change that affects the image but is outside the paths (for example a shared file in another folder).
-4. CI checks changes (here, the smoke test and the offline tests); CD puts the build in an environment.
+   CI checks changes (here, the smoke test and the offline tests); CD puts the build in an environment.
 
-</details>
+   </details>
 
 ## Phase 5: Destroy with a typed confirm and identity cleanup (extra)
 
-Delivers: a manual destroy that fails on a wrong word before any login, deletes the group with retries on the right word, and can remove the Entra identity last. Done when: the wrong-word run fails at step 1, the right-word run deletes a throwaway group, a throwaway identity is gone, and 18 tests pass.
+Delivers: a manual destroy that fails on a wrong word before any login, deletes the group with retries on the right word, and removes the Entra identity last unless `keep_entra_app` is ticked. Done when: the wrong-word run fails at step 1, the right-word run deletes a throwaway group, a throwaway identity is gone, and 18 tests pass.
 
 ### Stage 5.1: Confirm check and login
 
-**Goal:** `destroy.yml` has the manual trigger with a required `confirm` input and an optional `delete_identity` input, the check step that reads `confirm` through `env:`, and the login step after the check.
+**Goal:** `destroy.yml` has the manual trigger with a required `confirm` input and a `keep_entra_app` input (default off), the check step that reads `confirm` through `env:`, and the login step after the check.
 
 **Files the learner creates or edits:** `<repo root>/.github/workflows/destroy.yml` (the learner's copy).
 
-**Reference:** `code/.github/workflows/destroy.yml:6-17` (trigger and inputs), `:19-21` (permissions), `:23-25` (concurrency), `:34` (environment), `:36-43` (check), `:45-50` (login).
+**Reference:** `code/.github/workflows/destroy.yml:5-18` (name, trigger and inputs), `:20-22` (permissions), `:24-26` (concurrency), `:35` (environment), `:37-44` (check), `:46-51` (login).
 
 **Concepts to look up:** `workflow_dispatch`, `inputs:` with `description`, `required`, `type: string`, `type: boolean` and `default`, `${{ inputs.confirm }}`, `env:`, `::error::`, `exit 1`.
 
@@ -840,7 +922,7 @@ Delivers: a manual destroy that fails on a wrong word before any login, deletes 
 </details>
 
 **Pseudocode:**
-1. Name the workflow `destroy-inventory`. Trigger only on `workflow_dispatch` with the `confirm` input, required, type string, and the `delete_identity` input, boolean, default false.
+1. Name the workflow `destroy-inventory`. Trigger only on `workflow_dispatch` with the `confirm` input, required, type string, and the `keep_entra_app` input, boolean, default false.
 2. Set the same minimal permissions as deploy.
 3. Set the concurrency group to `inventory-deploy` with `cancel-in-progress: false`.
 4. Add a first step with `env:` mapping `CONFIRM` to the input. In `run:`, compare `$CONFIRM` with `destroy`. On mismatch, print an `::error::` message that says nothing was deleted, and `exit 1`.
@@ -850,13 +932,13 @@ Delivers: a manual destroy that fails on a wrong word before any login, deletes 
 
 **Review checklist (tutor):**
 1. The trigger is `workflow_dispatch` only.
-2. `confirm` is required, and `delete_identity` defaults to false.
+2. `confirm` is required, and `keep_entra_app` defaults to false.
 3. The check reads `$CONFIRM`, set from `env:`, and the comparison is exact.
 4. The check step is index 0 and the login comes after it.
 5. The concurrency group is the same as deploy's.
 
 **Common mistakes:**
-- `${{ inputs.confirm }}` inside the `run:` block. Point at `destroy.yml:37-39`.
+- `${{ inputs.confirm }}` inside the `run:` block. Point at `destroy.yml:38-39`.
 - A case-insensitive or trimmed comparison. The reference expects exactly `destroy`.
 - The workflow missing from "Run workflow" because it is not on the default branch (PHASES troubleshooting table).
 
@@ -886,7 +968,7 @@ Teardown: parsing changes nothing. Use the teardown rule at the top if the group
 
 **Files the learner creates or edits:** `<repo root>/.github/workflows/destroy.yml` (the delete step).
 
-**Reference:** `code/.github/workflows/destroy.yml:52-67` (delete with retries). `code/.github/workflows/destroy.yml:69-86` is the next stage.
+**Reference:** `code/.github/workflows/destroy.yml:53-68` (delete with retries). `code/.github/workflows/destroy.yml:70-96` is the next stage.
 
 **Concepts to look up:** `az group exists --name`, `az group delete --name --yes` (waits until Azure finishes), `for attempt in 1 2 3`, `if az ...; then`, `exit 0` inside a loop, `::warning::`.
 
@@ -942,13 +1024,13 @@ Teardown: this stage is part of the throwaway destroy in stage 5.3.
 
 ### Stage 5.3: Delete the Entra identity and verify
 
-**Goal:** when `delete_identity` is ticked, the run deletes the federated credential, the service principal and the app registration, in that order. An `if: always()` step then writes what is left to the run summary.
+**Goal:** unless `keep_entra_app` is ticked (the default is to delete), the run deletes the federated credential, the service principal and the app registration, in that order. An `if: always()` step then writes what is left to the run summary.
 
-**Files the learner creates or edits:** `<repo root>/.github/workflows/destroy.yml` (the identity step and the verify step). `code/tests/test_workflows.py` (`test_destroy_deletes_the_entra_identity_after_the_group_and_is_opt_in`) if the learner adds it.
+**Files the learner creates or edits:** `<repo root>/.github/workflows/destroy.yml` (the identity step and the verify step). `code/tests/test_workflows.py` (`test_destroy_deletes_the_entra_identity_after_the_group_by_default_and_keep_flag_opts_out`) if the learner adds it.
 
-**Reference:** `code/.github/workflows/destroy.yml:69-86` (identity, with the Graph note at `:74-77`), `:88-105` (verify). `code/tests/test_workflows.py:153` (`test_destroy_deletes_the_entra_identity_after_the_group_and_is_opt_in`). `code/README.md`, "Manual identity cleanup" (the fallback by hand) and "Permissions needed for the identity cleanup".
+**Reference:** `code/.github/workflows/destroy.yml:70-96` (identity, with the Graph note at `:77-79`), `:98-115` (verify). `code/tests/test_workflows.py:153` (`test_destroy_deletes_the_entra_identity_after_the_group_by_default_and_keep_flag_opts_out`). `code/README.md`, "Manual identity cleanup" (the fallback by hand) and "Permissions needed for the identity cleanup".
 
-**Concepts to look up:** `az ad app show --id --query id -o tsv` (object ID), `az ad app federated-credential list --id --query "[].name" -o tsv`, `az ad app federated-credential delete --id --federated-credential-id`, `az ad sp show`, `az ad sp delete --id`, `az ad app delete --id`, `if: ${{ inputs.delete_identity }}`, `if: always()`, `$GITHUB_STEP_SUMMARY`. Verify flags with `--help`.
+**Concepts to look up:** `az ad app list --filter "appId eq '<client ID>'" --query "[0].id" -o tsv` (object ID; empty when the app is already gone), `az ad app federated-credential list --id --query "[].name" -o tsv`, `az ad app federated-credential delete --id --federated-credential-id`, `az ad sp show`, `az ad sp delete --id`, `az ad app delete --id`, `if: ${{ !inputs.keep_entra_app }}`, `if: always()`, `$GITHUB_STEP_SUMMARY`. Verify flags with `--help`.
 
 **Concept questions before coding:**
 1. Why delete the federated credential, then the service principal, then the app?
@@ -962,17 +1044,17 @@ Teardown: this stage is part of the throwaway destroy in stage 5.3.
 </details>
 
 **Pseudocode:**
-1. Only when the input is true: read the object ID of the app from its client ID.
+1. Unless `keep_entra_app` is true, read the object ID of the app from its client ID with `az ad app list --filter`. An empty answer means the app is already gone: print that and exit 0.
 2. List the federated credential names. Delete each one with the object ID.
 3. If the service principal exists, delete it.
 4. Delete the app registration with the object ID.
-5. Verify step, `if: always()`: write the resource group state to the summary. If `delete_identity` is true, also write whether the app and the service principal still show up, and add the recycle-bin note and the Key Vault note.
+5. Verify step, `if: always()`: write the resource group state to the summary. If `keep_entra_app` is false, also write whether the app and the service principal still show up, and add the recycle-bin note and the Key Vault note.
 
 **Learner writes:** the identity step and the verify step.
 
 **Review checklist (tutor):**
-1. The identity step runs after the group delete (`test_destroy_deletes_the_entra_identity_after_the_group_and_is_opt_in`).
-2. The condition is `${{ inputs.delete_identity }}`, and the default is false.
+1. The identity step runs after the group delete (`test_destroy_deletes_the_entra_identity_after_the_group_by_default_and_keep_flag_opts_out`).
+2. The condition is `${{ !inputs.keep_entra_app }}`, and `keep_entra_app` defaults to false, so the identity is deleted by default.
 3. The order is credential, service principal, app.
 4. The verify step runs with `always()`, and writes to `$GITHUB_STEP_SUMMARY`.
 5. Role assignments are removed before the service principal (see `code/README.md`, manual cleanup). The automated step relies on Azure removing them with the principal. Check this on the throwaway app.
@@ -980,45 +1062,61 @@ Teardown: this stage is part of the throwaway destroy in stage 5.3.
 **Common mistakes:**
 - Deleting the app first. The credential and the principal stay behind as orphans, and the learner cannot see which one failed.
 - `if: always()` missing on verify. A failed identity step then hides the list.
-- Ticking `delete_identity` on the real environment before the end of the course. The next deploy's login then fails until setup B is repeated (PHASES phase gates).
+- Running destroy with `keep_entra_app` unticked on the real environment before the end of the course. The next deploy's login then fails until setup B is repeated (PHASES phase gates).
 
-**Verify:** on a throwaway app registration (not the real one), run destroy with the right word and `delete_identity` ticked. Then `az ad app show --id "<client ID>"` gives an error that the app does not exist. `python -m pytest -q` in `code/` prints 18 passed. If the Graph permission is missing, the identity step fails, and the manual steps in `code/README.md` finish the job.
+**Verify:** on a throwaway app registration (not the real one), run destroy with the right word and `keep_entra_app` unticked (the default). Then `az ad app show --id "<client ID>"` gives an error that the app does not exist. `python -m pytest -q -k "not environment and not needs and not installs and not announcement"` in `code/` prints 18 passed (the full file prints 22). If the Graph permission is missing, the identity step fails, and the manual steps in `code/README.md` finish the job.
 Teardown: this stage is the teardown for the identity. Confirm with the verify list.
 
 **Known reference issues:** the identity step needs a Graph directory permission with admin consent for the identity that runs destroy (`code/README.md`). Not verified in a tenant. `az ad app federated-credential` flags are not checked against the CLI (`code/README.md`, "Verify on first install", item 2). Key Vault soft-delete may keep the name until purged.
 
 **Recall questions after the stage:**
 1. What is the last thing destroy deletes?
-2. Why is the identity deletion opt-in?
+2. Why is the identity deleted by default, and what does `keep_entra_app` protect?
 3. What does the verify list show when the identity step fails?
 
 <details><summary>Answer points (tutor only)</summary>
 
 1. The app registration, after the resource group and its credential.
-2. A routine teardown between sessions must keep the next login working.
+2. A finished course leaves no identity behind (the audit finding). `keep_entra_app` keeps it when the next deploy must log in.
 3. The remaining objects, so the manual cleanup is exact.
 
 </details>
 
 **Done when:** the throwaway identity is gone and the verify list is written, or the manual steps are done and the learner has recorded which objects were removed by hand.
 
-<details><summary>Phase 5 end: Evidence Ledger and interview questions (tutor only)</summary>
+**Phase 5 end (tutor):**
 
-Ask the learner to report: **Ran & Passed** (the wrong-word run failing at step 1 with no login step, the right-word run on the throwaway group, the `pytest` count of 18), **Read statically** (the identity step), **Untested** (the identity step's Graph permission in the real tenant, unless the learner tested it).
+- **Evidence Ledger prompt:** Ask the learner to report **Ran & Passed** (the wrong-word run failing at step 1 with no login step, the right-word run on the throwaway group, the `pytest` count of 18), **Read statically** (the identity step), **Untested** (the identity step's Graph permission in the real tenant, unless the learner tested it).
 
-Interview questions:
+**Interview questions** (the four questions are visible; the hints are collapsed):
+
 1. Why is destroy manual?
-2. Why does the check run before the login?
+   <details><summary>Answer hint</summary>
+
+   Deletion is irreversible (DESIGN D7).
+
+   </details>
+
+2. What must a wrong typed word never cause, and where is that enforced?
+   <details><summary>Answer hint</summary>
+
+   No Azure call at all. The check step (`destroy.yml:40-44`) exits before the login step.
+
+   </details>
+
 3. Why share the concurrency group with deploy?
-4. Why is the identity deletion last, and why is it opt-in?
+   <details><summary>Answer hint</summary>
 
-Answer hints:
-1. Deletion is irreversible (DESIGN D7).
-2. A wrong word must not cause an Azure call.
-3. A destroy must never race a deploy.
-4. The login depends on the identity, so it goes last. Opt-in keeps the routine teardown from breaking the next deploy (DESIGN D9).
+   A destroy must never race a deploy.
 
-</details>
+   </details>
+
+4. Why is the identity deletion last, and why is it the default?
+   <details><summary>Answer hint</summary>
+
+   The login depends on the identity, so it goes last. It is the default so a finished course leaves nothing behind. `keep_entra_app` keeps it for the next deploy (DESIGN D9).
+
+   </details>
 
 ## Phase 6: Day-2 operations (extra)
 
@@ -1057,6 +1155,7 @@ Delivers: three exercises: a broken web page caught by the smoke test, a rollbac
 1. The change is on a branch, never on `main`, in the learner's folder.
 2. The learner can point at the smoke step's error line and the HTTP status.
 3. The revert is a commit, not a force-push.
+4. The learner knows the broken build never reached `main`, so no live revision changed.
 
 **Common mistakes:**
 - Breaking the web page on `main`. It deploys to live apps.
@@ -1117,6 +1216,7 @@ Teardown: the broken build never reached a live revision if you kept it off `mai
 1. The learner lists revisions before activating.
 2. The learner confirms the active revision after the rollback.
 3. The learner states the difference between rollback by revision and rollback by revert.
+4. The learner says which app (API or web) was rolled back, and why that app.
 
 **Common mistakes:**
 - Activating a revision whose image was deleted from the registry.
@@ -1143,23 +1243,39 @@ Teardown: the rollback changes live traffic. End with the teardown rule at the t
 
 **Done when:** the learner has activated a previous revision, confirmed the web page loads, and recorded the image tag.
 
-<details><summary>Phase 6 end: Evidence Ledger and interview questions (tutor only)</summary>
+**Phase 6 end (tutor):**
 
-Ask the learner to report: **Ran & Passed** (the failing run link, the green revert run link, the revision list output), **Read statically** (the smoke step and the diagnostics commands), **Untested** (a rollback that activates a revision whose image was removed from the registry).
+- **Evidence Ledger prompt:** Ask the learner to report **Ran & Passed** (the failing run link, the green revert run link, the revision list output), **Read statically** (the smoke step and the diagnostics commands), **Untested** (a rollback that activates a revision whose image was removed from the registry).
 
-Interview questions:
+**Interview questions** (the four questions are visible; the hints are collapsed):
+
 1. What is the unit of rollback?
+   <details><summary>Answer hint</summary>
+
+   The revision; the old image must still exist.
+
+   </details>
+
 2. What does the revision's `provisioningState` check, and what does a Healthy probe check? Name the difference.
+   <details><summary>Answer hint</summary>
+
+   Liveness of the process, not the agent (DESIGN section 13, question 4).
+
+   </details>
+
 3. Why revert instead of force-push?
+   <details><summary>Answer hint</summary>
+
+   History keeps the evidence.
+
+   </details>
+
 4. What is the cost of a rollback that needs a rebuild?
+   <details><summary>Answer hint</summary>
 
-Answer hints:
-1. The revision; the old image must still exist.
-2. Liveness of the process, not the agent (DESIGN section 13, question 4).
-3. History keeps the evidence.
-4. Lead time, and a longer outage.
+   Lead time, and a longer outage.
 
-</details>
+   </details>
 
 ## Phase 7: Pipeline exercises (extra)
 
@@ -1259,6 +1375,7 @@ Teardown: the test job uses no Azure resource. End with the teardown rule for an
 1. The new credential exists before the `environment:` line is pushed.
 2. The `main` credential is still present (the test and the push both use it at different times).
 3. The reviewer is a real person other than the pusher, if the repository allows it.
+4. The learner confirms the repo-root copy of `destroy.yml` has the `environment:` line (`destroy.yml:35`).
 
 **Common mistakes:**
 - Adding `environment:` first. The deploy fails on login.
@@ -1346,23 +1463,39 @@ Teardown: no Azure change. Remove the webhook in the chat tool when the course e
 
 **Done when:** the message arrives on a successful run, and an empty secret gives the notice with a green run.
 
-<details><summary>Phase 7 end: Evidence Ledger and interview questions (tutor only)</summary>
+**Phase 7 end (tutor):**
 
-Ask the learner to report: **Ran & Passed** (the red test run and the skipped deploy, the approved deploy, the posted message), **Read statically** (the pinned action lines), **Untested** (a SHA pin that the learner has not checked against its release page).
+- **Evidence Ledger prompt:** Ask the learner to report **Ran & Passed** (the red test run and the skipped deploy, the approved deploy, the posted message), **Read statically** (the pinned action lines), **Untested** (a SHA pin that the learner has not checked against its release page).
 
-Interview questions:
+**Interview questions** (the four questions are visible; the hints are collapsed):
+
 1. What does `needs:` change, and what does it not protect?
+   <details><summary>Answer hint</summary>
+
+   The deploy waits for the test and is skipped when it fails. It does not check that the tests cover the change.
+
+   </details>
+
 2. Why pin actions to SHAs?
+   <details><summary>Answer hint</summary>
+
+   A moved tag can change code (DESIGN section 8).
+
+   </details>
+
 3. What does an environment reviewer protect against?
+   <details><summary>Answer hint</summary>
+
+   A human approves each deploy; an approved bad build still gets through.
+
+   </details>
+
 4. Why does an environment change the OIDC subject?
+   <details><summary>Answer hint</summary>
 
-Answer hints:
-1. The deploy waits for the test and is skipped when it fails. It does not check that the tests cover the change.
-2. A moved tag can change code (DESIGN section 8).
-3. A human approves each deploy; an approved bad build still gets through.
-4. The token carries the environment name, so the subject changes (ADR-001).
+   The token carries the environment name, so the subject changes (ADR-001).
 
-</details>
+   </details>
 
 ## Phase 8: Ship and retro
 
@@ -1457,7 +1590,7 @@ Teardown: the deploys left the apps live. End with the teardown rule at the top.
 2. Pick the open questions you will do, and say why each one matters.
 3. Answer the four interview questions from DESIGN section 13 in your own words.
 4. Write a short critique of each answer.
-5. Run the teardown rule: destroy the throwaway group and confirm the main group is gone. Then decide with the learner whether to delete the Entra identity (stage 5.3).
+5. Run the teardown rule: destroy the throwaway group and confirm the main group is gone. Then confirm the Entra app is gone (stage 5.3), or record that you ticked `keep_entra_app` to keep it for a later deploy.
 
 **Learner writes:** the retro notes.
 
@@ -1492,23 +1625,39 @@ Teardown: this stage ends the project. Confirm no billable resource is left, and
 
 **Done when:** the retro is written, the group is confirmed gone, and the learner has the Evidence Ledger.
 
-<details><summary>Phase 8 end: Evidence Ledger and interview questions (tutor only)</summary>
+**Phase 8 end (tutor):**
 
-Ask the learner to report: **Ran & Passed** (the three run links and durations, the `pytest` count), **Read statically** (the cost pages used), **Untested** (every open question not chosen, and the cost figures until checked on the day).
+- **Evidence Ledger prompt:** Ask the learner to report **Ran & Passed** (the three run links and durations, the `pytest` count), **Read statically** (the cost pages used), **Untested** (every open question not chosen, and the cost figures until checked on the day).
 
-Interview questions:
+**Interview questions** (the four questions are visible; the hints are collapsed):
+
 1. What is lead time, and how did you measure it?
+   <details><summary>Answer hint</summary>
+
+   Commit to live; from the run times.
+
+   </details>
+
 2. What is change failure rate?
+   <details><summary>Answer hint</summary>
+
+   Share of deploys that need a fix or rollback.
+
+   </details>
+
 3. Which open question would you take first?
+   <details><summary>Answer hint</summary>
+
+   Usually the identity split (DESIGN open question 1).
+
+   </details>
+
 4. What is the one thing the pipeline still misses?
+   <details><summary>Answer hint</summary>
 
-Answer hints:
-1. Commit to live; from the run times.
-2. Share of deploys that need a fix or rollback.
-3. Usually the identity split (DESIGN open question 1).
-4. Agent behaviour after the deploy (DESIGN section 13, question 4).
+   Agent behaviour after the deploy (DESIGN section 13, question 4).
 
-</details>
+   </details>
 
 Critique every answer bluntly after the learner gives it. Name what is missing and what would fail first in production.
 
@@ -1516,5 +1665,5 @@ Critique every answer bluntly after the learner gives it. Name what is missing a
 
 - Do not push app code to `main` until phase 2 is complete. A push without secrets fails at the pre-flight check.
 - Keep the destroy run for last, and run the right word only on a throwaway group.
-- Delete the Entra identity only after the last deploy (stage 5.3).
+- Destroy deletes the Entra identity unless `keep_entra_app` is ticked. Run it only after the last deploy (stage 5.3).
 - End every session with the teardown rule at the top.

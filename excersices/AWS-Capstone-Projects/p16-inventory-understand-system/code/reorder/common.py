@@ -3,7 +3,8 @@
 Rounding rule for every unit quantity: round UP to the next whole unit (ROUND_CEILING).
 Rounding down can leave the shelf empty before the next delivery. See docs/adr/ADR-001.
 
-Use Decimal, never float: Decimal(0.1) is not 0.1. Floats are refused with an error value.
+Use Decimal or int, never float or text: Decimal(0.1) is not 0.1, and "12" is refused (strict, decided 28 Nov).
+Floats, bools and strings are refused with an error value.
 Bad input returns Result(error=...) instead of raising, so an agent or a CSV row with a typo gets a value it can report.
 """
 
@@ -25,12 +26,18 @@ class Result:
 
 
 def _to_decimal(name: str, raw: Any) -> Decimal | str:
-    if isinstance(raw, (bool, float)):
-        return f"{name} must be a Decimal or int, not {type(raw).__name__}"
-    try:
+    """Strict input rule (decided 28 Nov): only a real int or Decimal is a number. Text is refused, even "12"."""
+    if isinstance(raw, bool):  # bool is a subclass of int, so check it first
+        return f"{name} must be a Decimal or int, not bool"
+    if isinstance(raw, float):
+        return f"{name} must be a Decimal or int, not float"
+    if isinstance(raw, str):
+        return f"{name} must be a number, not text: got {raw!r}. Pass the number itself, for example 12 and not '12'"
+    if isinstance(raw, Decimal):
+        return raw
+    if isinstance(raw, int):
         return Decimal(raw)
-    except (ArithmeticError, TypeError, ValueError):
-        return f"{name} must be a number, got {raw!r}"
+    return f"{name} must be a Decimal or int, not {type(raw).__name__}"
 
 
 def _prepare(

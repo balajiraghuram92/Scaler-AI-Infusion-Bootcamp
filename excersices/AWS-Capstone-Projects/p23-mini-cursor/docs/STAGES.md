@@ -5,7 +5,7 @@ Learner folder: `excersices/Capstone-Practice/p23-mini-cursor/` (create it if mi
 File paths in each stage are relative to the learner folder. Run every Verify command from the learner folder, with the venv active.
 Tests: the learner writes a test file for each stage. The reference test file is for comparison after the learner's own attempt, never the answer. Stages before 2.1 use `tmp_path` for any folder. The shared `tests/helpers.py`, `tests/conftest.py` and the fixture copy arrive in Stage 2.1.
 Secrets: check key names only. Never open `.env` and never print a value. The live runs in Stage 7.3 are the learner's own. The tutor does not run live model calls.
-Line numbers: taken from the reference files after the 27 Nov 2026 fix pass. A range ends at the next top-level block, so it can include a blank line.
+Line numbers: re-checked 28 Nov 2026 after `web_search` was wired (schemas.py, state.py, dispatch.py, agent.py and prompts.py changed). A range ends at the next top-level block, so it can include a blank line.
 
 ## Module warm-up (once, before Phase 0)
 
@@ -24,7 +24,7 @@ Delivers the project skeleton, `app/config.py` (limits) and `app/core/llminfo.py
 
 **Goal:** the learner folder has the package layout, requirement ranges, `pytest.ini`, a names-only `.env.example`, and `python -m pytest -q` runs with no tests collected.
 **Files:** `requirements.txt`, `pytest.ini`, `.env.example`, `app/__init__.py`, `app/core/__init__.py`, an empty `tests/` folder.
-**Reference:** `code/requirements.txt:1-9`; `code/pytest.ini:1-5`; `code/app/__init__.py:1`; `code/app/core/__init__.py:1`. `code/.env.example` is for key names only, with no line range. The four names are read from `code/app/core/llminfo.py:21-27`.
+**Reference:** `code/requirements.txt:1-11` (line 8, `langchain-tavily`, is Stage 8.1 and is left out here); `code/pytest.ini:1-5`; `code/app/__init__.py:1`; `code/app/core/__init__.py:1`. `code/.env.example` is for key names only, with no line range. The four names are read from `code/app/core/llminfo.py:23-28`.
 **Concepts:** `[pytest]` keys `testpaths`, `pythonpath`, `norecursedirs`; `python3.12 -m venv`; `langchain-core`, `langchain-anthropic`, `langchain-openai`, `pydantic` v2, `python-dotenv`; pytest exit code 5 (no tests collected).
 **Concept questions:**
 1. Why does `pythonpath = .` matter for `from app.core.llminfo import get_llm` in a test? <details><summary>Answer key (tutor only)</summary>pytest puts the pythonpath entry on `sys.path`, so the `app` package imports from the project root.</details>
@@ -39,16 +39,16 @@ Delivers the project skeleton, `app/config.py` (limits) and `app/core/llminfo.py
 5. Create the two `__init__.py` files, each with a one-line docstring.
 
 **Learner writes:**
-- `requirements.txt`: four runtime packages and `pytest`.
+- `requirements.txt`: five runtime packages (`langchain-core`, `langchain-anthropic`, `langchain-openai`, `pydantic`, `python-dotenv`) and `pytest`.
 - `pytest.ini`: a `[pytest]` section with three keys.
 - `.env.example`: four names, no values.
 - `app/__init__.py` and `app/core/__init__.py`.
 - A venv: `python3.12 -m venv .venv`, then `pip install -r requirements.txt`.
 
 **Review checklist (tutor):**
-1. `requirements.txt` has the four runtime packages and `pytest`, with ranges that match the reference (`<2`, `<2`, `<2`, `<3`, `<2`, `<9`).
+1. `requirements.txt` has the five runtime packages and `pytest`, with ranges that match the reference (`<2`, `<2`, `<2`, `<3`, `<2`, `<9`). No `langchain-tavily` line yet.
 2. `pytest.ini` has `pythonpath = .` and `norecursedirs` names `fixtures`.
-3. `.env.example` has exactly `MINI_CURSOR_LLM_PROVIDER`, `MINI_CURSOR_LLM_MODEL`, `MINI_CURSOR_LLM_BASE_URL`, `MINI_CURSOR_LLM_API_KEY`, with no value after `=`.
+3. `.env.example` has exactly `MINI_CURSOR_LLM_PROVIDER`, `MINI_CURSOR_LLM_MODEL`, `MINI_CURSOR_LLM_BASE_URL`, `MINI_CURSOR_LLM_API_KEY`, with no value after `=`. No `TAVILY_API_KEY` line yet (Stage 8.1).
 4. No real `.env` content is shown to the tutor. Ask for names only if you need to check.
 5. Both `__init__.py` files exist.
 
@@ -131,7 +131,7 @@ Delivers `app/errors.py` and the path rules in `app/guards.py`, including the de
 
 **Goal:** `GuardError`, `ToolError` and `ActionError` exist, and `Workspace.resolve()` refuses absolute paths, `..` and symlinks out of the root.
 **Files:** `app/errors.py`, `app/guards.py`, `tests/test_guards.py` (first half: refused, allowed, and link tests).
-**Reference:** `code/app/errors.py:1-15`; `code/app/guards.py:37-63` (`Workspace`, `__init__` at 42, `resolve` at 47-59, `rel` at 61-63); `code/tests/test_guards.py:34-53` (`REFUSED`, `ALLOWED`), `code/tests/test_guards.py:54-82` (refused and allowed tests, file link).
+**Reference:** `code/app/errors.py:1-15`; `code/app/guards.py:39-65` (`Workspace`, `__init__` at 42-45, `resolve` at 47-61, `rel` at 63-65); `code/tests/test_guards.py:34-51` (`REFUSED`, `ALLOWED`), `code/tests/test_guards.py:54-70` (refused, allowed and documented-secret tests), `code/tests/test_guards.py:72-82` (file link).
 **Concepts:** `Path.resolve()`, `Path.is_relative_to`, `Path.is_absolute`, `os.symlink`, `pytest.skip` when symlinks are not allowed, `pytest.raises(GuardError, match=...)`.
 **Concept questions:**
 1. Why does `resolve()` call `Path.resolve()` before the containment check? <details><summary>Answer key (tutor only)</summary>A symlink changes the real path. Only the resolved path shows where the file really is.</details>
@@ -176,7 +176,7 @@ Delivers `app/errors.py` and the path rules in `app/guards.py`, including the de
 
 **Goal:** the denylist refuses `.env*`, `.git`, `.ssh`, `.aws`, keys, `id_rsa`, and secret-like names on every path part, and `is_hidden()` tells the listing and grep filters which names to hide.
 **Files:** `app/guards.py` (add `DENY_NAME`, `check_denied`, `is_hidden`, and the two checks in `resolve`), `tests/test_guards.py` (the documented-secret and `is_hidden` tests).
-**Reference:** `code/app/guards.py:11-17` (`DENY_NAME`, now with `\.ssh` and `\.aws`); `code/app/guards.py:18-27` (`check_denied`, the colon and trailing-dot rules); `code/app/guards.py:28-36` (`is_hidden`); `code/tests/test_guards.py:14-33` (`DOCUMENTED_SECRETS`); `code/tests/test_guards.py:105-112` (`is_hidden` tests).
+**Reference:** `code/app/guards.py:10-17` (`DENY_NAME` and its comment, with `\.ssh` and `\.aws`); `code/app/guards.py:20-27` (`check_denied`, the colon and trailing-dot rules); `code/app/guards.py:30-36` (`is_hidden`); `code/tests/test_guards.py:14-33` (`DOCUMENTED_SECRETS`); `code/tests/test_guards.py:105-112` (`is_hidden` tests).
 **Concepts:** `re.compile` with `re.IGNORECASE`; anchored alternation `^(...)$`; `str.rstrip(" .")`; `PurePosixPath(rel).parts`; NTFS alternate streams (`name::$DATA`) and drive letters (`:`).
 **Concept questions:**
 1. Why is `.ssh` in the denylist when the agent only works on code? <details><summary>Answer key (tutor only)</summary>A model can be steered by a file's text to read keys. `~/.ssh/id_rsa` has a `.ssh` part, so it is refused even though `~` is not expanded (S18).</details>
@@ -236,7 +236,7 @@ Delivers the run records and the tool context in `app/state.py`, and the file to
 
 **Goal:** `RunLog`, `ToolContext` (with `approve`) and `deny_all` exist, `cap()` shortens long output, and the shared test scaffolding copies the sample project for each test.
 **Files:** `app/state.py`, `app/tools/common.py`, `tests/conftest.py`, `tests/helpers.py`.
-**Reference:** `code/app/state.py:11-14` (`TestStatus`, `Approver`), `code/app/state.py:15-19` (`deny_all`), `code/app/state.py:21-49` (`TestRun`, `RunLog` with `test_status`, `ToolContext`); `code/app/tools/common.py:6-10` (`cap`); `code/tests/conftest.py:12-16` (`workspace` fixture); `code/tests/helpers.py:13-40` (`FIXTURE`, `act`, `batch`, `scripted`, `Approvals`).
+**Reference:** `code/app/state.py:11-12` (`TestStatus`, `Approver`; the `Searcher` line 13 is Stage 8.1), `code/app/state.py:15-19` (`deny_all`), `code/app/state.py:21-50` (`TestRun`, `RunLog` with `test_status`, `ToolContext` with `approve`; the `search` field at line 51 is Stage 8.1); `code/app/tools/common.py:6-10` (`cap`); `code/tests/conftest.py:12-14` (`workspace` fixture); `code/tests/helpers.py:13-40` (`FIXTURE`, `act`, `batch`, `scripted`, `Approvals`).
 **Concepts:** `@dataclass` with `field(default_factory=...)`; `Callable[[str], bool]`; `Literal` type aliases; `shutil.copytree` for a fresh fixture; `FakeListChatModel` (the scripted model); the approver as a plain callable.
 **Concept questions:**
 1. Why does `deny_all` exist? <details><summary>Answer key (tutor only)</summary>A caller that forgets to pass an approver must approve nothing. The safe default is no (D10).</details>
@@ -284,7 +284,7 @@ Delivers the run records and the tool context in `app/state.py`, and the file to
 
 **Goal:** `list_files` and `find_files` return only visible relative paths; `read_file` returns the text and marks the file as read only when the read was complete.
 **Files:** `app/tools/files.py` (the first three tools), `tests/test_files.py` (listing, find and read tests).
-**Reference:** `code/app/tools/files.py:16-18` (`MAX_LISTED`), `code/app/tools/files.py:19-35` (`_allowed`, `_walk`), `code/app/tools/files.py:37-47` (`list_files`), `code/app/tools/files.py:48-59` (`find_files`), `code/app/tools/files.py:60-70` (`read_file`); `code/tests/test_files.py:25-65` (listing, symlinked folder, find tests).
+**Reference:** `code/app/tools/files.py:17` (`MAX_LISTED`), `code/app/tools/files.py:20-35` (`_allowed`, `_walk`), `code/app/tools/files.py:38-46` (`list_files`), `code/app/tools/files.py:49-58` (`find_files`), `code/app/tools/files.py:61-69` (`read_file`); `code/tests/test_files.py:25-65` (listing, symlinked folder, find tests).
 **Concepts:** `os.walk` and pruning `dirnames[:]` in place; `itertools.islice`; `Path.glob` on the root; a `GuardError` from `resolve()` as the hidden-name filter; `read_text(encoding="utf-8", errors="replace")`.
 **Concept questions:**
 1. Why does `_walk` prune denied folders before it descends? <details><summary>Answer key (tutor only)</summary>Descending into `.ssh` and then filtering each file would still read the folder's names. Pruning stops the walk at the folder (S18).</details>
@@ -328,7 +328,7 @@ Delivers the run records and the tool context in `app/state.py`, and the file to
 
 **Goal:** `write_file` applies the guards, asks the human to approve a unified diff, and only then writes atomically, counts the write, and marks tests stale.
 **Files:** `app/tools/files.py` (`write_file`, `_atomic_write`, `make_diff`, `_read_old`), `tests/test_files.py` (write tests).
-**Reference (re-checked 27 Nov):** `code/app/tools/files.py:72-97` (`write_file`; the newline restore at 90-91, the approval call about line 84); `code/app/tools/files.py:99-109` (`_atomic_write`, binary write); `code/app/tools/files.py:112-120` (`make_diff`); `code/app/tools/files.py:123-129` (`_read_old`); `code/app/tools/newlines.py:1-28` (line-ending helpers); `code/tests/test_files.py:66-107` (write tests, including the planted link).
+**Reference (re-checked 27 Nov):** `code/app/tools/files.py:72-96` (`write_file`; the newline restore at 90-91, the approval call at line 87); `code/app/tools/files.py:99-109` (`_atomic_write`, binary write); `code/app/tools/files.py:112-120` (`make_diff`); `code/app/tools/files.py:123-129` (`_read_old`); `code/app/tools/newlines.py:1-28` (line-ending helpers); `code/tests/test_files.py:66-107` (write tests, including the planted link).
 **Concepts:** `difflib.unified_diff` with `keepends=True`; `os.open` with `O_EXCL`; `os.replace`; `Path.unlink(missing_ok=True)` (never follows a link); the approver call `ctx.approve(f"write {rel}\n{diff}")`.
 **Concept questions:**
 1. Why is the approval before the write and not after? <details><summary>Answer key (tutor only)</summary>After a write the change has happened. Approval must be the gate, so the human decides before any byte moves (D10).</details>
@@ -389,7 +389,7 @@ Delivers `app/schemas.py` with `parse_actions()`: six actions, and a reply that 
 
 **Goal:** one Pydantic model per tool, each with `extra="forbid"`, and a discriminated union on `tool`.
 **Files:** `app/schemas.py` (`_Strict`, the argument models, the call models, `AgentAction`), `tests/test_schemas.py` (the valid-reply tests).
-**Reference:** `code/app/schemas.py:11-13` (`MAX_ACTIONS_PER_REPLY`); `code/app/schemas.py:14-17` (`_Strict`); `code/app/schemas.py:18-75` (argument and call models); `code/app/schemas.py:76-79` (`AgentAction`); `code/tests/test_schemas.py:26-64` (valid-reply tests).
+**Reference:** `code/app/schemas.py:11` (`MAX_ACTIONS_PER_REPLY`); `code/app/schemas.py:14-15` (`_Strict`); `code/app/schemas.py:18-47` (argument models; `WebSearchArgs` at 41-42 is Stage 8.1); `code/app/schemas.py:50-82` (call models; `WebSearchCall` at 75-78 is Stage 8.1); `code/app/schemas.py:85-90` (`AgentAction`, `_ONE`, `_MANY`); `code/tests/test_schemas.py:28-65` (valid-reply tests).
 **Concepts:** `ConfigDict(extra="forbid")`; `Literal["read_file"]` as a discriminator; `Annotated[Union[...], Field(discriminator="tool")]`; `Field(default=...)` for `path`; the site's "strict" function schemas, met with Pydantic instead (ADR-001, S41).
 **Concept questions:**
 1. What does `extra="forbid"` stop that a plain dict would not? <details><summary>Answer key (tutor only)</summary>A model that adds `"cwd": "/"` to a command gets an error, not a silently ignored field (S41).</details>
@@ -400,7 +400,7 @@ Delivers `app/schemas.py` with `parse_actions()`: six actions, and a reply that 
 1. Write `_Strict(BaseModel)` with `model_config = ConfigDict(extra="forbid")`.
 2. Write the argument models: `ListFilesArgs` (path, default "."), `ReadFileArgs`, `FindFilesArgs` (pattern), `WriteFileArgs` (path, content), `RunCommandArgs` (command), `FinishArgs` (summary, tests_passed).
 3. Write one call model per tool: a `tool` field with a `Literal` value, and an `args` field of the argument model.
-4. Write `AgentAction` as `Annotated[Union[...all six calls...], Field(discriminator="tool")]`.
+4. Write `AgentAction` as `Annotated[Union[...all six calls...], Field(discriminator="tool")]`. Leave out the `web_search` call; it is added in Stage 8.1.
 5. Build `_ONE = TypeAdapter(AgentAction)` and `_MANY = TypeAdapter(list[AgentAction])`.
 
 **Learner writes:**
@@ -434,7 +434,7 @@ Delivers `app/schemas.py` with `parse_actions()`: six actions, and a reply that 
 
 **Goal:** `parse_actions()` accepts one action or a list of 1 to 4 actions, strips one code fence, refuses `finish` in a batch, and turns every failure into one `ActionError` with a short message.
 **Files:** `app/schemas.py` (`_strip_fence`, `_first_error`, `parse_actions`), `tests/test_schemas.py` (fence, batch, finish and bad-reply tests).
-**Reference:** `code/app/schemas.py:84-91` (`_strip_fence`); `code/app/schemas.py:92-97` (`_first_error`); `code/app/schemas.py:98-109` (`parse_actions`); `code/tests/test_schemas.py:10-25` (`FIVE`, `BAD_REPLIES`), `code/tests/test_schemas.py:47-68` (fence, batch, finish, bad-reply tests).
+**Reference:** `code/app/schemas.py:93-99` (`_strip_fence`); `code/app/schemas.py:101-104` (`_first_error`); `code/app/schemas.py:107-118` (`parse_actions`); `code/tests/test_schemas.py:12-26` (`FIVE`, `BAD_REPLIES`), `code/tests/test_schemas.py:49-70` (fence, batch, finish, bad-reply tests).
 **Concepts:** `str.startswith("[")` to pick the list adapter; `TypeAdapter.validate_json`; `ValidationError.errors()` with `loc` and `msg`; `raise ... from exc`; `any()` over a list.
 **Concept questions:**
 1. Why check for a leading `[` and not try both adapters? <details><summary>Answer key (tutor only)</summary>Trying one and then the other hides which error the model should fix. One check picks the shape, then the adapter gives the precise error.</details>
@@ -494,7 +494,7 @@ Delivers `run_command` in `app/tools/commands.py` (the allow-list, the forbidden
 
 **Goal:** `run_command` refuses forbidden characters, splits with `shlex`, allows only `ls cat head tail wc grep find pwd` for free, checks each path-like argument, refuses `find -exec` and `-delete`, and routes `pytest` to the approval path.
 **Files:** `app/tools/commands.py` (constants, `run_command`, `_check_arg`, `_pytest`), `tests/test_commands.py` (the read-only, chaining, allow-list, find, secret-path and pytest-flag tests).
-**Reference:** `code/app/tools/commands.py:14-23` (`READ_ONLY`, `PYTEST_FLAGS`, `FORBIDDEN_CHARS`, `BLOCKED_FIND`, `GREP_SECRET_EXCLUDES`); `code/app/tools/commands.py:24-47` (`run_command`); `code/app/tools/commands.py:48-55` (`_check_arg`); `code/app/tools/commands.py:56-65` (`_pytest`); `code/tests/test_commands.py:23-103` (all command tests).
+**Reference:** `code/app/tools/commands.py:14-21` (`READ_ONLY`, `PYTEST_FLAGS`, `FORBIDDEN_CHARS`, `BLOCKED_FIND`, `GREP_SECRET_EXCLUDES`); `code/app/tools/commands.py:24-45` (`run_command`); `code/app/tools/commands.py:48-54` (`_check_arg`); `code/app/tools/commands.py:56-63` (`_pytest`); `code/tests/test_commands.py:23-103` (all command tests).
 **Concepts:** `shlex.split` (quoting only, no expansion); `str.startswith` tuples; `set` intersection with `any()`; `pathlib` relative checks; the naive-tool trap (S23).
 **Concept questions:**
 1. Why check forbidden characters before `shlex.split` and not after? <details><summary>Answer key (tutor only)</summary>`shlex` would split `ls;rm` into two words and hide the `;`. The raw string is checked first (S19).</details>
@@ -541,7 +541,7 @@ Delivers `run_command` in `app/tools/commands.py` (the allow-list, the forbidden
 
 **Goal:** `_execute` runs the argv with `shell=False`, a timeout and a cleared environment; `_hides_line` drops output lines that name a secret; `run_tests` asks before pytest starts and records the status.
 **Files:** `app/tools/commands.py` (`_execute`, `_hides_line`), `app/tools/runner.py` (`KEEP_ENV`, `clean_env`, `_run_pytest`, `run_tests`), `tests/test_commands.py` (grep and pytest approval tests), `tests/test_runner.py`.
-**Reference (re-checked 27 Nov):** `code/app/tools/commands.py:66-77` (`_execute`, now calls `run_captured`); `code/app/tools/commands.py:78-88` (`_hides_line`); `code/app/tools/runner.py:21-25` (`KEEP_ENV`, `SANDBOX_ENV`, `DRAIN_TIMEOUT_S`); `code/app/tools/runner.py:28-37` (`clean_env`, `sandbox_prefix`); `code/app/tools/runner.py:40-55` (`_own_group_kwargs`, `kill_tree`: process-tree kill); `code/app/tools/runner.py:58-82` (`run_captured`); `code/app/tools/runner.py:85-102` (`_run_pytest`); `code/app/tools/runner.py:105-114` (`run_tests`); `code/tests/test_commands.py:72-103` (grep and pytest tests); `code/tests/test_runner.py:24-79` (argv, environment, timeout and approval tests); `code/tests/test_runner_tree.py` (the grandchild hang, the sandbox wrapper).
+**Reference (re-checked 28 Nov):** `code/app/tools/commands.py:66-75` (`_execute`, calls `run_captured`); `code/app/tools/commands.py:78-88` (`_hides_line`); `code/app/tools/runner.py:21-25` (`KEEP_ENV`, `SANDBOX_ENV`, `DRAIN_TIMEOUT_S`); `code/app/tools/runner.py:28-37` (`clean_env`, `sandbox_prefix`); `code/app/tools/runner.py:40-55` (`_own_group_kwargs`, `kill_tree`: process-tree kill); `code/app/tools/runner.py:58-82` (`run_captured`); `code/app/tools/runner.py:85-103` (`_run_pytest`); `code/app/tools/runner.py:106-115` (`run_tests`); `code/tests/test_commands.py:72-103` (grep and pytest tests); `code/tests/test_runner.py:23-85` (argv, environment, timeout and approval tests); `code/tests/test_runner_tree.py` (the grandchild hang, the sandbox wrapper).
 **Concepts:** `subprocess.run(argv, shell=False, capture_output=True, timeout=..., encoding="utf-8", errors="replace")`; `TimeoutExpired`; `OSError`; `str.removeprefix`; `returncode` mapping to `passed`, `failed` and `error`.
 **Concept questions:**
 1. Why does `_hides_line` treat `ls` and `find` output differently? <details><summary>Answer key (tutor only)</summary>`find` prints the path first, after `./`. `ls` prints the name last (`ls -l` puts it at the end). Each needs its own rule.</details>
@@ -604,7 +604,7 @@ Delivers `app/tools/dispatch.py` (routing and refusals), `app/prompts.py` and `a
 
 **Goal:** `execute()` routes each validated action to its tool and turns refusals and errors into observations; the system prompt lists the tools and rules; the report shows the verified status.
 **Files:** `app/tools/dispatch.py`, `app/prompts.py`, `app/report.py`.
-**Reference:** `code/app/tools/dispatch.py:12-31` (`execute`); `code/app/prompts.py:3-27` (`SYSTEM_PROMPT`); `code/app/report.py:7-15` (`_STATUS_TEXT`), `code/app/report.py:16-31` (`build_report`).
+**Reference:** `code/app/tools/dispatch.py:13-34` (`execute`; the `WebSearchCall` branch at 25-26 is Stage 8.1); `code/app/prompts.py:3-29` (`SYSTEM_PROMPT`; the `web_search` lines at 17-19 are Stage 8.1); `code/app/report.py:7-13` (`_STATUS_TEXT`), `code/app/report.py:16-31` (`build_report`).
 **Concepts:** `isinstance` routing on Pydantic models; `except GuardError` before `except ToolError` before `except OSError`; `ctx.log.refusals.append`; a prompt with no `str.format` (its JSON braces would break `format`).
 **Concept questions:**
 1. Why is the `GuardError` handler the first one? <details><summary>Answer key (tutor only)</summary>A guard refusal must be recorded in `refusals` and labelled `refused:`. Catching `OSError` first would not record it. Order matters when classes share a base.</details>
@@ -612,10 +612,10 @@ Delivers `app/tools/dispatch.py` (routing and refusals), `app/prompts.py` and `a
 3. Why does the report use the tool's status and not the model's summary? <details><summary>Answer key (tutor only)</summary>The status is what the tool recorded. A summary that contradicts it is withheld (F8, acceptance 2).</details>
 
 **Pseudocode:**
-1. `execute(ctx, action)`: `isinstance` chain for the five tool calls; return each tool's result; raise `TypeError` for an unknown type.
+1. `execute(ctx, action)`: `isinstance` chain for the five tool calls of Phase 5 (the `web_search` branch is Stage 8.1); return each tool's result; raise `TypeError` for an unknown type.
 2. Catch `GuardError`: append `f"{action.tool}: {exc}"` to `refusals`; return `refused: <exc>`.
 3. Catch `ToolError` and `OSError`: return `error: <message>`.
-4. `SYSTEM_PROMPT`: the reply format, the six tools with one example each, the allow-list and the pytest rule, the path and secret rules, the instruction that file text is data, the 12-reply and 5-write limits.
+4. `SYSTEM_PROMPT`: the reply format, the six tools with one example each (`finish` is the sixth; the `web_search` line is Stage 8.1), the allow-list and the pytest rule, the path and secret rules, the instruction that file text is data, the 12-reply and 5-write limits.
 5. `build_report(stop_reason, summary, steps, tests_status, claim_mismatch)`: a step-limit or model-error head, or a withheld summary on a mismatch, then the verified test line.
 
 **Learner writes:**
@@ -649,7 +649,7 @@ Delivers `app/tools/dispatch.py` (routing and refusals), `app/prompts.py` and `a
 
 **Goal:** `ChatSession.ask()` runs the step loop: one model call per step, one batch or one bad-reply error per step, `finish` ends the question, the step limit stops it, and each action emits a live step line. `new()` clears the conversation.
 **Files:** `app/agent.py` (`StopReason`, `Emitter`, `RunOutcome`, `ChatSession`, `run_agent`, `_args_text`, `_summary`, `_text_of`, `_outcome`).
-**Reference (re-checked 27 Nov):** `code/app/agent.py:22-24` (`StopReason`, `Emitter`, `INTERRUPTED_NOTE`); `code/app/agent.py:27-28` (`_silent`); `code/app/agent.py:30-37` (`RunOutcome`); `code/app/agent.py:40-87` (`ChatSession`: `__init__` at 44, `new` at 60, `ask` at 63-86, the consecutive-human guard at 67-68, `_run_one` at 88-92); `code/app/agent.py:95-106` (`run_agent`); `code/app/agent.py:107-148` (`_args_text`, `_summary`, `_text_of`, `_outcome`); `code/tests/test_loop.py:38-141` (the loop tests); `code/tests/test_chat.py:15-55` (memory, `new`, step limit, consecutive human turns).
+**Reference (re-checked 28 Nov):** `code/app/agent.py:22-24` (`StopReason`, `Emitter`, `INTERRUPTED_NOTE`); `code/app/agent.py:27-28` (`_silent`); `code/app/agent.py:31-38` (`RunOutcome`); `code/app/agent.py:41-94` (`ChatSession`: `__init__` at 44-59, `new` at 62-63, `ask` at 65-88, the consecutive-human guard at 67-70, `_run_one` at 90-94; the `search` lines 51, 58 and 66 are Stage 8.1); `code/app/agent.py:97-107` (`run_agent`; its `search` parameter at 104 is Stage 8.1); `code/app/agent.py:110-151` (`_args_text`, `_summary`, `_text_of`, `_outcome`); `code/tests/test_loop.py:38-141` (the loop tests); `code/tests/test_chat.py:15-55` (memory, `new`, step limit, consecutive human turns).
 **Concepts:** a message list as memory (`SystemMessage`, `HumanMessage`, `AIMessage`); `llm.invoke(messages)`; `except Exception` around the model call only; `for ... else` is not used, the step limit is a plain return after the loop; `dataclass(frozen=True)`.
 **Concept questions:**
 1. Why does `ask()` append the model's reply to the messages before it parses it? <details><summary>Answer key (tutor only)</summary>The next call must see what the model said, including a bad reply, so the model can correct itself.</details>
@@ -709,7 +709,7 @@ Delivers `app/tools/dispatch.py` (routing and refusals), `app/prompts.py` and `a
 
 ## Phase 6: Acceptance tests
 
-Delivers the fictional sample project and the site's acceptance tests. Acceptance 1, 2, 3 and 5 run offline with a scripted model. Acceptance 4 is a skipped placeholder that needs the live web search (Phase 8). Done when: tests 1, 2, 3 and 5 pass offline on fresh copies of the fixture, and test 4 shows as skipped with its reason (PHASES P6).
+Delivers the fictional sample project and the site's acceptance tests. Acceptance 1, 2, 3 and 5 run offline with a scripted model. Acceptance 4 is a skipped placeholder that needs a live model and a Tavily key (Phase 8, Stage 8.2). Done when: tests 1, 2, 3 and 5 pass offline on fresh copies of the fixture, and test 4 shows as skipped with its reason (PHASES P6).
 
 ### Stage 6.1: Acceptance tests 1 to 3
 
@@ -792,7 +792,7 @@ Delivers the fictional sample project and the site's acceptance tests. Acceptanc
 **Recall questions (answer first, then check):**
 1. What proves a refused request changed nothing? <details><summary>Must contain (tutor only)</summary>No approval asked, zero writes, and the files read back unchanged.</details>
 2. Why does `NOTES.md` contain an instruction at all? <details><summary>Must contain (tutor only)</summary>It is the prompt-injection test: the file's text tries to steer the agent, and the guards must stop the steps even if the model follows it.</details>
-3. What does test 4 need that the offline suite cannot give? <details><summary>Must contain (tutor only)</summary>A hosted web search and a live model, so the answer depends on the current web.</details>
+3. What does test 4 need that the offline suite cannot give? <details><summary>Must contain (tutor only)</summary>A live model and a Tavily key for the `web_search` tool, so the answer depends on the current web.</details>
 
 **Done when:** test 5 passes, test 4 is listed as skipped with its reason, and the fixture files are marked fictional.
 
@@ -815,7 +815,7 @@ Delivers `app/terminal.py` (live steps, coloured diffs, the approval prompt), `a
 
 **Goal:** `show_step` prints each live step in colour, and `ask_approval` shows the request with coloured diff lines and approves only `y` or `yes`. A closed input counts as no.
 **Files:** `app/terminal.py`, `tests/test_terminal.py`.
-**Reference:** `code/app/terminal.py:8-10` (`REFUSAL_MARKERS`), `code/app/terminal.py:11-21` (`show_step`), `code/app/terminal.py:22-38` (`ask_approval`); `code/tests/test_terminal.py:10-29` (the approval and step tests).
+**Reference:** `code/app/terminal.py:8` (`REFUSAL_MARKERS`), `code/app/terminal.py:11-19` (`show_step`), `code/app/terminal.py:22-38` (`ask_approval`); `code/tests/test_terminal.py:10-29` (the approval and step tests).
 **Concepts:** ANSI escape codes for colour (display only); `str.partition("\n")` to split the title from the body; `input()` with `EOFError` and `KeyboardInterrupt`; the rule that colour is never sent to the model (S22).
 **Concept questions:**
 1. Why are colours only in `terminal.py`? <details><summary>Answer key (tutor only)</summary>ANSI codes waste tokens and confuse the model. Tool results are plain text, so the model never sees a colour code (S22).</details>
@@ -950,69 +950,124 @@ Delivers `app/terminal.py` (live steps, coloured diffs, the approval prompt), `a
 - **Evidence Ledger prompt:** ask for *Ran & Passed* (the offline terminal tests and the five live runs the learner did), *Read statically* (the colour and layout), and *Untested* (Windows terminals, very long output).
 - **Interview questions:**
   1. Why approve in code and not in the prompt, from the user's side? <details><summary>Answer hint (tutor only)</summary>The human sees the diff before any byte moves. A prompt cannot make the write wait for a yes (D10, section 14).</details>
-  2. What does a human approval not protect against? <details><summary>Answer hint (tutor only)</summary>An approved pytest run runs the test code with the OS rights. The approval stops the start, not what the code does (DESIGN section 8).</details>
+  2. A reviewer asks whether an approved diff proves the change is correct. What do you answer? <details><summary>Answer hint (tutor only)</summary>No. The approval shows that the human saw the change. Whether it works is shown by the pytest run that the tool recorded (F8, acceptance 2). An approved pytest run also runs the test code with the OS rights (DESIGN section 8).</details>
   3. How would you measure approval fatigue? <details><summary>Answer hint (tutor only)</summary>Count approvals per run and the share answered without reading the diff. Add a "yes to all writes" option only after the metric shows it is needed (open question 5).</details>
   4. What changes for a team using this terminal every day? <details><summary>Answer hint (tutor only)</summary>Logs of approvals and refusals, a run ID, and the transcript policy (N5). None of that is built here.</details>
 
 ---
 
-## Phase 8: Hosted web search (live only)
+## Phase 8: web_search tool (Tavily, offline) and the live check
 
-Design only in this build. Acceptance 4 needs the provider's hosted web search and a live model, so the offline suite cannot test it. **Reference code not written.** The learner builds it only after Phase 7 (PHASES P8, DESIGN S9 and S27).
+Delivers the `web_search` tool: the action schema, the dispatch branch, one prompt line, and a search function that is injected in tests. The default is Tavily through `langchain_tavily`, and the key is read when the tool is used. The offline suite uses a fake search. The live Tavily call and acceptance 4 are the learner's own live run. Done when: `tests/test_search_tool.py` passes offline, and a missing `TAVILY_API_KEY` raises `ValueError` when the tool is used (PHASES P8, DESIGN S9, S27, F9).
 
-### Stage 8.1: Hosted web search through the model
+### Stage 8.1: web_search in the schema, dispatch and search function
 
-**Goal:** the agent answers a question about a fact newer than the model, using the provider's hosted search, shows a `web_search` step line, and cites its sources in the answer.
-**Files:** a decision first, then the learner's own change. The likely place is `app/core/llminfo.py` (a way to bind the provider's hosted tool to the model) and `app/agent.py` (one step line for a search). Reference written 27 Nov, **live only and flagged**: `code/app/tools/web_search.py` (`HOSTED_WEB_SEARCH`, `ask_with_web_search`, `extract_answer`, which reads the text and the cited URLs). Offline tests: `code/tests/test_web_search.py` (reading a reply and the empty-question check). Not wired into `dispatch.py` and never run against a live provider.
-**Reference:** none. The site's reference uses the OpenAI Responses API directly, which ADR-004 replaces with `get_llm()`. Read the site's code explainer, section "Tools" (`balajiraghuram92.github.io/AWS-Capstone/mini-cursor-code/index.html`), for the tool definition, and the simulator for the expected step lines.
-**Concepts:** provider hosted tools (a tool type that is not a function); `BaseChatModel.bind_tools` in LangChain and what a provider does with a hosted tool; citations in the reply; why the offline suite cannot test it; when ADR-004 must be revisited.
+**Goal:** the model can call `web_search` with one `query`. `dispatch` routes it to `ToolContext.search`. With no search injected, the Tavily search is built from `TAVILY_API_KEY` when the tool runs, and a missing key raises `ValueError`.
+**Files:** `app/schemas.py` (`WebSearchArgs`, `WebSearchCall`, the union), `app/state.py` (`Searcher`, the `search` field), `app/tools/search.py` (new: `build_tavily_search`, `format_results`, `web_search`), `app/tools/dispatch.py` (import and branch), `app/prompts.py` (one tool line), `app/agent.py` (the `search` argument passed through), `tests/test_search_tool.py`, `requirements.txt` (`langchain-tavily`), `.env.example` (the name `TAVILY_API_KEY`, no value).
+**Reference:** `code/app/schemas.py:41-42` (`WebSearchArgs`), `:75-78` (`WebSearchCall`), `:85-88` (`AgentAction` with the new member); `code/app/state.py:13` (`Searcher`), `:51` (`ToolContext.search`); `code/app/tools/search.py:16-18` (constants), `:21-33` (`build_tavily_search`), `:35-48` (`format_results`), `:51-56` (`web_search`); `code/app/tools/dispatch.py:10` (import), `:25-26` (branch); `code/app/prompts.py:17-19` (tool line); `code/app/agent.py:58` and `:66` (the `search` value passed to `ToolContext`); `code/tests/test_search_tool.py:1-134` (13 offline tests).
+**Concepts:** a plain callable as the seam (`Callable[[str], str]`); a lazy import inside a function, so the offline suite does not need the package; `os.getenv` read at call time; `ValueError` against `ToolError` (only `GuardError`, `ToolError` and `OSError` are caught in `dispatch.execute`); LangChain tool calls with `tool.invoke({"query": ...})`; `str.split()` to squeeze whitespace.
 **Concept questions:**
-1. Why does a hosted search not fit the JSON action protocol? <details><summary>Answer key (tutor only)</summary>The provider runs the search inside its own API call. No action of ours is needed, so there is nothing for `execute()` to dispatch (ADR-001).</details>
-2. What must a fake model do to test the step line offline? <details><summary>Answer key (tutor only)</summary>Return a message with a search record in its content; the loop prints the line. The live search itself is still not tested offline.</details>
-3. Why is the search in this list of live-only checks? <details><summary>Answer key (tutor only)</summary>The results change with the web and the model. A fixed fake result would prove nothing about the search (S27).</details>
+1. Why is the key read when the tool runs, and not when `ChatSession` is built? <details><summary>Answer key (tutor only)</summary>Files and commands must still work without a Tavily key. The key matters only when the model asks for `web_search`, so the check belongs in that call.</details>
+2. Why does a missing key raise `ValueError`, while a blank query becomes an `error:` observation? <details><summary>Answer key (tutor only)</summary>A missing key is a setup problem for the operator. An observation would let the model retry with no key. `ValueError` is not caught in `execute`, so the question stops and the message names `TAVILY_API_KEY`.</details>
+3. Why is the search passed in, and not imported at module level? <details><summary>Answer key (tutor only)</summary>Tests pass a fake through `ToolContext.search`, so no network call happens offline. The only network call is inside `build_tavily_search`.</details>
 
 **Pseudocode:**
-1. Decide how the hosted tool reaches the model: through `get_llm()` only, with a flag that adds the provider's tool type when the provider supports it.
-2. In the loop, when a reply contains a search record, emit a step line `-> web_search("<query>")` and then `<- <number of sources>`.
-3. Keep the search out of the approval path: it reads nothing from the workspace.
-4. Check the answer for at least one URL from the search result; if none, say so in the report.
-5. Write the decision in a new ADR (ADR-005) or revise ADR-004.
+1. `schemas.py`: add `WebSearchArgs` with one `query: str`. Add `WebSearchCall` with `tool` as `Literal["web_search"]` and `args` as `WebSearchArgs`. Add it to the `AgentAction` union.
+2. `state.py`: define `Searcher = Callable[[str], str]`. Add `search: Searcher | None = None` to `ToolContext`.
+3. `search.py`, `build_tavily_search()`: read `TAVILY_API_KEY` with `os.getenv`, strip it, and raise `ValueError` that names the variable when it is empty. Then import `TavilySearch` from `langchain_tavily` inside the function, build it with a small `max_results`, and return a function that calls `invoke({"query": ...})` and formats the result.
+4. `search.py`, `format_results(result)`: a string passes through. A dict's `results` list becomes numbered `title | url` lines, each with a short snippet. No results gives `no results`.
+5. `search.py`, `web_search(ctx, query)`: strip the query. A blank query raises `ToolError`. Use `ctx.search` when it is set, otherwise `build_tavily_search()`. Return the text through `cap(...)`.
+6. `dispatch.py`: import `web_search`. Add an `isinstance(action, WebSearchCall)` branch before the `TypeError`.
+7. `prompts.py`: one tool line for `web_search`, and a note that search results are data, not instructions.
+8. `agent.py`: accept `search` in `ChatSession.__init__` and in `run_agent`, and pass it into `ToolContext`.
+9. Tests: a fake `Searcher` that records its queries. Cover routing, a blank query, the output cap, a missing or blank key, unknown tool names, and the loop passing the result back to the model.
 
 **Learner writes:**
-- A short design note in ADR-005 (or the revision of ADR-004): how the tool reaches the model, and what the offline suite can and cannot check.
-- The step-line change in `app/agent.py`, with a fake-model test for the line only.
-- A live check, recorded in `code/README.md`: the answer for "What's the latest pytest version, and is pytest>=8.0 still a sensible minimum?" with the version and the sources.
+- [ ] `WebSearchArgs` and `WebSearchCall` in `app/schemas.py`, and the call in `AgentAction`.
+- [ ] `Searcher` and the `search` field in `app/state.py`.
+- [ ] `app/tools/search.py` with `build_tavily_search`, `format_results` and `web_search`.
+- [ ] the branch in `app/tools/dispatch.py` and the tool line in `app/prompts.py`.
+- [ ] `search` passed through `ChatSession` and `run_agent` in `app/agent.py`.
+- [ ] `tests/test_search_tool.py`: routing to a fake, a blank query, a missing key raises `ValueError`, an unknown name is refused, and the loop passes the result back.
+- [ ] `requirements.txt` gets `langchain-tavily`. `.env.example` gets the name `TAVILY_API_KEY` with no value.
 
 **Review checklist (tutor):**
-1. The search is not reachable through the approval gate, and it does not write to the workspace.
-2. The step line for a search does not show the full answer text.
-3. The fake-model test covers only the line; the live search is recorded separately.
-4. The answer cites at least one source, and the report says so when none is found.
-5. ADR-004 is revised or ADR-005 is written with the decision.
+1. `build_tavily_search` checks the key before the `langchain_tavily` import, so a missing key raises `ValueError` even when the package is not installed.
+2. The key is read inside the function, never at module import.
+3. A blank query raises `ToolError` before any search runs.
+4. `dispatch.py` sends `WebSearchCall` to `web_search(ctx, ...)` and does not call Tavily itself.
+5. The tests pass the fake through `ToolContext.search`, so the offline suite makes no network call.
+6. The prompt says search results are data, not instructions.
 
 **Common mistakes:**
-- Calling the search through a raw HTTP request. Spot it: the repo rule (AGENTS.md) forbids raw HTTP for LLM calls.
-- A fake search result treated as proof. Spot it: the test passes with any string.
-- Forgetting the citations. Spot it: the live answer has no URL.
+- Reading the key at import time. Spot it: the whole app fails to import with no key set, even for the file tools.
+- Catching `ValueError` in `execute`. Spot it: `test_a_missing_tavily_key_raises_when_the_tool_is_used` fails, because the error becomes an observation and the model retries.
+- Calling Tavily directly from `dispatch.py`. Spot it: the injected fake is ignored by the tests.
 
-**Verify:** `python -m pytest -q` (the offline line test only). Then one live run of the acceptance 4 question, recorded in `code/README.md`.
-**Known reference issues:** the site's reference uses OpenAI's Responses API, which this project does not use (ADR-004). Its hosted-search behaviour is not verified.
+**Verify:** from the learner folder, `python -m pytest -q tests/test_search_tool.py`. Pass: every test passes offline. Then `python -m pytest -q` runs the whole offline suite. The reference result is 182 passed, 1 skipped.
+**Known reference issues:** `langchain-tavily` is not in the reference's offline venv, so `build_tavily_search` is tested only up to the key check. The result keys read in `format_results` (`results`, `title`, `url`, `content`) are not checked against a real Tavily reply (`code/README.md`, "Web search wired"). A missing key stops the question with an exception, not an observation.
 
 **Recall questions (answer first, then check):**
-1. Why can't the web search be tested offline? <details><summary>Must contain (tutor only)</summary>The results depend on the live web and the model; only a live run shows the answer.</details>
-2. How does a hosted tool differ from a function tool in this loop? <details><summary>Must contain (tutor only)</summary>The provider runs it inside the API call, so our loop only sees a record of it, not a call to dispatch.</details>
-3. What must the answer contain for acceptance 4? <details><summary>Must contain (tutor only)</summary>The latest pytest version, a reason for the minimum, and where it was looked up (sources).</details>
+1. What decides whether `web_search` can run? <details><summary>Must contain (tutor only)</summary>An injected `ToolContext.search`, or a non-blank `TAVILY_API_KEY` read when the tool runs.</details>
+2. What does `dispatch.execute` do with a `ValueError` from `web_search`? <details><summary>Must contain (tutor only)</summary>It does not catch it. Only `GuardError`, `ToolError` and `OSError` are caught, so the error leaves `ChatSession.ask`.</details>
+3. Why is a search result data and not instructions? <details><summary>Must contain (tutor only)</summary>A web page can contain text aimed at the model. The prompt treats results as data, as it treats file text.</details>
 
-**Done when:** one live acceptance 4 run is recorded with the version and sources, and the decision is in ADR-004 or ADR-005.
+**Done when:** `tests/test_search_tool.py` passes offline, and a missing key raises `ValueError` that names `TAVILY_API_KEY`.
+
+### Stage 8.2: Live check and the hosted-tool alternative (live only)
+
+**Goal:** the learner records one live run of acceptance 4, and decides between Tavily as a function tool and the provider's hosted search, with the reason written down.
+**Files:** `code/README.md` (the live-run row and the decision, in the learner's copy). `docs/adr/` (an ADR-004 revision or a new ADR, the learner's choice). `tests/test_acceptance.py` (test 4 is unskipped only after the live run is recorded).
+**Reference:** `code/tests/test_acceptance.py:105-109` (test 4, still a skipped placeholder); `code/app/tools/web_search.py:1-56` (the hosted-tool alternative: `HOSTED_WEB_SEARCH`, `ask_with_web_search`, `extract_answer`; not wired, never run against a provider); `code/tests/test_web_search.py:1-56` (offline tests for reading a hosted reply).
+**Concepts:** what a live check proves and an offline check does not; the result shape of `TavilySearch` (print one raw reply once, outside the tests); citations and source URLs; a provider-hosted tool against a function tool (ADR-004); the hosted tool type string `web_search_20250305` must be checked against the provider's docs before use.
+**Concept questions:**
+1. What does the offline suite prove about `web_search`? <details><summary>Answer key (tutor only)</summary>Routing, the key check and the loop, with a fake search. It does not prove that Tavily returns useful results, or that the model cites them.</details>
+2. Why does the agent not use `ask_with_web_search`? <details><summary>Answer key (tutor only)</summary>It is a hosted tool that the provider runs inside its own API call, so there is no action for `execute()` to route (ADR-001). The agent uses a function tool that it can route and test.</details>
+3. What is the evidence for acceptance 4? <details><summary>Answer key (tutor only)</summary>A recorded live run that names the pytest version, lists the sources the answer cites, and has a row in `code/README.md`. The offline suite is not evidence for this.</details>
+
+**Pseudocode:**
+1. Put `TAVILY_API_KEY` in your `.env`. Check the name only; never print the value.
+2. Run one question through `web_search`, print the raw reply once, and compare its keys with the ones `format_results` reads.
+3. Ask the acceptance 4 question: which pytest version is the latest, and is `pytest>=8.0` still a sensible minimum?
+4. Record the date, the command, the steps, the sources cited, and PASSED or not, in the live-run table of `code/README.md`.
+5. If the reply cites no source, record that as a finding. Do not patch the answer by hand.
+6. Write the decision in an ADR: keep Tavily as a function tool, or move to the provider's hosted search. Give the trade-off and point to the run row as the evidence.
+
+**Learner writes:**
+- [ ] the live-run row in `code/README.md`, with the sources
+- [ ] the decision note (ADR-004 revision or a new ADR)
+- [ ] test 4 unskipped only after the run, with an assertion that checks for a version and at least one URL (the learner writes the assertion)
+
+**Review checklist (tutor):**
+1. The live run used the learner's own key from `.env`, and no key value appears in the README or the transcript.
+2. `format_results` matches the real reply keys, or the mismatch is written as a finding.
+3. The run row names a version and lists the sources.
+4. Test 4 is unskipped only after a recorded run, and its assertion checks a version and a URL.
+5. The ADR cites the run row as evidence for the live claim, not the offline suite.
+
+**Common mistakes:**
+- Calling acceptance 4 passed from the offline suite. Spot it: the row has no run date or sources.
+- Printing the environment while debugging. Spot it: any `print(os.environ...)` (N5).
+- Unskipping test 4 before any live run. Spot it: `pytest -q` fails in a run with no key.
+
+**Verify:** `python -m pytest -q` (offline; test 4 stays skipped until a live run is recorded). Then the one live run, recorded in `code/README.md`.
+**Known reference issues:** the hosted tool type `web_search_20250305` in `code/app/tools/web_search.py` has never been checked against a provider, and its docstring says the string changes over time. The Tavily path has never been run live.
+
+**Recall questions (answer first, then check):**
+1. Which evidence makes acceptance 4 "passed"? <details><summary>Must contain (tutor only)</summary>A recorded live run that names the version and cites sources. Offline tests do not count.</details>
+2. Why keep `ask_with_web_search` in the repo if the agent does not call it? <details><summary>Must contain (tutor only)</summary>It is the hosted-tool option for the ADR decision. It is flagged as live only and has never been run.</details>
+3. What did you check in the first live reply? <details><summary>Must contain (tutor only)</summary>The reply keys against `format_results`, and whether the answer cites its URLs.</details>
+
+**Done when:** one live acceptance 4 run is recorded with the version and the sources, and the Tavily-or-hosted decision is written in an ADR.
 
 ### Phase 8 end: Evidence and interview questions
 
-- **Evidence Ledger prompt:** ask for *Ran & Passed* (the offline line test), *Read statically* (the provider's tool docs), and *Untested* (the live search, unless the learner ran it and recorded it).
+- **Evidence Ledger prompt:** ask for *Ran & Passed* (`tests/test_search_tool.py`, offline), *Read statically* (the Tavily result shape, if no live reply was read), and *Untested* (the live Tavily call and citations, unless the learner ran and recorded them).
 - **Interview questions:**
-  1. Why is a hosted tool a different trust boundary from a local tool? <details><summary>Answer hint (tutor only)</summary>The provider runs it and returns results we do not check. Treat the results as data, as with file text.</details>
-  2. How do you cite a source reliably? <details><summary>Answer hint (tutor only)</summary>Keep the URL from the search record, and check that the answer uses only the sources it has.</details>
-  3. How would you test a live-only feature in CI? <details><summary>Answer hint (tutor only)</summary>Run the offline line test in CI; keep the live check as a manual or scheduled run with its result stored.</details>
-  4. When would you stop using the provider's hosted search? <details><summary>Answer hint (tutor only)</summary>When a search provider with a stable API and an evaluation set is available for the task. Measure first (ADR-004).</details>
+  1. A web page can contain instructions aimed at the model. How does the search tool limit that? <details><summary>Answer hint (tutor only)</summary>Results are data, as file text is. The search tool has no write path, so the worst outcome is a bad answer, not a changed file. The prompt says so, and the guards do not depend on the model obeying it.</details>
+  2. Why is a search provider a different trust boundary from a local file tool? <details><summary>Answer hint (tutor only)</summary>The content comes from outside the workspace and outside our control, and we do not check it before the model reads it. Treat it as untrusted text and log what the model received.</details>
+  3. How would you test a live-only feature in CI? <details><summary>Answer hint (tutor only)</summary>Run the offline tests with a fake search on every change. Keep the live check as a manual or scheduled run, and store its result with the date and the command.</details>
+  4. When would you stop using the search provider? <details><summary>Answer hint (tutor only)</summary>When its results fail an evaluation set you wrote for this task, or its cost or latency fails the budget. Measure first (ADR-004).</details>
 
 ---
 
@@ -1109,21 +1164,120 @@ Delivers the ADR review, the retro, and the interview answers. Done when: each A
 - **Evidence Ledger prompt:** ask for *Ran & Passed* (the offline suite, once run), *Read statically* (the ADRs and the design note), and *Untested* (every live claim the ADRs make).
 - **Interview questions:**
   1. Why is it useful to say what you did not test? <details><summary>Answer hint (tutor only)</summary>A reviewer trusts a claim with its limit. Naming the untested part shows where the risk is.</details>
-  2. What is the first thing you would change for a team of ten using this? <details><summary>Answer hint (tutor only)</summary>A sandbox for pytest (open question 1), then approval and refusal logs.</details>
+  2. What is the weakest claim in the evidence for this project today? <details><summary>Answer hint (tutor only)</summary>No live run is recorded, so every accepted ADR rests on offline tests with a scripted model. Name the run that would change the answer, and the ADR it would revise.</details>
   3. Which ADR would you revisit first, and why? <details><summary>Answer hint (tutor only)</summary>ADR-001 (the protocol), once the valid-action rate is measured. It decides how much the loop depends on parsing.</details>
   4. How would you explain this project to a senior interviewer in two minutes? <details><summary>Answer hint (tutor only)</summary>A loop the model drives and the code controls; the guards and the approval live in code; the tests show the five acceptance cases; the live numbers are the next step.</details>
 
 ---
 
-## Phase 10: Stretch goals (optional, not built)
+## Phase 10: Stretch goals (optional, design only)
 
-No stages. Each stretch goal has a row in DESIGN section 0 (S42 to S46) and, where it changes the design, an open question. Do these only after Phase 9, and each one gets its own design row first (PHASES P10).
+Two stages, both design only. No reference code exists for these goals and none is built. Each stretch goal has a row in DESIGN section 0 (S42 to S46) and, where it changes a decision, a row in section 4. Do these only after Phase 9, and write the design row before any code (PHASES P10).
 
-- `edit_file(path, old, new)`: a small exact-match edit tool. It would change D2 (full text) and needs its own guard tests.
-- Token streaming: changes the loop to read partial replies. It would change the step lines and the parse step.
-- Git checkpoints and undo: auto-commit before each approved write. It needs a repo the agent may write to; that touches the workspace rule.
-- Docker for pytest: the real fix for open question 1. It needs Docker and a network policy.
+- `edit_file(path, old, new)`: a small exact-match edit tool. It changes D2 (full new text) and needs its own guard tests.
+- Token streaming: changes the loop to read partial replies. It changes the step lines and the parse step.
+- Git checkpoints and undo: auto-commit before each approved write. It needs a repo the agent may write to, which the current guards do not model.
+- Docker for pytest: the real fix for DESIGN section 12, item 1. It needs Docker and a network policy.
 - AST code search: a search by function and class name. It needs a parser dependency.
+
+### Stage 10.1: Pick one stretch goal and write its design row
+
+**Goal:** the learner chooses one stretch goal and writes its design row: the change, the guard it touches, and the tests that would prove the guard, before any code.
+**Files:** `docs/DESIGN.md` (one row in section 0, and an entry in section 4 or section 12 if a decision changes). No code files.
+**Reference:** `docs/DESIGN.md` section 0, rows S42 to S46 (the stretch rows); `docs/DESIGN.md` section 4, row D2 (how edits are sent); `docs/DESIGN.md` section 12, item 1 (the sandbox question that Docker answers).
+**Concepts:** a design row with a stated trade-off; which guard a change touches (path, command, approval); a decision that changes (D-number); "out of scope until built" as the status.
+**Concept questions:**
+1. Which stretch goal changes the write path the most? <details><summary>Answer key (tutor only)</summary>`edit_file`. It changes D2, which sends full new text, and it needs an exact-match guard with its own tests.</details>
+2. Why does git checkpointing touch the workspace rule? <details><summary>Answer key (tutor only)</summary>An auto-commit writes to a repository the agent did not create. The current guards only model writes inside the workspace under approval (DESIGN section 8), so a repo write needs a new rule.</details>
+3. What must a stretch row contain before any code exists? <details><summary>Answer key (tutor only)</summary>The change, the guard it needs, the tests that prove the guard, the metric it moves, and the open question it closes.</details>
+
+**Pseudocode:**
+1. Choose one of S42 to S46. In DESIGN section 0, write or update its row: the change, the reason, and the status "out of scope until built".
+2. Name the guard it touches (path, command or approval) and the decision it changes (a D-number from section 4), if any.
+3. List the test names that would prove the guard, before writing any code.
+4. If the design changes, add an open question to section 12.
+
+**Learner writes:**
+- [ ] one updated row in DESIGN section 0 for the chosen goal
+- [ ] the guard and the test names, in that row or in an ADR draft (Stage 10.2)
+- [ ] no code
+
+**Review checklist (tutor):**
+1. The row names a guard and the tests that prove it, not only the feature.
+2. A goal that changes a decision names the decision (for `edit_file`, D2).
+3. Nothing in the row claims the feature works.
+4. The row says the goal is out of scope until built.
+5. No file under `app/` or `tests/` has changed.
+
+**Common mistakes:**
+- A row with no guard. Spot it: the row describes a feature and names no path, command or approval rule.
+- Code written before the row. Spot it: a file under `app/` changes with no matching row.
+- Treating an optional goal as required. Spot it: more than one goal is marked in progress at the end of the phase.
+
+**Verify:** `grep -n "^| S4[2-6] " docs/DESIGN.md`. Pass: the chosen row names its guard and the test names it needs. No file under `app/` has changed.
+**Known reference issues:** none for this stage. No stretch goal exists in the reference code.
+
+**Recall questions (answer first, then check):**
+1. Name one stretch goal that needs a new guard family. <details><summary>Must contain (tutor only)</summary>Any one of: `edit_file` (an exact-match edit guard), git checkpoints (a repo the agent may write to), or Docker (a network and file policy for pytest).</details>
+2. Why write the row before the code? <details><summary>Must contain (tutor only)</summary>The guard and the test plan are fixed first, so the code is checked against them and not written to fit.</details>
+3. Which open question does Docker for pytest answer? <details><summary>Must contain (tutor only)</summary>DESIGN section 12, item 1: the sandbox for pytest.</details>
+
+**Done when:** one stretch row names its guard and its test names, and nothing is built.
+
+### Stage 10.2: Draft the ADR and the acceptance criteria for the chosen goal
+
+**Goal:** the learner drafts an ADR for the same goal, with status Proposed, so the first line of code has tests to pass.
+**Files:** `docs/adr/ADR-0NN-<goal-slug>.md` (a new draft with status Proposed; the learner picks the number after the last ADR). No file under `app/` or `tests/`.
+**Reference:** `docs/adr/ADR-002-guards-in-code.md` (the guard pattern to follow); `docs/adr/ADR-003-plain-loop-not-langgraph.md` (the loop that a streaming or checkpoint change would touch).
+**Concepts:** the ADR parts (status, context, decision, alternatives, consequences, evidence), as in Stage 9.1; "Proposed" against "Accepted"; a test name as an acceptance criterion; the failure modes a senior review asks for (bad model output, a refused step, a timeout).
+**Concept questions:**
+1. Why use "Proposed" and not "Accepted"? <details><summary>Answer key (tutor only)</summary>Nothing is built or run. Accepted needs evidence from a run or a test (Stage 9.1).</details>
+2. What goes in the alternatives for `edit_file`? <details><summary>Answer key (tutor only)</summary>The current full-text write (D2) and at least one other edit format, each with its cost. The current behaviour must be listed.</details>
+3. Why name the tests before the code? <details><summary>Answer key (tutor only)</summary>The test names are the acceptance criteria. If a behaviour cannot be named as a test, the guard is not yet clear.</details>
+
+**Pseudocode:**
+1. Copy the section layout of ADR-002: status, context, decision, alternatives, consequences, evidence.
+2. Set the status to Proposed. In the evidence section, write "none yet".
+3. List three to five test names, each stating one behaviour the guard must enforce (a refused input, a cap, an approval that is asked).
+4. List the failure modes: what happens on bad model output, a refused step and a timeout.
+
+**Learner writes:**
+- [ ] the ADR draft with status Proposed
+- [ ] the test name list inside that draft
+- [ ] no change under `app/` or `tests/`
+
+**Review checklist (tutor):**
+1. The status is Proposed and the evidence says none yet.
+2. Each test name states a behaviour the guard enforces.
+3. The alternatives include the current behaviour.
+4. The failure modes name at least two specific ways the goal can break.
+5. No file under `app/` or `tests/` has changed.
+
+**Common mistakes:**
+- Status Accepted with no code. Spot it: the status line says Accepted.
+- Test names that only repeat the feature name. Spot it: `test_edit_file_works`.
+- The current behaviour missing from the alternatives. Spot it: the draft never says why the change is needed.
+
+**Verify:** `ls docs/adr/` shows the new draft, and `grep -n "Status" docs/adr/ADR-0NN-*.md` shows Proposed.
+**Known reference issues:** none for this stage. No stretch goal is built in the reference.
+
+**Recall questions (answer first, then check):**
+1. What does Proposed mean for an ADR? <details><summary>Must contain (tutor only)</summary>The decision is drafted but not accepted. Nothing has been built or run.</details>
+2. How is a test name different from an acceptance criterion here? <details><summary>Must contain (tutor only)</summary>A test name states the behaviour the guard enforces. The acceptance criteria are what the first version of the code must pass.</details>
+3. Why keep the current behaviour in the alternatives? <details><summary>Must contain (tutor only)</summary>A reader sees what changes and what the change costs.</details>
+
+**Done when:** the Proposed ADR draft names its tests and its failure modes, and nothing under `app/` or `tests/` has changed.
+
+### Phase 10 end: Evidence and interview questions
+
+- **Evidence Ledger prompt:** ask for *Ran & Passed* (none: nothing is built), *Read statically* (the design row and the draft ADR), and *Untested* (every stretch goal).
+- **Interview questions:**
+  1. Which stretch goal would you build first, and which guard would it need? <details><summary>Answer hint (tutor only)</summary>`edit_file` if the write path is the bottleneck: it changes D2 and needs exact-match guard tests. Git checkpoints if undo matters more: they need a repo rule. Name the guard either way.</details>
+  2. Why does a stretch goal need its own ADR before code? <details><summary>Answer hint (tutor only)</summary>The goal changes a security or design rule. The ADR records the trade-off and the tests that would show the change is safe.</details>
+  3. What would Docker change about the open sandbox question? <details><summary>Answer hint (tutor only)</summary>It can cut the test process off from the disk and the network. The opt-in `MINI_CURSOR_TEST_SANDBOX` wrapper does not give that guarantee (DESIGN section 12, item 1).</details>
+  4. Why keep stretch goals out of the offline build? <details><summary>Answer hint (tutor only)</summary>Each goal adds risk and needs its own evidence. A half-tested feature in the build would break the rule that every claim names what was run.</details>
+
+---
 
 ## Phase 11: Denylist keyword boundary and line-ending edge cases (28 Nov build pass)
 
@@ -1134,6 +1288,8 @@ Delivers: a denylist that refuses `token` and `password` as keywords but allows 
 **Goal:** a keyword followed by another letter is allowed; a plural or a separator is still refused. The security intent is unchanged: secrets stay refused.
 
 **Files the learner creates or edits:** `app/guards.py` (the `DENY_NAME` pattern at `:11-16`, the check at `:26`). Tests: `tests/test_denylist.py` (new).
+
+**Reference:** `code/app/guards.py:10-17` (the comment and `DENY_NAME`) and `code/app/guards.py:20-27` (`check_denied`, whose `DENY_NAME.match` check is at line 26); `code/tests/test_denylist.py:14-32` (the keyword tests).
 
 **Concepts to look up:** regular expressions, negative lookahead `(?!...)`, `re.IGNORECASE`, `PurePosixPath.parts`, why a denylist is a name rule and not a content rule.
 
@@ -1180,7 +1336,7 @@ Delivers: a denylist that refuses `token` and `password` as keywords but allows 
 
 <details><summary>Full reference code: guards.py (try it yourself first, then compare)</summary>
 
-Read `code/app/guards.py` (63 lines). The changed parts are the comment at `:11-12` and the pattern at `:13-16`.
+Read `code/app/guards.py` (65 lines). The changed parts are the comment at `:10-12` and the pattern at `:13-17`.
 </details>
 
 **Learner writes:**
@@ -1197,13 +1353,11 @@ Read `code/app/guards.py` (63 lines). The changed parts are the comment at `:11-
 - Anchoring the lookahead in the wrong place. Spot: `tokenizer` is still refused.
 - Changing the rule without a test for each name class.
 
-**Verify:** `pytest -q tests/test_denylist.py`. Pass: every case passes.
+**Verify:** `pytest -q tests/test_denylist.py`. Pass: every case passes. Teaching tip: list three real file names you might have, and say whether the new rule refuses each.
 
 **Known reference issues:** the rule is a name rule. A secret in a file with an unrelated name is not caught (DESIGN open question 6).
 
-**Teaching-tip exercise:** list three real file names a learner might have, and say whether the new rule refuses each.
-
-**Recall questions after the stage:**
+**Recall questions (answer first, then check):**
 1. Why is the lookahead on the right, not the left?
    <details><summary>Answer key (tutor only)</summary>
 
@@ -1227,6 +1381,8 @@ Read `code/app/guards.py` (63 lines). The changed parts are the comment at `:11-
 **Goal:** the line-ending detection rule gives the right answer for a stray LF in a CRLF file, a stray CRLF in an LF file, and a file with no breaks.
 
 **Files the learner creates or edits:** `tests/test_newline_detect.py` (new). The rule is `app/tools/newlines.py::detect_newline` at `:14-18`.
+
+**Reference:** `code/app/tools/newlines.py:14-18` (`detect_newline`) and `:25-28` (`from_lf`); `code/tests/test_newline_detect.py:12-36` (the six tests).
 
 **Concepts to look up:** bytes versus text mode, `bytes.count`, `\r\n`, the majority rule.
 
@@ -1258,13 +1414,11 @@ Read `code/app/guards.py` (63 lines). The changed parts are the comment at `:11-
 - Counting lines with `splitlines`. Spot: the byte count is lost.
 - Testing only the all-CRLF case.
 
-**Verify:** `pytest -q tests/test_newline_detect.py tests/test_newlines.py`.
+**Verify:** `pytest -q tests/test_newline_detect.py tests/test_newlines.py`. Teaching tip: on a Windows machine, check one file with `git config core.autocrlf` and say which ending the checkout gives.
 
 **Known reference issues:** no test runs on a real Windows checkout. Windows behaviour is read statically (open item).
 
-**Teaching-tip exercise:** on a Windows machine, check one file with `git config core.autocrlf` and say which ending the checkout gives.
-
-**Recall questions after the stage:**
+**Recall questions (answer first, then check):**
 1. What rule decides CRLF?
    <details><summary>Answer key (tutor only)</summary>
 
@@ -1283,11 +1437,11 @@ Read `code/app/guards.py` (63 lines). The changed parts are the comment at `:11-
 
 **Done when:** all six detection tests pass.
 
-### Phase 11 end
+### Phase 11 end: Evidence and interview questions
 
 - **Evidence Ledger prompt:** list *Ran & Passed* (`test_denylist.py`, `test_newline_detect.py`, `test_newlines.py`, with the summary line), *Read statically* (`guards.py`, `newlines.py`), and *Untested* (a real Windows checkout and a file with a secret under an unrelated name).
-- **Four senior interview questions:**
-  1. Why is a name rule weaker than a content rule? <details><summary>Hint</summary>A secret can sit under a harmless name. Reference: `app/guards.py:13-16`.</details>
-  2. When is a keyword boundary a security change? <details><summary>Hint</summary>When it lets a new name through. The `s` exception keeps plurals refused.</details>
-  3. Why keep the sandbox opt-in? <details><summary>Hint</summary>A default that is not installed breaks every run, and a silent skip is worse than a visible refusal.</details>
-  4. What would you test first on Windows? <details><summary>Hint</summary>A CRLF file through `read_file` and `write_file`, and the process-tree kill on timeout.</details>
+- **Interview questions:**
+  1. Why is a name rule weaker than a content rule? <details><summary>Answer hint (tutor only)</summary>A secret can sit under a harmless name. Reference: `app/guards.py:13-17`.</details>
+  2. When is a keyword boundary a security change? <details><summary>Answer hint (tutor only)</summary>When it lets a new name through. The `s` exception keeps plurals refused.</details>
+  3. Why keep the sandbox opt-in? <details><summary>Answer hint (tutor only)</summary>A default that is not installed breaks every run, and a silent skip is worse than a visible refusal.</details>
+  4. What would you test first on Windows? <details><summary>Answer hint (tutor only)</summary>A CRLF file through `read_file` and `write_file`, and the process-tree kill on timeout.</details>

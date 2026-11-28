@@ -10,6 +10,7 @@ from app.guards import Workspace
 
 TestStatus = Literal["passed", "failed", "error", "stale", "not_run"]
 Approver = Callable[[str], bool]  # asks the human; True only on an explicit yes
+Searcher = Callable[[str], str]  # query in, formatted results out; injected so tests pass a fake
 
 
 def deny_all(_request: str) -> bool:
@@ -47,3 +48,4 @@ class ToolContext:
     log: RunLog
     limits: Limits
     approve: Approver = deny_all  # every write and every pytest run asks through this
+    search: Searcher | None = None  # None: web_search builds the Tavily search from TAVILY_API_KEY when used

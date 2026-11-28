@@ -14,7 +14,7 @@ Source: the course page `AWS-Capstone/inventory-aws-github-actions/` on the lear
 | R2 | Only app changes deploy (paths filter) | `deploy.yml` `on.push.paths`, Phase 4.1, `test_deploy_has_a_paths_filter_for_app_changes` | Added |
 | R3 | Run workflow button on the deploy (`workflow_dispatch`) | `deploy.yml` `on.workflow_dispatch`, Phase 4.1, `test_deploy_has_workflow_dispatch` | Added |
 | R4 | Manual destroy with a typed confirm | `destroy.yml` `confirm` input, Phase 5.1 (word is `destroy`, F5; the site's word is DELETE, same catch) | Covered |
-| R5 | Delete-everything also removes shared identity (site's `delete_shared`) | `destroy.yml` `delete_identity` input, Phase 5.3. Maps to the Entra identity because ACR and Key Vault go with the group | Added |
+| R5 | Delete-everything also removes shared identity (site's `delete_shared`) | `destroy.yml` `keep_entra_app` input (default off, so the identity is deleted), Phase 5.3. Maps to the Entra identity because ACR and Key Vault go with the group | Added (default changed 28 Nov: deleted unless kept) |
 | R6 | Stop early when a setting is missing | "Check repository configuration" step, Phase 4.1, `test_deploy_checks_configuration_before_login` | Added |
 | R7 | No cloud password stored in GitHub (OIDC) | ADR-001, Phase 1.1 | Covered |
 | R8 | Trust rule matches one repository and one branch | Federated credential subject `ref:refs/heads/main` only, Phase 1.1 | Covered |
@@ -40,7 +40,7 @@ Source: the course page `AWS-Capstone/inventory-aws-github-actions/` on the lear
 | R28 | Troubleshooting table | `docs/PHASES.md` troubleshooting, extended for Azure | Covered |
 | R29 | Destroy retries three times, a minute apart | `destroy.yml` delete step, Phase 5.2 | Added |
 | R30 | Verification list after destroy (empty means gone) | `destroy.yml` verify step, Phase 5.3 | Added |
-| R31 | Teardown order: deployment first, identity last | `destroy.yml` order, Phase 5.3, `test_destroy_deletes_the_entra_identity_after_the_group_and_is_opt_in` | Covered |
+| R31 | Teardown order: deployment first, identity last | `destroy.yml` order, Phase 5.3, `test_destroy_deletes_the_entra_identity_after_the_group_by_default_and_keep_flag_opts_out` | Covered |
 | R32 | Put the code in a repository and copy the workflows to the root | `code/README.md`, Phase 0.2 | Covered |
 | R33 | Create the trust role with a stack deploy from the laptop | Phase 1.1 with `az ad` commands (ADR-002) | Covered |
 | R34 | Stack flags: CAPABILITY_NAMED_IAM, CreateOidcProvider=false | Out of scope: CloudFormation and IAM only. The Azure case (app with the same name exists) is a troubleshooting row | Out of scope |
@@ -84,7 +84,7 @@ Who asks: the learner, who will own the pipeline the way a team would.
 - F6. Workflow files are checked offline by pytest: triggers, the paths filter, `workflow_dispatch`, OIDC permission, secret names, the pre-flight check, the diagnostics step, the confirm input, the destroy order, and no GUIDs or hard-coded project folder.
 - F7. A missing repository secret or variable stops the deploy before any Azure call, and the message names the missing setting but never prints a value.
 - F8. A failed deploy prints the evidence (image tags, revisions, replicas, last 80 log lines) in its log, without a person running commands.
-- F9. Destroy can also delete the Entra app registration, its service principal and its federated credential, in that order, when `delete_identity` is ticked. The run ends with a verification list.
+- F9. Destroy also deletes the Entra app registration, its service principal and its federated credential, in that order, unless `keep_entra_app` is ticked. The run ends with a verification list.
 
 **Non-functional**
 - N1. Deploy takes under 10 minutes from push to a passing smoke test (measure over three runs).
@@ -128,7 +128,7 @@ Who asks: the learner, who will own the pipeline the way a team would.
 | D6 | Secrets in GitHub | Many secrets | Three: client, tenant, subscription IDs | These are identifiers. The app's secrets stay in Key Vault |
 | D7 | Destroy | Button with no check | Typed word, checked before login, same concurrency lock | Deletion cannot be undone |
 | D8 | Jobs | Several jobs | One `deploy` job (test job is phase 7) | Short pipeline, easy to read line by line |
-| D9 | Identity cleanup on destroy | Manual only, or always | Opt-in input `delete_identity`, default off. Manual steps in `code/README.md` as the fallback | Destroy is routine between sessions. Deleting the identity stops the next deploy's login until setup B is repeated |
+| D9 | Identity cleanup on destroy | Manual only, or opt-in | Deleted by default (the audit found that destroy left the Entra app behind). Opt-out input `keep_entra_app`, default off. Manual steps in `code/README.md` as the fallback | A destroy that ends the course should leave nothing behind. Re-deploying after a destroy needs setup B and 2b again, so the keep flag is the way to skip that. The step is safe to re-run: an app that is already gone is reported and skipped |
 | D10 | Folder for the project paths | Literal in the YAML | `CAPSTONE_ROOT` variable, read by the pre-flight check | The folder moves when the repository layout changes. One variable, one place to fix |
 | D11 | Smoke test | `/health` only | The web page, 20 attempts 15 seconds apart, plus an API revision check (no `/health` call, because the API is private) | The user sees the page. The API alone can be healthy while the page is down |
 
@@ -153,7 +153,7 @@ sequenceDiagram
 
 **Components**
 - `deploy.yml`: trigger with paths and `workflow_dispatch`, permissions, concurrency, pre-flight, login, build and push, two updates, smoke test, summary, diagnostics.
-- `destroy.yml`: manual trigger, confirmation check, login, group delete with 3 attempts, optional identity delete, verification.
+- `destroy.yml`: manual trigger, confirmation check, login, group delete with 3 attempts, identity delete (unless `keep_entra_app` is ticked), verification.
 - Entra app registration with one federated credential (`main` branch).
 - Role assignments: `Contributor` on the resource group, `AcrPush` on the registry.
 - GitHub secrets (3) and variables (5), listed in `code/README.md`.
@@ -162,7 +162,7 @@ sequenceDiagram
 
 - The pipeline keeps no state. The source of truth is Azure (resource names in the variables) and git (the commit that produced each image).
 - Deploy pre-flight contract: the eight names in `CONFIG_NAMES` (`tests/test_workflows.py`) must be non-empty, and the two folders `APP_CONTEXT` and `DOCKER_DIR` must exist. Otherwise the run fails before login.
-- Destroy inputs: `confirm` (string, required; must equal `destroy`) and `delete_identity` (boolean, default `false`).
+- Destroy inputs: `confirm` (string, required; must equal `destroy`) and `keep_entra_app` (boolean, default `false`, so the Entra identity is deleted unless you tick it).
 - Smoke test contract: `GET https://<web-fqdn>/` returns HTTP 200 within 20 attempts. The API revision's `provisioningState` must read `Provisioned` within 20 attempts. Any other result fails the job. The `/health` route is not called from GitHub, because the API is private.
 - Image names: `inventory-api:<SHA>` and `inventory-web:<SHA>`.
 
@@ -178,7 +178,7 @@ None in the pipeline. Images accumulate in the registry (Basic tier, no automati
 - Minimal `permissions:` at the top of each file: `contents: read`, `id-token: write`.
 - Actions are referenced by major version (`@v4`, `@v2`). Pinning to commit SHAs is phase 7.
 - Limit of this design: one federated credential serves both workflows, so one identity can deploy and destroy. Split them in open question 1.
-- Deleting the app registration (`delete_identity`) needs a Microsoft Graph directory permission for the identity that runs destroy, and admin consent for it. The course choice is `Application.ReadWrite.All`; `Application.ReadWrite.OwnedBy` works only if the app owns itself. Check it with the read-only commands in `code/README.md` ("Permissions needed for the identity cleanup") before relying on the automated step. Without it, use the manual steps in the same README.
+- Deleting the app registration (the default in destroy; `keep_entra_app` turns it off) needs a Microsoft Graph directory permission for the identity that runs destroy, and admin consent for it. The course choice is `Application.ReadWrite.All`; `Application.ReadWrite.OwnedBy` works only if the app owns itself. Check it with the read-only commands in `code/README.md` ("Permissions needed for the identity cleanup") before relying on the automated step. Without it, use the manual steps in the same README.
 - The `production` environment changes the OIDC subject for the jobs that use it to `repo:OWNER/REPO:environment:production`. Both workflows use it, so one extra federated credential covers both. Without it, login fails. Added on 27 Nov (code/README.md setup 2b).
 - The API is private (p17 ADR-004), so the pipeline never calls it over HTTP. It checks the revision state instead, and the health proof stays in p17.
 - The announcement webhook URL is a credential. It is a secret, read through `env:`, and printed nowhere.
@@ -206,7 +206,7 @@ None in the pipeline. Images accumulate in the registry (Basic tier, no automati
 | Two pushes in quick succession | Second deploy waits for the first | Concurrency group queues, never cancels | Phase 4.1 (push twice) |
 | Destroy with a wrong word | Step 1 fails. No Azure login happens | Check runs first | `test_destroy_checks_the_confirmation_before_login_and_delete`, phase 3 |
 | Group delete fails once (network card still in use) | Retry after 60 seconds, up to 3 attempts | Delete step loop | Phase 5.2 |
-| Identity delete denied (no Graph permission) | Identity step fails. Verification list shows what is left | Manual steps in `code/README.md` | Phase 5.3 |
+| Identity delete denied (no Graph permission) | Identity step fails. Verification list shows what is left. The group is already gone, so re-run with `keep_entra_app` ticked to finish the rest by hand | Manual steps in `code/README.md` | Phase 5.3 |
 | Destroy during a deploy | Destroy waits for the deploy | Shared concurrency group | Phase 5.1 |
 | Workflow typo in a key | Pipeline does not run as intended | Offline tests catch missing keys, not every error. Add `actionlint` as an extra | Tests in phase 3 |
 | Secret echoed in logs | GitHub masks secret values in logs | Values never printed. Test blocks GUIDs in files | Phase 3 |
@@ -238,7 +238,7 @@ None in the pipeline. Images accumulate in the registry (Basic tier, no automati
 4. Pin the third-party actions to commit SHAs: **guidance written on 27 Nov** (note at the top of `deploy.yml`). The SHAs are not filled in, because they cannot be checked offline. Still open until the learner pins them.
 5. Move from `az containerapp update` to Bicep, so the image and the platform config change together (ADR-003 lists the alternative).
 6. A rollback workflow with an input for a revision name.
-7. Decide whether the destroy identity should be a separate app with `Application.ReadWrite.OwnedBy`, so the deploy identity never needs directory rights.
+7. Decide whether the destroy identity should be a separate app with `Application.ReadWrite.OwnedBy`, so the deploy identity never needs directory rights. **Changed 28 Nov:** destroy now deletes the Entra app by default (`keep_entra_app` opts out, and the step is idempotent), so this question is more pressing: the destroy job holds the broad Graph permission, and the deploy identity shares it. Still open; the learner decides.
 
 ## 13. Four senior interview questions
 

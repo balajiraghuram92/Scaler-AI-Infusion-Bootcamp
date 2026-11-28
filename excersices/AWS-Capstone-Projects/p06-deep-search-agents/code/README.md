@@ -78,6 +78,8 @@ No network, no keys, no `.env` needed:
 python -m pytest -q
 ```
 
+CI: `.github/workflows/ci.yml` runs this suite with `working-directory` set to `excersices/AWS-Capstone-Projects/p06-deep-search-agents/code` (repo-root relative), so it works only from a root-level `.github/workflows/` copy or link.
+
 A grep count of `def test_` on 27 Nov 2026 gives 211 test functions in 39 files; pytest expands the parametrised cases, so the collected count is higher.
 
 | File | What it proves |

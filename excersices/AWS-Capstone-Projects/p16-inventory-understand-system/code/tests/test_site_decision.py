@@ -80,3 +80,17 @@ def test_float_current_stock_is_refused():
     result = reorder_decision(100.0, 10, 7, 20)
     assert not result.ok
     assert "not float" in result.error
+
+
+def test_numeric_string_current_stock_is_refused_strict_rule():
+    # Decided 28 Nov 2026: strict. "100" from a CSV row or a form is text, so the decision refuses it.
+    result = reorder_decision("100", 10, 7, 20)
+    assert not result.ok
+    assert result.value is None
+    assert "current_stock must be a number, not text" in result.error
+
+
+def test_bool_current_stock_is_refused():
+    result = reorder_decision(True, 10, 7, 20)
+    assert not result.ok
+    assert "current_stock must be a Decimal or int, not bool" in result.error

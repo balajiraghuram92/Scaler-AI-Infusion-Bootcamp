@@ -10,7 +10,12 @@ from datetime import date, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any, Protocol
 
+import httpx
+
 from app.schemas import SearchHit
+
+# Transient search failures: a timeout, a dropped connection, or an httpx transport error (Tavily runs on httpx).
+SEARCH_TRANSIENT: tuple[type[BaseException], ...] = (TimeoutError, ConnectionError, httpx.TransportError)
 
 
 class SearchClient(Protocol):

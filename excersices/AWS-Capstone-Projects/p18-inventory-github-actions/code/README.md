@@ -1,6 +1,6 @@
 # Automate it (p18): code
 
-Two GitHub Actions workflows. `deploy.yml` redeploys the inventory agent on every push to `main` that changes app code, and can be started by hand. `destroy.yml` deletes the resource group when you start it by hand and type `destroy`, and can also delete the Entra app registration. Azure login uses OIDC, so no Azure password is stored in GitHub.
+Two GitHub Actions workflows. `deploy.yml` redeploys the inventory agent on every push to `main` that changes app code, and can be started by hand. `destroy.yml` deletes the resource group when you start it by hand and type `destroy`, and deletes the Entra app registration too, unless you tick `keep_entra_app`. Azure login uses OIDC, so no Azure password is stored in GitHub.
 
 **Status:** written, not run. Fix pass of 27 Nov 2026 (read statically; nothing run).
 
@@ -50,11 +50,11 @@ Values are never written in any file. `tests/test_workflows.py` checks that no G
 
 ## Permissions needed for the identity cleanup
 
-`destroy.yml` deletes the app registration, its service principal and its federated credential when `delete_identity` is ticked. The `az ad app delete`, `az ad sp delete` and `az ad app federated-credential delete` calls go to Microsoft Graph, and the app that signs in to run them is the same app being deleted.
+`destroy.yml` deletes the app registration, its service principal and its federated credential by default. Tick `keep_entra_app` to keep them. The `az ad app delete`, `az ad sp delete` and `az ad app federated-credential delete` calls go to Microsoft Graph, and the app that signs in to run them is the same app being deleted.
 
 - **Permission:** Graph application permission `Application.ReadWrite.All`, with admin consent. `Application.ReadWrite.OwnedBy` works only when the signing app is listed as an owner of the app it deletes. A new app registration does not list itself as an owner, so for the course use `Application.ReadWrite.All`, or add the app as an owner of itself and use `OwnedBy`. Both are broad. This is open question 7 in DESIGN.
 - **Where to grant it:** Entra admin center > App registrations > your app > API permissions > Add a permission > Microsoft Graph > Application permissions. Then Grant admin consent. You need an admin role in the tenant.
-- **How to check it (read-only, before you tick `delete_identity`):**
+- **How to check it (read-only, before you run destroy with the identity deleted):**
   ```bash
   APP_ID="<client ID from your notes>"
   OBJECT_ID="$(az ad app show --id "$APP_ID" --query id -o tsv)"
@@ -63,7 +63,7 @@ Values are never written in any file. `tests/test_workflows.py` checks that no G
   az ad app owner list --id "$OBJECT_ID" -o table            # is the app an owner of itself?
   ```
   Each `list` command is read-only. The flags were not checked on the day: run `az ad app permission list --help` first.
-- **Throwaway test (the only sure check):** create a throwaway app, add a federated credential, then run `destroy-inventory` with `delete_identity` ticked on it, or run the manual fallback below on it. If the app is gone and no `Authorization_RequestDenied` appears, the permission works. Do this on a throwaway app before the real one.
+- **Throwaway test (the only sure check):** create a throwaway app, add a federated credential, then run `destroy-inventory` on it (the default deletes the identity), or run the manual fallback below on it. If the app is gone and no `Authorization_RequestDenied` appears, the permission works. Do this on a throwaway app before the real one.
 - If the permission is missing, the identity step fails with `Authorization_RequestDenied` or "Insufficient privileges". The group delete has already run, so nothing is lost. Delete the identity by hand (below).
 
 ## Manual identity cleanup (fallback, from your laptop)
@@ -115,7 +115,7 @@ The tests parse the YAML and check the required keys. They do not call Azure or 
 
 - `deploy.yml` job `test`: checks out the code, installs p15's `requirements.txt` and `requirements-dev.txt` on Python 3.12, and runs `pytest -q` in p15's folder. No Azure login.
 - `deploy.yml` job `deploy` (needs `test`, environment `production`): runs on a push to `main` that changes the app folders or the workflow, or on a manual run. It checks the settings and folders, logs in with OIDC, builds and pushes both images tagged with the commit SHA, points each container app at its new image, smoke-tests the web page (20 attempts, 15 seconds apart), checks that the API's new revision is Provisioned and that the API has no public address, writes a summary, posts the announcement if `DEPLOY_WEBHOOK_URL` is set, and on a failure prints the diagnostics.
-- `destroy.yml` (environment `production`): checks the typed word first, then logs in, then deletes the resource group (up to 3 attempts, 60 seconds apart), then deletes the Entra identity if `delete_identity` is ticked, then prints a verification list in the run summary. A wrong word stops the run before any login.
+- `destroy.yml` (environment `production`): checks the typed word first, then logs in, then deletes the resource group (up to 3 attempts, 60 seconds apart), then deletes the Entra identity unless `keep_entra_app` is ticked, then prints a verification list in the run summary. A wrong word stops the run before any login.
 
 ## Why the API is not smoke-tested over HTTP
 
@@ -129,9 +129,9 @@ p17's API has internal ingress (ADR-004). A GitHub runner cannot reach it, so th
 - `deploy.yml` `CAPSTONE_ROOT` (line 27) and `APP_CONTEXT`, `DOCKER_DIR` (lines 32-33): the project folder comes from a variable, not from the file.
 - `deploy.yml` smoke step (lines 99-120 at the time): web page and `/health`, both with the same retry loop. Superseded in the 27 Nov open-items pass: `/health` is no longer called (the API is private).
 - `deploy.yml` summary (lines 122-131) and diagnostics on failure (lines 133-155).
-- `destroy.yml` `delete_identity` input (lines 13-17): opt-in, default off.
-- `destroy.yml` group delete with 3 attempts (lines 51-66), and the identity step in the order credential, service principal, app (lines 68-82). Closes the audit bug for destroy.
-- `destroy.yml` verification list (lines 84-101).
+- `destroy.yml` `keep_entra_app` input (lines 14-18): default off, so the identity is deleted unless you tick it. Changed 28 Nov from the opt-in `delete_identity`.
+- `destroy.yml` group delete with 3 attempts (lines 53-67), and the identity step in the order credential, service principal, app (lines 70-96), skipped when `keep_entra_app` is ticked. Closes the audit bug for destroy.
+- `destroy.yml` verification list (lines 98 to the end).
 - `tests/test_workflows.py`: 18 cases from 15 functions. New tests: smoke test of both URLs, paths filter, workflow_dispatch, pre-flight before login, diagnostics on failure, no hard-coded project folder (both files), identity step after the group delete and opt-in. Missing files skip, so the file runs phase by phase.
 - `.env.example`: `CAPSTONE_ROOT` added. Names only.
 - ADR-002 (Azure instead of AWS) and ADR-003 (update the image, not the stack) written. The site's AWS-only steps are listed as out of scope in `docs/DESIGN.md`.
@@ -157,7 +157,7 @@ Read statically, nothing run. Each line names the file and what changed.
 2. `az ad app federated-credential list --help` and `az ad app federated-credential delete --help`: confirm `--id` takes the object ID, and `--federated-credential-id` takes the credential name. Destroy uses both.
 3. `az containerapp logs show --help`: confirm `--tail`. `az acr repository show-tags --help`: confirm `--orderby`.
 4. `az containerapp show --name "$API_APP" --resource-group "$AZ_RESOURCE_GROUP" --query properties.configuration.activeRevisionsMode`: the revision mode decides whether a failed update keeps the old revision serving (DESIGN section 9, ADR-003).
-5. Check the Graph permission (section "Permissions needed for the identity cleanup") on a throwaway app before you tick `delete_identity` on the real one. Run the three read-only commands there first.
+5. Check the Graph permission (section "Permissions needed for the identity cleanup") on a throwaway app before you run destroy on the real one with the identity deleted. Run the three read-only commands there first.
 6. Optional: `actionlint` on both files (DESIGN section 9 lists it as an extra). Not run.
 7. Flags added in the 27 Nov pass, each to check with `--help` before the first run: `az ad app permission list`, `az ad app permission list-grants`, `az ad app owner list`, `az containerapp revision list --query` with `properties.provisioningState`, and `az containerapp show ... ingress.external`.
 8. Tools on the runner, not checked: `jq` (preinstalled on `ubuntu-latest`, used by the announcement step), `actions/setup-python@v5` with `"3.12"`, and p15's `requirements-dev.txt` installing cleanly and `pytest -q` passing offline. If p15's tests need Azure or a database, the test job fails. Fix that in p15 or mark the tests, and do not delete the job.

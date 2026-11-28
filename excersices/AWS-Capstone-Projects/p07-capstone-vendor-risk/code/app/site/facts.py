@@ -16,6 +16,8 @@ from app.site.gates import KIND_EVIDENCE, screen_page
 from app.site.types import Drop, Fact, Page, SiteVendor
 
 EVIDENCE_RANK = {"documented": 3, "third_party": 2, "claimed": 1}
+# Reference default (DESIGN section 12): the same 24-month window the v1 vendor checks use. Not a site figure.
+DEFAULT_MAX_AGE_DAYS = 730
 REASONS = {
     "identity gate": "not on an official domain and does not name the legal entity",
     "quarantine": "addresses the AI or carries an instruction; removed whole",
@@ -49,13 +51,31 @@ def merge(candidates: list[Fact]) -> tuple[dict[str, Fact], list[Drop]]:
     return best, drops
 
 
+def flag_stale(
+    facts: dict[str, Fact], as_of: date, max_age_days: int = DEFAULT_MAX_AGE_DAYS
+) -> dict[str, Fact]:
+    """Stamp every fact with as_of and flag it stale when its source date is older than max_age_days, or missing.
+
+    Flags only: no verdict changes here. The rules decide what a stale fact means (DESIGN section 12).
+    """
+    if max_age_days < 1:
+        raise ValueError("max_age_days must be at least 1")
+    out: dict[str, Fact] = {}
+    for field, fact in facts.items():
+        stale = fact.date is None or (as_of - fact.date).days > max_age_days
+        out[field] = fact.model_copy(update={"as_of": as_of, "stale": stale})
+    return out
+
+
 def extract_facts(
     vendor: SiteVendor,
     pages: list[Page],
     *,
     groups: list[str],
     internal: list[dict[str, Any]],
+    as_of: date,
     classifier: Callable[[str], bool] | None = None,
+    max_age_days: int = DEFAULT_MAX_AGE_DAYS,
 ) -> tuple[dict[str, Fact], list[Drop]]:
     drops: list[Drop] = []
     candidates: list[Fact] = []
@@ -89,4 +109,4 @@ def extract_facts(
             url=source, date=date.fromisoformat(row["date"]), quote=row["quote"],
         ))
     best, merge_drops = merge(candidates)
-    return best, drops + merge_drops
+    return flag_stale(best, as_of, max_age_days), drops + merge_drops

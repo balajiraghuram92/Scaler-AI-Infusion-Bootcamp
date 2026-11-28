@@ -23,7 +23,7 @@ The site's reference uses the OpenAI Responses API directly: `responses.create`,
 
 - **Cost:** the whole history is resent on every call, so each follow-up costs more than the server-side id would. Measured in P7 as input tokens per run.
 - **Consecutive human messages:** after a step limit or a model error, the next question adds a second human message in a row. Some providers merge them; the offline tests use a fake model that does not care. Check on the first live run.
-- **Web search:** the hosted search is a provider-specific tool. It is out of the offline build (DESIGN F9, Phase 8). When it is built, it will need a path that passes the provider's tool through `get_llm()`, and that is the point to revisit this ADR.
+- **Web search:** the hosted search is a provider-specific tool. v1 wires a Tavily `web_search` tool through LangChain (`app/tools/search.py`, injectable, offline-tested). The provider-hosted search tool through `get_llm()` is still not built; revisit this ADR if it is.
 
 ## Evidence (offline)
 

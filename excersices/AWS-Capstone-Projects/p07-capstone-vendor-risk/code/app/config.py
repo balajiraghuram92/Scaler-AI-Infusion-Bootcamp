@@ -75,6 +75,26 @@ def policy_owner_from_env() -> str:
     return _raw("VENDOR_POLICY_OWNER")
 
 
+def user_groups_from_env() -> dict[str, frozenset[str]]:
+    """The server's roster of groups per user id. VENDOR_USER_GROUPS="asha=legal,security;ravi=procurement".
+
+    The request body never sets groups (S23). 'all' is the public tag on a policy chunk, not a group, so it is refused.
+    """
+    roster: dict[str, frozenset[str]] = {}
+    for entry in _raw("VENDOR_USER_GROUPS").split(";"):
+        entry = entry.strip()
+        if not entry:
+            continue
+        user, sep, groups_text = entry.partition("=")
+        if not sep or not user.strip():
+            raise ValueError("VENDOR_USER_GROUPS entries must look like user=group1,group2")
+        groups = frozenset(g.strip() for g in groups_text.split(",") if g.strip())
+        if "all" in groups:
+            raise ValueError("'all' is the public tag on a policy chunk, not a group; remove it from VENDOR_USER_GROUPS")
+        roster[user.strip()] = groups
+    return roster
+
+
 def run_mode() -> str:
     mode = _raw("VENDOR_RISK_MODE") or "offline"
     if mode not in RUN_MODES:

@@ -1,6 +1,6 @@
 # p13 Eval harness and release gate: tutoring stages
 
-How to use: one stage per tutoring turn group. Do the stages in order (see "Recommended learner order"). Never skip "Learner writes" or "Review checklist". Phases 0 to 8 match `docs/PHASES.md`; Phase 9 adds statistics and drift maths; Phase 10 is design only.
+How to use: one stage per tutoring turn group. Do the stages in order (see "Recommended learner order"). Never skip "Learner writes" or "Review checklist". Phases 0 to 8 match `docs/PHASES.md`; Phase 9 adds statistics, drift maths and the second-labeller check; Phase 10 is design only except Stage 10.2 (the sqlite checkpointer, built 27 Nov).
 
 Learner folder: `excersices/Capstone-Practice/p13-eval-harness-release-gate/` (same layout as the reference `code/`: `app/`, `tests/`, `pytest.ini`, `requirements.txt` at the folder root). Reference: `excersices/AWS-Capstone-Projects/p13-eval-harness-release-gate/code/`. Paths below are relative to the reference `code/` folder unless marked "learner". Line numbers were read from the files after the 27 Nov fix pass.
 
@@ -25,7 +25,7 @@ Several reference files import later modules at the top. The fix pass moved late
 | `app/eval/runner.py:6-11` | `cost`, `resilience`, `models`, `masking`, `tracer` | Before Stage 3.3, do 4.1, 4.2, 7.1 (masking part) and 7.2 (`Tracer` and `NoOpTracer` part). |
 | `app/kyc/nodes.py:15` | `app.observability.masking` | Stage 2.2 writes `mask_applicant_id` first. Stage 7.1 completes the file. |
 
-Recommended learner order: 0.1, 0.2, 1.1, 1.2, 2.1, 2.2, 3.1, 4.1, 4.2, 7.1, 7.2 (`Tracer` part), 9.1, 3.2, 3.3, 5.1, 5.2, 6.1, 9.2, 6.2, 6.3, 7.2 (finish), 8.1, 8.2, 10.1. Each stage below lists its own prerequisites.
+Recommended learner order: 0.1, 0.2, 1.1, 1.2, 2.1, 2.2, 3.1, 4.1, 4.2, 7.1, 7.2 (`Tracer` part), 9.1, 3.2, 3.3, 5.1, 5.2, 6.1, 9.2, 6.2, 6.3, 7.2 (finish), 8.1, 8.2, 9.3, 10.1, 10.2. Each stage below lists its own prerequisites.
 
 ## Module warm-up (once, before Phase 1)
 
@@ -77,7 +77,7 @@ Delivers: `pytest` collects; `get_llm` fails fast; every test runs with sockets 
    2. Endpoint: `rstrip("/")`, then `removesuffix("/v1/messages")`.
    3. If endpoint, key or model name is empty, raise `ValueError`. The message lists the three variable names.
    4. If `timeout_s` is 0 or less, raise `ValueError` before building the client.
-   5. Return `ChatAnthropic(model=..., api_key=..., base_url=endpoint, max_tokens=max_tokens, temperature=0, default_request_timeout=timeout_s)`.
+   5. Return a `ChatAnthropic` (look up its parameter names: model, api key, base URL, max tokens, temperature, and the request timeout parameter), with temperature 0 and the endpoint, key and model from step 1, and the request timeout set to `timeout_s`.
    6. Call `load_dotenv()` once at module import.
 7. **Learner writes:**
    - `requirements.txt` with seven lines: `langgraph`, `langgraph-checkpoint-sqlite` (used from Stage 10.2), `langchain-core`, `langchain-anthropic`, `pydantic`, `python-dotenv`, `pytest`, each with a minimum version.
@@ -125,7 +125,7 @@ Delivers: `pytest` collects; `get_llm` fails fast; every test runs with sockets 
    1. Write an autouse fixture that takes `monkeypatch`.
    2. Inside it, define a refuse function that raises `RuntimeError` with the word "blocked".
    3. Patch `connect` and `connect_ex` on `socket.socket` to the refuse function.
-   4. In the test, call `socket.create_connection(("127.0.0.1", 9), timeout=1)` inside `pytest.raises(RuntimeError, match="blocked")`.
+   4. In the test, call `socket.create_connection` to loopback address `127.0.0.1` on port 9, inside `pytest.raises(RuntimeError, match="blocked")`.
 7. **Learner writes:**
    - `tests/__init__.py` with a docstring. This makes `from tests.helpers import ...` work later.
    - `tests/conftest.py` with the autouse fixture that patches both methods.
@@ -990,7 +990,7 @@ Delivers: the README, one live gate run with real numbers, a retro, and four int
 ### Stage 8.1: Offline verification and timing
 
 1. **Goal:** the whole offline suite runs, is timed, and every failure is explained before the live run.
-2. **Files the learner creates or edits:** learner `code/README.md` (the learner's copy; the reference README is the answer key), learner notes in the Evidence Ledger.
+2. **Files the learner creates or edits:** learner `README.md` at the learner folder root (the learner's copy; the reference `code/README.md` is the answer key), learner notes in the Evidence Ledger.
 3. **Reference:** `code/README.md` "Offline tests" (the list of test files) and "Verify on first install"; `code/pytest.ini:1-3`.
 4. **Concepts to look up:** `pytest -q`, `pytest --durations=10`, `pytest -k`, `time` in the shell.
 5. **Concept questions before coding:**
@@ -1073,7 +1073,7 @@ Delivers: the README, one live gate run with real numbers, a retro, and four int
 1. How would you get this agent approved by model risk? *Hint: model card; versioned labelled dataset; severity-gated scorecard with intervals; judge calibrated against experts; second-line re-runs; monitoring plan. DESIGN section 12.*
 2. How do you test an agent for unfair outcomes? *Hint: counterfactual twins; four-fifths plus a significance test; catastrophic; keep the twins as regression cases.*
 3. What did the retro change, and why is that the evidence you need? *Hint: a baseline that did not move and a label that was wrong are both findings; name them.*
-4. What would you do before any production traffic? *Hint: shadow mode, a canary, a durable checkpointer, production drift tests, and the rollback rehearsed.*
+4. What does one live gate run prove, and what does it not prove? *Hint: one run is one sample; the verdict and the numbers are a claim until a second run or the labeller check (Stage 9.3) backs them. Compare against the baseline, not against a feeling.*
 </details>
 
 ---
@@ -1308,7 +1308,7 @@ Delivers: the `sqlite` checkpointer option (Stage 10.2, built in the 27 Nov pass
 13. **Done when:** the four checkpoint tests pass with no skip, and the learner can say why resume needs authentication before any live use.
 
 **Phase 10 end**
-- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (none: no code in this phase), *Read statically* (the design rows and open questions named above), and *Untested* (every live item).
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (the four checkpoint tests in Stage 10.2, with no skip), *Read statically* (the design rows and open questions named above, and `checkpoint.py`), and *Untested* (every design-only live item, and Postgres).
 <details><summary>Senior interview questions (tutor asks; answer hints)</summary>
 
 1. What would you need before the first live customer sees this agent? *Hint: a shadow run of several weeks, a canary with a human approver, a durable state store, drift monitoring, a rehearsed rollback.*

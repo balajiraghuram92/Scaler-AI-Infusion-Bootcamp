@@ -4,6 +4,7 @@ langgraph>=1.0,<2
 langchain-core>=1.0,<2
 langchain-anthropic>=1.0,<2
 langchain-openai>=1.0,<2        # AzureOpenAIEmbeddings in core/llminfo.py
+anthropic>=2,<3                 # provider error classes for LLM_TRANSIENT in core/llminfo.py (28 Nov)
 langchain-tavily>=0.2,<1        # live search only; imported lazily, offline tests never need it
 fastapi>=0.115,<1
 uvicorn>=0.30,<1

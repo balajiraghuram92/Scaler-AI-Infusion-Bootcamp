@@ -72,7 +72,7 @@ Who asks: the learner, before p17 and p18 deploy the app.
 - R2. Safety stock from a service factor z, the standard deviation of daily demand and lead time.
 - R3. Economic order quantity from annual demand, order cost and holding cost.
 - R4. Every unit result rounds up to a whole unit.
-- R5. Bad input (negative, float, NaN, zero where a divisor is needed) returns an error value. Nothing raises.
+- R5. Bad input (negative, float, bool, numeric text such as "12", NaN, zero where a divisor is needed) returns an error value. Nothing raises. Strict: only a real `int` or `Decimal` is a number (decided 28 Nov).
 - R6. Every worked example in a docstring appears as a test with the same numbers.
 - R7. `TOUR.md` lists one line per p15 app file and traces one request across every layer.
 - R8. `reorder_decision` returns whether to reorder, the reorder point, the quantity and the days left, with the site's three worked SKUs as tests.
@@ -158,7 +158,7 @@ class Result:
     def ok(self) -> bool: ...
 ```
 
-Input rules, applied in this order: must be a `Decimal`, an `int`, or a numeric string such as `"12"` (`bool` and `float` are refused), must be finite, must be zero or more, and must be above zero for the named divisors (`avg_daily_demand` in the reorder point and the site decision, `order_cost` and `holding_cost_per_unit_year` in EOQ).
+Input rules, applied in this order: must be a `Decimal` or an `int` (strict, decided 28 Nov: a numeric string such as `"12"`, a `float` and a `bool` are refused), must be finite, must be zero or more, and must be above zero for the named divisors (`avg_daily_demand` in the reorder point and the site decision, `order_cost` and `holding_cost_per_unit_year` in EOQ).
 
 ## 7. Data and memory
 
@@ -179,6 +179,8 @@ None. The module keeps no state and reads no files. Inputs come in as arguments.
 | Float passed | `Result(error=...)` with "not float" | Refused on purpose | `test_float_input_is_refused` |
 | NaN passed | `Result(error=...)` with "finite" | Checked before comparison | `test_nan_input_is_refused` |
 | Non-numeric text, for example "twelve" | `Result(error=...)` with "must be a number" | Checked in `_to_decimal`. Review pass: this row was missing | `test_non_numeric_text_is_refused` |
+| Numeric text, for example "12" (strict, 28 Nov) | `Result(error=...)` with "must be a number, not text", and the message shows the value as `'12'` | Refused on purpose, even though `Decimal("12")` would work | `test_numeric_string_is_refused_strict_rule`, `test_numeric_string_for_lead_time_is_refused`, `test_numeric_string_current_stock_is_refused_strict_rule` |
+| Bool, for example `True` (28 Nov) | `Result(error=...)` with "not bool" | Checked before the `int` branch, because bool is an int subclass | `test_bool_is_refused_even_though_it_is_an_int`, `test_bool_is_refused_for_eoq_input`, `test_bool_current_stock_is_refused` |
 | Zero holding cost (division) | `Result(error=...)` | Checked before dividing | `test_zero_holding_cost_is_refused` |
 | Zero order cost | `Result(error=...)` | Checked before the square root | `test_zero_order_cost_is_refused` |
 | Zero demand in the reorder point and the site decision | `Result(error=...)` with "avg_daily_demand must be above zero" (decided 28 Nov, p15's rule) | `_prepare(..., positive=...)` in `maths.py` and `decision.py` | `test_zero_demand_is_refused_like_p15`, `test_zero_demand_is_refused_whatever_the_stock_level` |
@@ -192,7 +194,7 @@ None. The module keeps no state and reads no files. Inputs come in as arguments.
 
 ## 10. Evaluation plan
 
-- Offline pytest: 15 tests in `test_reorder_maths.py` (14 formula and edge-case tests, and the 150-line guard) and 9 in `test_site_decision.py`, 24 in total. The worked examples prove the formulas. The edge cases prove the error values. The site's three SKUs prove the decision numbers.
+- Offline pytest: 22 tests in `test_reorder_maths.py` (formula, edge-case, strict-input and rounding tests, and the 150-line guard) and 11 in `test_site_decision.py`, 33 in total. The worked examples prove the formulas. The edge cases prove the error values. The site's three SKUs prove the decision numbers.
 - Hand check: you recompute the three worked examples on paper, then compare with the test output. A mismatch means the docstring or the code is wrong.
 - No live eval: nothing here calls a model.
 
@@ -207,6 +209,7 @@ None. The module keeps no state and reads no files. Inputs come in as arguments.
 2. Supplier pack sizes: round EOQ to a multiple of the pack size. Where does the pack size live: the products table or the supplier?
 3. Demand variation: replace the z-score with the empirical quantile of daily sales once there is history.
 4. **Decided 28 Nov 2026: reference default; learner may change (replaces the 27 Nov choice).** Zero demand is refused before any division, for every stock level, because p15 refuses it. The 27 Nov choice was an error value only when stock was above the reorder point, and a zero-demand case with stock at or below the reorder point returned a quantity. Both now return `Result(error="avg_daily_demand must be above zero")`. Reason: one rule in both packages, so an agent cannot get a reorder from p16 that p15 refuses. Tests: `test_zero_demand_is_refused_like_p15` (`tests/test_reorder_maths.py`), `test_zero_demand_is_refused_whatever_the_stock_level` (`tests/test_site_decision.py`). Zero demand in EOQ is still a value of 0, because EOQ does not exist in p15. Revisit both if a live caller needs a number for zero demand.
+5. **Decided 28 Nov 2026: strict, numeric strings rejected (learner may change).** Only a real `int` or `Decimal` is a number. A numeric string such as `"5"` (from a CSV row, a form or an agent's JSON) returns `Result(error="<name> must be a number, not text ...")`, and `bool` is refused before the `int` branch. Reason: a string quantity that passes silently is a wrong number that looks right, and p15's reorder maths takes typed `int` and `Decimal` only. Tests: `test_numeric_string_is_refused_strict_rule`, `test_numeric_string_for_lead_time_is_refused`, `test_bool_is_refused_even_though_it_is_an_int`, `test_numeric_string_current_stock_is_refused_strict_rule` (`tests/test_reorder_maths.py`, `tests/test_site_decision.py`). Rounding is unchanged and matches p15 where p15 rounds units: quantities and ROP use `ROUND_CEILING` in both. Remaining differences with p15, not changed by this decision: (a) days left is exact in p16 (1.25) and rounded half-even to 1.2 in p15, which is item 1 above; (b) p15's `calculate_reorder` tool turns a float demand into `Decimal(str(x))`, so p15 accepts a float at its tool edge while p16 refuses floats. Decide whether p16 should accept floats through a converter at the tool edge, as p15 does, before any tool calls this package.
 
 ## 13. Four senior interview questions
 

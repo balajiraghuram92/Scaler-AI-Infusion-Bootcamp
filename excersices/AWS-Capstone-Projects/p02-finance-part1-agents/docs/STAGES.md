@@ -45,11 +45,11 @@ Delivers: config, the LLM factory that fails fast, the package layout and the of
    2. Logs and tracebacks are shared. A message with a value leaks a secret.
    </details>
 6. **Pseudocode:**
-   1. `env(name)` returns `(os.getenv(name) or "").strip()`.
+   1. `env(name)` reads the variable with `os.getenv`, treats a missing value as empty, and strips whitespace.
    2. `get_llm(max_tokens)` reads endpoint, key and model name.
    3. Strip a trailing `/v1/messages` from the endpoint.
    4. If any value is empty, raise `ValueError` naming the three variables.
-   5. Return `ChatAnthropic(model, api_key, base_url, max_tokens)`.
+   5. Return a `ChatAnthropic` built from the model name, key, endpoint and `max_tokens`.
 7. **Learner writes:** `env()`; `get_llm()`; one test for missing settings with `monkeypatch.setenv(name, "")`; one test for configured settings.
 8. **Review checklist (tutor):**
    - The `ValueError` message lists the names and contains no value.
@@ -232,7 +232,7 @@ Delivers: the fixture loaders, 16-field statements, the 18 ratios in `Decimal`, 
 6. **Pseudocode:**
    1. `YearStatement`: 16 `Decimal` fields, including `operating_income`, `depreciation_amortisation`, `shares_outstanding`, `share_price`.
    2. `_ratio(num, den, name)`: raise `ValueError` if `den == 0`; else quantize to 4 places.
-   3. `market_cap = share_price * shares_outstanding`; `enterprise_value = market_cap + total_debt - cash_and_equivalents`; `ebitda = operating_income + depreciation_amortisation`.
+   3. market cap is share price times shares outstanding; enterprise value is market cap plus total debt minus cash and equivalents; EBITDA is operating income plus depreciation and amortisation.
    4. Write the 18 functions. Valuation ratios use `market_cap`; liquidity uses `inventory` and `cash_and_equivalents`; `working_capital` is an amount, quantized but not a ratio.
    5. `RATIO_FUNCS` maps the 18 names to their functions.
    6. `compute_all` returns `{year: {name: Decimal}}`; `to_state_form` converts values to strings.
@@ -492,7 +492,7 @@ Delivers: the summary node with typed figures (Lab 1A) and the quote grounding c
    2. A bad summary should lower quality, not stop a trade-call memo that does not depend on it.
    </details>
 6. **Pseudocode:**
-   1. `ask_json(llm, summary_prompt(transcript, state["as_of"]), CallSummary)`.
+   1. Call `ask_json` with the LLM, the `summary_prompt` built from the transcript and `state["as_of"]`, and `CallSummary` as the model.
    2. On `InvalidReply`, return `{"summary": {}, "warnings": [...]}`.
    3. `split_quotes` on the parsed quotes; warnings for each rejected one.
    4. Return the summary with only the kept quotes, dumped to a dict.
@@ -778,7 +778,7 @@ Delivers: the Lab 2C journal page, the market failure path, the memo with links 
    - The graph edge order is `portfolio_manager` → `write_journal` → `write_memory` → END.
 9. **Common mistakes:** saving the whole journal as the note (the test expects the stance first); letting the journal raise; a journal prompt that asks for a user id.
 10. **Verify:** `pytest tests/test_journal.py -q`. Pass: 3 passed.
-11. **Known reference issues:** the in-memory vector cabinet (Lab 2C's search by meaning) is built in Phase 9 (Stage 9.3), with a fake embedding in tests. The live store with real embeddings is reference code not written. Say so in the evidence ledger.
+11. **Known reference issues:** the in-memory vector cabinet (Lab 2C's search by meaning) is built in Phase 9 (Stage 9.2), with a fake embedding in tests. The live store with real embeddings is reference code not written. Say so in the evidence ledger.
 12. **Recall questions after the stage:**
     1. What does the journal add that the stance note does not?
     2. Why is the recall "the newest three notes" and not "the most similar"?
@@ -964,88 +964,78 @@ Delivers: a clean-checkout run, the learner's README, the linked ADRs and the ev
   4. Where would a second developer break this design first? Hint: the import order and the live-only paths; the phase-by-phase test files are the guard.
 </details>
 
+---
+
 ## Phase 9: Site extras, maths, consistency, memory and guardrails (27 Nov open-items pass)
 
 One line: the offline items the site asks for that Phases 0 to 8 did not build (trend, surprise, self-consistency, the forgetting curve, the vector cabinet, the guardrail extras). Done when: `pytest -q` passes the new files (`test_trend.py`, `test_surprise_and_consistency.py`, `test_decay_and_cabinet.py`, `test_guards_extra.py`, `test_ratio_modules.py`). The live parts stay reference-not-written (DESIGN open question 15).
 
-### Stage 9.1: Trend detector and earnings surprise (site 2.5, plain Decimal)
+### Stage 9.1: Trend, surprise, self-consistency vote and guardrail extras (site 2.5 and 2.6)
 
-1. **Goal:** `moving_average` and `trend_label` compare today's 20-day average with the one five days earlier. `surprise_pct` gives the beat or miss as a percentage. Both are plain arithmetic, with no LLM.
-2. **Files the learner creates or edits:** `app/finance/trend.py` (new), `app/finance/surprise.py` (new), `tests/test_trend.py` (new), `tests/test_surprise_and_consistency.py` (the surprise tests).
-3. **Reference:** `code/app/finance/trend.py:8-10` (constants), `:13-18` (`_check_prices`), `:21-31` (`moving_average`), `:34-46` (`trend_label`); `code/app/finance/surprise.py:8` (`PCT_PLACES`), `:11-17` (`surprise_pct`), `:20-26` (`surprise_label`).
-4. **Concepts to look up:** `decimal.Decimal`, `Decimal.quantize`, `ROUND_HALF_EVEN`, `sum(..., Decimal(0))`, slicing `prices[end - window:end]`, `pytest.raises(match=...)`.
+1. **Goal:** `moving_average` and `trend_label` compare today's 20-day average with the one five days earlier; `surprise_pct` gives the beat or miss as a percentage; `self_consistency` returns the majority of several `FINAL:` labels, or `None` on a tie; the output guards report account-like numbers and risks that name no ratio. The trend, surprise and guard code is plain Python with no LLM. Only the vote calls the model.
+2. **Files the learner creates or edits:** `app/finance/trend.py` (new), `app/finance/surprise.py` (new), `app/finance/consistency.py` (new), `app/finance/guards.py` (the three additions), `app/agents/trade_call.py` (the warnings), `tests/test_trend.py` (new), `tests/test_surprise_and_consistency.py` (new: the surprise tests and the vote tests), `tests/test_guards_extra.py` (new), `tests/test_trade_call.py` (the one changed assertion).
+3. **Reference:** `code/app/finance/trend.py:8-10` (constants), `:13-18` (`_check_prices`), `:21-31` (`moving_average`), `:34-46` (`trend_label`); `code/app/finance/surprise.py:8` (`PCT_PLACES`), `:11-17` (`surprise_pct`), `:20-26` (`surprise_label`); `code/app/finance/consistency.py:13-14` (`FINAL_PREFIX`, `DEFAULT_PATHS`), `:17-26` (`parse_final`), `:29-36` (`majority`), `:39-44` (`self_consistency`); `code/app/finance/guards.py:43` (`ACCOUNT_LIKE`), `:46-50` (`check_not_restricted`), `:53-55` (`account_like_numbers`), `:58-64` (`risks_without_ratio`); `code/app/agents/trade_call.py:35-71` (the warnings after the PM reply).
+4. **Concepts to look up:** `decimal.Decimal`, `Decimal.quantize`, `ROUND_HALF_EVEN`, `sum(..., Decimal(0))`, slicing `prices[end - window:end]`, `pytest.raises(match=...)`, `collections.Counter.most_common`, `str.splitlines`, `str.startswith`, `re` lookarounds `(?<!\d)`, `re.escape`, `\b` word boundaries, `langchain_core.runnables.Runnable`.
 5. **Concept questions before coding:**
    - Q: Why is `Decimal` used for prices and EPS, when a float would print the same?
      <details><summary>Answer key (tutor only)</summary>Floats carry binary rounding error, so a moving average or a percentage can drift by a last digit. Decimal keeps the decimal digits the bank will quote. The code refuses floats so the rule is enforced.</details>
    - Q: Why is an unchanged average a Downtrend?
      <details><summary>Answer key (tutor only)</summary>The site's rule is `today > earlier`, a strict comparison. The code keeps the site's rule and the docstring says so. A flat series is a judgement call; the learner may prefer a third label.</details>
-6. **Pseudocode:**
-   1. `_check_prices`: every value is a `Decimal` above zero, else `ValueError`.
-   2. `moving_average(prices, window)`: for each end index from `window` to `len(prices)`, sum the slice and divide by `window`, quantize to 0.01.
-   3. `trend_label(prices, window, lookback)`: compute the averages; if there are not more than `lookback` averages, raise `ValueError` with the number of prices needed; return "Uptrend" if the last average is above the one `lookback` steps back, else "Downtrend".
-   4. `surprise_pct(actual, consensus)`: refuse floats and a consensus of zero or less; return `(actual - consensus) / consensus * 100` quantized to 0.01.
-   5. `surprise_label(pct)`: "beat" above zero, "miss" below, "in line" at zero.
-7. **Learner writes:** `trend.py` with the constants, `_check_prices`, `moving_average`, `trend_label`; `surprise.py` with `surprise_pct` and `surprise_label`; the tests in the two files.
-8. **Review checklist (tutor):**
-   - The `trend_label` index is `averages[-1 - lookback]`, which is five steps back for the default `lookback`.
-   - `moving_average` raises when there are fewer prices than the window, with the number needed in the message.
-   - Floats are refused, not silently converted.
-   - `surprise_pct` checks consensus before dividing.
-   - Nothing imports an LLM or a network client.
-9. **Common mistakes:**
-   - Off-by-one slices, such as `prices[end - window:end + 1]`. Spot it by counting the window length in a test.
-   - Dividing by the window before the sum is finished, or using `len(chunk)`. Spot it with the 1..20 test.
-   - Using `round()` on Decimal instead of `quantize`. Spot it in the output digits (`10.50`).
-10. **Verify:** from `code/`, `python -m pytest -q tests/test_trend.py tests/test_surprise_and_consistency.py`. Pass: all tests in both files green, including `4.17` for the site example and the too-few-prices cases.
-11. **Known reference issues:** the trend output is not fed into the memo (DESIGN open question 7). The site's 20-day rule uses trading days; the code counts list positions, so pass a list of trading-day closes only.
-12. **Recall questions after the stage:**
-    <details><summary>Answer key (tutor only)</summary>
-    1. Why does `trend_label` need `window + lookback` prices, not `window`? Points: one average needs a window; a lookback needs a second average to compare with.
-    2. What does a beat of 4.17 percent say, and what does it not say? Points: EPS above consensus; it says nothing about the stock price reaction.
-    3. Which rule did the site give for the trend, and where does the code keep it? Points: strict greater-than; documented in the `trend_label` docstring and the test for a flat series.
-    </details>
-13. **Done when:** the site example returns `4.17`, the rising and falling series give the right labels, and the too-few-prices cases raise.
-
-### Stage 9.2: Self-consistency vote and the guardrail extras (site 2.5 and 2.6)
-
-1. **Goal:** `self_consistency` runs one chain-of-thought prompt several times, reads each `FINAL:` line and returns the majority, or `None` on a tie. The output guards report account-like numbers and risks that name no ratio.
-2. **Files the learner creates or edits:** `app/finance/consistency.py` (new), `app/finance/guards.py` (the three additions), `app/agents/trade_call.py` (the warnings), `tests/test_surprise_and_consistency.py` (the vote tests), `tests/test_guards_extra.py` (new), and `tests/test_trade_call.py` (the one changed assertion).
-3. **Reference:** `code/app/finance/consistency.py:13-14` (`FINAL_PREFIX`, `DEFAULT_PATHS`), `:17-26` (`parse_final`), `:29-36` (`majority`), `:39-44` (`self_consistency`); `code/app/finance/guards.py:43` (`ACCOUNT_LIKE`), `:46-50` (`check_not_restricted`), `:53-55` (`account_like_numbers`), `:58-64` (`risks_without_ratio`); `code/app/agents/trade_call.py:35-71` (the warnings after the PM reply).
-4. **Concepts to look up:** `collections.Counter.most_common`, `str.splitlines`, `str.startswith`, `re` lookarounds `(?<!\d)`, `re.escape`, `\b` word boundaries, `langchain_core.runnables.Runnable`.
-5. **Concept questions before coding:**
    - Q: Why must the labels come from a fixed last line?
      <details><summary>Answer key (tutor only)</summary>Free text cannot be counted. A fixed `FINAL:` line makes the vote a dictionary count, and a reply without it fails fast.</details>
    - Q: Why does a tie return `None` rather than the first label?
      <details><summary>Answer key (tutor only)</summary>The first label in a tie depends on call order, which is noise. `None` tells the caller to decide, which is the honest result.</details>
 6. **Pseudocode:**
-   1. `parse_final(reply)`: take the last line; it must start with `FINAL:` and have a label, else `ValueError`.
-   2. `majority(labels)`: count; if the top two counts are equal, return `None`; else the top label.
-   3. `self_consistency(llm, prompt, paths)`: refuse `paths < 1`; call `ask_text` `paths` times; parse each; return `(majority(labels), labels)`.
-   4. `risks_without_ratio(risks, keys)`: for each key build a whole-word pattern with spaces for underscores; keep the risks that match none.
-   5. `account_like_numbers(text)`: the sorted set of digit runs of eight or more.
-   6. In `trade_call.py`, collect the three warnings and set `update["warnings"]` only when the list is not empty.
-7. **Learner writes:** the functions in `consistency.py`; the three guard functions in `guards.py`; the warning block in `trade_call.py`; the tests named in the file list.
+   1. `_check_prices`: every value must be a `Decimal` above zero, else raise `ValueError`.
+   2. `moving_average(prices, window)`: for each end index from `window` to the length of `prices`, sum the slice that ends there, divide by `window`, and quantize to 0.01.
+   3. `trend_label(prices, window, lookback)`: compute the averages; if there are not more than `lookback` averages, raise `ValueError` naming how many prices are needed; return "Uptrend" if the last average is above the one `lookback` steps back, else "Downtrend".
+   4. `surprise_pct(actual, consensus)`: refuse floats; refuse a consensus of zero or less; return (actual minus consensus), divided by consensus, times 100, quantized to 0.01.
+   5. `surprise_label(pct)`: "beat" above zero, "miss" below zero, "in line" at zero.
+   6. `parse_final(reply)`: take the last line; it must start with `FINAL:` and have a label, else raise `ValueError`.
+   7. `majority(labels)`: count the labels; if the top two counts are equal, return `None`; else return the top label.
+   8. `self_consistency(llm, prompt, paths)`: refuse `paths < 1`; call `ask_text` `paths` times; parse each reply; return the majority and the list of labels.
+   9. `risks_without_ratio(risks, keys)`: for each key, build a whole-word pattern with spaces for underscores; keep the risks that match none of the patterns.
+   10. `account_like_numbers(text)`: return the sorted set of digit runs of eight or more digits.
+   11. In `trade_call.py`, collect the three warnings; set `update["warnings"]` only when the list is not empty.
+7. **Learner writes:** `trend.py` with the constants, `_check_prices`, `moving_average`, `trend_label`; `surprise.py` with `surprise_pct` and `surprise_label`; `consistency.py` with `parse_final`, `majority` and `self_consistency`; the three guard functions in `guards.py`; the warning block in `trade_call.py`; the tests in the files named in the file list.
 8. **Review checklist (tutor):**
+   - The `trend_label` index is `averages[-1 - lookback]`, which is five steps back for the default `lookback`.
+   - `moving_average` raises when there are fewer prices than the window, with the number needed in the message.
+   - Floats are refused, not silently converted.
+   - `surprise_pct` checks consensus before dividing.
+   - Nothing in `trend.py` or `surprise.py` imports an LLM or a network client.
    - `parse_final` reads `splitlines()[-1]`, so a `FINAL:` line in the middle does not count.
    - `majority` compares the top two counts, not only the top one.
    - `risks_without_ratio` uses word boundaries, so "people" does not match "pe".
    - `account_like_numbers` does not match `FY2025`, a 4-digit year.
    - The old test in `test_trade_call.py` now checks the first warning and that a "names no ratio" warning exists.
 9. **Common mistakes:**
+   - Off-by-one slices, such as `prices[end - window:end + 1]`. Spot it by counting the window length in a test.
+   - Dividing by the window before the sum is finished, or using `len(chunk)`. Spot it with the 1..20 test.
+   - Using `round()` on Decimal instead of `quantize`. Spot it in the output digits (`10.50`).
    - Matching `pe` inside "people". Spot it in the `test_ratio_names_match_whole_words_only` test.
    - Returning the first label on a tie. Spot it in the 2-2-1 test.
-   - Forgetting `paths < 1` is refused. Spot it in the review of the first line of `self_consistency`.
-10. **Verify:** `python -m pytest -q tests/test_surprise_and_consistency.py tests/test_guards_extra.py tests/test_trade_call.py`. Pass: all green, including the tie test and the two new warnings.
-11. **Known reference issues:** the vote is wired into the PM node behind a flag that is off by default (DESIGN open question 8, Stage 9.4). The risk check finds names, not truth (open question 12). The restricted list is empty by default (open question 9, Stage 9.4).
+   - Forgetting that `paths < 1` is refused. Spot it in the first line of `self_consistency`.
+10. **Verify:** from `code/`, `python -m pytest -q tests/test_trend.py tests/test_surprise_and_consistency.py tests/test_guards_extra.py tests/test_trade_call.py`. Pass: all green, including `4.17` for the site example, the too-few-prices cases, the tie test returning `None`, and the two new warnings.
+11. **Known reference issues:** the trend output is not fed into the memo (DESIGN open question 7). The site's 20-day rule uses trading days; the code counts list positions, so pass a list of trading-day closes only. The vote is wired into the PM node behind a flag that is off by default (DESIGN open question 8, Stage 9.3). The risk check finds names, not truth (open question 12). The restricted list is empty by default (open question 9, Stage 9.3).
 12. **Recall questions after the stage:**
-    <details><summary>Answer key (tutor only)</summary>
-    1. What does a majority of 3 out of 5 buy you that one call does not? Points: it reduces variance in the label; it costs five calls.
-    2. Why is a guard that reports a warning different from one that raises? Points: the memo still ships with the warning; a raise would stop the run. Name the trade-off.
-    3. What can `risks_without_ratio` not catch? Points: a vague risk that names a ratio; whether the risk is true.
+    1. Why does `trend_label` need `window + lookback` prices, not `window`?
+    2. What does a beat of 4.17 percent say, and what does it not say?
+    3. Which rule did the site give for the trend, and where does the code keep it?
+    4. What does a majority of 3 out of 5 buy you that one call does not?
+    5. Why is a guard that reports a warning different from one that raises?
+    6. What can `risks_without_ratio` not catch?
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: one average needs a window; a lookback needs a second average to compare with.
+    2. Points: EPS above consensus; it says nothing about the stock price reaction.
+    3. Points: strict greater-than; documented in the `trend_label` docstring and the test for a flat series.
+    4. Points: it reduces variance in the label; it costs five calls.
+    5. Points: the memo still ships with the warning; a raise would stop the run. Name the trade-off.
+    6. Points: a vague risk that names a ratio; whether the risk is true.
     </details>
-13. **Done when:** the tie test returns `None`, the account-number and ratio-name guards pass, and `test_trade_call.py` is green.
+13. **Done when:** the site example returns `4.17`, the rising and falling series give the right labels, the too-few-prices cases raise, the tie test returns `None`, the account-number and ratio-name guards pass, and `test_trade_call.py` is green.
 
-### Stage 9.3: Forgetting curve and the episodic cabinet (site 2.4 and 2.8)
+### Stage 9.2: Forgetting curve and the episodic cabinet (site 2.4 and 2.8)
 
 1. **Goal:** `retention(age, recalls)` falls with age and each recall doubles stability. `EpisodicCabinet` files notes per user with an embedding, ranks them by similarity times retention, and gives each returned note one recall.
 2. **Files the learner creates or edits:** `app/memory/decay.py` (new), `app/memory/cabinet.py` (new), `app/memory/store.py` (the public `require_user`), `tests/test_decay_and_cabinet.py` (new).
@@ -1057,11 +1047,11 @@ One line: the offline items the site asks for that Phases 0 to 8 did not build (
    - Q: Why must the cabinet take `user_id` on every call?
      <details><summary>Answer key (tutor only)</summary>Per-user isolation is an architecture rule. The `require_user` check refuses an empty id, and each user has a separate list, so no query can read another user's notes.</details>
 6. **Pseudocode:**
-   1. `stability(recalls, base_days)`: refuse negative recalls and a non-positive base; return `base_days * 2 ** recalls`.
-   2. `retention(age_days, recalls, base_days)`: refuse a negative age; return `exp(-age / stability)`.
-   3. `cosine(a, b)`: refuse different lengths; return 0.0 for a zero vector; else the dot product over the two norms.
-   4. `put(user, note_id, text, day)`: check the user, refuse empty text and a duplicate id, embed the text with `embed_documents`, append, sort by day, keep the newest `max_notes`.
-   5. `query(user, text, today, k)`: check the user and `k`; embed the question with `embed_query`; score each note as `cosine * retention(age, recalls)`; sort; return the top `k`; add one recall to each returned note.
+   1. `stability(recalls, base_days)`: refuse negative recalls and a non-positive base; return `base_days` multiplied by 2 to the power of `recalls`.
+   2. `retention(age_days, recalls, base_days)`: refuse a negative age; return e raised to the power of minus age divided by stability (`math.exp`).
+   3. `cosine(a, b)`: refuse vectors of different lengths; return 0.0 for a zero vector; else the dot product divided by the product of the two norms.
+   4. `put(user, note_id, text, day)`: check the user, refuse empty text and a duplicate id for that user, embed the text with `embed_documents`, append, sort by day, keep the newest `max_notes`.
+   5. `query(user, text, today, k)`: check the user and `k`; embed the question with `embed_query`; score each note as cosine times retention; sort; return the top `k`; add one recall to each returned note.
 7. **Learner writes:** `decay.py`; `cabinet.py` with `_Entry`, `Recall`, `cosine`, `EpisodicCabinet`; the `require_user` rename in `store.py`; the tests.
 8. **Review checklist (tutor):**
    - `retention` uses the recall count at query time, before the recall is added.
@@ -1076,14 +1066,17 @@ One line: the offline items the site asks for that Phases 0 to 8 did not build (
 10. **Verify:** `python -m pytest -q tests/test_decay_and_cabinet.py tests/test_memory.py tests/test_graph.py`. Pass: all green. The recall test shows `e^-1` (0.3679) for the recalled note and `e^-2` (0.1353) for the other at 14 days.
 11. **Known reference issues:** the base of 7 days is a house assumption (DESIGN open question 14). Chroma or pgvector with live embeddings is reference not written (open question 5). The graph still recalls the newest notes, not the best match (row S28).
 12. **Recall questions after the stage:**
-    <details><summary>Answer key (tutor only)</summary>
-    1. After three recalls, how long until a note's retention falls to 1/e with no more recalls? Points: stability is 7 times 2 to the 3, which is 56 days.
-    2. Why does `put` keep the newest notes and not the most recalled ones? Points: the cap is about upkeep by age; recall ranking is a query-time choice, and the learner can change it.
-    3. What would a Chroma swap change in this code, and what would stay? Points: the storage and the nearest-neighbour search change; the per-user rule, the decay and the ranking stay.
+    1. After three recalls, how long until a note's retention falls to 1/e with no more recalls?
+    2. Why does `put` keep the newest notes and not the most recalled ones?
+    3. What would a Chroma swap change in this code, and what would stay?
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: stability is 7 times 2 to the 3, which is 56 days.
+    2. Points: the cap is about upkeep by age; recall ranking is a query-time choice, and the learner can change it.
+    3. Points: the storage and the nearest-neighbour search change; the per-user rule, the decay and the ranking stay.
     </details>
 13. **Done when:** the decay and cabinet tests pass offline, and the cap and recall tests show the behaviour in the file.
 
-### Stage 9.4: PM stance vote behind a flag, and the restricted-ticker wiring (28 Nov build pass)
+### Stage 9.3: PM stance vote behind a flag, and the restricted-ticker wiring (28 Nov build pass)
 
 1. **Goal:** when the flag is on, the PM stance gets a self-consistency check: five AGREE or DISAGREE answers, counted in Python. The vote only adds a warning, because Python keeps the stance. With the flag off (the default), the PM makes one call, as before. The graph also refuses a restricted ticker before any data call.
 2. **Files the learner creates or edits:** `app/agents/stance_vote.py` (new), `app/agents/trade_call.py` (the `vote_paths` argument and the warning block), `app/graph.py` (the `pm_vote_paths` and `restricted` arguments), `app/cli.py` (the `--pm-votes` flag), `tests/test_stance_vote.py` (new), and `tests/test_guards_extra.py` (the graph-level restricted test).
@@ -1115,19 +1108,22 @@ One line: the offline items the site asks for that Phases 0 to 8 did not build (
 10. **Verify:** from `code/`, `python -m pytest -q tests/test_stance_vote.py tests/test_guards_extra.py tests/test_trade_call.py tests/test_graph.py`. Pass: all green, with the 14-prompt count in the graph test.
 11. **Known reference issues:** the vote's prompt is a reference wording and has not been judged on a live model (DESIGN open question 8). The restricted list is a fictional placeholder (open question 9). Live runs are not part of this stage.
 12. **Recall questions after the stage:**
-    <details><summary>Answer key (tutor only)</summary>
-    1. What does a DISAGREE majority change in the memo, and what does it leave alone? Points: it adds a warning; the stance and the watchlist stay as Python set them.
-    2. Why is a split vote returned as a warning and not as a fallback label? Points: a tie has no honest winner; the memo says so and a person decides.
-    3. What is the cost of `--pm-votes 5` for one run? Points: five extra model calls, on top of the base calls; the learner checks it against the per-run budget.
+    1. What does a DISAGREE majority change in the memo, and what does it leave alone?
+    2. Why is a split vote returned as a warning and not as a fallback label?
+    3. What is the cost of `--pm-votes 5` for one run?
+    <details><summary>Recall answer points (tutor only)</summary>
+    1. Points: it adds a warning; the stance and the watchlist stay as Python set them.
+    2. Points: a tie has no honest winner; the memo says so and a person decides.
+    3. Points: five extra model calls, on top of the base calls; the learner checks it against the per-run budget.
     </details>
 13. **Done when:** the vote tests pass with the flag off and on, the restricted ticker stops the run before the data call, and the full suite is green.
 
-**Phase 9 end**
-- **Evidence Ledger prompt:** ask for *Ran & Passed* (the offline tests of the phase), *Read statically* (the ratio split, the guard wiring in `trade_call.py`), and *Untested* (the live parts: Chroma, live embeddings, the live news source, a live PM vote).
-<details><summary>Senior interview questions (tutor only; ask four)</summary>
+<details><summary>Phase 9 end: Evidence Ledger and interview questions (tutor only)</summary>
 
-1. Why does a forgetting curve belong in code and not in the prompt? Hint: the ranking must be reproducible and tested; the LLM cannot be trusted with a number.
-2. What does a recall-based ranking do to fairness between users? Hint: per-user lists; a heavy user's recalls do not affect another user.
-3. When is a majority vote over five calls worth its cost? Hint: the decision's cost of being wrong against five times the tokens; the learner's budget.
-4. What does the risk-to-ratio check prove, and what does it not? Hint: a name is not a truth; a live eval is needed for claims (open question 12).
+- **Evidence Ledger prompt:** ask for *Ran & Passed* (the offline tests of the phase), *Read statically* (the ratio split, the guard wiring in `trade_call.py`), and *Untested* (the live parts: Chroma, live embeddings, the live news source, a live PM vote).
+- **Four senior interview questions:**
+  1. Why does a forgetting curve belong in code and not in the prompt? Hint: the ranking must be reproducible and tested; the LLM cannot be trusted with a number.
+  2. What does a recall-based ranking do to fairness between users? Hint: per-user lists; a heavy user's recalls do not affect another user.
+  3. When is a majority vote over five calls worth its cost? Hint: the decision's cost of being wrong against five times the tokens; the learner's budget.
+  4. What does the risk-to-ratio check prove, and what does it not? Hint: a name is not a truth; a live eval is needed for claims (open question 12).
 </details>

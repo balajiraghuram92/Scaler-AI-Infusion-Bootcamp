@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from app.errors import GuardError, ToolError
-from app.schemas import AgentAction, FindFilesCall, ListFilesCall, ReadFileCall, RunCommandCall, WriteFileCall
+from app.schemas import AgentAction, FindFilesCall, ListFilesCall, ReadFileCall, RunCommandCall, WebSearchCall, WriteFileCall
 from app.state import ToolContext
 from app.tools.commands import run_command
 from app.tools.files import find_files, list_files, read_file, write_file
+from app.tools.search import web_search
 
 
 def execute(ctx: ToolContext, action: AgentAction) -> str:
@@ -21,6 +22,8 @@ def execute(ctx: ToolContext, action: AgentAction) -> str:
             return write_file(ctx, action.args.path, action.args.content)
         if isinstance(action, RunCommandCall):
             return run_command(ctx, action.args.command)
+        if isinstance(action, WebSearchCall):
+            return web_search(ctx, action.args.query)  # a missing TAVILY_API_KEY raises ValueError: fail fast
         raise TypeError(f"no tool for {type(action).__name__}")
     except GuardError as exc:
         ctx.log.refusals.append(f"{action.tool}: {exc}")

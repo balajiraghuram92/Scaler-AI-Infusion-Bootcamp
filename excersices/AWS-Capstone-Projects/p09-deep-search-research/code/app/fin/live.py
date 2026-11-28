@@ -7,8 +7,10 @@ import re
 
 import httpx
 
+from app.config import check_positive_seconds, tool_timeout_s_from_env
 from app.fin.data import edgar_user_agent, format_news, parse_metrics, trim_risk_section
 from app.fin.models import CompanyMetrics
+from app.tools.search import call_with_timeout
 
 TRUSTED_DOMAINS = ["reuters.com", "bloomberg.com", "wsj.com", "cnbc.com", "seekingalpha.com", "ft.com"]
 FD_BASE_URL = "https://api.financialdatasets.ai"
@@ -24,12 +26,21 @@ def _required_env(name: str) -> str:
     return value
 
 
-class FinancialDatasetsClient:
-    """Structured metrics: two calls per company (income statements, price snapshot)."""
+def _timeout_s(explicit: float | None) -> float:
+    """Explicit value wins; otherwise TOOL_TIMEOUT_S (default 20). Both must be above zero."""
+    if explicit is None:
+        return tool_timeout_s_from_env()
+    return check_positive_seconds(explicit, "timeout_s")
 
-    def __init__(self, api_key: str | None = None, timeout_s: float = 30.0) -> None:
+
+class FinancialDatasetsClient:
+    """Structured metrics: two calls per company (income statements, price snapshot).
+    Each HTTP request has a timeout of TOOL_TIMEOUT_S seconds (httpx: per connect, read, write and pool step)."""
+
+    def __init__(self, api_key: str | None = None, timeout_s: float | None = None) -> None:
         key = api_key or _required_env("FINANCIAL_DATASETS_API_KEY")
-        self._http = httpx.Client(base_url=FD_BASE_URL, headers={"X-API-KEY": key}, timeout=timeout_s)
+        self.timeout_s = _timeout_s(timeout_s)
+        self._http = httpx.Client(base_url=FD_BASE_URL, headers={"X-API-KEY": key}, timeout=self.timeout_s)
 
     def get_metrics(self, ticker: str) -> CompanyMetrics:
         income = self._http.get(
@@ -44,9 +55,10 @@ class FinancialDatasetsClient:
 class EdgarClient:
     """Risk factors from the latest 10-K. EDGAR asks for a contact email in the User-Agent and about 10 requests a second."""
 
-    def __init__(self, email: str | None = None, timeout_s: float = 30.0) -> None:
+    def __init__(self, email: str | None = None, timeout_s: float | None = None) -> None:
         agent = edgar_user_agent(email or os.getenv("SEC_EDGAR_EMAIL"))
-        self._http = httpx.Client(headers={"User-Agent": agent}, timeout=timeout_s)
+        self.timeout_s = _timeout_s(timeout_s)  # each request (tickers, submissions, filing) gets this limit
+        self._http = httpx.Client(headers={"User-Agent": agent}, timeout=self.timeout_s)
 
     def get_risk_factors(self, ticker: str) -> str:
         companies = self._http.get(EDGAR_TICKERS_URL).json()
@@ -69,12 +81,14 @@ class EdgarClient:
 class TavilyNews:
     """News from trusted publishers only. Calls the search through langchain-tavily."""
 
-    def __init__(self, api_key: str | None = None) -> None:
+    def __init__(self, api_key: str | None = None, timeout_s: float | None = None) -> None:
         if not (api_key or os.getenv("TAVILY_API_KEY") or "").strip():  # fail fast, as in tools/search.py
             raise ValueError("TAVILY_API_KEY is missing: set it in .env (see .env.example).")
+        self.timeout_s = _timeout_s(timeout_s)
         from langchain_tavily import TavilySearch  # lazy import: offline tests never need the package
 
         self._tool = TavilySearch(max_results=5, topic="news", include_domains=TRUSTED_DOMAINS)
 
     def search_news(self, query: str) -> str:
-        return format_news(self._tool.invoke({"query": query}))
+        payload = call_with_timeout(lambda: self._tool.invoke({"query": query}), self.timeout_s, "Tavily news search")
+        return format_news(payload)

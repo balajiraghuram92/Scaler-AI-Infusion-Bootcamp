@@ -146,7 +146,7 @@ Run with pytest: 21 passed in `test_scripts.py` and `test_least_privilege.py` (t
 
 - **The api uses the least-privilege login** (owner decision, 28 Nov 2026; DESIGN section 12 item 5). Script 03 writes `inventory-app-db-password` and `inventory-retention-db-password` to Key Vault and builds `database-url` for `inventory_app`. Test: `test_least_privilege.py::test_api_connects_as_the_least_privilege_login`.
 - **Script 09 creates the roles** from p15's `scripts/least_privilege.sql`, read through `APP_CODE_DIR` (not copied). Passwords go to psql on stdin, never on the command line. It stops if the seed tables are missing. Tests: `test_least_privilege_script_reads_p15_sql_and_hides_passwords`, `test_least_privilege_script_checks_the_tables_before_granting`, `test_no_copy_of_the_p15_sql_lives_in_this_project`. The numbered-script test now expects ten scripts, including 09.
-- **Seed uses the admin login** (stage 9.1 uses `SEED_DATABASE_URL` built from `pg-admin-password`). Stage 9.1b is the new stage for script 09.
+- **Seed uses the admin login** (stage 9.1 uses `SEED_DATABASE_URL` built from `pg-admin-password`). Script 09 is covered by stage 9.1.
 - **Script 07 no longer expects the api to create tables** (p15 changed this on 27 Nov). It checks the tables and stops with a message until the seed has run.
 - **Script 10 comments** now name `inventory-app-db-password` as the `database-url` password.
 

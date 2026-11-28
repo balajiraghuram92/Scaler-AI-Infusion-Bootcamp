@@ -67,6 +67,8 @@ class Fact(BaseModel):
     url: str
     date: date | None
     quote: str
+    as_of: date | None = None  # the review date the field was extracted for; set by flag_stale
+    stale: bool = False  # True when the source date is older than the max age, or missing (flag only; see DESIGN 12)
 
 
 class Drop(BaseModel):

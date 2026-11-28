@@ -1,6 +1,6 @@
 # p09 phases
 
-Phases marked **(extra)** are not in Trip Buddy. P0 to P8 build the news track. F1 to F5 build the finance track (site Section 5), after P8. A 28 Nov build pass (page cap, bare parentheses, run cost, first golden set) follows F5; its two stages are in STAGES.md under "Phase 28 Nov" and are not rows in the tables above, and reuse P0's budget, model factory and contracts. Each phase ends with something covered by offline tests. P7 and F5 also need a live run, recorded in DESIGN sections 10, 11 and 14.5.
+Phases marked **(extra)** are not in Trip Buddy. P0 to P8 build the news track. F1 to F5 build the finance track (site Section 5), after P8. A 28 Nov build pass (page cap, bare parentheses, run cost, first golden set) follows F5; its two stages are in STAGES.md under "Phase 28N" and are not rows in the tables above, and reuse P0's budget, model factory and contracts. Each phase ends with something covered by offline tests. P7 and F5 also need a live run, recorded in DESIGN sections 10, 11 and 14.5.
 
 **Import rule (27 Nov fix pass):** a phase's test file must collect when only that phase's files exist. Tests that need `app.run` import it inside the test function. `tests/fakes.py` imports `Deps` inside `make_deps`. `app/graph/deps.py` imports `SearchTool` only under `TYPE_CHECKING`.
 

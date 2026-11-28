@@ -5,6 +5,8 @@ from dotenv import load_dotenv
 from langchain_anthropic import ChatAnthropic
 from langchain_core.language_models import BaseChatModel
 
+from app.config import llm_timeout_s_from_env
+
 load_dotenv(override=True)
 
 
@@ -22,6 +24,12 @@ def get_llm(max_tokens: int = 500, temperature: float = 0.0) -> BaseChatModel:
             "LLM endpoint, API key or model name is missing: set AZURE_HAIKU_ENDPOINT, "
             "AZURE_API_KEY and AZURE_HAIKU_MODEL_NAME in .env (see .env.example)."
         )
+    timeout_s = llm_timeout_s_from_env()  # LLM_TIMEOUT_S, default 60; a bad value raises ValueError here
     return ChatAnthropic(
-        model=model, api_key=api_key, base_url=endpoint, max_tokens=max_tokens, temperature=temperature
+        model=model,
+        api_key=api_key,
+        base_url=endpoint,
+        max_tokens=max_tokens,
+        temperature=temperature,
+        timeout=timeout_s,  # ChatAnthropic field default_request_timeout (alias "timeout")
     )

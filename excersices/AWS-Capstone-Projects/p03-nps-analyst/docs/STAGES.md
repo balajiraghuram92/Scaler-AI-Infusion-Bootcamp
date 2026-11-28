@@ -93,7 +93,7 @@ Delivers: an `app` package, a `create_app` factory, `GET /health`, and a one-nod
    1. In `state.py`, define `NPSState` as a `TypedDict` with `total=False`, keys `message` and `reply`.
    2. Define one node function `hello(state)` that returns `{"reply": "NPS analyst ready"}`.
    3. In `build_graph()`, create `StateGraph(NPSState)`, add the node, add an edge from START to it, add an edge from it to END.
-   4. Return `builder.compile(checkpointer=MemorySaver())`.
+   4. Compile the builder with a `MemorySaver` passed as the checkpointer argument, and return the compiled graph.
    5. In `create_app()`, set `app.state.graph = build_graph()`.
 7. **Learner writes:**
    - `app/state.py` with `NPSState`.
@@ -393,7 +393,7 @@ Delivers: schemas, `core/llminfo.py` (`get_llm`, `enquire_text`, `enquire_llm`, 
    1. In `schemas.py`, write `ScoreNarrative(summary: str)` with a `Field(description=...)` that tells the model what to write. Write `ScoreReport` with the number and list fields from the reference.
    2. `_env(name)`: return the env value stripped, or an empty string.
    3. `_timeout_seconds()`: read `LLM_TIMEOUT_SECONDS`; if empty, return the default 60.0; otherwise `float(...)`, and raise `ValueError` on a bad number or a value of zero or less.
-   4. `get_llm(max_tokens=500)`: read endpoint, key and model name; strip the trailing slash, then remove `/v1/messages`; if any of the three is empty, raise one `ValueError` that names all three variables and never prints values; return `ChatAnthropic(model=..., api_key=..., base_url=..., max_tokens=..., timeout=_timeout_seconds(), max_retries=2)`.
+   4. `get_llm(max_tokens=500)`: read endpoint, key and model name; strip the trailing slash, then remove `/v1/messages`; if any of the three is empty, raise one `ValueError` that names all three variables and never prints values; return a `ChatAnthropic` built from the three values, the `max_tokens` argument, the timeout from `_timeout_seconds()`, and `max_retries` set to 2 (look up the `ChatAnthropic` keyword names).
    5. `parse_model(text, schema)`: find the first `{` and the last `}`; if missing, raise `ValueError` naming the schema; `json.loads` the slice and `schema.model_validate` it; catch `JSONDecodeError` and `ValueError` and re-raise as `ValueError` with `from exc`.
    6. `enquire_text(model, system, user)`: invoke with a SystemMessage and a HumanMessage; return the text, handling a string or a list of blocks.
    7. `enquire_llm(model, system, user, schema)`: `parse_model(enquire_text(...), schema)`.
@@ -570,7 +570,7 @@ Delivers: `ask_settings` input interrupt with preflight, three analysts in paral
    - Q: What is `graph.get_state(config).values` for?
      <details><summary>Answer key (tutor only)</summary>It reads the checkpointed state for one thread, which the test uses to check the reply and the attempts.</details>
 6. **Pseudocode:**
-   1. In `build_graph`, make `TeamNodes(model, writer_model or model, session_factory)`.
+   1. In `build_graph`, create one `TeamNodes` object from the analyst model, the writer model (the analyst model when no writer model is passed) and the session factory.
    2. Add `action_planner`, `alert_level`, `report_writer` as nodes.
    3. Add `add_edge(ANALYSTS, "action_planner")`, then `action_planner` to `alert_level` to `report_writer`, then `report_writer` to END (temporary; P5 and P6 replace the last edge).
    4. Compile with `checkpointer or MemorySaver()`.
@@ -945,7 +945,7 @@ Delivers: `nps_by_hand.py` (site M0), `try_tools.py` (site M1), `app/trace.py` (
    - Q: Why does `nps` take shares, not counts?
      <details><summary>Answer key (tutor only)</summary>A share works for any group size. Promoter share minus detractor share, times 100, is the NPS on the -100 to +100 scale. Counts would need the group size as a second input.</details>
 6. **Pseudocode:**
-   1. `nps(scores)`: promoter share = share of scores 9 or more; detractor share = share of scores 6 or less; return `round((promoter - detractor) * 100, 1)`.
+   1. `nps(scores)`: promoter share = share of scores 9 or more; detractor share = share of scores 6 or less; return the promoter share minus the detractor share, times 100, rounded to 1 decimal place (round after the multiply; see recall question 3).
    2. `main(argv)`: take the path from the first argument, or from `NPS_SURVEY_PATH`; if neither is set, exit with a message.
    3. Read the CSV with pandas; print the overall line with the sign format and the answer count.
    4. For each month group, print the month, its NPS and its count.
@@ -1199,15 +1199,12 @@ One line: a checkpointer chosen by env (memory, sqlite or postgres) so an open a
     </details>
 13. **Done when:** `pytest tests/test_followup.py -q` passes and the learner can explain why the save is after the interrupt.
 
-### Phase 10 end
-
+**Phase 10 end**
 - **Evidence Ledger prompt:** ask for *Ran & Passed* (the offline suites: `tests/test_checkpoint.py` and `tests/test_followup.py`, and the whole suite at 78 passed), *Read statically* (`app/core/checkpoint.py`, `app/memory.py`, `app/followup.py`), and *Untested* (the live Postgres restart and `PostgresStore`).
-- **Four senior interview questions:**
-  1. Why is a restart test the right test for durable approvals?
-  <details><summary>Hint</summary>The approval is only real if the state survives a new process. The test builds a new graph and saver on the same file (DESIGN section 9).</details>
-  2. What happens to a second resume after the first one saved?
-  <details><summary>Hint</summary>Double click, DESIGN open question 5. A repeat resume with the same hash saves again unless idempotency is added; say what breaks.</details>
-  3. Who may read a stored brief, and how do you prove it?
-  <details><summary>Hint</summary>The namespace holds the user id, and the test `test_another_user_cannot_read_the_brief` proves a different user gets nothing. Identity still comes from the header (DESIGN open question 3).</details>
-  4. Why does a rejected run store nothing?
-  <details><summary>Hint</summary>The save sits after the interrupt, in `save_run`, and only runs on approve. Writes above `interrupt()` would repeat on resume.</details>
+<details><summary>Senior interview questions (tutor only; ask four)</summary>
+
+1. Why is a restart test the right test for durable approvals? Hint: the approval is only real if the state survives a new process. The test builds a new graph and saver on the same file (DESIGN section 9).
+2. Why can't each API worker keep its own in-memory saver? Hint: a `MemorySaver` lives in one process, so a resume that lands on another worker finds no thread. The Postgres saver is the shared store (Stage 10.1; DESIGN C4).
+3. Who may read a stored brief, and how do you prove it? Hint: the namespace holds the user id, and the test `test_another_user_cannot_read_the_brief` proves a different user gets nothing. Identity still comes from the header (DESIGN open question 3).
+4. Why does a rejected run store nothing? Hint: the save sits after the interrupt, in `save_run`, and only runs on approve. Writes above `interrupt()` would repeat on resume.
+</details>

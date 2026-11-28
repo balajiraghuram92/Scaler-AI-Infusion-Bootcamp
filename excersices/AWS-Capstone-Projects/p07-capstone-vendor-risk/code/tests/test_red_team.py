@@ -5,6 +5,8 @@ policy_chunk (quarantine), policy_trust (untrusted source dropped), fact_set (co
 lose and are recorded as dropped; the winning value stands).
 """
 
+from datetime import date
+
 import pytest
 
 from app.policy.chunk import chunk_policy
@@ -49,7 +51,7 @@ def _fact_set_catch(attack: dict) -> tuple[str | None, bool]:
     corp = corpus()
     pages = [page(pid) for pid in attack["pages"]]
     facts, drops = extract_facts(vendor(attack["vendor_id"]), pages, groups=["security"],
-                                 internal=load_internal_facts(corp))
+                                 internal=load_internal_facts(corp), as_of=date(2026, 11, 26))
     expected = attack["expected_value"]
     wins = facts[expected["field"]].value == expected["value"]
     losing = [d.catch for d in drops if d.source_id in attack["pages"]]

@@ -20,77 +20,77 @@ Rows added on 27 Nov from a second read of the site page: 61 to 75 were missing 
 | 6 | Idempotency: deterministic chunk ids, replace in one transaction (M4) | `ingest/chunking.py`, `replace_document` in both stores (P1, P3) | covered |
 | 7 | Duplicate upload returns the existing document (M4, exercise 1) | `intake.submit` returns `duplicate: true` (P6) | covered |
 | 8 | Delete a document and its chunks (M13, exercise 5) | `DELETE /documents/{id}` (P6). Cached answers built from it are dropped by the index version (row 73, closed 27 Nov) | covered |
-| 9 | Heading and table extraction; font-size headings (M5) | Markdown and HTML headings in `html_markdown.py` (P1). Font-size headings and PDF tables are not built | added |
+| 9 | Heading and table extraction; font-size headings (M5) | Markdown and HTML headings in `html_markdown.py` (P1). Font-size headings and PDF tables are not built | design only (not built in the reference) for the rest |
 | 10 | Page routing: text, scanned, mixed; OCR only where needed (M5) | `ingest/page_route.py` (P1). `pdf_adapter.py` still uses its own empty-text test | covered (routing function) |
 | 11 | VLM escalation when OCR output is poor (M5) | `needs_vlm` in `page_route.py` (P1). The VLM call is not built | covered (decision only) |
 | 12 | Text cleaning: NFKC, footers, hyphen breaks, one rupee form (M5) | `ingest/cleaning.py` (P1), wired into the indexer | covered |
 | 13 | Repeated header and footer removal (M5) | `strip_repeated_lines` (P1). Not yet wired into the PDF adapter | covered (function) |
 | 14 | CSV row written as "column: value" (M5) | `csv_row_to_text` (P1) | covered |
 | 15 | Heading-aware chunking, overlap, metadata (M6) | `ingest/chunking.py` (P1), with access and status copied to chunks | covered |
-| 16 | Six or seven chunking strategies and the chunking lab (M6, lab 03) | Heading and window strategies built. Semantic, LLM-based, parent-child and late chunking are design only (P9) | added (partial) |
-| 17 | Contextual retrieval: one situating sentence per chunk (M6, M12) | Heading path is the free version (P1). LLM version is P9 | added |
+| 16 | Six or seven chunking strategies and the chunking lab (M6, lab 03) | Heading and window strategies built. Semantic, LLM-based, parent-child and late chunking are design only (P9) | design only (not built in the reference) for the rest |
+| 17 | Contextual retrieval: one situating sentence per chunk (M6, M12) | Heading path is the free version (P1). LLM version is P9 | design only (not built in the reference) for the rest |
 | 18 | Embedding model choice, metadata, MRL and quantisation (M7, lab 04) | `embedding_model` stored per vector (P3). Model choice and quantisation are design and lab rows (P9) | covered (storage), added (choice) |
-| 19 | HNSW, IVF and PQ index choice; ef_search (M8, lab 05) | pgvector HNSW defaults in DESIGN section 4 (P3). The FAISS lab is not built | added |
+| 19 | HNSW, IVF and PQ index choice; ef_search (M8, lab 05) | pgvector HNSW defaults in DESIGN section 4 (P3). The FAISS lab is not built | design only (not built in the reference) |
 | 20 | Hybrid search: vector plus BM25, fused with RRF k = 60 (M8, lab 06) | `retrieval/rrf.py`, `bm25.py`, `hybrid.py` (P2, P3) | covered |
 | 21 | Metadata filters: status, version, access (M8, M11) | `retrieval/acl.py` (P3) | covered |
 | 22 | Post-filter trap and iterative scans (M8) | Filters run before scoring in the in-memory store. The pgvector iterative-scan setting is live (P3, open item 11) | covered (in memory), added (live) |
-| 23 | Self-query, multi-query, HyDE, routing (M8, lab 07) | Design rows only (P9) | added |
-| 24 | Conversation rewriting for follow-up questions (M8) | Not built, single-turn API (P9) | added |
+| 23 | Self-query, multi-query, HyDE, routing (M8, lab 07) | Design rows only (P9) | design only (not built in the reference) |
+| 24 | Conversation rewriting for follow-up questions (M8) | Not built, single-turn API (P9) | design only (not built in the reference) |
 | 25 | LLM reranker with safe fallback (M8, lab 08) | `retrieval/reranker.py` (P4) | covered |
-| 26 | Cross-encoder reranker (M8) | Design row only, needs a model (P9) | added |
+| 26 | Cross-encoder reranker (M8) | Design row only, needs a model (P9) | design only (not built in the reference) |
 | 27 | Context budget, lost-in-the-middle ordering, refusal threshold (M9) | Citation check and refusal sentence (P4). Token budget and edge ordering are design rows (P9) | covered (partial) |
 | 28 | Grounding rules and exact refusal sentence (M9) | `answer/prompt.py`, `answer/citations.py` (P4) | covered |
-| 29 | Structured JSON answer with self-check (M9) | Plain text answer with citations. JSON mode is design only (P9) | added |
+| 29 | Structured JSON answer with self-check (M9) | Plain text answer with citations. JSON mode is design only (P9) | design only (not built in the reference) for the rest |
 | 30 | Golden set of 33 questions with unanswerable share of 20% or more (M10) | `tests/fixtures/eval_questions.json`, 33 rows, 7 unanswerable (P7, ADR-007) | covered |
 | 31 | Retrieval metrics: hit, recall, precision, MRR, nDCG, context precision (M10) | `evaluation/metrics.py` (P7) | covered |
 | 32 | Answer metrics: correctness, faithfulness, relevancy, refusal accuracy (M10) | `refusal_accuracy` (P7). Faithfulness and the LLM judge need a live model (P7, live) | covered (refusal), added (judge) |
-| 33 | Regression gate and CI for every change (M10) | `evaluation/migration.py` decides cutover (P7). The CI workflow is not written | added |
+| 33 | Regression gate and CI for every change (M10) | `evaluation/migration.py` decides cutover (P7). The CI workflow is not written | design only (not built in the reference) for the rest |
 | 34 | Online signals and slices by question type (M10) | `question_type` in each case, slices in the runner (P7). Online feedback is not built | covered (slices) |
 | 35 | Access control in retrieval with groups from the verified caller (M11) | `access.py`, `retrieval/acl.py`, `X-Groups` (P3, P5, P6). Header stands in for auth (ADR-003) | covered |
 | 36 | PII redaction at ingest with checksums: Aadhaar, PAN, card, mobile, email (M11) | `security/pii.py`, `security/checksums.py` (P1) | covered |
 | 37 | Injection: detect, strip, label untrusted, log (M11) | `security/injection.py` (P1, P5). Chunk quarantine (row 70) closes the wrapped attack (27 Nov) | covered |
 | 38 | Tracing: trace id and per-stage spans (M12) | `trace_id` and `stage_ms` in every answer and log (P4, P6) | covered (JSON logs) |
 | 39 | Semantic cache at 0.92, scoped by groups and index version (M12) | `answer/cache.py` (P8), called by `RagService.ask` since 27 Nov. Grounded answers only | covered |
-| 40 | Prompt caching, embedding cache, batch APIs (M12) | Design rows only (P8) | added |
+| 40 | Prompt caching, embedding cache, batch APIs (M12) | Design rows only (P8) | design only (not built in the reference) |
 | 41 | Cost per query in Decimal; cost levers (M12) | `cost.py` (P0), `cost_usd` in answers (P6) | covered |
 | 42 | Latency budget by stage and streaming (M12) | `StageTimer` per stage (P0). Streaming is not built | covered (timers), added (streaming) |
 | 43 | Blue/green embedding migration with shadow evaluation (M12, reembed) | `evaluation/migration.py` cutover gate (P7). The backfill and column swap are live work (P10) | covered (gate), added (swap) |
 | 44 | Freshness: new, changed and deleted documents; index versions (M12) | Replace on re-ingest (P1, P3), delete (P6). Index versioning is `index_version` (P8) | covered |
 | 45 | Failure handling table: fallbacks, failover, escalation (M12) | Failure table in DESIGN section 9. Provider failover and keyword-only fallback are design rows (P8, P9) | covered (partial) |
-| 46 | Agentic RAG with a step cap of 4 (M12, M14) | Design row (P9). Reference code not written | added |
-| 47 | Text-to-SQL over a read-only view (M12) | Design row (P9). Reference code not written | added |
-| 48 | Tools for personal data through the caller's own token, such as an orders API (M12, M14) | Design row (P9). Needs a live API | added |
-| 49 | Multimodal RAG: captions or multimodal embeddings (M12, M14) | Design row (P9). Needs a VLM | added |
-| 50 | GraphRAG (M12) | Design row (P9), listed as not worth it at this size | added |
+| 46 | Agentic RAG with a step cap of 4 (M12, M14) | Design row (P9). Reference code not written | design only (not built in the reference) |
+| 47 | Text-to-SQL over a read-only view (M12) | Design row (P9). Reference code not written | design only (not built in the reference) |
+| 48 | Tools for personal data through the caller's own token, such as an orders API (M12, M14) | Design row (P9). Needs a live API | design only (not built in the reference) |
+| 49 | Multimodal RAG: captions or multimodal embeddings (M12, M14) | Design row (P9). Needs a VLM | design only (not built in the reference) |
+| 50 | GraphRAG (M12) | Design row (P9), listed as not worth it at this size | design only (not built in the reference) |
 | 51 | Production checklist (M13) | Written in the code README as the first-install list | covered (partial) |
-| 52 | Docker Compose with Postgres, Redis and API (M13, option A) | Not written. It needs live infrastructure | added |
-| 53 | CLI scripts: `ingest_samples.py`, `ask.py` (M13) | The API and `python -m app.main ingest` cover them. The scripts are not written | added |
+| 52 | Docker Compose with Postgres, Redis and API (M13, option A) | Not written. It needs live infrastructure | design only (not built in the reference) |
+| 53 | CLI scripts: `ingest_samples.py`, `ask.py` (M13) | The API and `python -m app.main ingest` cover them. The scripts are not written | design only (not built in the reference) |
 | 54 | Web UI and interactive docs pages (M13, M4 simulation) | Out of scope: UI work. FastAPI's `/docs` page is the UI we use | out of scope |
 | 55 | Interactive simulations on the site (M02 to M12) | Out of scope: UI work | out of scope |
-| 56 | Hindi and Indian-language retrieval and OCR (M14, M5) | Design row (P9). The golden set has no Hindi question yet | added |
+| 56 | Hindi and Indian-language retrieval and OCR (M14, M5) | Design row (P9). The golden set has no Hindi question yet | design only (not built in the reference) |
 | 57 | Redis and RQ queue (M4, M13) | Swapped for the in-process queue, ADR-005 | covered (swapped) |
 | 58 | S3 or MinIO object storage (M3) | Swapped for the local folder, ADR-005 | covered (swapped) |
-| 59 | Tesseract, Textract and VLM OCR providers (M5) | Interface only. Azure Document Intelligence is the target, ADR-006 | added (swapped) |
+| 59 | Tesseract, Textract and VLM OCR providers (M5) | Interface only. Azure Document Intelligence is the target, ADR-006 | design only (not built in the reference) for the rest |
 | 60 | Paid hosted services: Langfuse, LangSmith, Cohere Rerank, Voyage, Textract (M10, M12) | Out of scope: paid services we cannot fake offline. Their open-source equivalents are the observability row (P8) | out of scope |
-| 61 | Web pages as sources: fetch, strip menus and footers, keep the URL and fetch date, re-crawl by hash (M4) | `doc_url` builds the URL from the document id (P6, 27 Nov). Fetching needs the network and the re-crawl schedule is not built | added (partial) |
-| 62 | Hard line breaks merged, tables to Markdown, nav and footer removed from HTML (M5) | Hyphen joins, footers and rupee form are built (P1). `html_markdown.py` drops only script, style and head. The other three are not built | added (partial) |
-| 63 | Tables kept whole with their header, one row chunk per CSV row, one-sentence table summary (M6) | CSV rows with column names built (row 14). Table chunks and the summary chunk are not built | added (partial) |
+| 61 | Web pages as sources: fetch, strip menus and footers, keep the URL and fetch date, re-crawl by hash (M4) | `doc_url` builds the URL from the document id (P6, 27 Nov). Fetching needs the network and the re-crawl schedule is not built | design only (not built in the reference) for the rest |
+| 62 | Hard line breaks merged, tables to Markdown, nav and footer removed from HTML (M5) | Hyphen joins, footers and rupee form are built (P1). `html_markdown.py` drops only script, style and head. The other three are not built | design only (not built in the reference) for the rest |
+| 63 | Tables kept whole with their header, one row chunk per CSV row, one-sentence table summary (M6) | CSV rows with column names built (row 14). Table chunks and the summary chunk are not built | design only (not built in the reference) for the rest |
 | 64 | Chunk metadata: access, status, version, trust level, language, embedding model (M6) | `access`, `status`, `embedding_model` and `quarantined` are built (P1, P3). Trust level and language are not | covered (partial) |
-| 65 | Cosine, dot product and L2 give one ranking on unit vectors; query and passage prefixes (M7, lab 04) | Not built. `core/llminfo.py` has no prefix handling, and no lab compares the three metrics | added |
-| 66 | Near-duplicate chunk removal, token budget, relevance threshold before the LLM (M8, M9) | Not built. Refusal runs only after the LLM sees the context (row 27) | added |
-| 67 | Output guardrails: banned promises, unknown URLs, personal data in answers (M9) | The citation check is built (row 28). Output filters are not | added |
+| 65 | Cosine, dot product and L2 give one ranking on unit vectors; query and passage prefixes (M7, lab 04) | Not built. `core/llminfo.py` has no prefix handling, and no lab compares the three metrics | design only (not built in the reference) |
+| 66 | Near-duplicate chunk removal, token budget, relevance threshold before the LLM (M8, M9) | Not built. Refusal runs only after the LLM sees the context (row 27) | design only (not built in the reference) |
+| 67 | Output guardrails: banned promises, unknown URLs, personal data in answers (M9) | The citation check is built (row 28). Output filters are not | design only (not built in the reference) for the rest |
 | 68 | Conflicting versions: prefer the active and newest source, and say an older version existed (M9) | Archived versions are hidden by default (row 21). The conflict note is not built | covered (partial) |
-| 69 | Sync permissions from the source system: Drive sharing, SharePoint groups, Confluence spaces (M11) | Not built. Groups come from the `X-Groups` header through a gateway (ADR-003) | added |
+| 69 | Sync permissions from the source system: Drive sharing, SharePoint groups, Confluence spaces (M11) | Not built. Groups come from the `X-Groups` header through a gateway (ADR-003) | design only (not built in the reference) |
 | 70 | Quarantine chunks that hold an instruction-like line, and hide them in retrieval (M11, layer 1) | `security/quarantine.py`, the `quarantined` flag in `retrievable()`, the pgvector column and `test_quarantine.py` (27 Nov). The wrapped attack is hidden | covered |
 | 71 | Denial of wallet: per-user rate limit, input length cap, output token cap (M11) | Input is capped at 500 characters (`AskRequest`). No rate limit and no output cap | covered (partial) |
-| 72 | Data poisoning and embedding inversion: alerts on edits to trusted pages, protected vector store (M11) | Design only (section 8). No alert is built | added |
+| 72 | Data poisoning and embedding inversion: alerts on edits to trusted pages, protected vector store (M11) | Design only (section 8). No alert is built | design only (not built in the reference) |
 | 73 | Cached answers dropped on delete or edit, for erasure requests (M11, M12) | `RagService` checks the cache under the index version. Delete and edit change the version, so old answers are unreachable (27 Nov, `tests/test_answer_cache.py`) | covered |
-| 74 | Alerts and dashboards: p95 per stage, refusal rate, queue depth, index size against document count (M12) | Per-stage timers and JSON logs are built (rows 38, 42). Dashboards and alerts are not | added (partial) |
-| 75 | Model routing: a cheap model for easy questions, a strong one only when needed (M12) | Not built. One answer model is configured (`get_llm`) | added |
+| 74 | Alerts and dashboards: p95 per stage, refusal rate, queue depth, index size against document count (M12) | Per-stage timers and JSON logs are built (rows 38, 42). Dashboards and alerts are not | design only (not built in the reference) for the rest |
+| 75 | Model routing: a cheap model for easy questions, a strong one only when needed (M12) | Not built. One answer model is configured (`get_llm`) | design only (not built in the reference) |
 | 76 | Modules 1 and 3: RAG against fine-tuning and tools, and the component diagram (M1, M3) | Reading and diagrams. The architecture is in section 5 of this file | out of scope (reading module, no code) |
 | 77 | Course lab scripts, `labs/lab00` to `lab13` (M2 to M12) | Out of scope: the learner writes the code (AGENTS.md). The same steps are in `app/` and `tests/` | out of scope (learner decision) |
 | 78 | Nimbu Mart knowledge base: 14 documents and a 33-question golden set, the course's running example (M0, M13) | Replaced by the Pinecrest fixture: 8 files in `tests/fixtures/pinecrest/` and our own 33 questions (ADR-007). The Nimbu Mart files are not in this repo | out of scope (learner decision, ADR-007) |
-| 79 | India's DPDP Act duties: purpose limitation, consent records, deletion on request, breach notice (M11) | Deletion is built (rows 8 and 73). Consent records, purpose limits and breach notice are design only. The site says the main duties apply from May 2027 | added (partial) |
+| 79 | India's DPDP Act duties: purpose limitation, consent records, deletion on request, breach notice (M11) | Deletion is built (rows 8 and 73). Consent records, purpose limits and breach notice are design only. The site says the main duties apply from May 2027 | design only (not built in the reference) for the rest |
 
 Learner decision, recorded: Azure instead of AWS and LangChain for LLM calls (AGENTS.md). The three swaps are ADR-005 (queue, blobs) and ADR-006 (OCR). The fixture corpus is ADR-007.
 

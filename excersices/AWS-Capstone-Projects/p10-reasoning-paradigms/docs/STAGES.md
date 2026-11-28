@@ -61,8 +61,11 @@ Delivers: the folder, the fixture, the typed contracts, the scorer, and the fail
 
 **Concept questions before coding:**
 1. Why is the `Call` type a `Literal` and not a plain `str`? What does a `Literal` stop?
+<details><summary>Answer key (tutor only)</summary>A `Literal` limits the field to a fixed set of values, so a typo fails validation instead of passing as free text. Pydantic checks it when the model is built, so a bad call word never reaches the scorer.</details>
 2. `_check_consistency` checks two things about the key. What are they, and why does a key that misses one company break scoring?
+<details><summary>Answer key (tutor only)</summary>The key must list every company id exactly once, and the calls dict must cover every id (pseudocode step 7 also rejects duplicate ids). A key that misses a company would score that company's pairs or calls wrongly with no error, so the check runs at load (common mistake 2).</details>
 3. Why does `load_fixture` turn a missing file into `ValueError` and not let `FileNotFoundError` escape?
+<details><summary>Answer key (tutor only)</summary>Callers then handle one error type for bad input. Pseudocode step 4 maps read and parse errors to `ValueError`, so the message names the file problem in one place.</details>
 
 **Pseudocode:**
 1. Create the folder layout from `code/README.md` the Layout section of `code/README.md`, without the `app/paradigms` and `app/tools` contents yet.
@@ -124,7 +127,9 @@ Delivers: the folder, the fixture, the typed contracts, the scorer, and the fail
 1. With the fixture key, how many strictly ordered pairs are there?
 <details><summary>Hint (tutor only)</summary>5 companies give 10 pairs. One pair is tied, so 9 are strict.</details>
 2. What should `ranking_score` return for a ranking that lists QBRX twice and drops KSTQ?
+<details><summary>Answer key (tutor only)</summary>0.0. The sorted ranking does not equal the sorted key ids (QBRX twice, KSTQ missing), so the permutation check in pseudocode step 1 returns 0.0 before any pair logic.</details>
 3. Why exclude tied pairs instead of scoring them as wrong?
+<details><summary>Answer key (tutor only)</summary>A pair tied in the key has no right order, so either order is correct. Scoring it as wrong would punish a correct answer (the either-order test covers this).</details>
 
 **Pseudocode:**
 1. Flatten the key into a list of ids. If the answer ranking is not a permutation of those ids (compare sorted lists), return 0.0.
@@ -169,24 +174,32 @@ Delivers: the folder, the fixture, the typed contracts, the scorer, and the fail
 
 **Done when:** `test_scoring.py` passes and the one-swap test gives 8/9.
 
-### Stage 1.3: Config, prices and the LLM helper
+### Stage 1.3: Config, prices, the LLM helper and sampling knobs
 
-**Goal:** `app/config.py` loads prices and computes cost in `Decimal`; `app/core/llminfo.py` returns a chat model and fails fast when config is missing.
+**Goal:** `app/config.py` loads prices and computes cost in `Decimal`; `app/core/llminfo.py` returns a chat model, fails fast when config is missing, and takes `top_p` and `top_k` next to `temperature` (range-checked, with `top_p` refused alongside `temperature`). The sampling knobs are the site's sampling lab (6.3) without the interactive part.
 
 **Files the learner creates or edits:** `app/config.py`, `config/prices.json`, `app/core/llminfo.py`, `tests/test_config.py`, `tests/test_llminfo.py`.
 
 **Reference:**
 - `code/app/config.py:11-43` (paths 11-13, `Prices` 19-23, `load_prices` 26-36, `estimate_cost` 39-43)
 - `code/app/core/llminfo.py:8-39` (`DEFAULT_MAX_TOKENS` 8, `DEFAULT_TEMPERATURE` 9, `_env` 12-13, `get_llm` 16-39, temperature range check 20-21, env check 26-30, `settings` dict 31-38, `ChatAnthropic` 39)
+- `code/app/core/llminfo.py:16-24` (the signature with `top_p` and `top_k`, and the docstring on the one-knob rule), `:25-34` (the range checks and the not-both rule), `:51-55` (the knobs added to `settings` only when set), `:56` (`ChatAnthropic`)
 - `code/config/prices.json:1-6` (labelled as reference assumptions)
-- `code/tests/test_config.py:11-37`, `code/tests/test_llminfo.py:8-32` (the fail-fast and max-tokens tests, then the temperature range and pass-through tests)
+- `code/tests/test_config.py:11-37`, `code/tests/test_llminfo.py:8-32` (the fail-fast and max-tokens tests, then the temperature range and pass-through tests), and the three knob tests at the end of `code/tests/test_llminfo.py` (`_configure` helper first)
 
-**Concepts to look up:** `pathlib.Path(__file__).resolve().parent`, `json.loads`, `pydantic.Field(ge=0)`, `Decimal(int) / Decimal(1000)`, `Decimal.quantize`, `dotenv.load_dotenv`, `os.getenv`, `str.removesuffix`, `langchain_anthropic.ChatAnthropic`, `pytest.raises(..., match=...)`, `monkeypatch.setenv`.
+**Concepts to look up:** `pathlib.Path(__file__).resolve().parent`, `json.loads`, `pydantic.Field(ge=0)`, `Decimal(int) / Decimal(1000)`, `Decimal.quantize`, `dotenv.load_dotenv`, `os.getenv`, `str.removesuffix`, `langchain_anthropic.ChatAnthropic`, `pytest.raises(..., match=...)`, `monkeypatch.setenv`, nucleus sampling (top-p), top-k, keyword arguments with `None` defaults, the ChatAnthropic fields `top_p` and `top_k`.
 
 **Concept questions before coding:**
 1. Why is `estimate_cost` in `Decimal` when the token counts are estimates anyway?
+<details><summary>Answer key (tutor only)</summary>Money maths stays exact in `Decimal`, the same rule as the surprise maths. Estimated token counts still multiply by a price, and a float would let the cost drift in the last digit (pseudocode step 4).</details>
 2. `get_llm` makes no network call. Why is that the property the offline tests depend on?
+<details><summary>Answer key (tutor only)</summary>The offline suite must run without a `.env` or a network. `get_llm` only builds the `ChatAnthropic` object, so the tests can check config errors without a call (pseudocode step 7).</details>
 3. What must `get_llm` do when `AZURE_API_KEY` is empty, and why not return a canned answer?
+<details><summary>Answer key (tutor only)</summary>It must raise `ValueError` before any call, naming the variables. A canned answer looks like a real model reply, and a run would print six rows of fake results (recall 3 in this stage).</details>
+4. What does `top_k=3` do to the next-word distribution?
+<details><summary>Answer key (tutor only)</summary>It keeps only the three most likely words, rescales their probabilities to sum to 1, and drops the rest. Nothing else changes.</details>
+5. Why does `get_llm(top_p=0.9)` fail with the default temperature?
+<details><summary>Answer key (tutor only)</summary>The default temperature is 0.0, which is set. The provider advises changing one of temperature and top_p, so the code makes the caller pass `temperature=None` with `top_p`. The error names that choice.</details>
 
 **Pseudocode:**
 1. `config.py`: set `CODE_DIR` as the parent of `app/`. Set `PRICES_PATH` and `FIXTURE_PATH` from it.
@@ -196,13 +209,17 @@ Delivers: the folder, the fixture, the typed contracts, the scorer, and the fail
 5. `llminfo.py`: `load_dotenv()`, then read three variables with `os.getenv(name) or ""` and `.strip()`.
 6. Strip any trailing `/v1/messages` from the endpoint. If endpoint, model name or key is empty, raise `ValueError` that names the three variables and never prints their values.
 7. Return `ChatAnthropic(...)` with model, key, base URL, max tokens and temperature 0.0. Reject `max_tokens <= 0` before anything else.
+8. Add `top_p: float | None = None` and `top_k: int | None = None` after `temperature`.
+9. Refuse `top_p` outside (0, 1]; refuse `top_k` below 1; refuse `top_p` when `temperature` is not None. Each check runs before `load_dotenv` and before `ChatAnthropic`.
+10. Put each knob into the `settings` dict only when it is not None, next to the temperature.
+11. Tests: a pass-through test reads `.top_p` and `.top_k` from the built object; the refusal tests match the words `top_p`, `top_k` and `not both`.
 
 **Learner writes:**
 - [ ] `config/prices.json` with the label "Decided 28 Nov: reference default ... reference assumptions ...", currency, and two prices as strings.
 - [ ] `config.py` with paths, `Prices`, `load_prices`, `estimate_cost`.
-- [ ] `llminfo.py` with `get_llm(max_tokens, temperature)` that fails fast, and refuses a temperature outside 0 to 1 (`None` leaves the setting out).
+- [ ] `llminfo.py` with `get_llm(max_tokens, temperature)` that fails fast, and refuses a temperature outside 0 to 1 (`None` leaves the setting out), plus the `top_p` and `top_k` parameters, their three checks and the two settings lines.
 - [ ] `tests/test_config.py`: shipped label is a reference assumption; missing file refused; negative price refused; cost of 1000 in and 2000 out equals `Decimal("0.011")`.
-- [ ] `tests/test_llminfo.py`: empty env raises with `AZURE_HAIKU_ENDPOINT` in the message; `max_tokens=0` raises.
+- [ ] `tests/test_llminfo.py`: empty env raises with `AZURE_HAIKU_ENDPOINT` in the message; `max_tokens=0` raises; the three knob tests and the `_configure` helper.
 
 **Review checklist (tutor):**
 1. `estimate_cost` converts ints with `Decimal(...)` before dividing. No float appears in the maths.
@@ -211,18 +228,27 @@ Delivers: the folder, the fixture, the typed contracts, the scorer, and the fail
 4. `get_llm` does not call the model or the network. It only constructs `ChatAnthropic`.
 5. The price label contains "reference assumptions" and the shipped file keeps it.
 6. `max_tokens` is checked before the env is read, so the test for it needs no env.
+7. Each `top_p` and `top_k` check runs before `load_dotenv` and before `ChatAnthropic`, so a bad value fails before any call.
+8. The not-both check sees the value after the default is applied: `get_llm(top_p=0.9)` must fail.
+9. `top_k=0` is refused with a message that says `top_k`.
+10. The settings dict gains a key only when the knob is set.
+11. Nothing reads `.env` in the tests; they set the three variables with `monkeypatch`.
 
 **Common mistakes:**
 - Dividing with `/ 1000` on an `int`, then mixing in `Decimal`. Spot it: a `TypeError` on the price multiply, or a float result.
 - Printing the endpoint in the error message. Spot it by reading the `ValueError` text; it must name variables only.
 - Returning a fake model when config is missing. Spot it: `get_llm()` with empty env does not raise.
+- Passing `top_p` into `ChatAnthropic` while `temperature` stays at 0.0, so the provider rejects the call. Check the not-both rule.
+- Writing `top_p` as a percent (90). The range is 0 to 1.
+- Forgetting `temperature is not None` in the not-both check, which refuses `temperature=None` with `top_p`.
 
-**Verify:** `python -m pytest tests/test_config.py tests/test_llminfo.py -q` from the learner folder. A pass shows the reference assumption check and the fail-fast tests green. Check by hand that `estimate_cost(1000, 2000, prices)` returns `Decimal("0.011")` for the test prices.
+**Verify:** `python -m pytest tests/test_config.py tests/test_llminfo.py -q` from the learner folder. A pass shows the reference assumption check and the fail-fast tests green, and `test_llminfo.py` gives `7 passed` (the three knob tests included). Check by hand that `estimate_cost(1000, 2000, prices)` returns `Decimal("0.011")` for the test prices.
 
 **Known reference issues:**
 - `code/README.md:144` (Verify on first install): check that `ChatAnthropic` accepts `model`, `api_key`, `base_url`, `max_tokens` in your installed `langchain-anthropic`. These names were written from memory.
 - `code/app/core/llminfo.py:22`: the comment says it reads `code/.env`. `load_dotenv()` with no path searches upward from the calling file's folder, so it can also find a `.env` higher in the repo. Note this for the learner; it is not a test failure.
 - Prices are reference assumptions, so every cost figure is an estimate (open-items table, `excersices/AWS-Capstone-Projects/README.md:66`).
+- The field names `top_p` and `top_k` on `ChatAnthropic` are checked on the first install (`code/README.md`, "Verify on first install"). The interactive sampling lab stays out of scope (DESIGN row 13).
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only)</summary>
@@ -230,63 +256,12 @@ Delivers: the folder, the fixture, the typed contracts, the scorer, and the fail
 1. Why `Decimal` for cost? Good answer: exact money maths; the same rule as the surprise maths; reference assumptions still need correct arithmetic.
 2. Why is the no-network property important? Good answer: the offline suite must run without a `.env` or a network; `get_llm` only builds the object.
 3. What should happen with no key? Good answer: `ValueError` before any call, so a run never prints six rows of zeros.
+4. Why refuse top_p with temperature instead of sending both? Points: the provider advises one knob; the caller must choose, and the refusal happens before any call.
+5. Why is top_k a whole number? Points: it counts the words kept; 2.5 has no meaning.
+6. What does a `None` knob mean in `get_llm`? Points: the setting is left out of the request, so the provider's default applies.
 </details>
 
-**Done when:** `test_config.py` and `test_llminfo.py` pass, and the empty-env test raises with the endpoint variable named.
-
----
-
-### Stage 1.4: Sampling knobs (top-p and top-k), added in the open-items pass
-
-**Goal:** `get_llm` takes `top_p` and `top_k` next to `temperature`, range-checks both, and refuses `top_p` together with `temperature`. This is the site's sampling lab (6.3) without the interactive part.
-
-**Files the learner creates or edits:** `app/core/llminfo.py`, `tests/test_llminfo.py` (three new cases).
-
-**Reference:** `code/app/core/llminfo.py:16-24` (the signature with `top_p` and `top_k`, and the docstring on the one-knob rule), `:25-34` (the range checks and the not-both rule), `:51-55` (the knobs added to `settings` only when set), `:56` (`ChatAnthropic`); `code/tests/test_llminfo.py` (the three knob tests at the end of the file, `_configure` helper first).
-
-**Concepts to look up:** nucleus sampling (top-p), top-k, keyword arguments with `None` defaults, `pytest.raises(..., match=...)`, `monkeypatch.setenv`, the ChatAnthropic fields `top_p` and `top_k`.
-
-**Concept questions before coding:**
-1. What does `top_k=3` do to the next-word distribution?
-<details><summary>Answer key (tutor only)</summary>It keeps only the three most likely words, rescales their probabilities to sum to 1, and drops the rest. Nothing else changes.</details>
-2. Why does `get_llm(top_p=0.9)` fail with the default temperature?
-<details><summary>Answer key (tutor only)</summary>The default temperature is 0.0, which is set. The provider advises changing one of temperature and top_p, so the code makes the caller pass `temperature=None` with `top_p`. The error names that choice.</details>
-
-**Pseudocode:**
-1. Add `top_p: float | None = None` and `top_k: int | None = None` after `temperature`.
-2. Refuse `top_p` outside (0, 1]; refuse `top_k` below 1; refuse `top_p` when `temperature` is not None.
-3. Put each knob into the `settings` dict only when it is not None, next to the temperature.
-4. Tests: a pass-through test reads `.top_p` and `.top_k` from the built object; the refusal tests match the words `top_p`, `top_k` and `not both`.
-
-**Learner writes:**
-- `get_llm` with the two parameters, the three checks and the two settings lines.
-- The three test functions and the `_configure` helper.
-
-**Review checklist (tutor):**
-1. Each check runs before `load_dotenv` and before `ChatAnthropic`, so a bad value fails before any call.
-2. The not-both check sees the value after the default is applied: `get_llm(top_p=0.9)` must fail.
-3. `top_k=0` is refused with a message that says `top_k`.
-4. The settings dict gains a key only when the knob is set.
-5. Nothing reads `.env` in the tests; they set the three variables with `monkeypatch`.
-
-**Common mistakes:**
-- Passing `top_p` into `ChatAnthropic` while `temperature` stays at 0.0, so the provider rejects the call. Check the not-both rule.
-- Writing `top_p` as a percent (90). The range is 0 to 1.
-- Forgetting `temperature is not None` in the not-both check, which refuses `temperature=None` with `top_p`.
-
-**Verify:** `python -m pytest -q tests/test_llminfo.py` gives `7 passed`.
-
-**Known reference issues:** the field names `top_p` and `top_k` on `ChatAnthropic` are checked on the first install (`code/README.md`, "Verify on first install"). The interactive sampling lab stays out of scope (DESIGN row 13).
-
-**Recall questions after the stage:**
-<details><summary>Answer key (tutor only): the three questions</summary>
-
-1. Why refuse top_p with temperature instead of sending both? Points: the provider advises one knob; the caller must choose, and the refusal happens before any call.
-2. Why is top_k a whole number? Points: it counts the words kept; 2.5 has no meaning.
-3. What does a `None` knob mean in `get_llm`? Points: the setting is left out of the request, so the provider's default applies.
-</details>
-
-**Done when:** `test_llminfo.py` gives `7 passed`.
+**Done when:** `test_config.py` and `test_llminfo.py` pass, `test_llminfo.py` gives `7 passed`, and the empty-env test raises with the endpoint variable named.
 
 **Phase 1 end**
 
@@ -323,8 +298,11 @@ Delivers: the shared meter, parser and prompt helpers, and two one-call paradigm
 
 **Concept questions before coding:**
 1. Why does `estimate_tokens` use the same rule for prompts and replies, and for every paradigm?
+<details><summary>Answer key (tutor only)</summary>So every paradigm is counted the same way and the comparison is fair. The fakes report no provider usage (ADR-003), so the estimate is the one yardstick the paradigms share.</details>
 2. `find_json_object` scans for `{` and calls `raw_decode` at each one. Why not `json.loads(text)` on the whole reply?
+<details><summary>Answer key (tutor only)</summary>A reply often holds prose and more than one JSON object. `json.loads` on the whole text fails on the prose, so the parser must find the object inside it (pseudocode step 5).</details>
 3. A model reply can nest JSON very deeply. What exception is caught, and why is that better than letting the run crash?
+<details><summary>Answer key (tutor only)</summary>`RecursionError`. It is caught so the object is skipped and the paradigm continues; a crash would stop the run for one bad reply (common mistake 1 names the two exceptions).</details>
 
 **Pseudocode:**
 1. `meter.py`: `estimate_tokens(text)` returns zero for empty text and otherwise the ceiling of length divided by four.
@@ -387,8 +365,11 @@ Delivers: the shared meter, parser and prompt helpers, and two one-call paradigm
 
 **Concept questions before coding:**
 1. Why does chain of thought ask for a `FINAL:` line instead of a plain JSON reply?
+<details><summary>Answer key (tutor only)</summary>The model can reason in free text first. The `FINAL:` marker tells the parser where the answer starts, so working notes are never parsed as the answer.</details>
 2. If the reply has no `FINAL:`, what should the paradigm parse? Why?
+<details><summary>Answer key (tutor only)</summary>The whole reply (pseudocode step 5). The model may skip the marker and still give valid JSON, so parsing the whole reply keeps that answer.</details>
 3. Why does the paradigm need `NAME`?
+<details><summary>Answer key (tutor only)</summary>`NAME` is the key in `PARADIGMS` and the `result.paradigm` value the harness prints, so the registry and the table agree (recall 3 in this stage).</details>
 
 **Pseudocode:**
 1. `direct.run(task, model)`: make a `Meter` with `NAME`. Ask once with `render_task(task)` followed by `ANSWER_FORMAT`.
@@ -465,8 +446,11 @@ Delivers: a paradigm that drafts, critiques itself, and revises at most twice. D
 
 **Concept questions before coding:**
 1. What does the critic return, and what does a critic reply that is not JSON count as?
+<details><summary>Answer key (tutor only)</summary>A verdict of `accept` or `revise` with a problems text, in JSON. A reply that is not JSON counts as `revise`, so the loop refines rather than accepting a draft that was never checked.</details>
 2. Why does the first critique happen before any revision?
+<details><summary>Answer key (tutor only)</summary>The critic checks the draft first. If it accepts, the loop stops before any refine call, which keeps the accept-first path at 2 calls.</details>
 3. Why is a draft and a critique 2 calls, not 1?
+<details><summary>Answer key (tutor only)</summary>The draft is one call and the critique is a second call that judges it. `_critique` makes one call and the loop adds none (review checklist item 1).</details>
 
 **Pseudocode:**
 1. Make a `Meter` and an empty `steps` list. Ask for the draft with `render_task` and `ANSWER_FORMAT`. Add a step "draft".
@@ -524,8 +508,11 @@ Delivers: a paradigm that drafts, critiques itself, and revises at most twice. D
 
 **Concept questions before coding:**
 1. After the second critique says revise, does the loop critique again? Why not?
+<details><summary>Answer key (tutor only)</summary>No. The loop runs at most `MAX_ROUNDS` times, so the second critique is the last one. A third critique would exceed the 5-call budget.</details>
 2. Why is the final refine not critiqued, and what does that cost in quality?
+<details><summary>Answer key (tutor only)</summary>The loop stops after the refine, which keeps the cap at 5 calls. The cost is that a bad last draft is returned unchecked, a trade-off the Known reference issues note names.</details>
 3. What is returned when the final draft is still wrong?
+<details><summary>Answer key (tutor only)</summary>The last draft, parsed with `parse_answer`. If it does not parse, the answer is `None` and the error step is added (pseudocode step 3).</details>
 
 **Pseudocode:**
 1. Inside the loop, after a revise verdict, call `meter.ask` with `_refine_prompt(task, draft, problems)`. Replace `draft` with the reply.
@@ -601,8 +588,11 @@ Delivers: two plain-Python tools over the fixture and a text-protocol ReAct loop
 
 **Concept questions before coding:**
 1. Why is the surprise maths in Python and not in the model? (Design D4.)
+<details><summary>Answer key (tutor only)</summary>Money maths is computed in code with `Decimal` (design D4), so the number is exact. The model only chooses which tool to call and with which company id.</details>
 2. What should `find_company` do with an id that is not in the list, and why is the error text useful?
+<details><summary>Answer key (tutor only)</summary>Raise `ValueError` that lists the known ids (pseudocode step 1). The ReAct loop turns the error into an observation, so the model can correct the id on its next turn.</details>
 3. Why is `TOOLS` a dict and not a function that looks up any name?
+<details><summary>Answer key (tutor only)</summary>A closed dict limits callable names to the keys listed, and any other name becomes an error observation (design section 8, as in recall 2 of this stage).</details>
 
 **Pseudocode:**
 1. `find_company(company_id, companies)`: loop over companies; return the match. If none, raise `ValueError` that lists the known ids.
@@ -659,8 +649,11 @@ Delivers: two plain-Python tools over the fixture and a text-protocol ReAct loop
 
 **Concept questions before coding:**
 1. Why does the scratchpad grow each turn, and what does that do to the input token count?
+<details><summary>Answer key (tutor only)</summary>Each turn appends Thought, Action and Observation, and every prompt repeats the whole scratchpad, so input tokens grow with the turn count (ADR-001 consequences).</details>
 2. An unknown tool name arrives. Why return an observation and not raise?
+<details><summary>Answer key (tutor only)</summary>The loop must survive bad model output, and the model can correct itself from the observation. Raising would stop the run on one wrong name (design section 9).</details>
 3. What should happen when the model never sends `final`?
+<details><summary>Answer key (tutor only)</summary>The loop ends after `MAX_STEPS` (12) turns with `answer = None` and the error step 'no valid final answer' (pseudocode step 7).</details>
 
 **Pseudocode:**
 1. Set `NAME = "react"` and `MAX_STEPS = 12`. Write a `HEADER` that states the two reply shapes and the two tools.
@@ -712,8 +705,8 @@ Delivers: two plain-Python tools over the fixture and a text-protocol ReAct loop
 
 - **Evidence Ledger prompt:** ask the learner to list what ran and passed (the tool and ReAct tests, with commands), what was only read (the scratchpad token growth), and what is untested (native `bind_tools`, which ADR-001 leaves open).
 - **Senior interview questions (answer hints in the dropdown):**
-  1. ReAct makes 11 LLM calls here and `direct` makes 1. When is that extra cost justified, and how would you show it with numbers?
-  <details><summary>Answer key (tutor only)</summary>Each tool turn is sequential, so latency adds up. The extra calls buy verified facts. Compare score per call and per millisecond, not score alone (DESIGN section 13, question 1).</details>
+  1. ReAct's input cost grows each turn. What would you change first if it were too high, and what would you measure before changing it?
+  <details><summary>Answer key (tutor only)</summary>Measure input tokens per turn in a live run first, because the estimate is not enough (ADR-003). Then consider a shorter scratchpad or native tool calling, which ADR-001 leaves open. Change one thing and re-measure.</details>
   2. Why does the text protocol exist, and what do you give up by not using native tool calling?
   <details><summary>Answer key (tutor only)</summary>One code path runs offline with the fake and live with any text provider. You lose schema enforcement on the wire, so bad JSON costs a step. ADR-001 names the revisit trigger.</details>
   3. Why are the money tools closed to the model, and what does the model still control?
@@ -745,7 +738,9 @@ Delivers: an actor that retries with lessons, a deterministic checker, and a mem
 1. What must the checker never read, and why?
 <details><summary>Hint (tutor only)</summary>The answer key. Reading it would turn the check into a grader and leak the answers.</details>
 2. The checker compares adjacent pairs of the ranking. What does it catch, and what does it miss?
+<details><summary>Answer key (tutor only)</summary>It catches a bad shape and any neighbour pair that is out of surprise order. It cannot check the call words, because the checker never reads them (review checklist item 3).</details>
 3. Why does the checker return a string and not a boolean?
+<details><summary>Answer key (tutor only)</summary>The string says what is wrong, and the attempt loop writes it into the step text and the reflection prompt (Stage 5.2, pseudocode step 5). A boolean would lose the reason.</details>
 
 **Pseudocode:**
 1. Get the company ids from `task.companies`. Compare `sorted(answer.ranking)` with `sorted(ids)`. On mismatch, return "ranking must list every company_id exactly once".
@@ -804,8 +799,11 @@ Delivers: an actor that retries with lessons, a deterministic checker, and a mem
 
 **Concept questions before coding:**
 1. Why stop after the third attempt and not write a fourth lesson?
+<details><summary>Answer key (tutor only)</summary>The budget is three attempts (`MAX_ATTEMPTS = 3`). A lesson after the last attempt has no attempt to help, and it would add a call (review checklist item 2).</details>
 2. What does the memory window buy, and what does it cost?
+<details><summary>Answer key (tutor only)</summary>It keeps the prompt small by holding only the last two lessons (`[-MEMORY_SIZE:]`). The cost is that a lesson dropped from the window can no longer guide an attempt.</details>
 3. Why is no reflection written after the last failed attempt?
+<details><summary>Answer key (tutor only)</summary>There is no next attempt for it to help, so that reflection call would be paid for and never used. Three failures is 5 calls in total (recall 1 in this stage).</details>
 
 **Pseudocode:**
 1. Make a `Meter`, empty `steps`, empty `memory`, and `answer = None`.
@@ -885,8 +883,11 @@ Delivers: a breadth-first beam search with beam width 2, three first-pass though
 
 **Concept questions before coding:**
 1. Why does `top_k` sort by `(-score, index)` and not by score alone?
+<details><summary>Answer key (tutor only)</summary>The index breaks ties, so the same scores always give the same order. Python's sort is stable, but the explicit index makes the tie rule visible in the code (common mistake 1).</details>
 2. What happens when the scorer returns a list of the wrong length?
+<details><summary>Answer key (tutor only)</summary>Every option gets 0, so the original order decides (pseudocode step 5 and recall 2 in this stage).</details>
 3. Why does `_propose_thoughts` fall back to the raw reply as one thought?
+<details><summary>Answer key (tutor only)</summary>The run still produces a candidate. The fallback is written into `steps`, so the table shows it (review checklist item 4). With one thought the run makes 4 calls, not 5.</details>
 
 **Pseudocode:**
 1. `top_k(items, scores, k)`: build an index order that sorts by negative score, then by original index. Return the first `k` items in that order.
@@ -945,8 +946,11 @@ Delivers: a breadth-first beam search with beam width 2, three first-pass though
 
 **Concept questions before coding:**
 1. Count the calls: which four are model calls on the scripted path, and which is the fifth?
+<details><summary>Answer key (tutor only)</summary>Five: propose, score the thoughts, expand the first kept thought, expand the second, and score the leaves. The last is the fifth call (review checklist item 1).</details>
 2. Why does the beam keep two thoughts and not one?
+<details><summary>Answer key (tutor only)</summary>Two thoughts give the leaf scorer a choice between two lines of reasoning, and width 2 keeps the run at five calls (interview question 2 in this phase).</details>
 3. What if `thoughts` returns only one item? How many calls now?
+<details><summary>Answer key (tutor only)</summary>The beam has one thought, so there is one expansion and the run makes 4 calls (Known reference issues in Stage 6.1 and recall 3 in this stage).</details>
 
 **Pseudocode:**
 1. `run`: make a `Meter` and empty `steps`. Propose thoughts with `_propose_thoughts`.
@@ -1021,8 +1025,11 @@ Delivers: a plan-and-execute paradigm with a cleaned plan, the seven-paradigm re
 
 **Concept questions before coding:**
 1. A plan can name a company that does not exist. What should happen to that step, and what should the step note say?
+<details><summary>Answer key (tutor only)</summary>Drop the step, and add a note with the word 'unknown' (review checklist item 2).</details>
 2. A plan can skip a company. What should the cleaned plan contain?
+<details><summary>Answer key (tutor only)</summary>One step for each company: the kept steps in plan order, then the missing companies in company order with the default goal, each with a note 'plan missed X; added it' (pseudocode steps 5 and 6).</details>
 3. Why clean the plan in code and not ask the model to fix it?
+<details><summary>Answer key (tutor only)</summary>The plan is untrusted model output, and another model call costs budget and can add its own errors. A code rule is deterministic and covered by a test (recall 1 in this stage).</details>
 
 **Pseudocode:**
 1. `PlanStep`: `company_id` (required) and `goal` with a default text. `Plan`: a list of `PlanStep`.
@@ -1079,8 +1086,11 @@ Delivers: a plan-and-execute paradigm with a cleaned plan, the seven-paradigm re
 
 **Concept questions before coding:**
 1. Count the calls for plan-execute with five companies: which calls are they?
+<details><summary>Answer key (tutor only)</summary>Seven: one plan call, one executor call per step (five), and one synthesis call (Stage 7.2 review checklist item 1).</details>
 2. Why does the step prompt include only one company's facts?
+<details><summary>Answer key (tutor only)</summary>The executor only needs its own company's facts, so each step prompt stays short. Passing all five companies makes every step prompt longer than it needs to be (common mistake 3).</details>
 3. Why is the registry a dict keyed by `NAME` and not a list of functions?
+<details><summary>Answer key (tutor only)</summary>The harness reads `NAME` for each row and the table follows the registry order. A dict keeps each name next to its function (recall 2 in this stage).</details>
 
 **Pseudocode:**
 1. `run`: make a `Meter`, empty `steps`. Call `_make_plan` to get the cleaned plan.
@@ -1139,8 +1149,11 @@ Delivers: a plan-and-execute paradigm with a cleaned plan, the seven-paradigm re
 
 **Concept questions before coding:**
 1. Why build the model outside the `try` block in `run_all`?
+<details><summary>Answer key (tutor only)</summary>A missing config must stop the run before any call. Inside the `try` it would become seven zero rows that look like results (review checklist item 1 and recall 1 in this stage).</details>
 2. What does the table show for a paradigm that crashed, and why is that a problem?
+<details><summary>Answer key (tutor only)</summary>The row shows zero calls and the first error line (Known reference issues). It is a problem because a zero looks like a real result, so the error has to stay visible in the table.</details>
 3. Why print the reference-price note and the estimate note under the table?
+<details><summary>Answer key (tutor only)</summary>The cost is a formula on reference prices, and the token counts are estimates (ADR-003). The labels stop a reader quoting either as a real figure (recall 3 in this stage).</details>
 
 **Pseudocode:**
 1. `Row`: holds a `Result`, a `Score`, and a `Decimal` cost.
@@ -1614,63 +1627,107 @@ Delivers: a toy trim environment, a UCT tree with selection and backpropagation,
 
 Delivers: the design of three live tools for ReAct, written as contracts in `docs/DESIGN.md` section 6, with the offline fake each one would need. No code is written in this phase. Reference code not written. Done when (PHASES.md): DESIGN section 6 lists the three tools with inputs, outputs and failure rows, and the tests named in DESIGN section 9 are written as cases, not code.
 
-### Stage 11.1: Design the live tools (no code)
+### Stage 11.1: The three tool contracts (no code)
 
-**Goal:** the learner can state the three live tool contracts, the sector median and net-cash arithmetic, and the offline fake each tool needs.
+**Goal:** the learner can state the three live tool contracts from DESIGN section 6: inputs, outputs, units, and the return value for a missing field.
 
-**Files the learner creates or edits:** none. The learner writes a short design note in the learner folder's `README.md`.
+**Files the learner creates or edits:** none in code. The learner writes the three contracts in the learner folder's `README.md`.
 
 **Reference:**
 - `code/README.md` "Reference code not written" list (the live tools are named there)
 - `docs/DESIGN.md` section 0 rows 20 to 22 (the site rows) and section 6 (the contracts to read)
 - `docs/PHASES.md` Phase 11 row
 
-**Concepts to look up:** P/E (`price / EPS`), EV/EBITDA, P/B, PEG, median versus mean, net cash (`cash - debt`), debt-to-equity units (Yahoo gives 80.0 for 0.8x), why live tools cannot run offline.
+**Concepts to look up:** P/E (`price / EPS`), EV/EBITDA, P/B, PEG, debt-to-equity units (Yahoo gives 80.0 for 0.8x), why a missing field needs a stated return value.
 
 **Concept questions before coding:**
-1. Why use the median of a sector and not the mean?
-<details><summary>Answer key (tutor only)</summary>One high-flyer drags a mean up. Peers at 20, 22, 25, 28 and 105 have a mean of 40 and a median of 25. The median is the usual peer benchmark for that reason.</details>
-2. Yahoo's debt-to-equity is 80.0 and the site divides by 100. Why is that a design risk?
+1. Yahoo's debt-to-equity is 80.0 and the site divides by 100. Why is that a design risk?
 <details><summary>Answer key (tutor only)</summary>A units mismatch gives a ratio 100 times too big, and nothing fails. The contract must state the unit, and a test must pin one known company.</details>
-3. Why can the live tools not be tested offline in the same suite?
-<details><summary>Answer key (tutor only)</summary>They call the network, which the offline rule forbids. The fake must be a fixed dictionary of the same shape, and the live call is checked in a separate manual step.</details>
+2. What must a contract say when a field is missing from the source?
+<details><summary>Answer key (tutor only)</summary>A stated return value, not a crash and not a silent zero. A missing field returned as `None` with a reason is different from a real zero, and the ReAct step needs that difference (common mistake 1).</details>
 
 **Pseudocode:**
 1. Write the contract of `get_valuation_ratios(ticker)`: input, output keys, units, and what a missing field returns.
 2. Write the contract of `get_sector_median_pe(sector)`: the peer list, the sample size returned, and what an unknown sector returns.
 3. Write the contract of `get_balance_sheet(ticker)`: net cash in billions, debt-to-equity in ratio units.
-4. For each tool, write one failure row: a missing field, an unknown name, and a unit error.
-5. For each tool, write the offline fake: a dictionary with the same keys as the live response.
 
 **Learner writes:**
 - [ ] A design note in the learner folder's `README.md` with the three contracts.
-- [ ] One failure row per tool, with the test name you would give it.
-- [ ] One sentence on why the median sample size matters.
 
 **Review checklist (tutor):**
 - Each contract names its units (percent, times, billions of dollars).
 - Each missing field has a stated return value, not a crash.
-- The fake has the same keys as the live response.
-- The design says where the live call sits, outside the offline suite.
 - No code file was created in this stage.
 
 **Common mistakes:**
 - Writing a contract that returns `None` for every missing field without saying so. Spot it: the ReAct step cannot tell "no data" from "zero".
 - Forgetting the units of debt-to-equity. Spot it: the design has no unit next to the number.
 
-**Verify:** the learner reads the three contracts aloud to the tutor and states the units. A pass means every field has a unit and every missing field has a return value. No command is run.
+**Verify:** the learner reads the three contracts aloud to the tutor and states the units. A pass means every contract names its units and every missing field has a return value. No command is run.
 
-**Known reference issues:** Reference code not written. The site's sector list (ten peers per sector) is a choice, not a fact; say so in the design.
+**Known reference issues:** Reference code not written.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only)</summary>
+
+1. Why is a silent unit error the most dangerous failure? Good answer: nothing fails, and the ratio is wrong by a factor.
+2. Why does each missing field need a stated return value? Good answer: the ReAct step cannot tell "no data" from zero.
+3. Why write the contracts before any code in this phase? Good answer: no code is written in Phase 11, so the contract is the deliverable that the DESIGN section 9 test cases check.
+</details>
+
+**Done when:** the learner states the three contracts, their units and their missing-field return values without looking at the design, and no code file exists for them.
+
+### Stage 11.2: Failure rows, offline fakes and the arithmetic (no code)
+
+**Goal:** the learner can name a failure row and an offline fake for each tool, and state the sector median and net-cash arithmetic that the ReAct step would rely on.
+
+**Files the learner creates or edits:** none in code. The learner adds the failure rows and the one-sentence median note to the learner folder's `README.md`.
+
+**Reference:**
+- `docs/DESIGN.md` section 2 (the sector median and net-cash arithmetic), section 6 (the failure rows) and section 9 (the test names)
+- `docs/PHASES.md` Phase 11 row
+
+**Concepts to look up:** median versus mean, net cash (`cash - debt`), the offline fake (a fixed dictionary of the live shape), why live tools cannot run offline.
+
+**Concept questions before coding:**
+1. Why use the median of a sector and not the mean?
+<details><summary>Answer key (tutor only)</summary>One high-flyer drags a mean up. Peers at 20, 22, 25, 28 and 105 have a mean of 40 and a median of 25. The median is the usual peer benchmark for that reason.</details>
+2. Why can the live tools not be tested offline in the same suite?
+<details><summary>Answer key (tutor only)</summary>They call the network, which the offline rule forbids. The fake must be a fixed dictionary of the same shape, and the live call is checked in a separate manual step.</details>
+3. What must an offline fake match about its live tool?
+<details><summary>Answer key (tutor only)</summary>Its keys. The fake must have the same keys as the live response, so the code under test sees the same shape (pseudocode step 5).</details>
+
+**Pseudocode:**
+1. For each tool, write one failure row: a missing field, an unknown name, and a unit error.
+2. For each tool, write the offline fake: a dictionary with the same keys as the live response.
+
+**Learner writes:**
+- [ ] One failure row per tool, with the test name you would give it (names from DESIGN section 9).
+- [ ] One offline fake per tool, written as a dictionary with the same keys as the live response.
+- [ ] One sentence on why the median sample size matters.
+
+**Review checklist (tutor):**
+- Each tool has one failure row that names a missing field, an unknown name and a unit error.
+- The fake has the same keys as the live response.
+- The design says where the live call sits, outside the offline suite.
+
+**Common mistakes:**
+- Quoting a mean as the sector benchmark. Spot it: the design gives no median and no sample size.
+- Writing a fake with a different shape from the live response. Spot it: the keys differ when you compare the two side by side.
+
+**Verify:** the learner reads the failure rows and the three fakes aloud, with their test names. A pass means every fake has the same keys as its live response. No command is run.
+
+**Known reference issues:** The site's sector list (ten peers per sector) is a choice, not a fact; say so in the design.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only)</summary>
 
 1. Why is a sample size returned with the median? Good answer: a median of three names is weak. The agent can say so, as the site's trace does.
 2. What makes a live tool different from a fixture tool for tests? Good answer: its output changes between runs, so the test has to use a fake of the same shape.
-3. Which failure is the most dangerous for a valuation? Good answer: a silent unit error, because nothing fails and the ratio is wrong by a factor.
+3. Why is the median preferred to the mean for a sector benchmark? Good answer: one outlier drags a mean up; the median is the usual peer benchmark.
 </details>
 
-**Done when:** the learner states the three contracts, the units and the failure rows without looking at the design, and no code file exists for them.
+**Done when:** the learner states the failure row and the fake for each tool, and the median sample-size sentence, without looking at the design; no code file exists for them.
 
 **Phase 11 end**
 
@@ -1953,51 +2010,95 @@ Delivers: the hedge task with its contract arithmetic, and the 13-call tree of t
 
 Delivers: the AAPL thesis task, self-refine with one addition: every figure the thesis claims is checked against the source by code, and a wrong figure forces a revise even when the critic accepts. Done when (PHASES.md): the figure check forces a revise that the critic had accepted (4 calls); a clean draft takes 2 calls; a figure that never matches stops after two rounds with 5 calls and an error step.
 
-### Stage 14.1: The figures, the critique and the code check
+### Stage 14.1: The facts, the draft and the claim parsing
 
-**Goal:** `app/thesis/self_refine.py` drafts a thesis with claimed figures, runs the code check before each critique, and refines until the figures match and the critic accepts, or two rounds have run.
+**Goal:** `app/thesis/facts.py` holds `FACTS_TEXT` and `SOURCE` (one `Decimal` per figure), and `_draft`, `_claims` and `_decimal` turn the model's first thesis into `Decimal` claims, with a missing or non-numeric claim as `None`.
 
-**Files the learner creates or edits:** `app/thesis/__init__.py`, `app/thesis/facts.py`, `app/thesis/self_refine.py`, `tests/test_thesis.py`.
+**Files the learner creates or edits:** `app/thesis/__init__.py`, `app/thesis/facts.py`, `app/thesis/self_refine.py` (the constants, `ThesisRun`, `_draft`, `_claims`, `_decimal`).
 
-**Reference:** `code/app/thesis/facts.py:5-10` (`FACTS_TEXT`), `:13-21` (`SOURCE`, with net cash at `:20`); `code/app/thesis/self_refine.py:15-18` (`NAME`, `MAX_ROUNDS`, `THESIS_KEYS`, `FIGURE_RULES`), `:22-27` (`ThesisRun`), `:30-47` (`run_thesis`), `:50-56` (`_draft`), `:59-69` (`_critique`), `:72-82` (`_refine`), `:85-87` (`_claims`), `:90-96` (`_decimal`), `:99-100` (`_show`); `code/app/core/numbers_check.py:8-20` (`verify_numbers`, reused); `code/tests/test_thesis.py:14-17` (`_reply`), `:20-27` (the forced revise), `:30-34` (the clean draft), `:37-42` (the never-matching figure).
+**Reference:** `code/app/thesis/facts.py:5-10` (`FACTS_TEXT`), `:13-21` (`SOURCE`, with net cash at `:20`); `code/app/thesis/self_refine.py:15-18` (`NAME`, `MAX_ROUNDS`, `THESIS_KEYS`, `FIGURE_RULES`), `:22-27` (`ThesisRun`), `:50-56` (`_draft`), `:85-87` (`_claims`), `:90-96` (`_decimal`).
 
-**Concepts to look up:** `Decimal(str(value))` for a JSON number, a `bool` check before a number check, `dict` comprehension, a loop with an early `break`, the `dataclass` default fields, `verify_numbers` and the relative tolerance from ADR-006.
+**Concepts to look up:** `Decimal(str(value))` for a JSON number, a `bool` check before a number check (a `bool` is an int in Python), `dict` comprehension, `dataclass` default fields, the `FIGURE_RULES` keys that must come from `SOURCE`.
+
+**Concept questions before coding:**
+1. The site's slip writes "net cash $62B". What number does the source give, and why is it not 62?
+<details><summary>Answer key (tutor only)</summary>Net cash is $52B: cash of $62B minus debt of $10B. The $62B is cash and equivalents. The source keeps both figures, so the check can tell them apart.</details>
+2. Why does `_decimal` refuse a `bool` before it checks for a number?
+<details><summary>Answer key (tutor only)</summary>`isinstance(True, int)` is true in Python. A JSON `true` would otherwise become the number 1 and pass as a figure.</details>
+3. Why is a missing claim `None` and not `0`?
+<details><summary>Answer key (tutor only)</summary>Zero is a real claim. `None` lets `verify_numbers` report the field as missing from the draft, instead of silently comparing it with zero.</details>
+
+**Pseudocode:**
+1. Draft: one call; read `thesis` and `claims` from the JSON; claims become `Decimal` values, and a missing or non-numeric claim becomes `None`.
+
+**Learner writes:**
+- [ ] `app/thesis/facts.py` with `FACTS_TEXT` and `SOURCE` (one `Decimal` per figure, seven figures).
+- [ ] `app/thesis/self_refine.py` with the constants, `ThesisRun`, `_draft`, `_claims` and `_decimal`.
+- [ ] `app/thesis/__init__.py` (the package marker).
+
+**Review checklist (tutor):**
+1. `SOURCE` has one `Decimal` per figure, and every key in `FIGURE_RULES` comes from `SOURCE`.
+2. `_decimal` refuses a `bool` and an unreadable string, and returns `None` for both.
+3. An unreadable draft is recorded in the steps and does not crash the run.
+
+**Common mistakes:**
+- Comparing `float` claims with `Decimal` sources. Spot it: a figure that matches the source fails the comparison. Check `_decimal` returns `Decimal` for numbers.
+- Reading a figure the source does not hold. Spot it: a `FIGURE_RULES` key with no matching `SOURCE` entry.
+
+**Verify:** no pytest test in this stage; the tests come in Stage 14.2. By hand, from the learner folder in a Python shell: `_decimal(True)` and `_decimal("not a number")` both return `None`, and `SOURCE` holds seven `Decimal` figures.
+
+**Known reference issues:** the figures are the site's illustrative FY2023 numbers, not live data, and the thesis is not investment advice.
+
+**Recall questions after the stage:**
+<details><summary>Answer key (tutor only)</summary>
+
+1. Why does `_decimal` refuse a bool? Good answer: `True` is an int in Python, so a JSON `true` would become 1.
+2. Why is a missing claim `None` and not `0`? Good answer: 0 is a real claim; `None` lets `verify_numbers` report the field as missing.
+3. Why keep `SOURCE` as one `Decimal` per figure rather than a float dict? Good answer: the same exact-arithmetic rule as Phase 1; the figure printed in an issue must match the source text.
+</details>
+
+**Done when:** `SOURCE` holds seven `Decimal` figures, and the two `_decimal` refusals return `None` in the by-hand check.
+
+### Stage 14.2: The code check, the critique loop and the tests
+
+**Goal:** `app/thesis/self_refine.py` (`run_thesis`) runs the code check before each critique, forces a revise when the check fails even if the critic accepts, refines, stops on accept, and runs at most two rounds. The three tests in `tests/test_thesis.py` pass.
+
+**Files the learner creates or edits:** `app/thesis/self_refine.py` (`run_thesis`, `_critique`, `_refine`, `_show`), `tests/test_thesis.py` (the `_reply` helper and three cases).
+
+**Reference:** `code/app/thesis/self_refine.py:30-47` (`run_thesis`), `:59-69` (`_critique`), `:72-82` (`_refine`), `:99-100` (`_show`); `code/app/core/numbers_check.py:8-20` (`verify_numbers`, reused); `code/tests/test_thesis.py:14-17` (`_reply`), `:20-27` (the forced revise), `:30-34` (the clean draft), `:37-42` (the never-matching figure). ADR-006 covers the relative tolerance.
+
+**Concepts to look up:** `verify_numbers` and the relative tolerance from ADR-006, a loop with an early `break`, `Decimal` comparison through `verify_numbers`, `pytest` cases that script replies in order.
 
 **Concept questions before coding:**
 1. Why does the code check run before the critique and not after it?
 <details><summary>Answer key (tutor only)</summary>The critic can accept a wrong figure. If the check ran after the critic, its result would only be reported and the loop would already have stopped. Running the check first and forcing a revise makes the figure a rule, not an opinion.</details>
-2. The site's slip writes "net cash $62B". What number does the source give, and why is it not 62?
-<details><summary>Answer key (tutor only)</summary>Net cash is $52B: cash of $62B minus debt of $10B. The $62B is cash and equivalents. The source keeps both figures, so the check can tell them apart.</details>
-3. Why does the refine step get the code's issues in its problem text?
+2. Why does the refine step get the code's issues in its problem text?
 <details><summary>Answer key (tutor only)</summary>The refiner needs to know which figure is wrong and what the source says. A vague instruction to "fix the figures" can repeat the same mistake.</details>
+3. How many calls does the forced-revise path take?
+<details><summary>Answer key (tutor only)</summary>Four: the draft, a first critique that accepts but is overruled by the code check, a refine, and a second critique that accepts once the figure is corrected. The code check is not a model call, so it adds none.</details>
 
 **Pseudocode:**
-1. Draft: one call; read `thesis` and `claims` from the JSON; claims become `Decimal` values, and a missing or non-numeric claim becomes `None`.
-2. Each round: run `verify_numbers(claims, SOURCE)` in code; run the critique call; if there are issues, force the verdict to revise and add the issues to the problems.
-3. If the verdict is accept, stop. Otherwise, refine: one call, with the previous thesis, the claims and the problems.
-4. After the rounds, run the check once more; if issues remain, add the error step.
-5. Tests: the forced revise (4 calls, net cash corrected to 52); the clean draft (2 calls); the figure that never matches (5 calls and the error step).
+1. Each round: run `verify_numbers(claims, SOURCE)` in code; run the critique call; if there are issues, force the verdict to revise and add the issues to the problems.
+2. If the verdict is accept, stop. Otherwise, refine: one call, with the previous thesis, the claims and the problems.
+3. After the rounds, run the check once more; if issues remain, add the error step.
 
 **Learner writes:**
-- `app/thesis/facts.py` with `FACTS_TEXT` and `SOURCE`.
-- `app/thesis/self_refine.py` with `run_thesis` and its helpers.
-- `tests/test_thesis.py` (three cases and the `_reply` helper).
+- [ ] `app/thesis/self_refine.py` with `run_thesis`, `_critique` and `_refine`.
+- [ ] `tests/test_thesis.py` with the `_reply` helper and three cases: the forced revise (4 calls, net cash corrected to 52); the clean draft (2 calls); the figure that never matches (5 calls and the error step).
 
 **Review checklist (tutor):**
-1. `SOURCE` has one `Decimal` per figure, and every key in `FIGURE_RULES` comes from `SOURCE`.
-2. The code check runs before the critique in each round, and its issues force the verdict to revise.
-3. The loop breaks on accept and never runs a third round.
-4. `_decimal` refuses a `bool` and an unreadable string, and returns `None` for both.
-5. An unreadable draft or rewrite is recorded in the steps and does not crash the run.
+1. The code check runs before the critique in each round, and its issues force the verdict to revise.
+2. The loop breaks on accept and never runs a third round.
+3. An unreadable rewrite is recorded in the steps and does not crash the run.
+4. The forced-revise test fails if the code check is removed, so the critic cannot overrule the check.
 
 **Common mistakes:**
 - Passing the code's issues to the critic and letting it decide. The check must force the revise, so the test can fail when the critic is wrong.
-- Comparing `float` claims with `Decimal` sources. Check `_decimal`.
 - Counting a final critique after the last refine. The run has 5 calls at most: draft, then critique and refine per round.
 
 **Verify:** `python -m pytest -q tests/test_thesis.py` gives `3 passed`.
 
-**Known reference issues:** the figures are the site's illustrative FY2023 numbers, not live data, and the thesis is not investment advice. The JSON protocol replaces the site's sentinel string (`NO_FURTHER_FEEDBACK`), as in Phase 3. The check covers the seven listed figures only; a figure the model does not claim is not checked (a missing claim counts as an issue, but a figure the model never mentions is not).
+**Known reference issues:** the check covers the seven listed figures only; a figure the model does not claim is not checked (a missing claim counts as an issue, but a figure the model never mentions is not). The JSON protocol replaces the site's sentinel string (`NO_FURTHER_FEEDBACK`), as in Phase 3.
 
 **Recall questions after the stage:**
 <details><summary>Answer key (tutor only): the three questions</summary>
@@ -2007,7 +2108,7 @@ Delivers: the AAPL thesis task, self-refine with one addition: every figure the 
 3. Why cap the rounds at two? Points: each round adds two calls, and the site's self-refine stops at a small number of rounds; more rounds rarely fix a figure that the refiner cannot see.
 </details>
 
-**Done when:** `test_thesis.py` gives `3 passed`.
+**Done when:** `test_thesis.py` gives `3 passed`: the forced revise (4 calls, net cash corrected to 52), the clean draft (2 calls) and the never-matching figure (5 calls and the error step).
 
 **Phase 14 end**
 

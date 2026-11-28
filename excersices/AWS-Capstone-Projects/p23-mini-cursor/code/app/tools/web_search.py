@@ -1,6 +1,7 @@
 """Phase 8 reference: the provider's hosted web search, called through the LangChain chat model.
 
-LIVE ONLY, FLAGGED. Not wired into dispatch.py or the JSON action protocol, and no live run has been made.
+The agent's web_search tool is NOT this module. It is app/tools/search.py (Tavily, wired into dispatch.py).
+This module is an alternative, LIVE ONLY, FLAGGED. Not wired into dispatch.py or the JSON action protocol, and no live run has been made.
 The offline suite tests only extract_answer(), the part that reads the reply. Before the first live run, check:
 1. HOSTED_WEB_SEARCH["type"] against the provider's current docs (the Anthropic version string changes over time).
 2. The block shapes in extract_answer() against a real reply (print message.content once).

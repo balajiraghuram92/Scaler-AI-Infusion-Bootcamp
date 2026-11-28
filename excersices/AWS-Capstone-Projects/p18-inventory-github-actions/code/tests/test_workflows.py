@@ -150,7 +150,7 @@ def test_no_hard_coded_capstone_folder_in_the_workflows(name):
 
 # ---- phase 5: destroy removes the Entra identity last ----
 
-def test_destroy_deletes_the_entra_identity_after_the_group_and_is_opt_in():
+def test_destroy_deletes_the_entra_identity_after_the_group_by_default_and_keep_flag_opts_out():
     doc = load("destroy.yml")
     steps = doc["jobs"]["destroy"]["steps"]
     runs = [str(s.get("run", "")) for s in steps]
@@ -160,8 +160,10 @@ def test_destroy_deletes_the_entra_identity_after_the_group_and_is_opt_in():
     assert group < identity
     for needle in ("az ad app federated-credential delete", "az ad sp delete", "az ad app delete"):
         assert needle in runs[identity]
-    assert steps[identity]["if"] == "${{ inputs.delete_identity }}"
-    assert triggers(doc)["workflow_dispatch"]["inputs"]["delete_identity"]["default"] is False
+    assert steps[identity]["if"] == "${{ !inputs.keep_entra_app }}"
+    keep = triggers(doc)["workflow_dispatch"]["inputs"]
+    assert keep["keep_entra_app"]["default"] is False
+    assert "delete_identity" not in keep
 
 
 # ---- phase 7: test job, production environment, announcement ----

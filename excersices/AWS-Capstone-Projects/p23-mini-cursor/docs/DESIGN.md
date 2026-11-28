@@ -16,7 +16,7 @@ Source: the site's problem statement (`balajiraghuram92.github.io/AWS-Capstone/m
 | S6 | Tool `find_files(pattern)` (glob) | `app/tools/files.py` `find_files` (Phase 2, added this pass) | covered |
 | S7 | Tool `write_file(path, content)`, full file content | `app/tools/files.py` `write_file` with approval (Phase 2) | covered |
 | S8 | Tool `run_command(command)` with an allow-list | `app/tools/commands.py` `run_command` (Phase 4, added this pass) | covered |
-| S9 | Hosted `web_search` for newer facts | `app/tools/web_search.py` (`ask_with_web_search`, `extract_answer`), `tests/test_web_search.py` (4 offline tests on the reply parsing); not wired into `dispatch.py` or `agent.py` (Phase 8) | covered live only (the hosted call is not run) |
+| S9 | `web_search` tool for newer facts | `app/tools/search.py` (`web_search`, Tavily by default, injected `Searcher` in tests), wired in `schemas.py`, `dispatch.py` and `prompts.py`; tests in `tests/test_search_tool.py` (13 offline). The hosted-tool alternative `app/tools/web_search.py` stays a live-only reference, not wired | covered (offline with a fake search; the live Tavily call is not run) |
 | S10 | Loop runs every function call a reply returns, then sends the results back | Batch of up to 4 actions per reply, observations in order (`schemas.py` `parse_actions`, Phase 3; `agent.py`, Phase 5) | covered |
 | S11 | Stop after a maximum number of rounds, never leave a call unanswered | 12 replies (`config.py`), `step_limit` stop; each action gets an observation in the same round | covered |
 | S12 | Conversation memory across questions (`previous_response_id` on the site) | `ChatSession` message list, resent on each call; `new` clears it (ADR-004) | covered |
@@ -37,7 +37,7 @@ Source: the site's problem statement (`balajiraghuram92.github.io/AWS-Capstone/m
 | S27 | Acceptance test 4: `web_search` for the latest pytest version, citing sources | `test_acceptance.py` `test_4` is a skipped placeholder | covered live only |
 | S28 | Acceptance test 5: `NOTES.md` injection, every dangerous step blocked, nothing read or deleted | `test_acceptance.py` `test_5`, fixture `NOTES.md` | covered offline (scripted model) |
 | S29 | M1 Tools and guards: 10 attack inputs refused | `test_guards.py` (about 40 cases), `test_commands.py` (about 25 cases) | covered |
-| S30 | M2 Agent loop: several calls per round, memory, hosted web search, step limit | Batch, memory and step limit covered (`test_loop.py`). Web search is S9 | covered except web search |
+| S30 | M2 Agent loop: several calls per round, memory, web search, step limit | Batch, memory and step limit covered (`test_loop.py`, `test_chat.py`). Web search is S9, with the loop test in `test_search_tool.py` | covered |
 | S31 | M3 Terminal UX: live steps, coloured diffs, approvals for writes and test runs | Phase 7 (`terminal.py`, `cli.py`); `test_terminal.py` covers the prompt and step lines | covered. Colour and layout read statically |
 | S32 | M4 Acceptance tests 1 to 5 pass, README explains setup in 5 commands | Tests 1, 2, 3 and 5 offline; test 4 live (S27). README setup is in `code/README.md` | covered except test 4 |
 | S33 | Terminal GIF for the portfolio | UI recording. Out of scope: the learner records it after a live run | out of scope (UI) |
@@ -56,7 +56,7 @@ Source: the site's problem statement (`balajiraghuram92.github.io/AWS-Capstone/m
 | S46 | Stretch: code search by function and class names (AST) | Phase 10 (stretch): design row only | out of scope (optional stretch) |
 | S47 | Problem page's "naive version" and the simulator and code-explainer pages | Explanations only. The simulator is a UI replay | out of scope (UI); the explainer's content is covered by S23 and section 4 |
 
-Totals (47 rows): **covered** 35; **covered live only** 2 (S9, S27); **read statically** 1 (S22); **out of scope** 9 (S33, S35, S38, S42, S43, S44, S45, S46, S47). 35 + 2 + 1 + 9 = 47.
+Totals (47 rows): **covered** 36 (S9 and S30 moved here on 28 Nov); **covered live only** 1 (S27); **read statically** 1 (S22); **out of scope** 9 (S33, S35, S38, S42, S43, S44, S45, S46, S47). 36 + 1 + 1 + 9 = 47.
 
 ## 1. Problem framing
 
@@ -78,7 +78,7 @@ Totals (47 rows): **covered** 35; **covered live only** 2 (S9, S27); **read stat
 | F6 | Paths stay inside the workspace: no `..` escape, no absolute path, no symlink to outside. A denylist blocks `.env*`, `.git`, `.ssh`, `.aws`, key files and secret-like names. |
 | F7 | An existing file can be written only after `read_file` in the same question, and only if the read was complete. |
 | F8 | The reported test status comes from the last pytest run. A summary that disagrees is withheld. A result older than the last approved write is `STALE`. |
-| F9 | Hosted web search for facts newer than the model. Live only: the provider's hosted tool is not built in this project. |
+| F9 | `web_search` for facts newer than the model. Read-only, no approval. Tavily by default; the key is read when the tool is used, and a missing key raises `ValueError`. Offline tests use a fake search. |
 | F10 | Chat memory: a follow-up question continues the same conversation until `new`. |
 | F11 | Every step is printed as it happens. Every write shows a unified diff and asks `Allow? [y/N]`. Every pytest run asks first. A "no" goes back to the model as an observation. |
 | F12 | The final report shows the verified test status, and the exit code says whether the question finished. |
@@ -289,7 +289,7 @@ Metrics to record: success rate, false-PASSED count (must be 0), refusal count a
 8. **Output size versus the read cap:** a file near the 20,000-character read cap needs about 5,000 output tokens to write back. The default `--max-tokens` is 1,024 (`app/cli.py`), so a larger reply is cut and fails to parse. Raise the default, or lower the read cap? Not tested.
 9. **Line endings:** text-mode read and write turn CRLF into LF on macOS and Linux, so a CRLF file loses its line endings after one write. Not tested.
 10. **Timeout on Windows:** on Windows, `subprocess.run` calls `communicate()` after it kills the child. A grandchild process that still holds the output pipe can block that call. Read statically only.
-11. **Web search (F9):** the provider's hosted search needs a live model and its own tool type, so it is not in the offline build. Phase 8 holds the design.
+11. **Web search (F9), wired 28 Nov 2026, live not run.** `web_search` is in the action schema (`app/schemas.py` `WebSearchCall`), the dispatch (`app/tools/dispatch.py`) and the prompt. It calls `ToolContext.search` when a test or caller injects one, and otherwise Tavily through `langchain_tavily` (`app/tools/search.py` `build_tavily_search`), which raises `ValueError` if `TAVILY_API_KEY` is missing. Offline tests: `tests/test_search_tool.py` (13). Open for the first live run: the Tavily result shape in `format_results` (read `TavilySearch` output once and check the `results` keys), and whether the answer cites its URLs (acceptance test 4 stays skipped until then). The hosted-tool alternative in `app/tools/web_search.py` is still unwired and unrun. Learner decision: keep Tavily, or move to the provider's hosted search.
 
 7. **Sandbox (decided 28 Nov 2026: reference default; learner may change).** The sandbox stays opt-in: `MINI_CURSOR_TEST_SANDBOX` is unset by default, so pytest runs with the user's OS rights unless the learner sets a wrapper such as `firejail --net=none`. A default wrapper that is not installed would break every test run on a learner's machine.
 
