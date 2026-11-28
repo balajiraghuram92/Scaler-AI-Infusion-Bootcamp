@@ -8,10 +8,10 @@ from app.schemas import RetrievedChunk
 
 
 def rrf_fuse(rankings: list[list[str]], k: int = RRF_K) -> dict[str, float]:
-    """Each ranking adds 1 / (k + rank) for every item it lists. Ranks start at 1."""
+    """Each ranking adds 1 / (k + rank) for every item it lists. Rank starts at 0, so the top item adds 1 / k."""
     scores: dict[str, float] = {}
     for ranking in rankings:
-        for rank, item_id in enumerate(ranking, start=1):
+        for rank, item_id in enumerate(ranking):
             scores[item_id] = scores.get(item_id, 0.0) + 1.0 / (k + rank)
     return scores
 

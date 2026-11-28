@@ -1,11 +1,15 @@
 """Prompt contracts: each prompt names its role, asks for the right shape, and carries the facts it needs."""
 
+from decimal import Decimal
+
 from app.finance.prompts import (
     analyst_prompt,
     evaluator_prompt,
     format_ratios,
+    journal_prompt,
     pm_prompt,
     ratio_step_prompt,
+    rebalance_prompt,
     summary_prompt,
     writer_prompt,
 )
@@ -16,11 +20,12 @@ NEWS = [{"id": "N1", "date": "2026-11-18", "headline": "Lease signed", "text": "
 
 def test_json_prompts_name_their_role_and_ask_for_json_only():
     prompts = {
-        "summariser": summary_prompt("transcript text"),
+        "summariser": summary_prompt("transcript text", "2026-11-20"),
         "news writer": writer_prompt(NEWS, format_ratios(RATIOS), [], ""),
         "evaluator": evaluator_prompt("draft", "news", "transcript", format_ratios(RATIOS)),
         "portfolio manager": pm_prompt("HOLD", format_ratios(RATIOS), "bull", "bear", []),
         "ratio lookup": ratio_step_prompt(RATIOS, []),
+        "journal writer": journal_prompt("run facts"),
     }
     for role, text in prompts.items():
         assert text.startswith(f"ROLE: {role}"), role
@@ -62,3 +67,18 @@ def test_ratio_step_prompt_lists_names_and_years_but_no_values():
 
 def test_format_ratios_is_sorted_by_year():
     assert format_ratios(RATIOS) == "FY2024: roe 0.1200\nFY2025: roe 0.1167, current_ratio 1.1000"
+
+
+def test_summary_prompt_states_the_as_of_date_and_the_figures_contract():
+    text = summary_prompt("transcript text", "2026-11-20")
+    assert "AS OF: 2026-11-20" in text
+    assert '"revenue_usd_millions": number' in text
+
+
+def test_rebalance_prompt_pastes_the_history_and_the_violations():
+    history = [{"role": "user", "content": "70/20/10 now"}, {"role": "assistant", "content": "Cut equity."}]
+    text = rebalance_prompt(history, "Go to 50/35/15", {"Technology": Decimal("40")}, ["Technology is 40 percent"])
+    assert text.startswith("ROLE: rebalancing assistant.")
+    assert 'user: """70/20/10 now"""' in text
+    assert "RULE VIOLATIONS: Technology is 40 percent" in text
+    assert "CLIENT SAYS: Go to 50/35/15" in text

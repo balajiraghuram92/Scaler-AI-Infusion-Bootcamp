@@ -1,6 +1,7 @@
 """LLM helpers. Names are provider-agnostic; the Azure OpenAI chat model sits behind them.
 
 Every LLM call goes through LangChain classes. Missing config raises ValueError (no fallback replies).
+The planner and the writer read different deployment variables, so a stronger model can plan (cost-aware split).
 """
 
 from __future__ import annotations
@@ -20,15 +21,19 @@ def _env(name: str) -> str:
     return (os.getenv(name) or "").strip()
 
 
-def get_llm(max_tokens: int = 500, timeout: float = 60.0) -> AzureChatOpenAI:
+def get_llm(
+    max_tokens: int = 500,
+    timeout: float = 60.0,
+    deployment_var: str = "AZURE_OPENAI_CHAT_DEPLOYMENT",
+) -> AzureChatOpenAI:
     endpoint = _env("AZURE_OPENAI_ENDPOINT").rstrip("/")
     api_key = _env("AZURE_API_KEY")
-    deployment = _env("AZURE_OPENAI_CHAT_DEPLOYMENT")
+    deployment = _env(deployment_var)
     api_version = _env("AZURE_OPENAI_API_VERSION") or "2024-10-21"
     if not endpoint or not api_key or not deployment:
         raise ValueError(
             "Azure chat settings are missing: set AZURE_OPENAI_ENDPOINT, AZURE_API_KEY "
-            "and AZURE_OPENAI_CHAT_DEPLOYMENT in .env."
+            f"and {deployment_var} in .env."
         )
     return AzureChatOpenAI(
         azure_endpoint=endpoint,

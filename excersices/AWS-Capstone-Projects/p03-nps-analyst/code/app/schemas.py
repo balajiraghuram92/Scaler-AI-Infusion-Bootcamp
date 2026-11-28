@@ -59,6 +59,8 @@ class ChurnReport(BaseModel):
     data_quality_flags: list[dict[str, Any]]
     nps_if_low_scores_meant_10: float | None
     assumptions: dict[str, float]
+    nps_by_product: list[dict[str, Any]] = []
+    risk_verdict: str = ""
     loud_vs_costly: str = ""
     summary: str = ""
 

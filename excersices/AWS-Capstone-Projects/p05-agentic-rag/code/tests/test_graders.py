@@ -1,4 +1,4 @@
-"""Document grader: keeps relevant passages, drops the rest, and fails closed on unreadable output."""
+"""Document grader: keeps relevant passages, drops the rest, fails closed, and uses the fast model."""
 
 import pytest
 
@@ -6,13 +6,20 @@ from app.core.config import Settings
 from app.graph.deps import Deps
 from app.graph.nodes_route import grade_documents
 from app.retrieval.memory_store import MemoryChunkStore
-from tests.helpers import OVERTIME_Q, RoleScriptedChatModel, StubWebSearch, fixture_passages, grade_json
+from tests.helpers import OVERTIME_Q, fixture_passages, grade_json
+from tests.scripted import RoleScriptedChatModel
 
 
-def _deps(replies: list[str]) -> tuple[Deps, RoleScriptedChatModel]:
-    llm = RoleScriptedChatModel(responses=[], queues={"doc_grader": list(replies)})
-    deps = Deps(llm=llm, store=MemoryChunkStore(), web=StubWebSearch(), settings=Settings())
-    return deps, llm
+def _deps(replies: list[str], fast: RoleScriptedChatModel | None = None) -> tuple[Deps, RoleScriptedChatModel]:
+    main = RoleScriptedChatModel(responses=[], queues={"doc_grader": list(replies)})
+    deps = Deps(
+        llm=main,
+        fast_llm=fast if fast is not None else main,
+        store=MemoryChunkStore(),
+        web=None,  # no web search in the document grader
+        settings=Settings(),
+    )
+    return deps, main
 
 
 def _by_id() -> dict:
@@ -29,6 +36,17 @@ def test_grader_rejects_irrelevant_chunks_and_keeps_the_relevant_one():
     assert [p.passage_id for p in out["evidence"]] == ["p2-c1"]
     assert llm.roles_seen == ["doc_grader", "doc_grader", "doc_grader"]
     assert out["trace"] == ["grade_documents"]
+
+
+def test_document_grader_runs_on_the_fast_model_not_the_main_one():
+    fast = RoleScriptedChatModel(responses=[], queues={"doc_grader": [grade_json("yes")]})
+    deps, main = _deps([], fast=fast)
+
+    out = grade_documents({"question": OVERTIME_Q, "passages": [_by_id()["p2-c1"]]}, deps)
+
+    assert [p.passage_id for p in out["evidence"]] == ["p2-c1"]
+    assert fast.roles_seen == ["doc_grader"]
+    assert main.roles_seen == []  # the main brain was not called for grading
 
 
 @pytest.mark.parametrize(

@@ -1,0 +1,7 @@
+{
+  "note": "FICTIONAL test list. Before any live run, replace these with the regulator and standards-body domains your team approves.",
+  "domains": [
+    "trusted-authority.example.test",
+    "security-watch.example.test"
+  ]
+}

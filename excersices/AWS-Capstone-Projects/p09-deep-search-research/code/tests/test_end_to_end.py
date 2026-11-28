@@ -1,9 +1,10 @@
-"""One whole run on the fictional Harbourline fixture, offline."""
-from app.run import run_research
+"""One whole run on the fictional Harbourline fixture, offline. app.run is imported inside each test (Phase 4 and later)."""
 from tests.fakes import make_deps
 
 
 def test_fixture_run_admits_three_sources_and_withholds_four_sentences(search_hits, scripted, question):
+    from app.run import run_research
+
     deps, _ = make_deps([scripted["plan_two"], scripted["memo"]], search_hits)
 
     result = run_research(question, deps)
@@ -19,6 +20,8 @@ def test_fixture_run_admits_three_sources_and_withholds_four_sentences(search_hi
 
 
 def test_no_fresh_sources_ends_the_run_without_a_memo_draft(search_hits, scripted, question):
+    from app.run import run_research
+
     stale_only = search_hits[4:5]  # the 2024 article
     deps, _ = make_deps([scripted["plan_two"]], stale_only)
 

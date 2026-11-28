@@ -12,7 +12,7 @@ from app.state import CallState
 def summarise_call(state: CallState, *, llm: Runnable) -> dict:
     transcript = state["transcript"]
     try:
-        summary = ask_json(llm, summary_prompt(transcript), CallSummary)
+        summary = ask_json(llm, summary_prompt(transcript, state["as_of"]), CallSummary)
     except InvalidReply as exc:
         return {"summary": {}, "warnings": [f"summary skipped: {exc}"]}
     kept, rejected = split_quotes(summary.quotes, transcript)

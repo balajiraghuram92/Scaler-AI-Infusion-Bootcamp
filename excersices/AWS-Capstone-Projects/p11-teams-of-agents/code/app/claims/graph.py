@@ -1,4 +1,4 @@
-"""Claims pipeline: seven agents plus two plain finish nodes. interrupt() is used only for rejections."""
+"""Claims pipeline: seven agents plus two plain finish nodes. interrupt() is used for rejections and for approvals a gate holds."""
 
 from typing import Any
 
@@ -6,7 +6,11 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command
 
+from app.claims.access import enforce_writes
+from app.claims.fraud_wiring import make_fraud_debate
+from app.claims.gates import Gates, gate_reasons
 from app.claims.nodes_final import make_escalate, make_human_approval, make_settle
 from app.claims.nodes_intake import make_extract, make_intake
 from app.claims.nodes_money import make_calculate_payable, make_flag_fraud
@@ -17,10 +21,27 @@ from app.claims.store import HumanQueue, Ledger
 from app.core.resilience import guarded, route_unless_escalated
 
 
-def route_after_fraud(state: dict[str, Any]) -> str:
-    if state.get("status") == "escalated":
-        return "escalate"
-    return "human_approval" if state["proposal"]["outcome"] == "reject" else "settle"
+def make_route_after_fraud(gates: Gates):
+    def route_after_fraud(state: dict[str, Any]) -> str:
+        if state.get("status") == "escalated":
+            return "escalate"
+        if state["proposal"]["outcome"] == "reject" or gate_reasons(state, gates):
+            return "human_approval"  # a rejection, or an approval that a configured gate holds for a person
+        return "settle"
+
+    return route_after_fraud
+
+
+def make_route_debate_or_decide(gates: Gates):
+    """Flagged claims go to the fraud debate first (only when the graph was built with a debate model)."""
+    decide = make_route_after_fraud(gates)
+
+    def route_debate_or_decide(state: dict[str, Any]) -> str:
+        if state.get("status") != "escalated" and (state.get("fraud") or {}).get("flagged"):
+            return "fraud_debate"
+        return decide(state)
+
+    return route_debate_or_decide
 
 
 def route_after_review(state: dict[str, Any]) -> str:
@@ -28,7 +49,17 @@ def route_after_review(state: dict[str, Any]) -> str:
 
 
 def claim_config(claim_id: str, actor: str) -> dict[str, Any]:
-    return {"configurable": {"thread_id": claim_id, "user_id": actor}}
+    """The thread is namespaced by user, so a pause belongs to the user who started it (no cross-user reads)."""
+    return {"configurable": {"thread_id": f"{actor}:{claim_id}", "user_id": actor}}
+
+
+def resume_claim(graph: Any, claim_id: str, actor: str, resume: dict[str, Any]) -> dict[str, Any]:
+    """Answer the approval pause of the actor's own claim. Another user's pause is invisible, so this raises."""
+    config = claim_config(claim_id, actor)
+    if graph.get_state(config).next != ("human_approval",):
+        raise LookupError("no pending review for this user and claim")
+    graph.invoke(Command(resume=resume), config)
+    return config
 
 
 def start_claim(graph: Any, claim: dict[str, Any], actor: str) -> dict[str, Any]:
@@ -44,9 +75,13 @@ def build_claims_graph(
     ledger: Ledger,
     queue: HumanQueue,
     checkpointer: BaseCheckpointSaver | None = None,
+    gates: Gates = Gates(),
+    debate_llm: BaseChatModel | None = None,
 ):
     def agent(name: str, fn: Any):
-        return guarded(name, fn, key_field="claim_id")
+        return guarded(name, enforce_writes(name, fn), key_field="claim_id")
+
+    after_fraud = {"human_approval": "human_approval", "settle": "settle", "escalate": "escalate"}
 
     b = StateGraph(ClaimState)
     b.add_node("intake", agent("intake", make_intake(llm)))
@@ -69,10 +104,15 @@ def build_claims_graph(
     ]
     for src, dst in chain:
         b.add_conditional_edges(src, route_unless_escalated(dst), {dst: dst, "escalate": "escalate"})
-    b.add_conditional_edges(
-        "flag_fraud", route_after_fraud,
-        {"human_approval": "human_approval", "settle": "settle", "escalate": "escalate"},
-    )
+    if debate_llm is None:
+        b.add_conditional_edges("flag_fraud", make_route_after_fraud(gates), after_fraud)
+    else:
+        b.add_node("fraud_debate", agent("fraud_debate", make_fraud_debate(debate_llm)))
+        b.add_conditional_edges(
+            "flag_fraud", make_route_debate_or_decide(gates),
+            {"fraud_debate": "fraud_debate", **after_fraud},
+        )
+        b.add_conditional_edges("fraud_debate", make_route_after_fraud(gates), after_fraud)
     b.add_conditional_edges("human_approval", route_after_review, {"settle": "settle", "escalate": "escalate"})
     b.add_conditional_edges("settle", route_unless_escalated(END), {END: END, "escalate": "escalate"})
     b.add_edge("escalate", END)

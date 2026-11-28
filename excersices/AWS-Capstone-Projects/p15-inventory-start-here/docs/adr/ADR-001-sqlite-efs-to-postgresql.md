@@ -10,7 +10,7 @@ The course's inventory tool class (`notes/weekend-sessions-Week-1/section-02-age
 
 ## Decision
 
-Use PostgreSQL 16 on Azure Database for PostgreSQL Flexible Server (Burstable B1ms). Access it with SQLAlchemy 2.0 and psycopg v3 (`postgresql+psycopg://`). `make_engine` refuses any URL that does not start with `postgresql`. The example `DATABASE_URL` in `.env.example` and the p17 `database-url` secret both carry `sslmode=require`. Review pass: the code does not enforce `sslmode`. It is a convention, and enforcing it is open (DESIGN section 12 is the place for it, as part of the private-network item).
+Use PostgreSQL 16 on Azure Database for PostgreSQL Flexible Server (Burstable B1ms). Access it with SQLAlchemy 2.0 and psycopg v3 (`postgresql+psycopg://`). `make_engine` refuses any URL that does not start with `postgresql`. The example `DATABASE_URL` in `.env.example` and the p17 `database-url` secret both carry `sslmode=require`. Review pass (27 Nov): `make_engine` now enforces `sslmode` (`require`, `verify-ca` or `verify-full`) and refuses any URL without one. A private endpoint remains open (DESIGN section 12, item 2).
 
 ## Alternatives
 

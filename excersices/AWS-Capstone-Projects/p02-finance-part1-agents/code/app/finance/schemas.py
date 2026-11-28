@@ -1,4 +1,4 @@
-"""Pydantic contracts for statements, agent replies and the trade call."""
+"""Pydantic contracts for statements, news, agent replies, the journal and the trade call."""
 
 import datetime
 from decimal import Decimal
@@ -10,15 +10,27 @@ Stance = Literal["BUY", "HOLD", "SELL"]
 
 
 class YearStatement(BaseModel):
-    """One fiscal year, in USD millions. Year-end balances for equity and debt."""
+    """One fiscal year, in USD millions, plus the per-share fields used for valuation ratios.
+
+    shares_outstanding is in millions. share_price is the price used for that year's valuation (fictional).
+    """
 
     revenue: Decimal
     cost_of_revenue: Decimal
+    operating_income: Decimal
+    depreciation_amortisation: Decimal
     net_income: Decimal
+    operating_cash_flow: Decimal
+    free_cash_flow: Decimal
+    total_assets: Decimal
     shareholders_equity: Decimal
     total_debt: Decimal
+    cash_and_equivalents: Decimal
+    inventory: Decimal
     current_assets: Decimal
     current_liabilities: Decimal
+    shares_outstanding: Decimal
+    share_price: Decimal
 
 
 class Statements(BaseModel):
@@ -32,8 +44,18 @@ class NewsItem(BaseModel):
     id: str
     date: datetime.date
     source: str
+    url: str = Field(pattern=r"^https://\S+$")  # every item carries a link (Lab 2E rule)
     headline: str
     text: str
+
+
+class CallFigures(BaseModel):
+    """Lab 1A: numbers arrive as numbers in a named unit. None means the call did not state the EPS."""
+
+    revenue_usd_millions: Decimal
+    revenue_growth_yoy_pct: Decimal  # 25 means +25%
+    eps_usd: Decimal | None = None
+    outlook: Literal["positive", "neutral", "negative"]
 
 
 class CallSummary(BaseModel):
@@ -41,6 +63,7 @@ class CallSummary(BaseModel):
     guidance: str
     risks: list[str]
     quotes: list[str]
+    figures: CallFigures
 
 
 class NewsDraft(BaseModel):
@@ -68,13 +91,23 @@ class ToolAction(BaseModel):
 
 
 class PMNotes(BaseModel):
-    """What the portfolio manager writes. The stance is not a field: Python sets it."""
+    """What the portfolio manager writes. The stance and the watchlist are not fields: Python sets them."""
 
     rationale: str
     key_risk: str
+
+
+class EpisodicNote(BaseModel):
+    """Lab 2C journal page: what happened, what worked, what did not, and the lessons to keep."""
+
+    conversation_summary: str
+    what_worked: str
+    what_didnt_work: str
+    key_points: list[str] = Field(min_length=1, max_length=3)
 
 
 class TradeCall(BaseModel):
     stance: Stance
     rationale: str
     key_risk: str
+    watchlist: list[str] = Field(min_length=3, max_length=3)  # filled from decision.watchlist, never by the model

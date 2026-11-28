@@ -22,3 +22,14 @@ def test_threshold_cases(case):
 def test_fixture_company_latest_year_is_hold():
     latest = compute_all(load_statements(FIXTURES))["FY2025"]
     assert stance_from_ratios(latest) == "HOLD"  # current ratio 1.1 is below the 1.2 buy bar
+
+
+def test_watchlist_has_three_tripwires_with_current_values():
+    from app.finance.decision import watchlist
+
+    latest = compute_all(load_statements(FIXTURES))["FY2025"]
+    lines = watchlist(latest)
+    assert len(lines) == 3
+    assert lines[0].startswith("current_ratio 1.1000: SELL below 1.0; BUY needs 1.2")
+    assert lines[1].startswith("debt_to_equity 0.5000: SELL above 1.5")
+    assert lines[2].startswith("roe 0.1167: SELL below 0; BUY needs 0.10")

@@ -10,6 +10,8 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, Field
 
+from app.budget import RunBudget
+
 T = TypeVar("T", bound=BaseModel)
 
 
@@ -31,6 +33,18 @@ def parse_json_text(text: str, model: type[T]) -> T:
     return model.model_validate_json(body)
 
 
-async def ask_json(llm: BaseChatModel, system: str, user: str, model: type[T]) -> T:
+def usage_tokens(reply: object) -> tuple[int, int]:
+    """(input, output) tokens the provider reported for one reply. Missing usage counts as zero."""
+    usage = getattr(reply, "usage_metadata", None) or {}
+    return int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0))
+
+
+async def ask_json(
+    llm: BaseChatModel, system: str, user: str, model: type[T], budget: RunBudget | None = None
+) -> T:
+    if budget is not None:
+        budget.check()  # refuse the call when the run has already spent its cap
     reply = await llm.ainvoke([SystemMessage(content=system), HumanMessage(content=user)])
+    if budget is not None:
+        budget.charge(*usage_tokens(reply))  # charged before parsing: a bad reply still costs money
     return parse_json_text(str(reply.content), model)

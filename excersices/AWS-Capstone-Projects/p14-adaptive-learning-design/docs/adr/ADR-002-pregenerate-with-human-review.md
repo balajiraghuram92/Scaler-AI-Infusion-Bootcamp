@@ -17,7 +17,7 @@ Learners need fast answers, so the LLM cannot run on the read path. The product 
 
 Option 3. Both paths call one function, `VariantGenerator.generate(lesson_id, level)`. It writes a `pending_review` row. Only a reviewer's approval makes a variant servable.
 
-- Miss with no approved version: the outcome cache and the generation lock make one generation. The reply is 202 `pending_review`, or 503 when the cap is reached or generation fails.
+- Miss with no approved version: the outcome cache and the generation lock make one generation per process (DESIGN section 12, item 7). The reply is 202 `pending_review`, or 503 when the cap is reached or generation fails.
 - Reject: the variant stays rejected. The next miss generates a new version (version 2, 3, ...).
 - Approve: pointer and outcome caches are invalidated. The next read is 200.
 

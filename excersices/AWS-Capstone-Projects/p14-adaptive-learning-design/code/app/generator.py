@@ -1,11 +1,13 @@
 """Pre-generation: ask the LLM for one lesson and store it as pending_review.
 
-The batch job and the API's on-miss path both call VariantGenerator.generate, and so do the tests.
+The batch job, the async job workers, the sync admin route and the on-miss path all call
+VariantGenerator.generate, and so do the tests. `llm` is any object with `ainvoke(prompt)`: a plain
+chat model in tests, or the LlmGateway (retries, breakers, reroutes) in production.
 """
 
 import asyncio
+from typing import Any
 
-from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
 from sqlalchemy.orm import sessionmaker
 
@@ -64,35 +66,45 @@ class VariantGenerator:
     def __init__(
         self,
         session_factory: sessionmaker,
-        llm: BaseChatModel,
+        llm: Any,
         cap: DailyCostCap,
         pricing: Pricing,
         model_name: str,
         max_output_tokens: int,
+        attempts: int = 1,
     ) -> None:
+        """`attempts` is the worst-case number of provider calls for one generation (retries times providers).
+
+        The cap reserves for all of them, so a retry storm cannot overshoot the day's budget.
+        """
+        if attempts < 1:
+            raise ValueError("attempts must be at least 1")
         self.sf = session_factory
         self.llm = llm
         self.cap = cap
         self.pricing = pricing
         self.model_name = model_name
         self.max_output_tokens = max_output_tokens
+        self.attempts = attempts
 
     def estimate_paise(self, prompt: str) -> int:
         """Worst case for one call: prompt estimate in, full output budget out."""
         return cost_paise(estimate_tokens(prompt), self.max_output_tokens, self.pricing)
 
-    async def generate(self, lesson_id: str, level: str) -> int:
+    async def generate(self, lesson_id: str, level: str, job_id: str | None = None) -> int:
         brief = await asyncio.to_thread(repository.get_lesson_brief, self.sf, lesson_id)
         if brief is None:
             raise LessonNotFound(lesson_id)
         prompt = build_prompt(brief, level)
-        reservation = await asyncio.to_thread(self.cap.reserve, self.estimate_paise(prompt))  # may raise
-        actual = reservation.paise  # charged at worst case unless the call returns with usage
+        single = self.estimate_paise(prompt)
+        reservation = await asyncio.to_thread(self.cap.reserve, single * self.attempts)  # may raise
+        actual = reservation.paise  # worst case unless the call returns with usage
         try:
             msg = await enquire_llm(self.llm, prompt)
             text = text_of(msg)
             in_tok, out_tok = usage_of(msg, prompt, text)
-            actual = cost_paise(in_tok, out_tok, self.pricing)
+            failed = int(msg.response_metadata.get("failed_attempts", 0))  # set by the gateway on retries
+            actual = cost_paise(in_tok, out_tok, self.pricing) + failed * single
             lesson = parse_generated_lesson(text)  # bad output raises here; nothing is stored
             return await asyncio.to_thread(
                 repository.insert_pending_variant,
@@ -104,6 +116,7 @@ class VariantGenerator:
                 in_tok,
                 out_tok,
                 actual,
+                job_id,
             )
         finally:
             await asyncio.to_thread(self.cap.settle, reservation, actual)

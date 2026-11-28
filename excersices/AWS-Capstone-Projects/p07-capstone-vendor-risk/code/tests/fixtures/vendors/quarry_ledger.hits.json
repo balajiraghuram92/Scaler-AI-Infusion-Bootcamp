@@ -1,0 +1,17 @@
+{
+  "fictional": true,
+  "hits": {
+    "security_report": [
+      {"url": "https://security-watch.example.test/quarry-ledger/review", "title": "FICTIONAL: Quarry Ledger security review", "published": "2025-11-03", "text": "Quarry Ledger does not publish a security report. Customers asked for one in 2025."}
+    ],
+    "no_recent_breach": [
+      {"url": "https://trusted-authority.example.test/quarry-ledger/incidents", "title": "FICTIONAL: Quarry Ledger incident log", "published": "2026-01-15", "text": "Quarry Ledger reports no data breaches in the last 24 months."}
+    ],
+    "data_region": [
+      {"url": "https://trusted-authority.example.test/quarry-ledger/regions", "title": "FICTIONAL: Quarry Ledger data regions", "published": "2026-05-06", "text": "Quarry Ledger stores customer data outside approved regions for its backups."}
+    ],
+    "subprocessors": [
+      {"url": "https://trusted-authority.example.test/quarry-ledger/old-list", "title": "FICTIONAL: Quarry Ledger old list (3 years old)", "published": "2023-11-20", "text": "Quarry Ledger publishes its list of subprocessors."}
+    ]
+  }
+}

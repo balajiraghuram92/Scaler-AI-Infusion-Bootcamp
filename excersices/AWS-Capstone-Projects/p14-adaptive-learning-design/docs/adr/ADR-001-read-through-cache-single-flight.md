@@ -24,8 +24,8 @@ Each cache has a per-key `asyncio.Lock` and an epoch counter. `invalidate` bumps
 
 ## Consequences
 
-- Cold-key stampede of 20 gives 1 DB load (test: `test_cache.py::test_stampede_single_load`).
+- Cold-key stampede of 20 gives 1 DB load in one process (test: `test_cache.py::test_stampede_single_load`).
 - A failed load is not cached. The next waiter retries. A persistent failure on the generation path is cached for 30 s by the outcome cache (ADR-002).
 - The lock map grows with the number of keys (bounded: about 6,000 content keys). Acceptable here; use an LRU at larger scale.
 - The pointer can be stale on other replicas for up to 300 s after an approval. Accepted; Redis or `LISTEN/NOTIFY` is the fix (DESIGN open question 4).
-- The cache is per process. The hit-ratio floor (94.2% worst case) depends on that and is written into DESIGN section 11.
+- The cache is per process. The hit-ratio floor (94.2% worst case) depends on that and is written into DESIGN section 11. Cross-replica invalidation is untested, and each replica has its own lock (DESIGN section 12, item 7).

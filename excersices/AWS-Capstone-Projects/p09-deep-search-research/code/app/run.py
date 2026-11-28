@@ -7,7 +7,7 @@ from app.core.llminfo import get_llm
 from app.graph.build import build_research_graph
 from app.graph.deps import Deps
 from app.graph.state import ResearchState
-from app.schemas import Source, Withheld
+from app.schemas import Source, Withheld, check_question
 from app.tools.search import TavilySearchTool
 
 
@@ -21,6 +21,7 @@ class RunResult:
 
 
 def run_research(question: str, deps: Deps) -> RunResult:
+    question = check_question(question)  # F1: 1 to 500 characters, checked before any call
     graph = build_research_graph(deps)
     initial: ResearchState = {
         "question": question,

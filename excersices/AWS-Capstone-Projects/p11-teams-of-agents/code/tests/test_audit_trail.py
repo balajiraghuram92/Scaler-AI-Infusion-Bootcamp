@@ -25,6 +25,7 @@ def test_one_done_event_per_node_on_an_approved_claim(policy, claims, tmp_path):
     assert done == ["intake", "extract", "match_policy", "check_coverage",
                     "calculate_payable", "flag_fraud", "settle"]
     assert max(Counter(done).values()) == 1
+    assert len(events) == len(done) == 7  # one event per node: no failed attempts, no other kinds
     assert [e["seq"] for e in events] == list(range(1, len(events) + 1))
     assert {e["actor"] for e in events} == {"adjuster-07"}
     assert len(llm.seen) == 4  # approve path: intake, extract, match, fraud opinion
@@ -43,6 +44,7 @@ def test_rejection_adds_exactly_one_approval_event(policy, claims, tmp_path):
     assert done == ["intake", "extract", "match_policy", "check_coverage",
                     "calculate_payable", "flag_fraud", "human_approval", "settle"]
     assert max(Counter(done).values()) == 1
+    assert len(events) == len(done) == 8  # one event per node, including the approval
     assert [e["seq"] for e in events] == list(range(1, len(events) + 1))
     assert len(llm.seen) == 3  # rejection by coverage: no fraud opinion call
 

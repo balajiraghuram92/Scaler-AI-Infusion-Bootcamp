@@ -36,3 +36,18 @@ def stance_from_ratios(ratios: dict[str, Decimal]) -> Stance:
     ):
         return "BUY"
     return "HOLD"
+
+
+def watchlist(ratios: dict[str, Decimal]) -> list[str]:
+    """Three tripwires for the memo (Lab 2F): each metric's current value next to the line that would change the stance.
+
+    Built from THRESHOLDS in code, so the watchlist cannot drift from the stance rules.
+    """
+    t = THRESHOLDS
+    return [
+        f"current_ratio {ratios['current_ratio']}: SELL below {t['current_ratio_sell_below']}; "
+        f"BUY needs {t['current_ratio_buy_min']} or more",
+        f"debt_to_equity {ratios['debt_to_equity']}: SELL above {t['debt_to_equity_sell_above']}; "
+        f"BUY needs {t['debt_to_equity_buy_max']} or less",
+        f"roe {ratios['roe']}: SELL below 0; BUY needs {t['roe_buy_min']} or more",
+    ]

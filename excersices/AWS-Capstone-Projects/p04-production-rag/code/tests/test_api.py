@@ -50,3 +50,18 @@ def test_question_length_is_validated(indexed_store: InMemoryChunkStore, embeddi
     client = _client(indexed_store, embeddings, "x [S1]")
     response = client.post("/ask", json={"question": "hi"}, headers={"X-Tenant-Id": "pinecrest"})
     assert response.status_code == 422
+
+
+def test_every_answer_carries_a_32_character_trace_id(indexed_store: InMemoryChunkStore, embeddings: DeterministicFakeEmbedding) -> None:
+    client = _client(indexed_store, embeddings, "Returns are accepted within 30 days [S1].")
+    body = client.post("/ask", json={"question": QUESTION}, headers={"X-Tenant-Id": "pinecrest"}).json()
+    assert len(body["trace_id"]) == 32
+    int(body["trace_id"], 16)  # raises if it is not hexadecimal
+
+
+def test_an_invalid_group_header_is_rejected(indexed_store: InMemoryChunkStore, embeddings: DeterministicFakeEmbedding) -> None:
+    client = _client(indexed_store, embeddings, "x [S1]")
+    response = client.post(
+        "/ask", json={"question": QUESTION}, headers={"X-Tenant-Id": "pinecrest", "X-Groups": "HR"}
+    )
+    assert response.status_code == 400

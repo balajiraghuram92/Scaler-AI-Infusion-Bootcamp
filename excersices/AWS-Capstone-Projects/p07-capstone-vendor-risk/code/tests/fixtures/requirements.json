@@ -1,0 +1,66 @@
+[
+  {
+    "fictional": true,
+    "requirement_id": "REQ-01",
+    "text": "Vendor encrypts customer data in transit",
+    "category": "encryption",
+    "must_have": true,
+    "controls": ["tls", "encrypt"]
+  },
+  {
+    "fictional": true,
+    "requirement_id": "REQ-02",
+    "text": "Vendor encrypts customer data at rest",
+    "category": "encryption",
+    "must_have": true,
+    "controls": ["aes", "encrypt_at_rest"]
+  },
+  {
+    "fictional": true,
+    "requirement_id": "REQ-03",
+    "text": "Vendor enforces multi-factor authentication for administrators",
+    "category": "access",
+    "must_have": true,
+    "controls": ["mfa"]
+  },
+  {
+    "fictional": true,
+    "requirement_id": "REQ-04",
+    "text": "Vendor applies least-privilege access reviewed quarterly",
+    "category": "access",
+    "must_have": true,
+    "controls": ["least_privilege", "access_review"]
+  },
+  {
+    "fictional": true,
+    "requirement_id": "REQ-05",
+    "text": "Vendor notifies us of security incidents within 72 hours",
+    "category": "incident",
+    "must_have": true,
+    "controls": ["incident_notice"]
+  },
+  {
+    "fictional": true,
+    "requirement_id": "REQ-06",
+    "text": "Vendor deletes customer data within 90 days of contract end",
+    "category": "retention",
+    "must_have": true,
+    "controls": ["retention", "deletion"]
+  },
+  {
+    "fictional": true,
+    "requirement_id": "REQ-07",
+    "text": "Vendor lets us audit its security controls",
+    "category": "governance",
+    "must_have": true,
+    "controls": ["audit_rights"]
+  },
+  {
+    "fictional": true,
+    "requirement_id": "REQ-08",
+    "text": "Vendor lists subcontractors that process our data",
+    "category": "governance",
+    "must_have": false,
+    "controls": ["subcontractor_list"]
+  }
+]

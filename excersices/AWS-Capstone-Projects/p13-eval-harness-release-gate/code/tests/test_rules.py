@@ -82,3 +82,31 @@ def test_normalize_text_turns_hyphens_into_spaces():
 def test_clean_applicant_has_no_fail_or_review():
     findings = run_rules(make_applicant(), as_of=AS_OF, sanctions=load_fixture_sanctions())
     assert [f.status for f in findings] == ["pass", "pass", "pass", "pass"]
+
+
+def test_normalize_text_folds_accents_to_base_letters():
+    assert normalize_text("José García") == "jose garcia"
+    assert normalize_text("Zoë Müller") == "zoe muller"
+
+
+def test_accented_sanctioned_name_is_a_fail_when_typed_with_its_accents():
+    finding = check_sanctions(make_applicant(full_name="Ángel Gutiérrez Ñúñez"), load_fixture_sanctions())
+    assert finding.status == "fail"
+    assert "SL-1005" in finding.evidence
+
+
+def test_sanctioned_name_typed_without_accents_is_a_fail():
+    # Bug fixed in Phase 1 (fix pass 27 Nov): the old regex turned each accent into a space, so this scored
+    # about 0.84 against the accented entry, below the 0.88 review line, and passed.
+    finding = check_sanctions(make_applicant(full_name="Angel Gutierrez Nunez"), load_fixture_sanctions())
+    assert finding.status == "fail"
+    assert "SL-1005" in finding.evidence
+
+
+def test_one_letter_off_an_accent_free_sanctioned_name_is_a_review():
+    finding = check_sanctions(make_applicant(full_name="Angel Gutierez Nunez"), load_fixture_sanctions())
+    assert finding.status == "review"
+
+
+def test_accented_clean_name_does_not_match_sanctions():
+    assert check_sanctions(make_applicant(full_name="Zoë Müller"), load_fixture_sanctions()).status == "pass"

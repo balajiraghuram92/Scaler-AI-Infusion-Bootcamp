@@ -1,6 +1,6 @@
 # ADR-001: Transactional outbox for bid and close events
 
-**Status:** accepted (design only, not run)
+**Status:** accepted (design only, not run). Amended 27 Nov 2026: the relay now confirms a batch before it marks rows (see ADR-005).
 
 ## Context
 

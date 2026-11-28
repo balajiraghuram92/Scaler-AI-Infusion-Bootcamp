@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from urllib.parse import urlparse
 
 from app.core.schemas import DroppedHit, FilterResult, SearchHit
+from app.tools.injection import flag_instruction_text
 
 
 def parse_day(value: str | None) -> date:
@@ -35,6 +36,8 @@ def filter_trusted(
             dropped.append(DroppedHit(url=hit.url, reason="no published date"))
         elif hit.published < cutoff or hit.published > today:
             dropped.append(DroppedHit(url=hit.url, reason="outside freshness window"))
+        elif flag_instruction_text(f"{hit.title} {hit.snippet}"):
+            dropped.append(DroppedHit(url=hit.url, reason="instruction-like text"))
         else:
             kept.append(hit)
     return FilterResult(kept=kept, dropped=dropped)

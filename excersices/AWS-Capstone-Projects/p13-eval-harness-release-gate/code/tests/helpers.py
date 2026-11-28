@@ -1,4 +1,6 @@
-"""Offline test helpers. Fakes come from langchain_core; WrappedFake adds scripted timeouts and token usage."""
+"""Offline test helpers. Only library imports sit at the top. Every app module from a later phase is imported
+inside the function that needs it, so a Phase 1 test file collects with only the Phase 0 and 1 files present."""
+import json
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -6,12 +8,6 @@ from typing import Any
 
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from langchain_core.messages import AIMessage
-from langgraph.checkpoint.memory import MemorySaver
-
-from app.eval.cost import CostMeter
-from app.eval.dataset import load_cases, load_sanctions
-from app.eval.models import KycCase
-from app.kyc.graph import build_kyc_graph
 
 FIXTURES = Path(__file__).parent / "fixtures"
 AS_OF = date(2026, 11, 26)
@@ -42,7 +38,26 @@ class WrappedFake:
         return AIMessage(content=reply.content, usage_metadata=self.usage)
 
 
-def make_meter(cap: str = "1.00") -> CostMeter:
+class RecordingLLM:
+    """Records every prompt it receives, then answers with a fixed reply. Used to prove what the model never sees."""
+
+    def __init__(self, reply: str = CLEAN_RATIONALE):
+        self.reply = reply
+        self.prompts: list[str] = []
+
+    def invoke(self, messages: Any) -> AIMessage:
+        self.prompts.append("\n".join(str(message.content) for message in messages))
+        return AIMessage(content=self.reply)
+
+
+def load_fixture_sanctions() -> list[dict[str, Any]]:
+    """Plain JSON read, so Phase 1 tests need no app module. Phase 3 switches to app.eval.dataset.load_sanctions."""
+    return json.loads((FIXTURES / "sanctions_fictional.json").read_text(encoding="utf-8"))
+
+
+def make_meter(cap: str = "1.00"):
+    from app.eval.cost import CostMeter  # Phase 4 module, imported here on purpose
+
     return CostMeter(
         cap_usd=Decimal(cap),
         input_usd_per_mtok=Decimal("1.00"),
@@ -50,28 +65,31 @@ def make_meter(cap: str = "1.00") -> CostMeter:
     )
 
 
-def load_fixture_cases() -> list[KycCase]:
-    return load_cases(FIXTURES / "kyc_cases.json")
+def load_fixture_cases() -> list:
+    """All 49 fixture cases from the three dataset files (Phase 3 module, imported here on purpose)."""
+    from app.eval.dataset import load_all_cases  # Phase 3 module
+
+    return load_all_cases([FIXTURES / "kyc_cases.json", FIXTURES / "kyc_extra_cases.json", FIXTURES / "kyc_twins.json"])
 
 
-def load_fixture_sanctions() -> list[dict[str, Any]]:
-    return load_sanctions(FIXTURES / "sanctions_fictional.json")
+def build_test_graph(llm: Any, checkpointer: Any = None):
+    from langgraph.checkpoint.memory import MemorySaver  # library, imported here to keep Phase 1 imports minimal
 
+    from app.kyc.graph import build_kyc_graph  # Phase 2 module
 
-def build_test_graph(llm: Any):
     return build_kyc_graph(
         llm=llm,
         sanctions=load_fixture_sanctions(),
         as_of=AS_OF,
-        checkpointer=MemorySaver(),
+        checkpointer=checkpointer or MemorySaver(),
     )
 
 
-def case_by_id(case_id: str) -> KycCase:
+def case_by_id(case_id: str):
     return next(case for case in load_fixture_cases() if case.case_id == case_id)
 
 
-def payload_for(case: KycCase) -> dict[str, Any]:
+def payload_for(case) -> dict[str, Any]:
     return {"applicant": case.applicant.model_dump(mode="json")}
 
 

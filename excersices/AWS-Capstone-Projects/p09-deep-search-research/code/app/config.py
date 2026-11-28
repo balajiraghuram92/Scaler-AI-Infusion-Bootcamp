@@ -1,4 +1,5 @@
 """Settings from environment variables. Bad values raise ValueError at start-up, not halfway through a run."""
+import math
 import os
 from datetime import date
 
@@ -31,6 +32,34 @@ def _float_env(name: str, default: float) -> float:
         return float(raw)
     except ValueError as exc:
         raise ValueError(f"{name} must be a number, got {raw!r}") from exc
+
+
+def check_positive_seconds(value: float, name: str) -> float:
+    """A per-call timeout must be a finite number above zero. Zero or negative would mean no timeout or an instant one."""
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError(f"{name} must be a number of seconds above 0, got {value!r}")
+    return float(value)
+
+
+def _seconds_env(name: str, default: float) -> float:
+    raw = _raw(name)
+    if not raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be a number of seconds, got {raw!r}") from exc
+    return check_positive_seconds(value, name)
+
+
+def llm_timeout_s_from_env() -> float:
+    """Per model call (LLM_TIMEOUT_S, default 60). Passed to the model constructor as timeout=."""
+    return _seconds_env("LLM_TIMEOUT_S", 60.0)
+
+
+def tool_timeout_s_from_env() -> float:
+    """Per search or HTTP tool call (TOOL_TIMEOUT_S, default 20). Used by the Tavily and finance HTTP clients."""
+    return _seconds_env("TOOL_TIMEOUT_S", 20.0)
 
 
 def budget_from_env() -> Budget:

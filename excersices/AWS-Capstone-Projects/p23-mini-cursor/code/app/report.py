@@ -8,7 +8,7 @@ _STATUS_TEXT: dict[str, str] = {
     "passed": "PASSED",
     "failed": "FAILED",
     "error": "ERROR (pytest did not finish cleanly)",
-    "stale": "STALE (files changed after the last run_tests; run them again)",
+    "stale": "STALE (files changed after the last pytest run; run pytest again)",
     "not_run": "NOT RUN",
 }
 

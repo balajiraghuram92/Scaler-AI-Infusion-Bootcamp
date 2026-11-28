@@ -1,0 +1,15 @@
+{
+  "note": "FICTIONAL retrieval queries for the FICTIONAL pages in tests/fixtures/docs/. Each expected_url is the public URL that the pipeline derives from the page path (config in app/docs_config.py). Offline check only: the live hit@6 on the real corpus is measured in phase S9.",
+  "queries": [
+    {"id": "d01", "question": "What does lora_alpha do?", "expected_url": "https://huggingface.co/docs/peft/package_reference/lora"},
+    {"id": "d02", "question": "What does merge_and_unload do?", "expected_url": "https://huggingface.co/docs/peft/package_reference/lora"},
+    {"id": "d03", "question": "How is the rank r set in LoraConfig?", "expected_url": "https://huggingface.co/docs/peft/package_reference/lora"},
+    {"id": "d04", "question": "Which columns does an SFTTrainer dataset need?", "expected_url": "https://huggingface.co/docs/trl/sft_trainer"},
+    {"id": "d05", "question": "Which fields does a DPO dataset row need?", "expected_url": "https://huggingface.co/docs/trl/dpo_trainer"},
+    {"id": "d06", "question": "What does the beta value control in DPOTrainer?", "expected_url": "https://huggingface.co/docs/trl/dpo_trainer"},
+    {"id": "d07", "question": "How do I pass other agents to a triage Agent?", "expected_url": "https://openai.github.io/openai-agents-python/handoffs/"},
+    {"id": "d08", "question": "What is a handoff tool called?", "expected_url": "https://openai.github.io/openai-agents-python/handoffs/"},
+    {"id": "d09", "question": "What does tripwire_triggered do?", "expected_url": "https://openai.github.io/openai-agents-python/guardrails/"},
+    {"id": "d10", "question": "How does an input guardrail stop a run?", "expected_url": "https://openai.github.io/openai-agents-python/guardrails/"}
+  ]
+}

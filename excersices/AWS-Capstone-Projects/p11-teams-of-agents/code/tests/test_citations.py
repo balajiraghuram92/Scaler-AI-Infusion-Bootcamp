@@ -3,8 +3,6 @@
 import pytest
 
 from app.claims.citations import validate_citations
-from app.committee.debate import validate_points
-from app.committee.schemas import Point
 from app.core.citations import CitationError
 
 CLAUSES = {"CL-3.4", "CL-7.2"}
@@ -38,5 +36,8 @@ def test_cited_finding_passes():
 
 
 def test_committee_point_without_a_fact_id_is_rejected():
+    from app.committee.debate import validate_points  # imported here: Phase 5 module
+    from app.committee.schemas import Point
+
     with pytest.raises(CitationError):
         validate_points([Point(text="Strong growth.", fact_ids=[])], {"F-01"})

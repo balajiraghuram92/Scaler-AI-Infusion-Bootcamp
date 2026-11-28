@@ -1,0 +1,10 @@
+{
+  "_note": "FICTIONAL company profile for the NimbusPay corpus. For a real company, set these anchors from the brief and list the look-alikes you know about. Keys starting with an underscore are ignored.",
+  "name": "NimbusPay",
+  "city": "Bengaluru",
+  "country": "India",
+  "industry": ["payment gateway", "payments"],
+  "official_domain": "nimbuspay.example",
+  "lookalikes": ["nimbuspay-uk.example", "Nimbus Pay Ltd"],
+  "other_cities": ["Mumbai", "Chennai", "Hyderabad", "Delhi", "Pune", "Kolkata"]
+}

@@ -3,17 +3,20 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
+from typing import TYPE_CHECKING
 
 from langchain_core.language_models import BaseChatModel
 
 from app.budget import Budget
-from app.tools.search import SearchTool
+
+if TYPE_CHECKING:  # type-only: keeps this module importable before the Phase 2 search module exists
+    from app.tools.search import SearchTool
 
 
 @dataclass(frozen=True)
 class Deps:
     llm: BaseChatModel
-    search: SearchTool
+    search: "SearchTool"
     as_of: date
     budget: Budget = field(default_factory=Budget)
     max_age_days: int = 180

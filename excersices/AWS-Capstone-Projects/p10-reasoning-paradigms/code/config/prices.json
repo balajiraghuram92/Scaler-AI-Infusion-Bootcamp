@@ -1,5 +1,5 @@
 {
-  "label": "PLACEHOLDER prices. These are not a real rate card. Replace them with your provider's current price per 1K tokens before you quote any cost.",
+  "label": "Decided 28 Nov: reference default, learner may change. These are reference assumptions, not a rate card. Cheap Claude-class tier: USD 1.00 per million input tokens and USD 5.00 per million output tokens. Check the vendor price page before quoting any cost.",
   "currency": "USD",
   "input_per_1k": "0.00100",
   "output_per_1k": "0.00500"

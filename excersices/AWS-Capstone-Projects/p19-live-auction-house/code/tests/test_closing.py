@@ -8,10 +8,10 @@ from datetime import timedelta
 import pytest
 
 from app.adapters.scheduler import InMemoryScheduler
-from app.services.bidding import place_bid
+from app.services.bid_events import place_bid_with_outbox as place_bid
 from app.services.closing import close_auction
 from app.services.errors import CloseTooEarly
-from tests.helpers import auction_row, outbox_count
+from tests.helpers import auction_row, fixed_clock, outbox_count
 
 MEERA = "bidder-fictional-meera"
 
@@ -19,7 +19,7 @@ MEERA = "bidder-fictional-meera"
 def test_close_is_idempotent(session_factory, tracer, make_auction, now):
     auction_id = make_auction(duration_minutes=60)
     place_bid(session_factory, tracer, auction_id=auction_id, bidder_id=MEERA,
-              amount_minor=110_000, expected_version=0, now=now)
+              amount_minor=110_000, expected_version=0, clock=fixed_clock(now))
     end = now + timedelta(minutes=61)
 
     first = close_auction(session_factory, tracer, auction_id, end)
@@ -48,13 +48,14 @@ def test_auction_without_bids_closes_with_no_winner(session_factory, tracer, mak
     result = close_auction(session_factory, tracer, auction_id, now + timedelta(minutes=61))
     assert result.closed_now is True
     assert result.winner_id is None
-    assert result.winning_amount_minor is None
+    assert result.winning_amount_minor is None  # the starting price is not a sale
+    assert auction_row(session_factory, auction_id).winning_amount_minor is None
 
 
 def test_concurrent_closes_publish_once(session_factory, tracer, make_auction, now):
     auction_id = make_auction(duration_minutes=60)
     place_bid(session_factory, tracer, auction_id=auction_id, bidder_id=MEERA,
-              amount_minor=110_000, expected_version=0, now=now)
+              amount_minor=110_000, expected_version=0, clock=fixed_clock(now))
     end = now + timedelta(minutes=61)
     barrier = threading.Barrier(3)
     results = []

@@ -32,7 +32,7 @@ def test_rejection_pauses_and_cannot_settle_without_resume(claim_id, script, pol
     assert final.values["outcome"]["decision"] == "rejected_upheld"
     assert final.values["outcome"]["amount"] == "0.00"
     assert final.values["approval"]["reviewer"] == "adjuster-07"
-    assert (tmp_path / "ledger" / f"{claim_id}.json").exists()
+    assert (tmp_path / "ledger" / "adjuster-07" / f"{claim_id}.json").exists()
 
 
 def test_overturn_settles_the_computed_amount(policy, claims, tmp_path):
@@ -59,18 +59,18 @@ def test_wrong_payload_hash_escalates_instead_of_settling(policy, claims, tmp_pa
     assert final.next == ()
     assert final.values["status"] == "escalated"
     assert "outcome" not in final.values
-    assert (tmp_path / "queue" / "C-1002.json").exists()
+    assert (tmp_path / "queue" / "adjuster-07" / "C-1002.json").exists()
     assert not (tmp_path / "ledger").exists()
 
 
 def test_double_settle_writes_one_record(tmp_path):
     ledger = Ledger(tmp_path / "ledger")
-    first = ledger.settle("C-1001", {"amount": "8100.00"})
-    second = ledger.settle("C-1001", {"amount": "999.00"})  # a double click must not overwrite
+    first = ledger.settle("adjuster-07", "C-1001", {"amount": "8100.00"})
+    second = ledger.settle("adjuster-07", "C-1001", {"amount": "999.00"})  # a double click must not overwrite
     assert first == second == {"amount": "8100.00"}
-    assert len(list((tmp_path / "ledger").glob("*.json"))) == 1
+    assert len(list((tmp_path / "ledger" / "adjuster-07").glob("*.json"))) == 1
 
 
 def test_unsafe_claim_id_cannot_become_a_path(tmp_path):
     with pytest.raises(ValueError):
-        Ledger(tmp_path / "ledger").settle("../escape", {"amount": "1.00"})
+        Ledger(tmp_path / "ledger").settle("adjuster-07", "../escape", {"amount": "1.00"})

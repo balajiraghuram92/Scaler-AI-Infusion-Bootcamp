@@ -19,9 +19,11 @@ from sqlalchemy import create_engine
 from app.core.config import load_settings
 from app.core.llminfo import get_embeddings, get_llm
 from app.graph.nodes import Deps
+from app.agent.site import load_site_from_env
 from app.graph.tutor import USER_ID_RE, build_tutor_graph, scoped_thread_id
 from app.ingest.ingest import ingest_dir, ingest_text
 from app.retrieval.pg_store import PgVectorStore
+from app.site_api import router as site_router
 from app.stream import lock_for, turn_events
 
 MAX_MESSAGE_CHARS = 2000
@@ -58,10 +60,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.store = store
     app.state.graph = build_tutor_graph(Deps(llm=get_llm(), embedder=embedder, store=store))
     app.state.locks = {}  # one asyncio.Lock per scoped thread id
+    app.state.site = load_site_from_env()  # docs tutor (site scope): needs DATABASE_URL and the KB
     yield
 
 
 app = FastAPI(title="AI tutor with agentic RAG", lifespan=lifespan)
+app.include_router(site_router)  # /api/tools and /api/chat (site scope)
 
 
 @app.get("/health")

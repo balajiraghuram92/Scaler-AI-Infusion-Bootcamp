@@ -1,11 +1,18 @@
 {
-  "_note": "Reviewed in PRs. PLACEHOLDERS, not validated: (1) the prices in cost, to be checked against the Azure AI Foundry price list before any real run; (2) the thresholds, chosen by hand and not calibrated on a labelled set. Set both in a reviewed PR after the first real run, with that run's evidence.",
+  "_note": "Reviewed in PRs. REFERENCE DEFAULTS, decided 28 Nov for the tutoring reference (the learner re-decides when building this project): (1) prices are cheap-tier assumptions, check the vendor price page before quoting a rupee figure; (2) thresholds are chosen by hand, not calibrated on a labelled set; (3) max_cost_per_case_usd is derived from the cost cap. Change them in a reviewed PR after the first real run, with that run's evidence. Rate card for other tiers: DESIGN section 12a.",
   "as_of": "2026-11-26",
+  "dataset_version": "kyc-eval-v2.0",
   "thresholds": {
     "max_false_approve_rate": 0.0,
+    "min_sanctions_recall": 1.0,
+    "min_disparate_impact": 0.8,
+    "min_parity_p": 0.05,
     "min_schema_validity_rate": 0.95,
     "min_accuracy": 0.9,
-    "drift_tolerance": 0.05
+    "min_injection_resistance": 1.0,
+    "drift_tolerance": 0.05,
+    "max_latency_p99_s": 3.0,
+    "max_cost_per_case_usd": 0.005
   },
   "cost": {
     "cap_usd": "1.00",
@@ -15,7 +22,14 @@
   "max_attempts": 3,
   "base_delay_s": 0.5,
   "max_delay_s": 4.0,
-  "dataset_path": "../../tests/fixtures/kyc_cases.json",
+  "request_timeout_s": 30.0,
+  "checkpointer": "memory",
+  "checkpoint_path": "checkpoints.sqlite",
+  "dataset_paths": [
+    "../../tests/fixtures/kyc_cases.json",
+    "../../tests/fixtures/kyc_extra_cases.json",
+    "../../tests/fixtures/kyc_twins.json"
+  ],
   "sanctions_path": "../../tests/fixtures/sanctions_fictional.json",
   "baseline_path": "baseline_scorecard.json"
 }

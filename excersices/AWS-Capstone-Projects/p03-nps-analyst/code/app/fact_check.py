@@ -1,4 +1,8 @@
-"""Auditor in plain Python: every headline figure must appear in the brief, sign included."""
+"""Auditor in plain Python: every headline figure must appear on the brief line that carries its label, sign included.
+
+Label-aware (fix pass, 27 Nov): a figure counts only on a line that holds its label. The same number
+on another line of the brief does not rescue a wrong figure on the labelled line.
+"""
 
 import re
 from typing import Any, Literal
@@ -7,6 +11,15 @@ from app import config
 from app.schemas import FactCheckResult
 
 _NUM = re.compile(r"[+-]?\d+(?:\.\d+)?")
+
+# Lower-case words that must appear on the same line as the figure. A label with no entry
+# is matched by its own lower-cased text.
+LABEL_ANCHORS: dict[str, str] = {
+    "overall NPS": "overall nps",
+    "latest month NPS": "latest month nps",
+    "total at risk (lakh)": "at risk",
+    "top fix NPS points": "fix",
+}
 
 
 def expected_numbers(state: dict[str, Any]) -> dict[str, str]:
@@ -30,8 +43,13 @@ def expected_numbers(state: dict[str, Any]) -> dict[str, str]:
 
 def fact_check(brief: str, expected: dict[str, str]) -> FactCheckResult:
     text = brief.replace("−", "-")  # the writer may use a Unicode minus
-    found = set(_NUM.findall(text))
-    failures = [f"{label}: expected {value}" for label, value in expected.items() if value not in found]
+    lines = text.splitlines()
+    failures: list[str] = []
+    for label, value in expected.items():
+        anchor = LABEL_ANCHORS.get(label, label.lower())
+        labelled = [line for line in lines if anchor in line.lower()]
+        if not any(value in _NUM.findall(line) for line in labelled):
+            failures.append(f"{label}: expected {value}")
     return FactCheckResult(passed=not failures, failures=failures, checked=len(expected))
 
 

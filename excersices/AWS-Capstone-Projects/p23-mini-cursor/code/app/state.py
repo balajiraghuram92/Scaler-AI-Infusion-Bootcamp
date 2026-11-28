@@ -1,15 +1,21 @@
-"""Run records. Everything here lives in memory for one run and is never persisted."""
+"""Run records and the tool context. Everything here lives in memory for one question and is never persisted."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Callable, Literal
 
 from app.config import Limits
 from app.guards import Workspace
 
 TestStatus = Literal["passed", "failed", "error", "stale", "not_run"]
-StopReason = Literal["finished", "step_limit", "model_error"]
+Approver = Callable[[str], bool]  # asks the human; True only on an explicit yes
+Searcher = Callable[[str], str]  # query in, formatted results out; injected so tests pass a fake
+
+
+def deny_all(_request: str) -> bool:
+    """The default approver: nothing is approved unless the caller passes a real one."""
+    return False
 
 
 @dataclass
@@ -26,7 +32,7 @@ class RunLog:
     test_runs: list[TestRun] = field(default_factory=list)
     read_paths: set[str] = field(default_factory=set)
     writes: int = 0
-    tests_stale: bool = False  # True after a write, until run_tests runs again
+    tests_stale: bool = False  # True after an approved write, until pytest runs again
 
     def test_status(self) -> TestStatus:
         if not self.test_runs:
@@ -41,13 +47,5 @@ class ToolContext:
     ws: Workspace
     log: RunLog
     limits: Limits
-
-
-@dataclass(frozen=True)
-class RunOutcome:
-    stop_reason: StopReason
-    tests_status: TestStatus
-    claim_mismatch: bool
-    steps: int
-    report: str
-    log: RunLog
+    approve: Approver = deny_all  # every write and every pytest run asks through this
+    search: Searcher | None = None  # None: web_search builds the Tavily search from TAVILY_API_KEY when used

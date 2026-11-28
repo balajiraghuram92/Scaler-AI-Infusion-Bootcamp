@@ -1,21 +1,32 @@
 {
-  "_label": "FICTIONAL. Maps each check description (the search query) to the fictional page URLs a search returns, in order.",
-  "Does Cobalt Remit Ltd hold a current payment licence?": [
-    "https://regulator-register.example.test/registers/cobalt-remit-ltd",
-    "https://trade-desk.example.test/news/cobalt-remit-trading-update",
-    "https://forum-chatter.example.invalid/threads/cobalt-remit-licence-2025"
+  "_label": "FICTIONAL. Maps each search query to the fictional page URLs the search returns, in ranked order. The first entry is what a naive search reads.",
+  "Does NimbusPay hold a current payment aggregator licence?": [
+    "https://forum-chatter.example/threads/nimbuspay-licence-2024",
+    "https://registry.regulator.example/payment-aggregators/nimbuspay",
+    "https://best-gateways-2026.example/nimbuspay-review"
   ],
-  "Did Cobalt Remit Ltd report any payment incidents in 2026?": [
-    "https://regulator-register.example.test/registers/cobalt-remit-ltd",
-    "https://trade-desk.example.test/news/cobalt-remit-fee-change"
+  "Who is the chief executive of NimbusPay?": [
+    "https://nimbuspay.example/letters/2023-founder",
+    "https://bizdaily.example/2026/01/08/nimbuspay-new-ceo",
+    "https://nimbuspay.example/about",
+    "https://nimbuspay-uk.example/about"
   ],
-  "What is the current per-transaction fee charged by Cobalt Remit Ltd?": [
-    "https://payments-watch.example.test/reviews/fee-table-january-2026",
-    "https://trade-desk.example.test/news/cobalt-remit-fee-change",
-    "https://ledger-blog.example.invalid/notes/cobalt-remit-fees-september"
+  "What is the current per-transaction fee charged by NimbusPay?": [
+    "https://ledger-blog.example/notes/nimbuspay-fees",
+    "https://payments-watch.example/reviews/nimbuspay-fee-table-january-2026",
+    "https://nimbuspay.example/pricing",
+    "https://bizdaily.example/2026/05/28/nimbuspay-fee-rise"
   ],
-  "Who is the chief executive of Cobalt Remit Ltd?": [
-    "https://regulator-register.example.test/registers/cobalt-remit-ltd",
-    "https://trade-desk.example.test/news/cobalt-remit-trading-update"
+  "What uptime has NimbusPay measured over the last 90 days?": [
+    "https://status.nimbuspay.example/uptime",
+    "https://forum-chatter.example/threads/nimbuspay-uptime-october"
+  ],
+  "What uptime has NimbusPay measured over the last 90 days? official statement": [
+    "https://status.nimbuspay.example/uptime"
+  ],
+  "Did NimbusPay report any security incident in 2026?": [
+    "https://bizdaily.example/2026/03/04/nimbuspay-data-exposure",
+    "https://payments-watch.example/news/nimbuspay-data-exposure",
+    "https://nimbuspay.example/security-notice-march-2026"
   ]
 }

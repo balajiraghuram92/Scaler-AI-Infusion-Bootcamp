@@ -8,15 +8,19 @@
     "key_points": ["Revenue CAGR 10 percent", "EPS CAGR about 8 percent"]
   },
   "valuation_analyst": {
-    "narrative": "VALUATION-NARRATIVE: At about 18 times earnings the shares look fair rather than cheap.",
-    "key_points": ["P/E 18.18", "EV/EBITDA 10.50"]
+    "narrative": "VALUATION-NARRATIVE: The DCF base case sits just above the price, and the peers put the shares about 17 percent higher.",
+    "key_points": ["DCF base 30.92 per share", "Weighted peer premium 16.9 percent"]
   },
   "risk_quality_analyst": {
-    "narrative": "RISK-NARRATIVE: Leverage is modest and interest is well covered by operating profit.",
-    "key_points": ["Debt to equity 0.33", "Quality score 84.4"]
+    "narrative": "RISK-NARRATIVE: Leverage is modest and interest is well covered, even after the 20 percent revenue stress.",
+    "key_points": ["Debt to equity 0.33", "Stressed interest cover 6.6x"]
+  },
+  "news_sentiment_analyst": {
+    "narrative": "NEWS-NARRATIVE: Headlines are split evenly between good and bad news, with one regulatory fine.",
+    "key_points": ["Average headline score 0.000", "One risk headline: regulator fine"]
   },
   "portfolio_manager": {
-    "thesis": "PM-THESIS: Three of the four lenses are positive and valuation is neutral.",
+    "thesis": "PM-THESIS: Four of the five lenses are not negative, valuation is slightly expensive against peers, and the rating is HOLD.",
     "what_would_change_our_mind": ["Operating margin falling below 15 percent", "Free cash flow falling for two years"]
   }
 }

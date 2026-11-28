@@ -1,0 +1,30 @@
+[
+  {
+    "check_id": "security_report",
+    "question": "Does the vendor publish a security report?",
+    "search_terms": "security report SOC 2 audit",
+    "supports": ["publishes an annual security report"],
+    "contradicts": ["does not publish a security report"]
+  },
+  {
+    "check_id": "no_recent_breach",
+    "question": "Has the vendor been free of reported data breaches in the last 24 months?",
+    "search_terms": "data breach incident",
+    "supports": ["reports no data breaches in the last 24 months"],
+    "contradicts": ["suffered a data breach in"]
+  },
+  {
+    "check_id": "data_region",
+    "question": "Does the vendor store customer data only in approved regions?",
+    "search_terms": "customer data storage region",
+    "supports": ["stores customer data only in approved regions"],
+    "contradicts": ["stores customer data outside approved regions"]
+  },
+  {
+    "check_id": "subprocessors",
+    "question": "Does the vendor publish its list of subprocessors?",
+    "search_terms": "subprocessors list",
+    "supports": ["publishes its list of subprocessors"],
+    "contradicts": ["does not publish its list of subprocessors"]
+  }
+]

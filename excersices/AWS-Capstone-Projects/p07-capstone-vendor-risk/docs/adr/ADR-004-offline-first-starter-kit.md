@@ -1,0 +1,22 @@
+# ADR-004: Offline-first starter kit: fakes by default, live models by environment variable
+
+- **Status:** Accepted, 26 Nov 2026. Not yet run.
+- **Context:** The learner works on WSL and macOS, on a network that may block model endpoints, and without a key in every session. The tests must run with no network and no keys. The same code path must also run live, so the tests check the real logic and not a separate test branch.
+- **Options:**
+  - (a) Live-only. Tests need keys, and a failure looks like a network problem.
+  - (b) Separate test-only branches in the code. Tests pass while the live path is broken.
+  - (c) One code path. The model, the policy store and the search client are injected. Offline and live differ only in what is injected, chosen by `VENDOR_RISK_MODE` (default `offline`).
+- **Decision:** (c).
+  - Offline (`app/api.py::default_graph`): `NullChatModel` (replies `{}`, so every model-backed finding is unknown), an empty `InMemoryPolicyStore`, and `StubSearchClient({})`. Every finding that depends on evidence comes out unknown, so the review pauses. That is the fail-closed answer for "nothing configured", not an invented answer.
+  - Live: `get_llm()` for the model and `TavilySearchClient()` for search. Each one raises `ValueError` when its configuration is missing, so the app fails at start-up, not on the first request.
+  - Tests (`tests/fakes.py`): `RoleFakeModel`, which routes each prompt to a scripted `GenericFakeChatModel` by role marker. Replies do not depend on the order of calls, so parallel or reordered calls still get the right answer.
+- **Why:**
+  - One code path means a test that passes is a test of the live logic.
+  - Failing fast on missing config is cheaper than a silent fallback. A missing key that gave "no evidence" quietly would look like a real medium-risk result.
+  - JSON text parsed into Pydantic (the same decision as p06 ADR-004) runs identically with the fake and with a real chat model. `with_structured_output` and `bind_tools` do not run on the fake.
+- **Consequences:**
+  - The API in live mode has a live model but no policy documents and the Tavily search it can reach. Until a policy loader is wired in P7, live reviews come out medium or high by design. This is written in the code README.
+  - The offline starter (Agent C's `app/starter`) builds its own empty policy store and calls `build_review_graph`. It must pass `as_of`, which the contract now requires.
+  - Live behaviour of `TavilySearchClient` and `get_llm` is untested until the learner runs them. Agent C marks the Tavily reply shape as "verify on first install".
+- **Tests:** every test in `tests/`; they require no environment variables and no network.
+- **Revisit when:** a live provider behaves differently from its fake in a way the JSON parse cannot absorb (for example, the model adds prose around the JSON).

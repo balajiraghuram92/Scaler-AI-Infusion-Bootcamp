@@ -1,7 +1,7 @@
-# ADR-001: Agent framework for the five-agent analyst
+# ADR-001: Agent framework for the five-lens analyst
 
-- Status: Accepted, 26 Nov 2026
-- Scope: p08 fundamental analysis. Four analysts and one portfolio manager, one run per company.
+- Status: Accepted, 26 Nov 2026 (updated 27 Nov 2026)
+- Scope: p08 fundamental analysis. Five lenses and one portfolio manager, one run per company.
 
 ## Context
 
@@ -36,6 +36,20 @@ Why:
 - More code than CrewAI would need for the same crew. We accept that for explicit state and reducers.
 - We depend on LangGraph's graph semantics. Keep lower bounds in `requirements.txt` and read the changelog on each upgrade.
 - Tracing (LangSmith or OpenTelemetry) is not wired in this batch. It becomes a later step.
+
+## Update, 27 Nov 2026 (fix pass)
+
+The site's version of this job uses the OpenAI Agents SDK: five specialist agents, an orchestrator, and `.as_tool()` to wrap each agent as a tool. We keep LangGraph and map the site's pieces as follows:
+
+| Site (OpenAI Agents SDK) | Here (LangGraph) |
+|---|---|
+| `orchestrator` with `.as_tool()` per specialist | Five parallel edges out of `prepare`, one node per lens (`app/graph.py`) |
+| Specialist agents with their own tools | Pure functions in `metrics.py`, `dcf.py`, `peers.py`, `news.py`, `risk.py`; the LLM writes words only |
+| `ReportWriterAgent` with no tools | `portfolio_manager` node, one LLM call, no tools bound |
+| Parallel tool calls checked with `--trace` | `--trace` prints the finish order (`app/cli.py`) |
+| Final output copied verbatim by the orchestrator | The brief is rendered by code, so no copy step exists (`app/brief.py`) |
+
+The OpenAI SDK is not used because the learner's stack is LangChain and Azure (`AGENTS.md`). The decision above stands.
 
 ## Revisit when
 

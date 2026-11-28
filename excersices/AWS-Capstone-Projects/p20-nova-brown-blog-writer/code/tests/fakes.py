@@ -1,4 +1,8 @@
-"""Offline fakes for search, fetch, tracing and the LLM. Fixtures are fictional. No network anywhere."""
+"""Offline fakes for search, fetch, tracing and the LLM. Fixtures are fictional. No network anywhere.
+
+Import rule (fix pass, 27 Nov): this module imports only Phase 0 to 2 modules at the top. Modules from later
+phases (app.state, app.graph) are imported inside the function that needs them, so early tests still collect.
+"""
 
 from __future__ import annotations
 
@@ -9,15 +13,13 @@ from typing import Any
 
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 
-from app.config import Settings
+from app.config import Settings, load_profiles, profiles_block
 from app.core.schemas import SearchHit, TrustedSource
-from app.state import Deps
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TODAY = date(2026, 11, 26)
 ALLOWLIST = frozenset({"trusted-labs.example", "gov-stats.example"})
 TOPIC = "Rainfall trends in the Lake Varro basin"
-
 PLAN_1 = '{"query": "basin rainfall reports 2026"}'
 PLAN_2 = '{"query": "official rainfall tables for the basin"}'
 PLAN_3 = '{"query": "expert guidance on basin water planning"}'
@@ -29,12 +31,20 @@ DRAFT_UNCITED_SECOND = (
     "The basin received more rain this year [S1].\n\n"
     "This paragraph makes a claim and has no citation at all."
 )
-REVIEW_PASS = '{"passed": true, "issues": []}'
-REVIEW_FAIL = '{"passed": false, "issues": ["Paragraph 2 has no citation."]}'
+REVIEW_PASS = '{"reviews": []}'
+REVIEW_FAIL = (
+    '{"reviews": [{"profile": "article", "location": "Paragraph 2", "comment": "No citation."}]}'
+)
 
 
-def make_settings(max_results: int = 10) -> Settings:
-    return Settings(allowlist=ALLOWLIST, max_source_age_days=365, max_results=max_results)
+def make_settings(max_results: int = 10, max_edits: int = 2) -> Settings:
+    return Settings(
+        allowlist=ALLOWLIST,
+        max_source_age_days=365,
+        max_results=max_results,
+        max_edits=max_edits,
+        fetch_enabled=False,
+    )
 
 
 def load_brief() -> str:
@@ -42,7 +52,8 @@ def load_brief() -> str:
 
 
 def style_guide_text() -> str:
-    return (FIXTURES / "style_guide.md").read_text(encoding="utf-8")
+    """The profiles block the live code builds from PROFILES_DIR, built here from the fixture folder."""
+    return profiles_block(load_profiles(str(FIXTURES / "profiles")))
 
 
 def load_hits() -> list[SearchHit]:
@@ -99,18 +110,25 @@ def make_deps(
     *,
     search: FakeSearch | None = None,
     tracer: RecordingTracer | None = None,
-    fetcher: FakeFetcher | None = None,
+    fetcher: Any = None,
     settings: Settings | None = None,
-) -> tuple[Deps, FakeSearch, RecordingTracer]:
+    article_dir: Path | None = None,
+):
+    """Returns (deps, search, tracer). Planner and writer share one scripted model, so the replies stay in order."""
+    from app.state import Deps  # imported here: app.state is a Phase 3 module
+
     fake_search = search or FakeSearch(load_hits())
     fake_tracer = tracer or RecordingTracer()
+    llm = scripted_llm(replies)
     deps = Deps(
         search=fake_search,
-        llm=scripted_llm(replies),
+        llm=llm,
+        planner_llm=llm,
         settings=settings or make_settings(),
         style_guide=style_guide_text(),
         tracer=fake_tracer,
         fetcher=fetcher,
         today=TODAY,
+        article_dir=article_dir,
     )
     return deps, fake_search, fake_tracer

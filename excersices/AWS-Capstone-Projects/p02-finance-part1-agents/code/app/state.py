@@ -6,6 +6,7 @@ from typing import Annotated, Any, TypedDict
 
 class CallState(TypedDict, total=False):
     ticker: str
+    as_of: str  # YYYY-MM-DD, given by the caller; the news window and the memo's date come from it
     statements: dict[str, Any]
     ratios: dict[str, dict[str, str]]  # {year: {ratio name: Decimal as string}}
     lookups: list[str]  # ratio lookups the model asked for, each result as text (overwritten per run)
@@ -21,4 +22,5 @@ class CallState(TypedDict, total=False):
     bull_case: str
     bear_case: str
     trade_call: dict[str, Any]
+    journal: dict[str, Any]  # EpisodicNote as dict; {} when the journal reply was invalid
     warnings: Annotated[list[str], operator.add]  # nodes append; nothing is overwritten

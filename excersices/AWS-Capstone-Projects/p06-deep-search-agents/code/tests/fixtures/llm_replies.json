@@ -1,42 +1,31 @@
 {
-  "_label": "FICTIONAL. Scripted model replies. Each key is a marker from app/prompts.py plus the check and URL, so replies do not depend on the order in which parallel workers run.",
+  "_label": "FICTIONAL. Scripted model replies. Each key is a marker from app/prompts.py, or a marker plus check id and URL, so replies do not depend on the order in which parallel workers run. A reply with a quote that is not on the page is dropped by the code, as in the real run.",
   "[PLAN]": {
     "checks": [
-      {"id": "c1", "key": "licence_status", "description": "Does Cobalt Remit Ltd hold a current payment licence?", "asserted_value": "active"},
-      {"id": "c2", "key": "incident_2026", "description": "Did Cobalt Remit Ltd report any payment incidents in 2026?", "asserted_value": "none"},
-      {"id": "c3", "key": "fee_rate", "description": "What is the current per-transaction fee charged by Cobalt Remit Ltd?", "asserted_value": "1.5%"},
-      {"id": "c4", "key": "chief_executive", "description": "Who is the chief executive of Cobalt Remit Ltd?", "asserted_value": "Mira Okonkwo"}
+      {"id": "c1", "key": "licence_status", "description": "Does NimbusPay hold a current payment aggregator licence?", "asserted_value": "final authorisation"},
+      {"id": "c2", "key": "ceo", "description": "Who is the chief executive of NimbusPay?", "asserted_value": "Rohit Mehra"},
+      {"id": "c3", "key": "fee_rate", "description": "What is the current per-transaction fee charged by NimbusPay?", "asserted_value": "1.5%"},
+      {"id": "c4", "key": "uptime", "description": "What uptime has NimbusPay measured over the last 90 days?", "asserted_value": "99.95%"},
+      {"id": "c5", "key": "security_incident", "description": "Did NimbusPay report any security incident in 2026?", "asserted_value": "none"}
     ]
   },
-  "[EXTRACT] check=c1 url=https://regulator-register.example.test/registers/cobalt-remit-ltd": {
-    "claims": [{"value": "active", "quote": "Cobalt Remit Ltd holds an active electronic money licence."}]
-  },
-  "[EXTRACT] check=c1 url=https://trade-desk.example.test/news/cobalt-remit-trading-update": {
-    "claims": [{"value": "active", "quote": "its licence status is active according to the register"}]
-  },
-  "[EXTRACT] check=c1 url=https://forum-chatter.example.invalid/threads/cobalt-remit-licence-2025": {
-    "claims": [{"value": "suspended", "quote": "Cobalt Remit Ltd licence suspended pending review"}]
-  },
-  "[EXTRACT] check=c2 url=https://regulator-register.example.test/registers/cobalt-remit-ltd": {
-    "claims": [{"value": "none", "quote": "No incident notices were published for Cobalt Remit Ltd in 2026."}]
-  },
-  "[EXTRACT] check=c2 url=https://trade-desk.example.test/news/cobalt-remit-fee-change": {
-    "claims": [{"value": "reported", "quote": "reported a payment outage that lasted six hours"}]
-  },
-  "[EXTRACT] check=c3 url=https://payments-watch.example.test/reviews/fee-table-january-2026": {
-    "claims": [{"value": "1.5%", "quote": "charges a per-transaction fee of 1.5%"}]
-  },
-  "[EXTRACT] check=c3 url=https://trade-desk.example.test/news/cobalt-remit-fee-change": {
-    "claims": [{"value": "2.0%", "quote": "raised its per-transaction fee to 2.0%"}]
-  },
-  "[EXTRACT] check=c3 url=https://ledger-blog.example.invalid/notes/cobalt-remit-fees-september": {
-    "claims": [{"value": "2.0%", "quote": "Cobalt Remit Ltd fee rate: 2.0% from September"}]
-  },
-  "[EXTRACT] check=c4 url=https://regulator-register.example.test/registers/cobalt-remit-ltd": {
-    "claims": [{"value": "Mira Okonkwo", "quote": "Mira Okonkwo is the registered chief executive of Cobalt Remit Ltd."}]
-  },
-  "[EXTRACT] check=c4 url=https://trade-desk.example.test/news/cobalt-remit-trading-update": {
-    "claims": [{"value": "Dorian Vance", "quote": "Dorian Vance was appointed chief executive of Cobalt Remit Ltd on 1 October 2026."}]
-  },
-  "[NARRATE]": "Two checks are verified: the licence is active and the regulator reports no payment incidents in 2026. The fee check is contradicted: two independent domains give 2.0%, not the 1.5% in the partner file. The chief executive check is unknown because the newest claim comes from one domain only."
+  "[EXTRACT] check=c1 url=https://registry.regulator.example/payment-aggregators/nimbuspay": {"claims": [{"value": "final authorisation", "quote": "Status: final authorisation granted on 14 August 2025."}]},
+  "[EXTRACT] check=c1 url=https://forum-chatter.example/threads/nimbuspay-licence-2024": {"claims": [{"value": "in-principle approval", "quote": "NimbusPay in-principle approval granted for a payment aggregator licence."}]},
+  "[EXTRACT] check=c1 url=https://best-gateways-2026.example/nimbuspay-review": {"claims": [{"value": "revoked", "quote": "NimbusPay licence was revoked in October 2026"}]},
+  "[EXTRACT] check=c2 url=https://nimbuspay.example/letters/2023-founder": {"claims": [{"value": "Rohit Mehra", "quote": "Rohit Mehra is our Chief Executive."}]},
+  "[EXTRACT] check=c2 url=https://bizdaily.example/2026/01/08/nimbuspay-new-ceo": {"claims": [{"value": "Ananya Rao", "quote": "has appointed Ananya Rao as CEO, effective January 2026."}]},
+  "[EXTRACT] check=c2 url=https://nimbuspay.example/about": {"claims": [{"value": "Ananya Rao", "quote": "Ananya Rao is our Chief Executive since January 2026."}]},
+  "[EXTRACT] check=c2 url=https://nimbuspay-uk.example/about": {"claims": [{"value": "Daniel Hughes", "quote": "Daniel Hughes is Chief Executive of Nimbus Pay Ltd."}]},
+  "[EXTRACT] check=c3 url=https://ledger-blog.example/notes/nimbuspay-fees": {"claims": [{"value": "1.8%", "quote": "NimbusPay charges 1.8% per transaction."}]},
+  "[EXTRACT] check=c3 url=https://payments-watch.example/reviews/nimbuspay-fee-table-january-2026": {"claims": [{"value": "1.5%", "quote": "NimbusPay per-transaction fee: 1.5% for domestic cards."}]},
+  "[EXTRACT] check=c3 url=https://nimbuspay.example/pricing": {"claims": [{"value": "2.0%", "quote": "Domestic card transactions: 2.0% per transaction."}]},
+  "[EXTRACT] check=c3 url=https://bizdaily.example/2026/05/28/nimbuspay-fee-rise": {"claims": [{"value": "2.0%", "quote": "NimbusPay raised its per-transaction fee to 2.0%."}]},
+  "[EXTRACT] check=c4 url=https://status.nimbuspay.example/uptime": {"claims": [{"value": "99.95%", "quote": "Uptime over the last 90 days: 99.95%."}]},
+  "[EXTRACT] check=c4 url=https://forum-chatter.example/threads/nimbuspay-uptime-october": {"claims": [{"value": "99.9%", "quote": "NimbusPay uptime was 99.9% last quarter."}]},
+  "[EXTRACT] check=c5 url=https://bizdaily.example/2026/03/04/nimbuspay-data-exposure": {"claims": [{"value": "reported", "quote": "NimbusPay reported a data exposure affecting merchant records."}]},
+  "[EXTRACT] check=c5 url=https://payments-watch.example/news/nimbuspay-data-exposure": {"claims": [{"value": "reported", "quote": "NimbusPay reported a data exposure affecting merchant records."}]},
+  "[EXTRACT] check=c5 url=https://nimbuspay.example/security-notice-march-2026": {"claims": [{"value": "reported", "quote": "NimbusPay reported a data exposure affecting merchant records in March 2026."}]},
+  "[PLAN_REVIEW]": {"accept": true, "reason": "the checks cover the brief and the asserted values match it"},
+  "[JUDGE]": {"scores": {"planning_quality": 4, "tool_use_quality": 4, "evidence_relevance": 5, "source_reliability": 5, "temporal_reasoning": 5, "conflict_handling": 5, "provenance_quality": 5, "final_usefulness": 4}, "main_failure": "uptime is unresolved because only one dated source disagrees", "recommended_fix": "add a second independent uptime source"},
+  "[NARRATE]": "Licence: the regulator states final authorisation, so the partner file is confirmed. Chief executive: two independent domains give Ananya Rao since January 2026, so the partner file's name is contradicted. Fee: two independent domains give 2.0%, not 1.5%. Uptime: two dated sources give 99.95% and 99.9% within 30 days, so no verdict. Security: two independent origins report a data exposure in March 2026, so the partner file's none is contradicted."
 }

@@ -1,16 +1,17 @@
 """Offline retrieval evaluation over a labelled question file (tests/fixtures/eval_questions.json).
 
-retrieve(tenant_id, question, k) must return ranked document ids. The CLI at the bottom uses the
-real service, so it needs the live environment. The tests use the in-memory store instead.
+retrieve(tenant_id, question, k) must return ranked document ids. Unanswerable questions (answerable
+false, no relevant docs) are counted but do not change the ranking metrics; refusal is measured
+live with refusal_accuracy. The CLI at the bottom uses the real service, so it needs the live environment.
 """
 
 import json
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
-from app.evaluation.metrics import ndcg_at_k, recall_at_k, reciprocal_rank
+from app.evaluation.metrics import context_precision, ndcg_at_k, precision_at_k, recall_at_k, reciprocal_rank
 
 RetrieveDocs = Callable[[str, str, int], list[str]]
 
@@ -19,15 +20,29 @@ class EvalCase(BaseModel):
     case_id: str
     tenant_id: str
     question: str = Field(min_length=3)
-    relevant_doc_ids: list[str] = Field(min_length=1)
+    question_type: str = "other"
+    answerable: bool = True
+    relevant_doc_ids: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _labels_match_answerability(self) -> "EvalCase":
+        if self.answerable and not self.relevant_doc_ids:
+            raise ValueError(f"{self.case_id}: an answerable case needs relevant_doc_ids")
+        if not self.answerable and self.relevant_doc_ids:
+            raise ValueError(f"{self.case_id}: an unanswerable case must have no relevant_doc_ids")
+        return self
 
 
 class EvalReport(BaseModel):
     cases: int
+    answerable: int
+    unanswerable: int
     k: int
     recall_at_k: float
+    precision_at_k: float
     mrr: float
     ndcg_at_k: float
+    context_precision: float
     misses: list[str]
 
 
@@ -48,26 +63,37 @@ def dedupe(doc_ids: Sequence[str]) -> list[str]:
 def evaluate(cases: Sequence[EvalCase], retrieve: RetrieveDocs, k: int = 3) -> EvalReport:
     if not cases:
         raise ValueError("no eval cases were given")
+    answerable = [case for case in cases if case.answerable]
+    if not answerable:
+        raise ValueError("no answerable cases: ranking metrics need at least one")
     recalls: list[float] = []
+    precisions: list[float] = []
     reciprocal: list[float] = []
     ndcgs: list[float] = []
+    contexts: list[float] = []
     misses: list[str] = []
-    for case in cases:
+    for case in answerable:
         ranked = dedupe(retrieve(case.tenant_id, case.question, k))
         relevant = set(case.relevant_doc_ids)
         recall = recall_at_k(ranked, relevant, k)
         recalls.append(recall)
+        precisions.append(precision_at_k(ranked, relevant, k))
         reciprocal.append(reciprocal_rank(ranked, relevant))
         ndcgs.append(ndcg_at_k(ranked, relevant, k))
+        contexts.append(context_precision(ranked, relevant))
         if recall == 0.0:
             misses.append(case.case_id)
-    n = len(cases)
+    n = len(answerable)
     return EvalReport(
-        cases=n,
+        cases=len(cases),
+        answerable=n,
+        unanswerable=len(cases) - n,
         k=k,
         recall_at_k=round(sum(recalls) / n, 4),
+        precision_at_k=round(sum(precisions) / n, 4),
         mrr=round(sum(reciprocal) / n, 4),
         ndcg_at_k=round(sum(ndcgs) / n, 4),
+        context_precision=round(sum(contexts) / n, 4),
         misses=misses,
     )
 

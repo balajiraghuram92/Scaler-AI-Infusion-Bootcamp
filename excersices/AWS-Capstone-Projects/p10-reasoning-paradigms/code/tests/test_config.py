@@ -1,4 +1,4 @@
-"""Price config: placeholder labels, refusals, and Decimal cost maths."""
+"""Price config: reference-price labels, refusals, and Decimal cost maths."""
 
 import json
 from decimal import Decimal
@@ -8,8 +8,16 @@ import pytest
 from app.config import Prices, estimate_cost, load_prices
 
 
-def test_shipped_prices_are_labelled_placeholders() -> None:
-    assert "PLACEHOLDER" in load_prices().label
+def test_shipped_prices_are_labelled_reference_assumptions() -> None:
+    label = load_prices().label
+    assert "reference assumptions" in label and "Decided 28 Nov" in label
+
+
+def test_shipped_prices_match_the_cheap_tier_rate_card() -> None:
+    # DESIGN section 12 (decided 28 Nov): USD 1.00 and 5.00 per million tokens = 0.00100 and 0.00500 per 1K.
+    prices = load_prices()
+    assert prices.input_per_1k == Decimal("0.00100")
+    assert prices.output_per_1k == Decimal("0.00500")
 
 
 def test_missing_price_file_is_refused(tmp_path) -> None:

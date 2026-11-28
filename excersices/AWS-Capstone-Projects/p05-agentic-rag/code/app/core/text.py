@@ -1,8 +1,9 @@
 """Tokens and term coverage. Pure Python: no model calls, so the same input always gives the same score.
 
-Word forms are matched by stripping a plural 's', then an 'ing' or 'ed' ending, so 'refunded' matches
-'refund' and 'bikes' matches 'bike'. This is not a real stemmer. Irregular forms and synonyms still miss
-('charged' vs 'charge', 'cancel' vs 'cancellation'). Embeddings are the later fix.
+Word forms are matched by stripping a plural ('es' after s, x, ch, sh; else 's'), then an 'ing' or 'ed'
+ending, so 'passes' matches 'pass', 'refunded' matches 'refund' and 'bikes' matches 'bike'. This is not a
+real stemmer. Irregular forms and synonyms still miss ('charged' vs 'charge', 'cancel' vs 'cancellation').
+Embeddings are the later fix.
 """
 
 import re
@@ -18,9 +19,17 @@ _WORD = re.compile(r"[a-z0-9]+")
 MIN_STEM = 3  # a stem keeps at least this many letters, so 'need', 'bus' and 'thing' stay whole
 
 
+SIBILANT_ES = ("sses", "shes", "ches", "xes")  # 'passes' -> 'pass', 'matches' -> 'match', 'boxes' -> 'box'
+
+
 def _stem(word: str) -> str:
-    """'bikes' -> 'bike', 'refunded' -> 'refund', 'meetings' -> 'meet'. Words ending in 'ss' keep the 's'."""
-    if word.endswith("s") and not word.endswith("ss") and len(word) - 1 >= MIN_STEM:
+    """'bikes' -> 'bike', 'passes' -> 'pass', 'refunded' -> 'refund', 'meetings' -> 'meet'.
+
+    Words ending in 'ss' keep the 's'. 'bases' stays 'base', because 'es' is stripped only after a sibilant.
+    """
+    if word.endswith(SIBILANT_ES) and len(word) - 2 >= MIN_STEM:
+        word = word[:-2]
+    elif word.endswith("s") and not word.endswith("ss") and len(word) - 1 >= MIN_STEM:
         word = word[:-1]
     for suffix in ("ing", "ed"):
         if word.endswith(suffix) and len(word) - len(suffix) >= MIN_STEM:

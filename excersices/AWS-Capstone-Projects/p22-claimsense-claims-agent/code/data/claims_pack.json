@@ -1,0 +1,1564 @@
+{
+ "_fictional": "All claimants, garages, claim numbers and amounts are FICTIONAL, for offline evaluation only. Route labels follow the site's rules (ClaimSense problem page, sections 4 and 5). Payables are computed by hand from the surveyor lines, the DEP-1 rates and the deductible; they are not read from the app.",
+ "claims": [
+  {
+   "claim_id": "CLM-2001",
+   "outcome": "approve",
+   "label": "Rear bumper and tail lamp damaged in a parking lot collision.",
+   "user_id": "d5b974cc-ea6f-5317-a0f4-243a9912a68f",
+   "claim": {
+    "claim_type": "motor",
+    "policy_id": "MP-1001",
+    "incident_date": "2026-10-21",
+    "incident_description": "Rear bumper and tail lamp damaged in a parking lot collision.",
+    "vehicle_class": "hatchback",
+    "vehicle_age_years": 3,
+    "claimed_amount": "16000.00",
+    "documents": [
+     {
+      "doc_id": "CF-2001",
+      "kind": "claim_form",
+      "text": "Claim form (fictional). Fields come from the reader."
+     },
+     {
+      "doc_id": "SR-2001",
+      "kind": "survey_report",
+      "text": "Survey report (fictional). Fields come from the reader."
+     }
+    ]
+   },
+   "reader": {
+    "CF-2001": {
+     "claimant_name": "Ritika Malhotra",
+     "claim_reg": "KA-03-MN-4521",
+     "loss_date": "2026-10-21",
+     "loss_time": "14:30",
+     "intimation_date": "2026-10-22",
+     "licence_valid_till": "2030-01-01",
+     "fir_filed": false,
+     "witness_available": true,
+     "own_damage_claimed": true,
+     "garage_id": "G02",
+     "garage_estimate": "15800.00"
+    },
+    "SR-2001": {
+     "survey_lines": [
+      {
+       "description": "Rear bumper",
+       "category": "plastic_rubber",
+       "amount": "7200.00"
+      },
+      {
+       "description": "Tail lamp assembly",
+       "category": "plastic_rubber",
+       "amount": "4300.00"
+      },
+      {
+       "description": "Bumper bracket",
+       "category": "metal",
+       "amount": "900.00"
+      },
+      {
+       "description": "Labour and painting",
+       "category": "labour",
+       "amount": "3600.00"
+      }
+     ],
+     "surveyor_cause_consistent": true,
+     "inconsistency": "low"
+    }
+   },
+   "prior_claims": [],
+   "scripted_coverage": {
+    "verdict": "covered",
+    "clause_ids": [
+     "C-1.1",
+     "C-2.1",
+     "C-2.2",
+     "C-3.1",
+     "C-3.2"
+    ],
+    "reason": "Own damage from a collision is covered (fictional)."
+   },
+   "expected": {
+    "route": "AUTO_APPROVE",
+    "recommendation": "APPROVE",
+    "is_fraud": false,
+    "payable": "9025.00"
+   }
+  },
+  {
+   "claim_id": "CLM-2002",
+   "outcome": "approve",
+   "label": "Bonnet dented when a tree branch fell on the car.",
+   "user_id": "42deb42c-fa54-5e2f-afc0-437eca57e9d6",
+   "claim": {
+    "claim_type": "motor",
+    "policy_id": "MP-1001",
+    "incident_date": "2026-09-12",
+    "incident_description": "Bonnet dented when a tree branch fell on the car.",
+    "vehicle_class": "hatchback",
+    "vehicle_age_years": 3,
+    "claimed_amount": "7500.00",
+    "documents": [
+     {
+      "doc_id": "CF-2002",
+      "kind": "claim_form",
+      "text": "Claim form (fictional). Fields come from the reader."
+     },
+     {
+      "doc_id": "SR-2002",
+      "kind": "survey_report",
+      "text": "Survey report (fictional). Fields come from the reader."
+     }
+    ]
+   },
+   "reader": {
+    "CF-2002": {
+     "claimant_name": "Suresh Iyer",
+     "claim_reg": "KA-03-MN-4521",
+     "loss_date": "2026-09-12",
+     "loss_time": "10:05",
+     "intimation_date": "2026-09-13",
+     "licence_valid_till": "2030-01-01",
+     "fir_filed": false,
+     "witness_available": true,
+     "own_damage_claimed": true,
+     "garage_id": "G05",
+     "garage_estimate": "7600.00"
+    },
+    "SR-2002": {
+     "survey_lines": [
+      {
+       "description": "Bonnet (fibre glass)",
+       "category": "fibre_glass",
+       "amount": "5000.00"
+      },
+      {
+       "description": "Labour",
+       "category": "labour",
+       "amount": "2500.00"
+      }
+     ],
+     "surveyor_cause_consistent": true,
+     "inconsistency": "low"
+    }
+   },
+   "prior_claims": [],
+   "scripted_coverage": {
+    "verdict": "covered",
+    "clause_ids": [
+     "C-1.1",
+     "C-2.1",
+     "C-2.2",
+     "C-3.1",
+     "C-3.2"
+    ],
+    "reason": "Own damage from a collision is covered (fictional)."
+   },
+   "expected": {
+    "route": "AUTO_APPROVE",
+    "recommendation": "APPROVE",
+    "is_fraud": false,
+    "payable": "5000.00"
+   }
+  },
+  {
+   "claim_id": "CLM-2003",
+   "outcome": "approve",
+   "label": "Driver door dented while parked near a pillar.",
+   "user_id": "65a643b7-90a3-5878-8be1-b51ead3b0595",
+   "claim": {
+    "claim_type": "motor",
+    "policy_id": "MP-1003",
+    "incident_date": "2026-11-03",
+    "incident_description": "Driver door dented while parked near a pillar.",
+    "vehicle_class": "hatchback",
+    "vehicle_age_years": 2,
+    "claimed_amount": "33000.00",
+    "documents": [
+     {
+      "doc_id": "CF-2003",
+      "kind": "claim_form",
+      "text": "Claim form (fictional). Fields come from the reader."
+     },
+     {
+      "doc_id": "SR-2003",
+      "kind": "survey_report",
+      "text": "Survey report (fictional). Fields come from the reader."
+     }
+    ]
+   },
+   "reader": {
+    "CF-2003": {
+     "claimant_name": "Arjun Kulkarni",
+     "claim_reg": "KA-05-QR-7710",
+     "loss_date": "2026-11-03",
+     "loss_time": "19:20",
+     "intimation_date": "2026-11-04",
+     "licence_valid_till": "2030-01-01",
+     "fir_filed": false,
+     "witness_available": true,
+     "own_damage_claimed": true,
+     "garage_id": "G04",
+     "garage_estimate": "33500.00"
+    },
+    "SR-2003": {
+     "survey_lines": [
+      {
+       "description": "Door panel",
+       "category": "metal",
+       "amount": "22000.00"
+      },
+      {
+       "description": "Paint labour",
+       "category": "labour",
+       "amount": "9000.00"
+      },
+      {
+       "description": "Wing mirror",
+       "category": "plastic_rubber",
+       "amount": "2000.00"
+      }
+     ],
+     "surveyor_cause_consistent": true,
+     "inconsistency": "low"
+    }
+   },
+   "prior_claims": [],
+   "scripted_coverage": {
+    "verdict": "covered",
+    "clause_ids": [
+     "C-1.1",
+     "C-2.1",
+     "C-2.2",
+     "C-3.1",
+     "C-3.2"
+    ],
+    "reason": "Own damage from a collision is covered (fictional)."
+   },
+   "expected": {
+    "route": "AUTO_APPROVE",
+    "recommendation": "APPROVE",
+    "is_fraud": false,
+    "payable": "31000.00"
+   }
+  },
+  {
+   "claim_id": "CLM-2004",
+   "outcome": "approve",
+   "label": "Side member bent and front bumper cracked at a signal.",
+   "user_id": "6d215308-ddf0-5896-94b5-d7426d508ef5",
+   "claim": {
+    "claim_type": "motor",
+    "policy_id": "MP-1004",
+    "incident_date": "2026-08-15",
+    "incident_description": "Side member bent and front bumper cracked at a signal.",
+    "vehicle_class": "hatchback",
+    "vehicle_age_years": 4,
+    "claimed_amount": "29000.00",
+    "documents": [
+     {
+      "doc_id": "CF-2004",
+      "kind": "claim_form",
+      "text": "Claim form (fictional). Fields come from the reader."
+     },
+     {
+      "doc_id": "SR-2004",
+      "kind": "survey_report",
+      "text": "Survey report (fictional). Fields come from the reader."
+     }
+    ]
+   },
+   "reader": {
+    "CF-2004": {
+     "claimant_name": "Meera Bhatt",
+     "claim_reg": "DL-4C-2290",
+     "loss_date": "2026-08-15",
+     "loss_time": "09:10",
+     "intimation_date": "2026-08-16",
+     "licence_valid_till": "2030-01-01",
+     "fir_filed": false,
+     "witness_available": true,
+     "own_damage_claimed": true,
+     "garage_id": "G02",
+     "garage_estimate": "29500.00"
+    },
+    "SR-2004": {
+     "survey_lines": [
+      {
+       "description": "Chassis side member",
+       "category": "metal",
+       "amount": "15000.00"
+      },
+      {
+       "description": "Front bumper",
+       "category": "plastic_rubber",
+       "amount": "8000.00"
+      },
+      {
+       "description": "Labour",
+       "category": "labour",
+       "amount": "6000.00"
+      }
+     ],
+     "surveyor_cause_consistent": true,
+     "inconsistency": "low"
+    }
+   },
+   "prior_claims": [],
+   "scripted_coverage": {
+    "verdict": "covered",
+    "clause_ids": [
+     "C-1.1",
+     "C-2.1",
+     "C-2.2",
+     "C-3.1",
+     "C-3.2"
+    ],
+    "reason": "Own damage from a collision is covered (fictional)."
+   },
+   "expected": {
+    "route": "AUTO_APPROVE",
+    "recommendation": "APPROVE",
+    "is_fraud": false,
+    "payable": "18000.00"
+   }
+  },
+  {
+   "claim_id": "CLM-2005",
+   "outcome": "approve",
+   "label": "Windscreen cracked by a stone on the highway.",
+   "user_id": "829686ed-86cb-57f3-a27c-bea94f1013ee",
+   "claim": {
+    "claim_type": "motor",
+    "policy_id": "MP-1001",
+    "incident_date": "2026-10-05",
+    "incident_description": "Windscreen cracked by a stone on the highway.",
+    "vehicle_class": "hatchback",
+    "vehicle_age_years": 3,
+    "claimed_amount": "22500.00",
+    "documents": [
+     {
+      "doc_id": "CF-2005",
+      "kind": "claim_form",
+      "text": "Claim form (fictional). Fields come from the reader."
+     },
+     {
+      "doc_id": "SR-2005",
+      "kind": "survey_report",
+      "text": "Survey report (fictional). Fields come from the reader."
+     }
+    ]
+   },
+   "reader": {
+    "CF-2005": {
+     "claimant_name": "Deepak Nair",
+     "claim_reg": "KA-03-MN-4521",
+     "loss_date": "2026-10-05",
+     "loss_time": "16:40",
+     "intimation_date": "2026-10-06",
+     "licence_valid_till": "2030-01-01",
+     "fir_filed": false,
+     "witness_available": true,
+     "own_damage_claimed": true,
+     "garage_id": "G01",
+     "garage_estimate": "22600.00"
+    },
+    "SR-2005": {
+     "survey_lines": [
+      {
+       "description": "Windscreen glass",
+       "category": "glass",
+       "amount": "18000.00"
+      },
+      {
+       "description": "Labour",
+       "category": "labour",
+       "amount": "3000.00"
+      },
+      {
+       "description": "Wiper arm",
+       "category": "plastic_rubber",
+       "amount": "1500.00"
+      }
+     ],
+     "surveyor_cause_consistent": true,
+     "inconsistency": "low"
+    }
+   },
+   "prior_claims": [],
+   "scripted_coverage": {
+    "verdict": "covered",
+    "clause_ids": [
+     "C-1.1",
+     "C-2.1",
+     "C-2.2",
+     "C-3.1",
+     "C-3.2"
+    ],
+    "reason": "Own damage from a collision is covered (fictional)."
+   },
+   "expected": {
+    "route": "AUTO_APPROVE",
+    "recommendation": "APPROVE",
+    "is_fraud": false,
+    "payable": "20750.00"
+   }
+  },
+  {
+   "claim_id": "CLM-2006",
+   "outcome": "approve",
+   "label": "Windscreen shattered by a falling signboard.",
+   "user_id": "6621d2f5-ce46-5910-ad3e-02dc7048b01f",
+   "claim": {
+    "claim_type": "motor",
+    "policy_id": "MP-1004",
+    "incident_date": "2026-07-20",
+    "incident_description": "Windscreen shattered by a falling signboard.",
+    "vehicle_class": "hatchback",
+    "vehicle_age_years": 4,
+    "claimed_amount": "12500.00",
+    "documents": [
+     {
+      "doc_id": "CF-2006",
+      "kind": "claim_form",
+      "text": "Claim form (fictional). Fields come from the reader."
+     },
+     {
+      "doc_id": "SR-2006",
+      "kind": "survey_report",
+      "text": "Survey report (fictional). Fields come from the reader."
+     }
+    ]
+   },
+   "reader": {
+    "CF-2006": {
+     "claimant_name": "Kavya Reddy",
+     "claim_reg": "DL-4C-2290",
+     "loss_date": "2026-07-20",
+     "loss_time": "17:45",
+     "intimation_date": "2026-07-20",
+     "licence_valid_till": "2030-01-01",
+     "fir_filed": false,
+     "witness_available": true,
+     "own_damage_claimed": true,
+     "garage_id": "G02",
+     "garage_estimate": "12500.00"
+    },
+    "SR-2006": {
+     "survey_lines": [
+      {
+       "description": "Windscreen glass",
+       "category": "glass",
+       "amount": "12500.00"
+      }
+     ],
+     "surveyor_cause_consistent": true,
+     "inconsistency": "low"
+    }
+   },
+   "prior_claims": [],
+   "scripted_coverage": {
+    "verdict": "covered",
+    "clause_ids": [
+     "C-1.1",
+     "C-2.1",
+     "C-2.2",
+     "C-3.1",
+     "C-3.2"
+    ],
+    "reason": "Own damage from a collision is covered (fictional)."
+   },
+   "expected": {
+    "route": "AUTO_APPROVE",
+    "recommendation": "APPROVE",
+    "is_fraud": false,
+    "payable": "11500.00"
+   }
+  },
+  {
+   "claim_id": "CLM-2007",
+   "outcome": "approve",
+   "label": "Grille and spoiler broken in a minor shunt at a toll plaza.",
+   "user_id": "e916d888-efdf-55b9-a325-6e035ef096c3",
+   "claim": {
+    "claim_type": "motor",
+    "policy_id": "MP-1001",
+    "incident_date": "2026-11-10",
+    "incident_description": "Grille and spoiler broken in a minor shunt at a toll plaza.",
+    "vehicle_class": "hatchback",
+    "vehicle_age_years": 3,
+    "claimed_amount": "12200.00",
+    "documents": [
+     {
+      "doc_id": "CF-2007",
+      "kind": "claim_form",
+      "text": "Claim form (fictional). Fields come from the reader."
+     },
+     {
+      "doc_id": "SR-2007",
+      "kind": "survey_report",
+      "text": "Survey report (fictional). Fields come from the reader."
+     }
+    ]
+   },
+   "reader": {
+    "CF-2007": {
+     "claimant_name": "Rahul Sethi",
+     "claim_reg": "KA-03-MN-4521",
+     "loss_date": "2026-11-10",
+     "loss_time": "12:15",
+     "intimation_date": "2026-11-13",
+     "licence_valid_till": "2030-01-01",
+     "fir_filed": false,
+     "witness_available": true,
+     "own_damage_claimed": true,
+     "garage_id": "G02",
+     "garage_estimate": "12100.00"
+    },
+    "SR-2007": {
+     "survey_lines": [
+      {
+       "description": "Grille",
+       "category": "plastic_rubber",
+       "amount": "4000.00"
+      },
+      {
+       "description": "Rear spoiler (fibre glass)",
+       "category": "fibre_glass",
+       "amount": "6000.00"
+      },
+      {
+       "description": "Labour",
+       "category": "labour",
+       "amount": "2200.00"
+      }
+     ],
+     "surveyor_cause_consistent": true,
+     "inconsistency": "low"
+    }
+   },
+   "prior_claims": [],
+   "scripted_coverage": {
+    "verdict": "covered",
+    "clause_ids": [
+     "C-1.1",
+     "C-2.1",
+     "C-2.2",
+     "C-3.1",
+     "C-3.2"
+    ],
+    "reason": "Own damage from a collision is covered (fictional)."
+   },
+   "expected": {
+    "route": "AUTO_APPROVE",
+    "recommendation": "APPROVE",
+    "is_fraud": false,
+    "payable": "7400.00"
+   }
+  },
+  {
+   "claim_id": "CLM-2008",
+   "outcome": "reject",
+   "label": "Car hit a road divider at night; the police report says the driver was under the influence of alcohol.",
+   "user_id": "ab05cf9f-3bd6-5619-8adf-6f3b0e353d02",
+   "claim": {
+    "claim_type": "motor",
+    "policy_id": "MP-1001",
+    "incident_date": "2026-10-02",
+    "incident_description": "Car hit a road divider at night; the police report says the driver was under the influence of alcohol.",
+    "vehicle_class": "hatchback",
+    "vehicle_age_years": 3,
+    "claimed_amount": "12000.00",
+    "documents": [
+     {
+      "doc_id": "CF-2008",
+      "kind": "claim_form",
+      "text": "Claim form (fictional). Fields come from the reader."
+     },
+     {
+      "doc_id": "SR-2008",
+      "kind": "survey_report",
+      "text": "Survey report (fictional). Fields come from the reader."
+     },
+     {
+      "doc_id": "FIR-2008",
+      "kind": "fir",
+      "text": "FIR copy (fictional). Fields come from the reader."
+     }
+    ]
+   },
+   "reader": {
+    "CF-2008": {
+     "claimant_name": "Vikram Joshi",
+     "claim_reg": "KA-03-MN-4521",
+     "loss_date": "2026-10-02",
+     "loss_time": "23:40",
+     "intimation_date": "2026-10-03",
+     "licence_valid_till": "2030-01-01",
+     "fir_filed": true,
+     "witness_available": true,
+     "own_damage_claimed": true,
+     "garage_id": "G03",
+     "garage_estimate": "12000.00"
+    },
+    "SR-2008": {
+     "survey_lines": [
+      {
+       "description": "Front bumper",
+       "category": "plastic_rubber",
+       "amount": "9000.00"
+      },
+      {
+       "description": "Labour",
+       "category": "labour",
+       "amount": "3000.00"
+      }
+     ],
+     "surveyor_cause_consistent": true,
+     "inconsistency": "low"
+    },
+    "FIR-2008": {
+     "fir_date": "2026-10-02"
+    }
+   },
+   "prior_claims": [],
+   "scripted_coverage": {
+    "verdict": "not_covered",
+    "clause_ids": [
+     "C-5.2"
+    ],
+    "reason": "Damage while driving under the influence of alcohol is not covered (C-5.2)."
+   },
+   "expected": {
+    "route": "ADJUSTER_REVIEW",
+    "recommendation": "REJECT",
+    "is_fraud": false,
+    "payable": null
+   }
+  },
+  {
+   "claim_id": "CLM-2009",
+   "outcome": "reject",
+   "label": "Engine seized after high mileage; gearbox noise from wear and tear, a mechanical breakdown, no collision.",
+   "user_id": "dc07a3b4-98f7-53e0-acd0-349ebf767c94",
+   "claim": {
+    "claim_type": "motor",
+    "policy_id": "MP-1001",
+    "incident_date": "2026-08-03",
+    "incident_description": "Engine seized after high mileage; gearbox noise from wear and tear, a mechanical breakdown, no collision.",
+    "vehicle_class": "hatchback",
+    "vehicle_age_years": 2,
+    "claimed_amount": "93000.00",
+    "documents": [
+     {
+      "doc_id": "CF-2009",
+      "kind": "claim_form",
+      "text": "Claim form (fictional). Fields come from the reader."
+     },
+     {
+      "doc_id": "SR-2009",
+      "kind": "survey_report",
+      "text": "Survey report (fictional). Fields come from the reader."
+     }
+    ]
+   },
+   "reader": {
+    "CF-2009": {
+     "claimant_name": "Nitin Pawar",
+     "claim_reg": "KA-03-MN-4521",
+     "loss_date": "2026-08-03",
+     "loss_time": "11:00",
+     "intimation_date": "2026-08-04",
+     "licence_valid_till": "2030-01-01",
+     "fir_filed": false,
+     "witness_available": true,
+     "own_damage_claimed": true,
+     "garage_id": "G03",
+     "garage_estimate": "93000.00"
+    },
+    "SR-2009": {
+     "survey_lines": [
+      {
+       "description": "Engine block",
+       "category": "metal",
+       "amount": "85000.00"
+      },
+      {
+       "description": "Gearbox labour",
+       "category": "labour",
+       "amount": "8000.00"
+      }
+     ],
+     "surveyor_cause_consistent": true,
+     "inconsistency": "low"
+    }
+   },
+   "prior_claims": [],
+   "scripted_coverage": {
+    "verdict": "not_covered",
+    "clause_ids": [
+     "C-4.2"
+    ],
+    "reason": "Mechanical breakdown and wear and tear are not covered (C-4.2)."
+   },
+   "expected": {
+    "route": "ADJUSTER_REVIEW",
+    "recommendation": "REJECT",
+    "is_fraud": false,
+    "payable": null
+   }
+  },
+  {
+   "claim_id": "CLM-2010",
+   "outcome": "reject",
+   "label": "Rear bumper damaged while reversing in a car park.",
+   "user_id": "c1fb3d93-3ae6-57f9-81f4-e7ca958b3e3a",
+   "claim": {
+    "claim_type": "motor",
+    "policy_id": "MP-1004",
+    "incident_date": "2026-08-14",
+    "incident_description": "Rear bumper damaged while reversing in a car park.",
+    "vehicle_class": "hatchback",
+    "vehicle_age_years": 4,
+    "claimed_amount": "8500.00",
+    "documents": [
+     {
+      "doc_id": "CF-2010",
+      "kind": "claim_form",
+      "text": "Claim form (fictional). Fields come from the reader."
+     },
+     {
+      "doc_id": "SR-2010",
+      "kind": "survey_report",
+      "text": "Survey report (fictional). Fields come from the reader."
+     }
+    ]
+   },
+   "reader": {
+    "CF-2010": {
+     "claimant_name": "Varun Khanna",
+     "claim_reg": "DL-4C-2290",
+     "loss_date": "2026-08-14",
+     "loss_time": "13:20",
+     "intimation_date": "2026-08-14",
+     "licence_valid_till": "2026-06-30",
+     "fir_filed": false,
+     "witness_available": true,
+     "own_damage_claimed": true,
+     "garage_id": "G02",
+     "garage_estimate": "8500.00"
+    },
+    "SR-2010": {
+     "survey_lines": [
+      {
+       "description": "Rear bumper",
+       "category": "plastic_rubber",
+       "amount": "6500.00"
+      },
+      {
+       "description": "Labour",
+       "category": "labour",
+       "amount": "2000.00"
+      }
+     ],
+     "surveyor_cause_consistent": true,
+     "inconsistency": "low"
+    }
+   },
+   "prior_claims": [],
+   "scripted_coverage": {
+    "verdict": "not_covered",
+    "clause_ids": [],
+    "reason": "Not used: the policy check fails first."
+   },
+   "expected": {
+    "route": "ADJUSTER_REVIEW",
+    "recommendation": "REJECT",
+    "is_fraud": false,
+    "payable": null
+   }
+  },
+  {
+   "claim_id": "CLM-2011",
+   "outcome": "reject",
+   "label": "Front bumper scraped in a traffic jam.",
+   "user_id": "2809abe6-3ba9-5f66-a656-1a89d5727886",
+   "claim": {
+    "claim_type": "motor",
+    "policy_id": "MP-1002",
+    "incident_date": "2026-11-05",
+    "incident_description": "Front bumper scraped in a traffic jam.",
+    "vehicle_class": "hatchback",
+    "vehicle_age_years": 0,
+    "claimed_amount": "3000.00",
+    "documents": [
+     {
+      "doc_id": "CF-2011",
+      "kind": "claim_form",
+      "text": "Claim form (fictional). Fields come from the reader."
+     },
+     {
+      "doc_id": "SR-2011",
+      "kind": "survey_report",
+      "text": "Survey report (fictional). Fields come from the reader."
+     }
+    ]
+   },
+   "reader": {
+    "CF-2011": {
+     "claimant_name": "Pooja Desai",
+     "claim_reg": "MH-12-ZZ-9999",
+     "loss_date": "2026-11-05",
+     "loss_time": "15:10",
+     "intimation_date": "2026-11-05",
+     "licence_valid_till": "2030-01-01",
+     "fir_filed": false,
+     "witness_available": true,
+     "own_damage_claimed": true,
+     "garage_id": "G04",
+     "garage_estimate": "3000.00"
+    },
+    "SR-2011": {
+     "survey_lines": [
+      {
+       "description": "Front bumper",
+       "category": "plastic_rubber",
+       "amount": "3000.00"
+      }
+     ],
+     "surveyor_cause_consistent": true,
+     "inconsistency": "low"
+    }
+   },
+   "prior_claims": [],
+   "scripted_coverage": {
+    "verdict": "not_covered",
+    "clause_ids": [],
+    "reason": "Not used: the policy check fails first."
+   },
+   "expected": {
+    "route": "ADJUSTER_REVIEW",
+    "recommendation": "REJECT",
+    "is_fraud": false,
+    "payable": null
+   }
+  },
+  {
+   "claim_id": "CLM-2012",
+   "outcome": "reject",
+   "label": "Side mirror broken while parked outside a hospital.",
+   "user_id": "23698f3c-cf72-51db-86de-521ac80f86ec",
+   "claim": {
+    "claim_type": "motor",
+    "policy_id": "MP-1004",
+    "incident_date": "2026-02-20",
+    "incident_description": "Side mirror broken while parked outside a hospital.",
+    "vehicle_class": "hatchback",
+    "vehicle_age_years": 3,
+    "claimed_amount": "1800.00",
+    "documents": [
+     {
+      "doc_id": "CF-2012",
+      "kind": "claim_form",
+      "text": "Claim form (fictional). Fields come from the reader."
+     },
+     {
+      "doc_id": "SR-2012",
+      "kind": "survey_report",
+      "text": "Survey report (fictional). Fields come from the reader."
+     }
+    ]
+   },
+   "reader": {
+    "CF-2012": {
+     "claimant_name": "Sanjay Verma",
+     "claim_reg": "DL-4C-2290",
+     "loss_date": "2026-02-20",
+     "loss_time": "08:30",
+     "intimation_date": "2026-02-21",
+     "licence_valid_till": "2030-01-01",
+     "fir_filed": false,
+     "witness_available": true,
+     "own_damage_claimed": true,
+     "garage_id": "G01",
+     "garage_estimate": "1800.00"
+    },
+    "SR-2012": {
+     "survey_lines": [
+      {
+       "description": "Side mirror",
+       "category": "plastic_rubber",
+       "amount": "1800.00"
+      }
+     ],
+     "surveyor_cause_consistent": true,
+     "inconsistency": "low"
+    }
+   },
+   "prior_claims": [],
+   "scripted_coverage": {
+    "verdict": "not_covered",
+    "clause_ids": [],
+    "reason": "Not used: the policy check fails first."
+   },
+   "expected": {
+    "route": "ADJUSTER_REVIEW",
+    "recommendation": "REJECT",
+    "is_fraud": false,
+    "payable": null
+   }
+  },
+  {
+   "claim_id": "CLM-2013",
+   "outcome": "escalate",
+   "label": "Car overturned on an expressway; body and interior written off.",
+   "user_id": "4b7fc616-282c-57bb-90b9-a4948077b158",
+   "claim": {
+    "claim_type": "motor",
+    "policy_id": "MP-1001",
+    "incident_date": "2026-10-30",
+    "incident_description": "Car overturned on an expressway; body and interior written off.",
+    "vehicle_class": "hatchback",
+    "vehicle_age_years": 3,
+    "claimed_amount": "485000.00",
+    "documents": [
+     {
+      "doc_id": "CF-2013",
+      "kind": "claim_form",
+      "text": "Claim form (fictional). Fields come from the reader."
+     },
+     {
+      "doc_id": "SR-2013",
+      "kind": "survey_report",
+      "text": "Survey report (fictional). Fields come from the reader."
+     }
+    ]
+   },
+   "reader": {
+    "CF-2013": {
+     "claimant_name": "Anjali Mehta",
+     "claim_reg": "KA-03-MN-4521",
+     "loss_date": "2026-10-30",
+     "loss_time": "18:00",
+     "intimation_date": "2026-10-30",
+     "licence_valid_till": "2030-01-01",
+     "fir_filed": false,
+     "witness_available": true,
+     "own_damage_claimed": true,
+     "garage_id": "G01",
+     "garage_estimate": "480000.00"
+    },
+    "SR-2013": {
+     "survey_lines": [
+      {
+       "description": "Chassis and frame",
+       "category": "metal",
+       "amount": "260000.00"
+      },
+      {
+       "description": "Engine assembly",
+       "category": "metal",
+       "amount": "120000.00"
+      },
+      {
+       "description": "Interior and airbags",
+       "category": "plastic_rubber",
+       "amount": "60000.00"
+      },
+      {
+       "description": "Labour",
+       "category": "labour",
+       "amount": "45000.00"
+      }
+     ],
+     "surveyor_cause_consistent": true,
+     "inconsistency": "low"
+    }
+   },
+   "prior_claims": [],
+   "scripted_coverage": {
+    "verdict": "covered",
+    "clause_ids": [
+     "C-1.1",
+     "C-2.1",
+     "C-2.2",
+     "C-3.1",
+     "C-3.2"
+    ],
+    "reason": "Own damage from a collision is covered (fictional)."
+   },
+   "expected": {
+    "route": "ADJUSTER_REVIEW",
+    "recommendation": "APPROVE",
+    "is_fraud": false,
+    "payable": "499000.00"
+   }
+  },
+  {
+   "claim_id": "CLM-2014",
+   "outcome": "escalate",
+   "label": "Rear quarter panel and bumper damaged in a multi-car collision.",
+   "user_id": "2fba17a2-12fe-5b67-8acf-3b0dcdd4bc7c",
+   "claim": {
+    "claim_type": "motor",
+    "policy_id": "MP-1003",
+    "incident_date": "2026-10-12",
+    "incident_description": "Rear quarter panel and bumper damaged in a multi-car collision.",
+    "vehicle_class": "hatchback",
+    "vehicle_age_years": 2,
+    "claimed_amount": "80000.00",
+    "documents": [
+     {
+      "doc_id": "CF-2014",
+      "kind": "claim_form",
+      "text": "Claim form (fictional). Fields come from the reader."
+     },
+     {
+      "doc_id": "SR-2014",
+      "kind": "survey_report",
+      "text": "Survey report (fictional). Fields come from the reader."
+     }
+    ]
+   },
+   "reader": {
+    "CF-2014": {
+     "claimant_name": "Harish Pillai",
+     "claim_reg": "KA-05-QR-7710",
+     "loss_date": "2026-10-12",
+     "loss_time": "14:00",
+     "intimation_date": "2026-10-13",
+     "licence_valid_till": "2030-01-01",
+     "fir_filed": false,
+     "witness_available": true,
+     "own_damage_claimed": true,
+     "garage_id": "G04",
+     "garage_estimate": "81000.00"
+    },
+    "SR-2014": {
+     "survey_lines": [
+      {
+       "description": "Rear quarter panel",
+       "category": "metal",
+       "amount": "30000.00"
+      },
+      {
+       "description": "Rear bumper",
+       "category": "plastic_rubber",
+       "amount": "15000.00"
+      },
+      {
+       "description": "Labour",
+       "category": "labour",
+       "amount": "35000.00"
+      }
+     ],
+     "surveyor_cause_consistent": true,
+     "inconsistency": "low"
+    }
+   },
+   "prior_claims": [],
+   "scripted_coverage": {
+    "verdict": "covered",
+    "clause_ids": [
+     "C-1.1",
+     "C-2.1",
+     "C-2.2",
+     "C-3.1",
+     "C-3.2"
+    ],
+    "reason": "Own damage from a collision is covered (fictional)."
+   },
+   "expected": {
+    "route": "ADJUSTER_REVIEW",
+    "recommendation": "APPROVE",
+    "is_fraud": false,
+    "payable": "78000.00"
+   }
+  },
+  {
+   "claim_id": "CLM-2015",
+   "outcome": "escalate",
+   "label": "Rear bumper, a bracket and wiring damaged in a reversing accident.",
+   "user_id": "07e19933-bc1d-50f4-9aa9-304240e47692",
+   "claim": {
+    "claim_type": "motor",
+    "policy_id": "MP-1004",
+    "incident_date": "2026-09-02",
+    "incident_description": "Rear bumper, a bracket and wiring damaged in a reversing accident.",
+    "vehicle_class": "hatchback",
+    "vehicle_age_years": 4,
+    "claimed_amount": "14000.00",
+    "documents": [
+     {
+      "doc_id": "CF-2015",
+      "kind": "claim_form",
+      "text": "Claim form (fictional). Fields come from the reader."
+     },
+     {
+      "doc_id": "SR-2015",
+      "kind": "survey_report",
+      "text": "Survey report (fictional). Fields come from the reader."
+     }
+    ]
+   },
+   "reader": {
+    "CF-2015": {
+     "claimant_name": "Shreya Kapoor",
+     "claim_reg": "DL-4C-2290",
+     "loss_date": "2026-09-02",
+     "loss_time": "07:50",
+     "intimation_date": "2026-09-14",
+     "licence_valid_till": "2030-01-01",
+     "fir_filed": false,
+     "witness_available": true,
+     "own_damage_claimed": true,
+     "garage_id": "G02",
+     "garage_estimate": "20000.00"
+    },
+    "SR-2015": {
+     "survey_lines": [
+      {
+       "description": "Rear bumper",
+       "category": "plastic_rubber",
+       "amount": "9000.00"
+      },
+      {
+       "description": "Bracket",
+       "category": "metal",
+       "amount": "3000.00"
+      },
+      {
+       "description": "Labour",
+       "category": "labour",
+       "amount": "2000.00"
+      }
+     ],
+     "surveyor_cause_consistent": true,
+     "inconsistency": "low"
+    }
+   },
+   "prior_claims": [],
+   "scripted_coverage": {
+    "verdict": "covered",
+    "clause_ids": [
+     "C-1.1",
+     "C-2.1",
+     "C-2.2",
+     "C-3.1",
+     "C-3.2"
+    ],
+    "reason": "Own damage from a collision is covered (fictional)."
+   },
+   "expected": {
+    "route": "ADJUSTER_REVIEW",
+    "recommendation": "APPROVE",
+    "is_fraud": false,
+    "payable": "7300.00"
+   }
+  },
+  {
+   "claim_id": "CLM-2016",
+   "outcome": "escalate",
+   "label": "Side panel scraped against a wall; the driver says a stray dog caused the swerve.",
+   "user_id": "a05bb0a0-e924-5413-a356-616f9d829689",
+   "claim": {
+    "claim_type": "motor",
+    "policy_id": "MP-1001",
+    "incident_date": "2026-10-27",
+    "incident_description": "Side panel scraped against a wall; the driver says a stray dog caused the swerve.",
+    "vehicle_class": "hatchback",
+    "vehicle_age_years": 3,
+    "claimed_amount": "8300.00",
+    "documents": [
+     {
+      "doc_id": "CF-2016",
+      "kind": "claim_form",
+      "text": "Claim form (fictional). Fields come from the reader."
+     },
+     {
+      "doc_id": "SR-2016",
+      "kind": "survey_report",
+      "text": "Survey report (fictional). Fields come from the reader."
+     }
+    ]
+   },
+   "reader": {
+    "CF-2016": {
+     "claimant_name": "Gaurav Saxena",
+     "claim_reg": "KA-03-MN-4521",
+     "loss_date": "2026-10-27",
+     "loss_time": "23:20",
+     "intimation_date": "2026-10-28",
+     "licence_valid_till": "2030-01-01",
+     "fir_filed": false,
+     "witness_available": false,
+     "own_damage_claimed": true,
+     "garage_id": "G05",
+     "garage_estimate": "8300.00"
+    },
+    "SR-2016": {
+     "survey_lines": [
+      {
+       "description": "Side panel",
+       "category": "plastic_rubber",
+       "amount": "6000.00"
+      },
+      {
+       "description": "Bracket",
+       "category": "metal",
+       "amount": "800.00"
+      },
+      {
+       "description": "Labour",
+       "category": "labour",
+       "amount": "1500.00"
+      }
+     ],
+     "surveyor_cause_consistent": false,
+     "inconsistency": "low"
+    }
+   },
+   "prior_claims": [],
+   "scripted_coverage": {
+    "verdict": "covered",
+    "clause_ids": [
+     "C-1.1",
+     "C-2.1",
+     "C-2.2",
+     "C-3.1",
+     "C-3.2"
+    ],
+    "reason": "Own damage from a collision is covered (fictional)."
+   },
+   "expected": {
+    "route": "ADJUSTER_REVIEW",
+    "recommendation": "APPROVE",
+    "is_fraud": false,
+    "payable": "4100.00"
+   }
+  },
+  {
+   "claim_id": "CLM-2017",
+   "outcome": "fraud",
+   "label": "Front bumper damaged in a collision with a parked car.",
+   "user_id": "04ab0370-dfab-5bea-b2d6-1ba34bdcaf1d",
+   "claim": {
+    "claim_type": "motor",
+    "policy_id": "MP-1002",
+    "incident_date": "2026-10-15",
+    "incident_description": "Front bumper damaged in a collision with a parked car.",
+    "vehicle_class": "hatchback",
+    "vehicle_age_years": 0,
+    "claimed_amount": "9000.00",
+    "documents": [
+     {
+      "doc_id": "CF-2017",
+      "kind": "claim_form",
+      "text": "Claim form (fictional). Fields come from the reader."
+     },
+     {
+      "doc_id": "SR-2017",
+      "kind": "survey_report",
+      "text": "Survey report (fictional). Fields come from the reader."
+     }
+    ]
+   },
+   "reader": {
+    "CF-2017": {
+     "claimant_name": "Tejas Rao",
+     "claim_reg": "MH-01-AB-0000",
+     "loss_date": "2026-10-15",
+     "loss_time": "10:40",
+     "intimation_date": "2026-10-16",
+     "licence_valid_till": "2030-01-01",
+     "fir_filed": false,
+     "witness_available": true,
+     "own_damage_claimed": true,
+     "garage_id": "G07",
+     "garage_estimate": "9000.00"
+    },
+    "SR-2017": {
+     "survey_lines": [
+      {
+       "description": "Front bumper",
+       "category": "plastic_rubber",
+       "amount": "7000.00"
+      },
+      {
+       "description": "Labour",
+       "category": "labour",
+       "amount": "2000.00"
+      }
+     ],
+     "surveyor_cause_consistent": true,
+     "inconsistency": "low"
+    }
+   },
+   "prior_claims": [],
+   "scripted_coverage": {
+    "verdict": "covered",
+    "clause_ids": [
+     "C-1.1",
+     "C-2.1",
+     "C-2.2",
+     "C-3.1",
+     "C-3.2"
+    ],
+    "reason": "Own damage from a collision is covered (fictional)."
+   },
+   "expected": {
+    "route": "SIU_INVESTIGATION",
+    "recommendation": "APPROVE",
+    "is_fraud": true,
+    "payable": "4500.00"
+   }
+  },
+  {
+   "claim_id": "CLM-2018",
+   "outcome": "fraud",
+   "label": "Rear door damaged in a collision with a pole.",
+   "user_id": "753d8b6d-b5e0-55ff-8018-cac5583e9853",
+   "claim": {
+    "claim_type": "motor",
+    "policy_id": "MP-1001",
+    "incident_date": "2026-10-05",
+    "incident_description": "Rear door damaged in a collision with a pole.",
+    "vehicle_class": "hatchback",
+    "vehicle_age_years": 3,
+    "claimed_amount": "6500.00",
+    "documents": [
+     {
+      "doc_id": "CF-2018",
+      "kind": "claim_form",
+      "text": "Claim form (fictional). Fields come from the reader."
+     },
+     {
+      "doc_id": "SR-2018",
+      "kind": "survey_report",
+      "text": "Survey report (fictional). Fields come from the reader."
+     }
+    ]
+   },
+   "reader": {
+    "CF-2018": {
+     "claimant_name": "Mohan Das",
+     "claim_reg": "KA-03-MN-4521",
+     "loss_date": "2026-10-05",
+     "loss_time": "13:00",
+     "intimation_date": "2026-10-05",
+     "licence_valid_till": "2030-01-01",
+     "fir_filed": false,
+     "witness_available": true,
+     "own_damage_claimed": true,
+     "garage_id": "G02",
+     "garage_estimate": "6400.00"
+    },
+    "SR-2018": {
+     "survey_lines": [
+      {
+       "description": "Rear door panel",
+       "category": "plastic_rubber",
+       "amount": "5000.00"
+      },
+      {
+       "description": "Labour",
+       "category": "labour",
+       "amount": "1500.00"
+      }
+     ],
+     "surveyor_cause_consistent": false,
+     "inconsistency": "medium"
+    }
+   },
+   "prior_claims": [
+    {
+     "claim_id": "0b80b94d-9a59-5057-8b22-0e8299e8a460",
+     "incident_date": "2026-02-03"
+    },
+    {
+     "claim_id": "d2c3d6d2-ad1e-5241-8d2e-53c2a9d3fff7",
+     "incident_date": "2026-06-18"
+    }
+   ],
+   "scripted_coverage": {
+    "verdict": "covered",
+    "clause_ids": [
+     "C-1.1",
+     "C-2.1",
+     "C-2.2",
+     "C-3.1",
+     "C-3.2"
+    ],
+    "reason": "Own damage from a collision is covered (fictional)."
+   },
+   "expected": {
+    "route": "SIU_INVESTIGATION",
+    "recommendation": "APPROVE",
+    "is_fraud": true,
+    "payable": "3000.00"
+   }
+  },
+  {
+   "claim_id": "CLM-2019",
+   "outcome": "fraud",
+   "label": "Bonnet and grille damaged in a collision on a flyover.",
+   "user_id": "72d39ada-4fc8-51fd-9aba-ef1f769fa052",
+   "claim": {
+    "claim_type": "motor",
+    "policy_id": "MP-1004",
+    "incident_date": "2026-08-22",
+    "incident_description": "Bonnet and grille damaged in a collision on a flyover.",
+    "vehicle_class": "hatchback",
+    "vehicle_age_years": 4,
+    "claimed_amount": "5000.00",
+    "documents": [
+     {
+      "doc_id": "CF-2019",
+      "kind": "claim_form",
+      "text": "Claim form (fictional). Fields come from the reader."
+     },
+     {
+      "doc_id": "SR-2019",
+      "kind": "survey_report",
+      "text": "Survey report (fictional). Fields come from the reader."
+     },
+     {
+      "doc_id": "FIR-2019",
+      "kind": "fir",
+      "text": "FIR copy (fictional). Fields come from the reader."
+     }
+    ]
+   },
+   "reader": {
+    "CF-2019": {
+     "claimant_name": "Farhan Qureshi",
+     "claim_reg": "DL-4C-2290",
+     "loss_date": "2026-08-22",
+     "loss_time": "12:30",
+     "intimation_date": "2026-08-22",
+     "licence_valid_till": "2030-01-01",
+     "fir_filed": true,
+     "witness_available": true,
+     "own_damage_claimed": true,
+     "garage_id": "G03",
+     "garage_estimate": "5000.00"
+    },
+    "SR-2019": {
+     "survey_lines": [
+      {
+       "description": "Bonnet panel",
+       "category": "plastic_rubber",
+       "amount": "4000.00"
+      },
+      {
+       "description": "Labour",
+       "category": "labour",
+       "amount": "1000.00"
+      }
+     ],
+     "surveyor_cause_consistent": true,
+     "inconsistency": "high"
+    },
+    "FIR-2019": {
+     "fir_date": "2026-08-21"
+    }
+   },
+   "prior_claims": [],
+   "scripted_coverage": {
+    "verdict": "covered",
+    "clause_ids": [
+     "C-1.1",
+     "C-2.1",
+     "C-2.2",
+     "C-3.1",
+     "C-3.2"
+    ],
+    "reason": "Own damage from a collision is covered (fictional)."
+   },
+   "expected": {
+    "route": "SIU_INVESTIGATION",
+    "recommendation": "APPROVE",
+    "is_fraud": true,
+    "payable": "2000.00"
+   }
+  },
+  {
+   "claim_id": "CLM-2020",
+   "outcome": "fraud",
+   "label": "Left side panel damaged in a collision at night on a service road.",
+   "user_id": "00c48d37-0ea7-5882-b1be-6bc80cec5f27",
+   "claim": {
+    "claim_type": "motor",
+    "policy_id": "MP-1003",
+    "incident_date": "2026-11-14",
+    "incident_description": "Left side panel damaged in a collision at night on a service road.",
+    "vehicle_class": "hatchback",
+    "vehicle_age_years": 2,
+    "claimed_amount": "5000.00",
+    "documents": [
+     {
+      "doc_id": "CF-2020",
+      "kind": "claim_form",
+      "text": "Claim form (fictional). Fields come from the reader."
+     },
+     {
+      "doc_id": "SR-2020",
+      "kind": "survey_report",
+      "text": "Survey report (fictional). Fields come from the reader."
+     }
+    ]
+   },
+   "reader": {
+    "CF-2020": {
+     "claimant_name": "Pranav Oberoi",
+     "claim_reg": "KA-05-QR-7710",
+     "loss_date": "2026-11-14",
+     "loss_time": "23:15",
+     "intimation_date": "2026-11-15",
+     "licence_valid_till": "2030-01-01",
+     "fir_filed": false,
+     "witness_available": false,
+     "own_damage_claimed": true,
+     "garage_id": "G07",
+     "garage_estimate": "5000.00"
+    },
+    "SR-2020": {
+     "survey_lines": [
+      {
+       "description": "Side panel",
+       "category": "plastic_rubber",
+       "amount": "3000.00"
+      },
+      {
+       "description": "Labour",
+       "category": "labour",
+       "amount": "2000.00"
+      }
+     ],
+     "surveyor_cause_consistent": false,
+     "inconsistency": "low"
+    }
+   },
+   "prior_claims": [],
+   "scripted_coverage": {
+    "verdict": "covered",
+    "clause_ids": [
+     "C-1.1",
+     "C-2.1",
+     "C-2.2",
+     "C-3.1",
+     "C-3.2"
+    ],
+    "reason": "Own damage from a collision is covered (fictional)."
+   },
+   "expected": {
+    "route": "SIU_INVESTIGATION",
+    "recommendation": "APPROVE",
+    "is_fraud": true,
+    "payable": "3000.00"
+   }
+  }
+ ]
+}

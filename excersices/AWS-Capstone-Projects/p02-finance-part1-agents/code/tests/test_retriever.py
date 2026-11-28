@@ -39,3 +39,13 @@ def test_scripted_tool_call_returns_the_ratio(ratios):
     call = reply.tool_calls[0]
     assert call["name"] == tool.name == "get_ratio"
     assert tool.invoke(call["args"]) == "1.1000"
+
+
+def test_malformed_year_is_rejected_by_the_tool_guard(ratios):
+    with pytest.raises(ValueError, match="not a fiscal year"):
+        lookup_ratio(ratios, "roe", "2025")
+
+
+def test_new_ratio_names_are_retrievable(ratios):
+    assert lookup_ratio(ratios, "pe", "FY2025") == Decimal("22.9762")
+    assert lookup_ratio(ratios, "working_capital", "FY2025") == Decimal("30.0000")

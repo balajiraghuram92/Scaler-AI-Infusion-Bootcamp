@@ -1,0 +1,121 @@
+{
+  "_fictional": "FICTIONAL motor claims for offline tests. Names, ids and amounts are invented. CLM-M1001 uses the site's worked numbers (payable 12,050). The 'reader' blocks stand in for the PDF reader, which is not written.",
+  "claims": [
+    {
+      "claim_id": "CLM-M1001",
+      "label": "clean motor claim, auto-approved",
+      "user_id": "11111111-1111-4111-8111-111111111111",
+      "claim": {
+        "claim_type": "motor",
+        "policy_id": "MP-1001",
+        "incident_date": "2026-10-21",
+        "incident_description": "Front bumper and headlamp damaged in a collision in a car park.",
+        "vehicle_class": "hatchback",
+        "vehicle_age_years": 3,
+        "claimed_amount": "50000.00",
+        "documents": [
+          {"doc_id": "CF-M1001", "kind": "claim_form", "text": "Claim form (fictional). Fields come from the reader."},
+          {"doc_id": "SR-M1001", "kind": "survey_report", "text": "Survey report (fictional). Fields come from the reader."}
+        ]
+      },
+      "reader": {
+        "CF-M1001": {
+          "claimant_name": "Ananya Rao", "claim_reg": "KA-03-MN-4521", "loss_date": "2026-10-21",
+          "loss_time": "18:40", "intimation_date": "2026-10-22", "licence_valid_till": "2030-01-01",
+          "fir_filed": false, "witness_available": true, "own_damage_claimed": true,
+          "garage_id": "G03", "garage_estimate": "20700.00"
+        },
+        "SR-M1001": {
+          "survey_lines": [
+            {"description": "Front bumper", "category": "plastic_rubber", "amount": "6500.00"},
+            {"description": "Left headlamp assembly", "category": "plastic_rubber", "amount": "8200.00"},
+            {"description": "Front bumper bracket", "category": "metal", "amount": "1200.00"},
+            {"description": "Labour and painting", "category": "labour", "amount": "4800.00"}
+          ],
+          "surveyor_cause_consistent": true, "inconsistency": "low"
+        }
+      },
+      "scripted_coverage": {
+        "verdict": "covered",
+        "clause_ids": ["C-1.1", "C-2.1", "C-2.2", "C-3.1", "C-3.2"],
+        "reason": "Collision damage to the insured vehicle; repair cost is covered for parts and labour."
+      },
+      "expected": {"queue": "AUTO_APPROVE", "decision": "auto_approve", "fraud_score": 0, "payable": "12050.00", "status": "auto_approved"}
+    },
+    {
+      "claim_id": "CLM-M1019",
+      "label": "watchlist garage, surveyor doubts cause, inconsistent story (score 70, SIU)",
+      "user_id": "11111111-1111-4111-8111-111111111111",
+      "claim": {
+        "claim_type": "motor",
+        "policy_id": "MP-1001",
+        "incident_date": "2026-10-21",
+        "incident_description": "Front bumper and headlamp damaged in a collision in a car park.",
+        "vehicle_class": "hatchback",
+        "vehicle_age_years": 3,
+        "claimed_amount": "50000.00",
+        "documents": [
+          {"doc_id": "CF-M1019", "kind": "claim_form", "text": "Claim form (fictional). Fields come from the reader."},
+          {"doc_id": "SR-M1019", "kind": "survey_report", "text": "Survey report (fictional). Fields come from the reader."}
+        ]
+      },
+      "reader": {
+        "CF-M1019": {
+          "claimant_name": "Ananya Rao", "claim_reg": "KA-03-MN-4521", "loss_date": "2026-10-21",
+          "loss_time": "18:40", "intimation_date": "2026-10-22", "licence_valid_till": "2030-01-01",
+          "fir_filed": false, "witness_available": true, "own_damage_claimed": true,
+          "garage_id": "G07", "garage_estimate": "20700.00"
+        },
+        "SR-M1019": {
+          "survey_lines": [
+            {"description": "Front bumper", "category": "plastic_rubber", "amount": "6500.00"},
+            {"description": "Left headlamp assembly", "category": "plastic_rubber", "amount": "8200.00"},
+            {"description": "Front bumper bracket", "category": "metal", "amount": "1200.00"},
+            {"description": "Labour and painting", "category": "labour", "amount": "4800.00"}
+          ],
+          "surveyor_cause_consistent": false, "inconsistency": "high"
+        }
+      },
+      "scripted_coverage": {
+        "verdict": "covered",
+        "clause_ids": ["C-1.1", "C-2.1", "C-2.2", "C-3.1", "C-3.2"],
+        "reason": "Collision damage is covered on the face of the documents."
+      },
+      "expected": {"queue": "SIU_INVESTIGATION", "decision": "review", "fraud_score": 70, "payable": "12050.00", "status": "approved"}
+    },
+    {
+      "claim_id": "CLM-M1014",
+      "label": "licence expired before the loss: policy check fails, no coverage call, no amount",
+      "user_id": "11111111-1111-4111-8111-111111111111",
+      "claim": {
+        "claim_type": "motor",
+        "policy_id": "MP-1001",
+        "incident_date": "2026-10-21",
+        "incident_description": "Rear bumper damaged while reversing in a car park.",
+        "vehicle_class": "hatchback",
+        "vehicle_age_years": 3,
+        "claimed_amount": "50000.00",
+        "documents": [
+          {"doc_id": "CF-M1014", "kind": "claim_form", "text": "Claim form (fictional). Fields come from the reader."},
+          {"doc_id": "SR-M1014", "kind": "survey_report", "text": "Survey report (fictional). Fields come from the reader."}
+        ]
+      },
+      "reader": {
+        "CF-M1014": {
+          "claimant_name": "Varun Khanna", "claim_reg": "KA-03-MN-4521", "loss_date": "2026-10-21",
+          "loss_time": "18:40", "intimation_date": "2026-10-22", "licence_valid_till": "2026-10-01",
+          "fir_filed": false, "witness_available": true, "own_damage_claimed": true,
+          "garage_id": "G03", "garage_estimate": "20700.00"
+        },
+        "SR-M1014": {
+          "survey_lines": [
+            {"description": "Rear bumper", "category": "plastic_rubber", "amount": "6500.00"}
+          ],
+          "surveyor_cause_consistent": true, "inconsistency": "low"
+        }
+      },
+      "scripted_coverage": {"verdict": "covered", "clause_ids": ["C-1.1"], "reason": "Not used: the policy check fails first."},
+      "expected": {"queue": "ADJUSTER_REVIEW", "decision": "review", "fraud_score": 0, "payable": "0.00", "status": "rejected"}
+    }
+  ]
+}

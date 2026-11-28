@@ -53,3 +53,15 @@ def standard_rules(first: str = GOOD_BRIEF, retry: str = GOOD_BRIEF) -> list[tup
         ("FACT CHECK FAILURES", retry),
         ("ROLE:report_writer", first),
     ]
+
+
+class FailingChat(BaseChatModel):
+    """Every call raises, as a provider timeout or outage would. No canned reply is returned."""
+
+    @property
+    def _llm_type(self) -> str:
+        return "failing-fake"
+
+    def _generate(self, messages: list[BaseMessage], stop: list[str] | None = None,
+                  run_manager: Any = None, **kwargs: Any) -> ChatResult:
+        raise TimeoutError("provider timed out (offline fake)")

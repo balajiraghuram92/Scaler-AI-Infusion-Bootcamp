@@ -1,11 +1,11 @@
-"""Retries with backoff (transient errors only), the cost cap, and how the runner records failures."""
+"""Retries with backoff (transient errors only), the cost cap, and how the runner records failures.
+The runner imports sit inside the runner tests: they need Phase 2 and 3 modules."""
 from decimal import Decimal
 
 import pytest
 
 from app.eval.cost import CostCapExceeded, CostMeter
 from app.eval.resilience import RetryPolicy, call_with_retries
-from app.eval.runner import run_cases
 from tests.helpers import (
     CLEAN_RATIONALE,
     WrappedFake,
@@ -73,6 +73,8 @@ def test_cost_cap_raises_once_exceeded():
 
 
 def test_runner_records_an_error_row_after_retries_are_spent():
+    from app.eval.runner import run_cases
+
     llm = WrappedFake(fake_llm(CLEAN_RATIONALE), fail_first=10)
     results = run_cases(
         load_fixture_cases()[:1], build_test_graph(llm),
@@ -84,6 +86,8 @@ def test_runner_records_an_error_row_after_retries_are_spent():
 
 
 def test_runner_recovers_when_a_later_attempt_succeeds():
+    from app.eval.runner import run_cases
+
     llm = WrappedFake(fake_llm(CLEAN_RATIONALE), fail_first=2)
     results = run_cases(
         load_fixture_cases()[:1], build_test_graph(llm),
@@ -91,12 +95,59 @@ def test_runner_recovers_when_a_later_attempt_succeeds():
     )
     assert results[0].error is None
     assert results[0].predicted == "approve"
+    assert results[0].latency_s is not None
+
+
+class RateLimitError(Exception):
+    """Same class name as the Anthropic SDK's. Matched by name, so the test needs no SDK import."""
+
+
+class AuthenticationError(Exception):
+    """Same class name as the SDK's 401 error. Not transient: retrying a bad key only wastes budget."""
+
+
+def test_sdk_rate_limit_is_retried_by_class_name():
+    calls, sleeps = [], []
+
+    def limited():
+        calls.append(1)
+        if len(calls) < 2:
+            raise RateLimitError("429")
+        return "ok"
+
+    assert call_with_retries(limited, RetryPolicy(max_attempts=3), sleep=sleeps.append) == "ok"
+    assert sleeps == [0.5]
+
+
+def test_sdk_auth_error_is_not_retried():
+    calls = []
+
+    def denied():
+        calls.append(1)
+        raise AuthenticationError("401")
+
+    with pytest.raises(AuthenticationError):
+        call_with_retries(denied, RetryPolicy(max_attempts=3), sleep=NO_WAIT)
+    assert len(calls) == 1
 
 
 def test_cost_cap_stops_the_run_and_is_not_retried():
+    from app.eval.runner import run_cases
+
     usage = {"input_tokens": 1000, "output_tokens": 100, "total_tokens": 1100}
     llm = WrappedFake(fake_llm(CLEAN_RATIONALE), usage=usage)  # each call costs 0.0015 USD
     meter = make_meter(cap="0.001")
     with pytest.raises(CostCapExceeded):
         run_cases(load_fixture_cases()[:2], build_test_graph(llm), meter=meter, retry=RetryPolicy(), sleep=NO_WAIT)
     assert llm.calls == 1
+
+
+def test_runner_stops_on_a_non_transient_sdk_error_instead_of_recording_it():
+    from app.eval.runner import run_cases
+
+    class BrokenGraph:
+        def invoke(self, payload, config):
+            raise AuthenticationError("401")
+
+    with pytest.raises(AuthenticationError):  # re-raised: an error row would let a bad key look like a model result
+        run_cases(load_fixture_cases()[:1], BrokenGraph(), meter=make_meter(), retry=RetryPolicy(), sleep=NO_WAIT)

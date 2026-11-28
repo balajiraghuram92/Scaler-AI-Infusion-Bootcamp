@@ -1,44 +1,59 @@
-"""Ratio maths in plain Python with Decimal. Results are rounded to 4 places for reporting."""
+"""Ratio registry: the 18 ratios the retriever and the statements know, plus the state helpers.
+
+The formulas live in ratios_core.py (profitability and valuation) and ratios_liquidity.py (leverage and
+liquidity). They are re-exported here, so `from app.finance.ratios import roe` keeps working.
+"""
 
 from collections.abc import Callable
-from decimal import ROUND_HALF_EVEN, Decimal
+from decimal import Decimal
 
+from app.finance.ratios_core import (  # re-exported
+    REPORT_PLACES,
+    ebitda,
+    enterprise_value,
+    ev_ebitda,
+    ev_sales,
+    gross_margin,
+    market_cap,
+    net_profit_margin,
+    operating_margin,
+    p_cash_flow,
+    p_free_cash_flow,
+    pb,
+    pe,
+    roa,
+    roe,
+)
+from app.finance.ratios_liquidity import (  # re-exported
+    cash_ratio,
+    current_ratio,
+    debt_to_equity,
+    ocf_ratio,
+    ocf_to_sales,
+    quick_ratio,
+    working_capital,
+)
 from app.finance.schemas import Statements, YearStatement
-
-REPORT_PLACES = Decimal("0.0001")
-
-
-def _ratio(numerator: Decimal, denominator: Decimal, name: str) -> Decimal:
-    if denominator == 0:
-        raise ValueError(f"{name}: denominator is zero, so the ratio is undefined")
-    return (numerator / denominator).quantize(REPORT_PLACES, rounding=ROUND_HALF_EVEN)
-
-
-def roe(y: YearStatement) -> Decimal:
-    """Return on equity: net income divided by year-end shareholders' equity."""
-    return _ratio(y.net_income, y.shareholders_equity, "roe")
-
-
-def gross_margin(y: YearStatement) -> Decimal:
-    """Gross margin: (revenue minus cost of revenue) divided by revenue."""
-    return _ratio(y.revenue - y.cost_of_revenue, y.revenue, "gross_margin")
-
-
-def debt_to_equity(y: YearStatement) -> Decimal:
-    """Debt to equity: total debt divided by year-end shareholders' equity."""
-    return _ratio(y.total_debt, y.shareholders_equity, "debt_to_equity")
-
-
-def current_ratio(y: YearStatement) -> Decimal:
-    """Current ratio: current assets divided by current liabilities."""
-    return _ratio(y.current_assets, y.current_liabilities, "current_ratio")
-
 
 RATIO_FUNCS: dict[str, Callable[[YearStatement], Decimal]] = {
     "roe": roe,
+    "roa": roa,
     "gross_margin": gross_margin,
+    "operating_margin": operating_margin,
+    "net_profit_margin": net_profit_margin,
+    "pe": pe,
+    "pb": pb,
+    "p_cash_flow": p_cash_flow,
+    "p_free_cash_flow": p_free_cash_flow,
+    "ev_ebitda": ev_ebitda,
+    "ev_sales": ev_sales,
     "debt_to_equity": debt_to_equity,
     "current_ratio": current_ratio,
+    "quick_ratio": quick_ratio,
+    "cash_ratio": cash_ratio,
+    "working_capital": working_capital,
+    "ocf_ratio": ocf_ratio,
+    "ocf_to_sales": ocf_to_sales,
 }
 
 

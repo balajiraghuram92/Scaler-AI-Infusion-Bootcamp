@@ -12,7 +12,8 @@ SCORE_SYSTEM = (f"ROLE:score_analyst. You are the score analyst for a bank's NPS
 VOC_SYSTEM = (f"ROLE:voice_of_customer. You read detractor comments grouped into themes. {GROUNDING} "
               'Reply with one JSON object only: {"root_causes": ["<short phrase>"], "summary": "<two sentences>"}.')
 
-CHURN_SYSTEM = (f"ROLE:churn_risk. You explain money at risk and data-quality flags. {GROUNDING} "
+CHURN_SYSTEM = (f"ROLE:churn_risk. You explain money at risk and data-quality flags. Compare nps_by_product "
+                f"(where complaints are) with by_product (where the money is). {GROUNDING} "
                 'Reply with one JSON object only: {"loud_vs_costly": "<one sentence>", "summary": "<two sentences>"}.')
 
 PLAN_SYSTEM = (f"ROLE:action_planner. You explain the fix ranking. {GROUNDING} "

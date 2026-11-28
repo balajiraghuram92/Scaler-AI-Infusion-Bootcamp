@@ -19,8 +19,13 @@ def add_outbox_event(
     event_type: str,
     payload: dict[str, Any],
     now: datetime,
+    traceparent: str | None = None,
 ) -> OutboxEvent:
-    """Stage an event row. It commits or rolls back with the caller's transaction."""
+    """Stage an event row. It commits or rolls back with the caller's transaction.
+
+    `traceparent` is the W3C context of the span that caused the event. The relay forwards it, so a
+    consumer can continue the same trace (docs/adr/ADR-005).
+    """
     event = OutboxEvent(
         aggregate_type=aggregate_type,
         aggregate_id=aggregate_id,
@@ -28,6 +33,7 @@ def add_outbox_event(
         payload=json.dumps(payload, sort_keys=True),
         created_at=now,
         published_at=None,
+        traceparent=traceparent,
     )
     session.add(event)
     return event

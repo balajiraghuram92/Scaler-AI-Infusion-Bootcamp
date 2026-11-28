@@ -8,6 +8,8 @@ import os
 
 from fastapi import FastAPI
 
+from app.api.bid_routes import router as bid_router
+from app.api.checkout_routes import router as checkout_router
 from app.api.routes import router
 from app.container import Container, build_container
 from app.core.config import load_settings
@@ -17,6 +19,8 @@ def create_app(container: Container) -> FastAPI:
     app = FastAPI(title="Live Auction House (p19), backend core")
     app.state.container = container
     app.include_router(router)
+    app.include_router(bid_router)
+    app.include_router(checkout_router)
     return app
 
 

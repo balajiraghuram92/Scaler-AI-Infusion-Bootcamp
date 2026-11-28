@@ -1,0 +1,21 @@
+# ADR-006: Ratios in Decimal, verdicts and confidence in code, and errors block the memo
+
+- **Status:** Accepted, 27 Nov 2026. Not yet run.
+- **Context:** The site's rule is "use code to check numbers; use the LLM to reason and write". A model that is asked "does this look right?" can be talked into a plausible wrong number. Money and ratios must not drift through floats. A confidence score written by a model is not evidence.
+- **Options:**
+  - (a) Floats, and let the model write the confidence line.
+  - (b) `Decimal` for every money and ratio value. Validator verdicts and the confidence score come from code. Errors block the memo. Warnings and gaps go into it.
+  - (c) An LLM judge reads the memo and scores it.
+- **Decision:** (b).
+  - `app/fin/ratios.py` returns `Decimal` rounded half-up to one decimal place. Unknown inputs give `None`, never 0.
+  - `app/fin/validate.py` gives the three buckets: errors (impossible numbers), warnings (possible but unusual) and gaps (missing or stuck tasks).
+  - `app/fin/synth.py` computes confidence: 100, less 15 per warning, 25 per gap and 50 per error, floored at 0. One warning gives 85%, which matches the site's sample.
+  - When there is any error, `app/fin/orchestrate.py` writes no model memo. It writes one line saying the memo was withheld.
+  - Errors are recorded as the exception type only (`ERROR: RuntimeError`), in line with DESIGN section 8. Provider messages are not stored.
+- **Consequences:**
+  - The validator never calls a model, so its verdicts are repeatable and cheap.
+  - The memo cannot quote an impossible margin, because the memo is not written when one exists. The body check is a unit test (`test_an_impossible_number_blocks_the_memo_and_is_never_quoted`).
+  - The confidence weights are a judgment. They are documented in the code and in the memo header, and they are not calibrated. P7-style measurement is needed before quoting them as probabilities.
+  - The fiscal-period trap is handled in code (`app/fin/fiscal.py`). The model is told to name the fiscal year, and it does not have to work out the calendar months.
+- **Tests:** `tests/test_fin_ratios_fiscal.py` (site worked numbers, rounding, None rules), `tests/test_fin_validate.py` (each rule, and the AMD error-text trap), `tests/test_fin_orchestrate.py` (blocked memo, confidence values).
+- **Revisit when:** a labelled set (DESIGN section 14, F5) shows that the weights do not separate good memos from bad ones, or when a validator rule is found to block correct data.

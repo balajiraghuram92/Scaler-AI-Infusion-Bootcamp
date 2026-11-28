@@ -1,10 +1,13 @@
-"""Shared fixtures. Everything here is offline: a fictional CSV, SQLite in tmp_path, a routed fake model."""
+"""Shared fixtures. Everything here is offline: a fictional CSV, SQLite in tmp_path, a routed fake model.
+
+Import order (fix pass, 27 Nov): only the Phase 1 module (app.tools.survey) is imported at the top.
+Phase 6 (app.store) is imported inside the fixture that needs it, so Phase 0 to 5 tests collect alone.
+"""
 
 from pathlib import Path
 
 import pytest
 
-from app.store import create_schema, make_engine, make_session_factory
 from app.tools import survey
 
 FIXTURE = Path(__file__).parent / "fixtures" / "nps_survey_fictional.csv"
@@ -26,6 +29,8 @@ def sqlite_url(tmp_path: Path) -> str:
 
 @pytest.fixture
 def sessions(sqlite_url: str):
+    from app.store import create_schema, make_engine, make_session_factory  # Phase 6 module
+
     engine = make_engine(sqlite_url)
     create_schema(engine)
     return make_session_factory(engine)

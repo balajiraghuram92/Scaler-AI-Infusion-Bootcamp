@@ -1,46 +1,37 @@
-"""MCP wrappers return exactly what the plain tool functions return. Tests call the functions, no transport."""
+"""Nova MCP wrappers return exactly what the plain tool functions return. Phase 2 tests, no transport.
+
+Brown's wrappers are tested in test_mcp_brown.py (Phase 6), because app/servers/brown_server.py is a Phase 6 file.
+"""
 
 from __future__ import annotations
 
 import asyncio
 import inspect
 
-from app.servers import brown_server, nova_server
+from app.servers import nova_server
 from app.tools import research as research_tools
 from app.tools import trusted as trusted_tools
-from app.tools import writing
-from tests.fakes import (
-    ALLOWLIST,
-    DRAFT_CITED,
-    REVIEW_FAIL,
-    TODAY,
-    FakeSearch,
-    load_brief,
-    load_hits,
-    make_settings,
-    scripted_llm,
-    style_guide_text,
-    trusted_sources,
-)
+from tests.fakes import ALLOWLIST, TODAY, FakeSearch, load_hits, make_settings
 
 
-def test_nova_registers_the_two_research_tools():
+def test_nova_registers_its_three_tools():
     names = {tool.name for tool in asyncio.run(nova_server.mcp.list_tools())}
-    assert names == {"research_round", "trusted_source_filter"}
+    assert names == {"research_round", "trusted_source_filter", "extract_links"}
 
 
-def test_brown_registers_the_two_writing_tools():
-    names = {tool.name for tool in asyncio.run(brown_server.mcp.list_tools())}
-    assert names == {"write_draft", "review_draft"}
+def test_nova_registers_the_workflow_prompt_and_the_config_resource():
+    prompts = {prompt.name for prompt in asyncio.run(nova_server.mcp.list_prompts())}
+    resources = {str(resource.uri) for resource in asyncio.run(nova_server.mcp.list_resources())}
+    assert prompts == {"research_workflow"}
+    assert resources == {"resource://config/app"}
 
 
 def test_decorated_tools_stay_plain_functions():
     # FastMCP's @mcp.tool() returns the original function (ADR-005). If this fails, the wrappers
     # are no longer plain callables: have the tests call app/tools/ directly instead.
     assert inspect.iscoroutinefunction(nova_server.research_round)
-    assert inspect.iscoroutinefunction(brown_server.write_draft)
-    assert inspect.iscoroutinefunction(brown_server.review_draft)
     assert inspect.isfunction(nova_server.trusted_source_filter)
+    assert inspect.isfunction(nova_server.extract_links)
 
 
 def test_research_round_wrapper_matches_function(monkeypatch):
@@ -77,36 +68,6 @@ def test_trusted_source_filter_wrapper_matches_function(monkeypatch):
     assert via_wrapper == direct.model_dump(mode="json")
 
 
-def test_write_draft_wrapper_matches_function(monkeypatch):
-    monkeypatch.setattr(brown_server, "_llm", lambda: scripted_llm([DRAFT_CITED]))
-    monkeypatch.setattr(brown_server, "_style_guide", style_guide_text)
-    sources = trusted_sources()
-
-    via_wrapper = asyncio.run(
-        brown_server.write_draft(
-            brief=load_brief(), sources=[s.model_dump(mode="json") for s in sources]
-        )
-    )
-    direct = asyncio.run(
-        writing.write_draft(load_brief(), style_guide_text(), sources, scripted_llm([DRAFT_CITED]))
-    )
-
-    assert via_wrapper == {"draft": direct}
-
-
-def test_review_draft_wrapper_matches_function(monkeypatch):
-    monkeypatch.setattr(brown_server, "_llm", lambda: scripted_llm([REVIEW_FAIL]))
-    monkeypatch.setattr(brown_server, "_style_guide", style_guide_text)
-    sources = trusted_sources()
-
-    via_wrapper = asyncio.run(
-        brown_server.review_draft(
-            draft=DRAFT_CITED, sources=[s.model_dump(mode="json") for s in sources]
-        )
-    )
-    direct = asyncio.run(
-        writing.review_draft(DRAFT_CITED, style_guide_text(), sources, scripted_llm([REVIEW_FAIL]))
-    )
-
-    assert via_wrapper == direct.model_dump(mode="json")
-    assert via_wrapper["passed"] is False
+def test_extract_links_wrapper_returns_the_four_groups():
+    result = nova_server.extract_links("- [Talk](https://www.youtube.com/watch?v=abc123)")
+    assert result == {"github": [], "youtube": ["https://www.youtube.com/watch?v=abc123"], "web": [], "local": []}

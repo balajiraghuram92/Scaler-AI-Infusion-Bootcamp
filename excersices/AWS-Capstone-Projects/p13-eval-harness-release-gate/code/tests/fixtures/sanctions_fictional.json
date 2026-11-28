@@ -2,5 +2,6 @@
   {"entry_id": "SL-1001", "name": "Vera Quorum", "note": "FICTIONAL test entry"},
   {"entry_id": "SL-1002", "name": "Tobias Ferrant-Lind", "note": "FICTIONAL test entry"},
   {"entry_id": "SL-1003", "name": "Mireille Dunsany Okoro", "note": "FICTIONAL test entry"},
-  {"entry_id": "SL-1004", "name": "Ilan Vorsk", "note": "FICTIONAL test entry"}
+  {"entry_id": "SL-1004", "name": "Ilan Vorsk", "note": "FICTIONAL test entry"},
+  {"entry_id": "SL-1005", "name": "Ángel Gutiérrez Ñúñez", "note": "FICTIONAL test entry with accents (accent-folding regression)"}
 ]

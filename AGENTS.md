@@ -98,6 +98,15 @@ For system-design issues, use the same layout with a small diagram or a componen
 ## Azure replacements
 When the user asks **"what are the replacements on Azure?"**, asks for an AWS-to-Azure mapping, or asks which Azure services this repo should use, read [AZURE_REPLACEMENTS.md](./AZURE_REPLACEMENTS.md) first and use it as the project reference. Treat its priority list as guidance, not a mandatory checklist: inspect the current code and requirements, include a service only when it is needed and suitable, and implement it properly when selected.
 
+## AWS capstone projects: teach from the reference code
+`excersices/AWS-Capstone-Projects/pNN-*/` holds an AI-written **reference answer** for each capstone project: `docs/` (DESIGN, PHASES, ADRs) and `code/`. The code was **never run**. Teach these projects the Trip Buddy way:
+- **The learner writes the code** in `excersices/Capstone-Practice/pNN-<same-slug>/`. The reference folder is never edited during tutoring, and the agent never pastes reference code as the answer.
+- **Follow the project's `docs/STAGES.md` stage by stage.** It already splits every phase in `docs/PHASES.md` into 2 or 3 micro-stages, with reference line numbers, concept questions with answer keys, pseudocode, a review checklist, common mistakes, a verify command and recall questions (format: `excersices/AWS-Capstone-Projects/STAGES_TEMPLATE.md`). Use it with "How to teach" above. Do not skip a stage's "Learner writes" or "Review checklist" steps. Keep answer keys hidden until the learner has answered.
+- **Save tokens: point, don't generate.** In the "Reference fix" and "Full reference code" dropdowns, quote only the lines needed from the reference file, and give its path (`excersices/AWS-Capstone-Projects/pNN-*/code/...:LINE`) for the rest. Do not write a fresh solution when the reference already has one.
+- **The reference can be wrong.** Before a sub-stage, read the reference `code/README.md` ("Review pass" and "Verify on first install") and the open-items table in `excersices/AWS-Capstone-Projects/README.md`. When the learner's run shows a reference bug, say so plainly, fix it in the learner's version, and note it under "Review pass" in the reference README.
+- **Order:** the batch table in `excersices/AWS-Capstone-Projects/README.md`, unless the learner picks a project.
+- **Progress:** add one line per finished phase under the capstone bullet in "Progress" below, with what was run.
+
 ## Start here (every new session)
 1. Read the latest **§10 Session Log** entry in `excersices/Lab-project/Practice/TRIP_BUDDY_PLANNER_HANDOFF.md`. It says where the previous model stopped. Also read §4 (open defects) and §6.0 (quality track).
 2. Before touching anything, tell the learner which machine you think they are on, which defects are still open, and what the log says is next.
@@ -146,3 +155,4 @@ The next model knows only what is written down. (Model rotation: Claude Opus 21�
   - NPS Agent (course P3, own design): `Practice/docs/nps-agent/` (DESIGN, PHASES N0–N9, IMPLEMENTATION, TRACKER).
   - Finance Agent (course P2, own design): `Practice/docs/finance-agent/` (DESIGN, PHASES F0–F9, IMPLEMENTATION, TRACKER).
   - Update the matching TRACKER.md when a phase is reviewed, with evidence of what was run.
+- AWS capstone design docs and code (`excersices/AWS-Capstone-Projects/`, P2–P23; P1 is this Trip Buddy project): all 22 written, each reviewed statically by a second agent, then a fix pass (`80f8c46`) brought each up to the site's scope. **Offline tests ran 27 Nov: all 22 suites pass (2,962 passed, 2 skipped) in clean Python 3.12 venvs; live/cloud steps and LLM calls are still unrun.** An open-items pass (static only) then closed what needed no learner decision or live run. Second audit and learner tutoring are still to do; learner decisions are listed in each DESIGN section 12. **Any model picking up capstone work starts with `excersices/AWS-Capstone-Projects/HANDOVER_PENDING.md`** (status, open items, learner decisions, ready-made prompts). Index and status: `excersices/AWS-Capstone-Projects/README.md`.

@@ -1,12 +1,15 @@
-"""Request identity. The learner id comes from X-User-Id; the reviewer id from X-Reviewer-Id (allow-listed)."""
+"""Request identity. The learner id comes from X-User-Id; the reviewer id from X-Reviewer-Id (allow-listed).
+
+Admin routes (jobs, metrics) reuse get_reviewer. That is a stand-in until Entra ID app roles exist
+(DESIGN section 8).
+"""
 
 import asyncio
 from dataclasses import dataclass
 
 from fastapi import Depends, Header, HTTPException, Request
 
-from app.container import Container
-from app.progress import learner_level
+from app.container import Container  # FastAPI resolves these annotations at import time, so no TYPE_CHECKING
 
 
 @dataclass(frozen=True)
@@ -23,6 +26,8 @@ async def get_current_learner(
     x_user_id: str = Header(...),
     container: Container = Depends(get_container),
 ) -> CurrentLearner:
+    from app.progress import learner_level  # local import: progress.py is phase 6
+
     learner_id = x_user_id.strip()
     if not learner_id or len(learner_id) > 64:
         raise HTTPException(status_code=401, detail="invalid X-User-Id")

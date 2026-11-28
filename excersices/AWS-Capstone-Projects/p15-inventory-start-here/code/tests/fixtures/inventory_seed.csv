@@ -1,13 +1,4 @@
-sku,name,supplier,unit_cost,reorder_point,order_quantity,opening_qty
-FX-001,Fictional cable reel 10m,Fictional Supplier Ltd,12.50,20,50,14
-FX-002,Fictional mounting bracket,Fictional Supplier Ltd,3.20,100,300,240
-FX-003,Fictional LED panel 60cm,Fictional Parts Co,28.00,15,40,0
-FX-004,Fictional sensor module,Fictional Parts Co,7.45,50,120,95
-FX-005,Fictional power adapter 12V,Fictional Parts Co,9.90,30,60,31
-FX-006,Fictional steel hinge pack,Fictional Supplier Ltd,2.10,80,200,160
-FX-007,Fictional control board,Fictional Electronics Inc,45.00,10,25,8
-FX-008,Fictional cable tie bag,Fictional Supplier Ltd,0.85,200,500,650
-FX-009,Fictional display cable 2m,Fictional Electronics Inc,4.75,40,100,38
-FX-010,Fictional filter cartridge,Fictional Parts Co,6.30,25,60,25
-FX-011,Fictional battery pack,Fictional Electronics Inc,18.60,20,50,44
-FX-012,Fictional door latch,Fictional Supplier Ltd,5.10,30,80,0
+sku,name,supplier,unit_cost,avg_daily_demand,lead_time_days,safety_stock,opening_qty
+SKU001,Fictional Widget A,Fictional Supplier Ltd,4.80,10,7,20,100
+SKU002,Fictional Widget B,Fictional Supplier Ltd,3.20,8,5,15,40
+SKU003,Fictional Gadget X,Fictional Parts Co,28.00,5,10,10,200

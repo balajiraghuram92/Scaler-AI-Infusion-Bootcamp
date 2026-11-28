@@ -1,5 +1,6 @@
 """Offline test doubles. No network and no keys. The prompts and parsers are the same ones the live path uses."""
 
+import json
 import re
 import zlib
 from typing import Any
@@ -18,10 +19,10 @@ UNSUPPORTED = '{"sufficient": false, "reason": "no deadline in the context"}'
 
 
 class ScriptedChatModel(BaseChatModel):
-    """Answers by the [[TASK: name]] tag in the prompt. A list is served in call order and its last item repeats.
-    An unknown task raises, so a missing script fails loudly instead of returning a silent default."""
+    """Answers by the [[TASK: name]] tag in the prompt. A value can be a string, a list (served in call order, last item
+    repeats), or a function of the prompt text. An unknown task raises, so a missing script fails loudly."""
 
-    responses: dict[str, str | list[str]]
+    responses: dict[str, Any]
     calls: list[str] = Field(default_factory=list)
 
     @property
@@ -44,11 +45,19 @@ class ScriptedChatModel(BaseChatModel):
             raise AssertionError(f"no scripted response for task '{name}'")
         self.calls.append(name)
         scripted = self.responses[name]
-        if isinstance(scripted, str):
+        if callable(scripted):
+            reply = scripted(text)
+        elif isinstance(scripted, str):
             reply = scripted
         else:
             reply = scripted[min(self.calls.count(name) - 1, len(scripted) - 1)]
         return ChatResult(generations=[ChatGeneration(message=AIMessage(content=reply))])
+
+
+def rerank_reply(prompt: str) -> str:
+    """Scores the candidates in the order they were listed: the first gets 10, the next 9, and so on."""
+    ids = re.findall(r"^\[([^\]]+)\] \(", prompt, flags=re.MULTILINE)
+    return json.dumps({"scores": [{"chunk_id": cid, "relevance": max(1, 10 - i)} for i, cid in enumerate(ids)]})
 
 
 class HashingEmbeddings(Embeddings):
@@ -85,7 +94,8 @@ class FakeWebSearch:
         return [
             Chunk(
                 chunk_id="web:1",
-                doc_id="https://example.com/fictional-news",
+                doc_id="web-1",
+                url="https://example.com/fictional-news",
                 title="Fictional web result",
                 domain="web",
                 text="A fictional web note about surveillance deadlines.",
@@ -93,7 +103,7 @@ class FakeWebSearch:
         ]
 
 
-DEFAULT_RESPONSES: dict[str, str | list[str]] = {
+DEFAULT_RESPONSES: dict[str, Any] = {
     "route": '{"domains": ["surveillance", "escalation", "records"], "reason": "alerts, escalation and retention"}',
     "rewrite": '{"queries": ["wash trade alert triage deadline", "confirmed market abuse escalation officer", "alert record retention years"]}',
     "decompose": '{"queries": ["How quickly must a wash trade alert be closed?", "Who receives a confirmed case?", "How long is the alert record kept?"]}',
@@ -109,6 +119,12 @@ DEFAULT_RESPONSES: dict[str, str | list[str]] = {
     "grade_evidence": '{"sufficient": true, "reason": "all three facts are present"}',
     "retry_query": "wash trade alert closure deadline business days",
     "check": '{"approved": true, "issues": ""}',
+    "rerank": rerank_reply,
+    "agent_step": [
+        '{"action": "search", "domain": "surveillance", "query": "wash trade alert closure deadline"}',
+        '{"action": "answer"}',
+    ],
+    "claims": '{"claims": [{"text": "Close the alert within 2 business days.", "supported": true}]}',
     "judge_context_relevance": '{"score": 0.9, "reason": "context covers the question"}',
     "judge_groundedness": '{"score": 0.9, "reason": "claims match the context"}',
     "judge_answer_relevance": '{"score": 0.9, "reason": "answers the question"}',

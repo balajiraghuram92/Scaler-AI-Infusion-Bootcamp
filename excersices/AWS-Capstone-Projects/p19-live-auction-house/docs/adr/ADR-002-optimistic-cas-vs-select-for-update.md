@@ -1,6 +1,6 @@
 # ADR-002: Optimistic compare-and-set now, SELECT FOR UPDATE for production
 
-**Status:** accepted (design only, not run)
+**Status:** accepted (design only, not run). Amended 27 Nov 2026: the bid path now takes `SELECT ... FOR UPDATE` before the compare-and-set, and reads the clock after the lock. See ADR-004. The compare-and-set predicate is unchanged.
 
 ## Context
 

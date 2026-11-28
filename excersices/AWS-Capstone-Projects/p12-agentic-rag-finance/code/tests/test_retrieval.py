@@ -4,6 +4,7 @@ import pytest
 from langchain_core.embeddings import DeterministicFakeEmbedding
 
 from app.ingest.chunking import chunk_corpus
+from app.retrieval.bm25 import tokenize
 from app.retrieval.build import build_retriever
 from app.retrieval.hybrid import rrf_fuse
 from app.retrieval.store import InMemoryChunkStore
@@ -59,3 +60,16 @@ def test_hybrid_top_hit_for_the_wash_trade_question_is_the_surveillance_policy(d
     retriever = build_retriever(docs, HashingEmbeddings(dim=256))
     hits = retriever.retrieve("possible wash trade alert", k=3)
     assert hits[0].chunk.doc_id == "trade-surveillance-policy"
+
+
+def test_rank_starts_at_zero_so_the_first_place_adds_one_over_k():
+    # The site's numbers: k = 60, rank starts at 0, so first place adds 1/60 and 2nd plus 3rd in two lists is 1/61 + 1/62.
+    assert rrf_fuse([["a"]])["a"] == pytest.approx(1 / 60)
+    fused = rrf_fuse([["x", "b", "c"], ["y", "z", "b"]])  # b is 2nd in one list and 3rd in the other
+    assert fused["b"] == pytest.approx(1 / 61 + 1 / 62)
+    assert fused["b"] > 1 / 60  # agreement between the two lists beats topping one list
+
+
+def test_decimal_numbers_stay_one_token():
+    # "1.18" must not become "1" and "18": a finance figure is one word for keyword search.
+    assert tokenize("Quick ratio was 1.18 and section 2.1") == ["quick", "ratio", "was", "1.18", "and", "section", "2.1"]

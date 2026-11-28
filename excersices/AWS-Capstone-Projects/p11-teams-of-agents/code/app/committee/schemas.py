@@ -42,6 +42,12 @@ class ChairVerdict(BaseModel):
     cited_fact_ids: list[str] = Field(default_factory=list)
 
 
+class CommitteeChairVerdict(ChairVerdict):
+    """The committee chair must also state its confidence (0 to 100). The single-prompt baseline keeps ChairVerdict."""
+
+    confidence: int = Field(ge=0, le=100)
+
+
 class RiskReport(BaseModel):
     passed: bool
     breaches: list[str]

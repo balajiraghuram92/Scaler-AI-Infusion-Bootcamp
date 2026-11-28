@@ -21,3 +21,9 @@ Writing (`write_draft`) returns plain text, so it needs no parsing.
 
 ## Evidence
 Offline: `test_nova_rounds.py` includes a bad planner reply that raises. `test_brown_review_loop.py` scripts reviewer JSON. Live: not run.
+
+## Update, 27 Nov 2026 (open-items pass)
+
+- The reviewer's reply is `{"reviews": [...]}`, parsed into `Review` (`app/core/schemas.py`). `Review.passed` is true when the list is empty. The cap of five reviews is enforced in code (`app/tools/writing.py`), not only in the prompt.
+- Judges (`app/evals/judge.py`) use the same parse path. Each section of an article gets its own `Verdict` (`{"passed", "reason"}`), so the judge reply shape did not change.
+- The Verdict and Review shapes are tested offline with scripted replies: `tests/test_writing.py`, `tests/test_judge_sections.py`.

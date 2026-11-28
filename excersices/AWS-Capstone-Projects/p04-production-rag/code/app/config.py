@@ -2,6 +2,7 @@
 
 import os
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 
 from app.cost import Pricing
 
@@ -10,6 +11,19 @@ DEFAULT_EMBED_DIM = 768
 
 def embed_dim() -> int:
     return int((os.getenv("RAG_EMBED_DIM") or str(DEFAULT_EMBED_DIM)).strip())
+
+
+def embed_model_name() -> str:
+    """The name stored with every vector, so a model change is visible in the data (ADR-001)."""
+    raw = (os.getenv("EMBED_MODEL") or "").strip()
+    if not raw:
+        raise ValueError("EMBED_MODEL is not set; see code/.env.example")
+    return raw
+
+
+def blob_root() -> Path:
+    raw = (os.getenv("RAG_BLOB_DIR") or "").strip()
+    return Path(raw) if raw else Path(__file__).resolve().parents[1] / "data" / "blobs"
 
 
 def database_url() -> str:

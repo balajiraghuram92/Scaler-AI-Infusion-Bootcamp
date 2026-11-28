@@ -56,9 +56,39 @@ class PendingReviewOut(BaseModel):
     level: str
     version: int
     body_md: str
+    status: str = "pending_review"
 
 
 class GeneratedLesson(BaseModel):
     """The only shape the LLM may return: JSON {"body_md": "..."}."""
 
     body_md: str = Field(min_length=40, max_length=8000)
+
+
+class LessonSessionOut(BaseModel):
+    lesson_session_id: str
+    path: Literal["warm", "cold"]
+    lesson_id: str
+    title: str
+    level: str
+
+
+class QuizQuestionOut(BaseModel):
+    """No answer field on purpose: the answer key stays on the server."""
+
+    question_id: str
+    prompt: str
+    choices: list[str]
+
+
+class AnswerIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    answer: str = Field(min_length=1, max_length=200)
+
+
+class AnswerOut(BaseModel):
+    question_id: str
+    is_correct: bool
+    feedback: str
+    feedback_source: Literal["llm", "fallback"]

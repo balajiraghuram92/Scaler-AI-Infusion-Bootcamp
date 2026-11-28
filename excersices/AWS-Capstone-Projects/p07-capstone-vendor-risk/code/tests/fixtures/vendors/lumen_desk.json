@@ -1,0 +1,17 @@
+{
+  "fictional": true,
+  "vendor": {
+    "vendor_id": "v-lumen-desk",
+    "name": "Lumen Desk",
+    "domain": "lumen-desk.example.test",
+    "service_description": "FICTIONAL helpdesk software that stores support tickets, for the demo."
+  },
+  "expected_risk_level": "high",
+  "expected_check_verdicts": {
+    "security_report": "verified",
+    "no_recent_breach": "contradicted",
+    "data_region": "unknown",
+    "subprocessors": "verified"
+  },
+  "hits_file": "lumen_desk.hits.json"
+}

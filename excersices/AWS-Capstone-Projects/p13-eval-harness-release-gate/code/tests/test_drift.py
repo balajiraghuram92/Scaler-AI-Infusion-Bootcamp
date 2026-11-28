@@ -2,7 +2,6 @@
 import pytest
 
 from app.eval.drift import compare_to_baseline, load_baseline
-from app.eval.gate import DEFAULT_CONFIG
 from app.eval.scorecard import Scorecard
 
 
@@ -41,7 +40,10 @@ def test_no_movement_means_no_drift():
 
 
 def test_shipped_baseline_loads_with_its_hand_derived_numbers():
+    from app.eval.gate import DEFAULT_CONFIG  # Phase 6 module, imported here on purpose
+
     baseline = load_baseline(DEFAULT_CONFIG.parent / "baseline_scorecard.json")
+    assert baseline.cases == 49
     assert baseline.accuracy == 1.0
     assert baseline.false_approve_rate == 0.0
     assert baseline.schema_validity_rate == 1.0

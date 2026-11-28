@@ -1,6 +1,6 @@
 # ADR-001: JSON action protocol instead of native tool calling
 
-- **Status:** Accepted for v1. Revisit in P8.
+- **Status:** Accepted for v1. Revisit in P9.
 - **Date:** 26 Nov 2026
 
 ## Context
@@ -9,7 +9,7 @@ The course uses the OpenAI Responses API with function calling. Repo rules: LLM 
 
 ## Decision
 
-Each model reply is one JSON object, `{"tool": name, "args": {...}}`. `schemas.parse_action()` validates it with a Pydantic discriminated union on `tool`, with `extra="forbid"`. A reply that fails validation becomes an `error:` observation and uses one step.
+Each model reply is one JSON object, `{"tool": name, "args": {...}}`, or a JSON list of up to 4 such objects that run in order (added 27 Nov 2026 for the site's "several calls per round"). `schemas.parse_actions()` validates them with a Pydantic discriminated union on `tool`, with `extra="forbid"`. `finish` may only be alone in its reply. A reply that fails validation becomes an `error:` observation and uses one step. Observations come back as `Observation:` with one `<tool>: <result>` line per action, which replaces the site's `call_id` pairing.
 
 ## Alternatives
 

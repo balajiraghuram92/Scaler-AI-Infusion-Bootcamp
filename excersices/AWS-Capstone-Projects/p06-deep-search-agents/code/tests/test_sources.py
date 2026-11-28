@@ -1,29 +1,23 @@
-"""Source rules: registrable domains, freshness boundaries, URL de-duplication, and trust tiers read from the config file."""
-import json
+"""P3. Source rules: registrable domains, the half-life freshness window (inclusive at two half-lives), copy-safe URLs,
+and per-field half-lives from the config file."""
 from datetime import date
 
 import pytest
 
-from app.config import DEFAULT_TRUST_CONFIG
+from app.config import DEFAULT_HALF_LIVES, DEFAULT_TRUST_CONFIG
 from app.schemas import SearchHit
 from app.sources.domains import load_trust_config, registrable_domain
-from app.sources.freshness import freshness_status
+from app.sources.freshness import claim_freshness, freshness_score, freshness_status, load_half_lives
 from app.sources.urls import normalize_url, unique_hits
-from tests.fake_web import load_pages
+from tests.loaders import AS_OF, load_pages
 
-SUFFIXES = frozenset({"example.test", "example.invalid", "co.uk"})
-AS_OF = date(2026, 11, 26)
+SUFFIXES = frozenset({"co.uk", "co.in"})
 
 
-def test_fictional_domains_are_kept_apart():
-    assert registrable_domain("https://news.trade-desk.example.test/a", SUFFIXES) == "trade-desk.example.test"
-    assert registrable_domain("https://www.regulator-register.example.test/x", SUFFIXES) == "regulator-register.example.test"
-    assert registrable_domain("https://ledger-blog.example.invalid/notes", SUFFIXES) == "ledger-blog.example.invalid"
+def test_registrable_domains_keep_fictional_hosts_apart():
+    assert registrable_domain("https://status.nimbuspay.example/uptime", SUFFIXES) == "nimbuspay.example"
+    assert registrable_domain("https://registry.regulator.example/x", SUFFIXES) == "regulator.example"
     assert registrable_domain("https://www.shop.co.uk/x", SUFFIXES) == "shop.co.uk"
-
-
-def test_without_a_listed_suffix_the_last_two_labels_are_used():
-    assert registrable_domain("https://a.b.example.org/x", SUFFIXES) == "example.org"
 
 
 def test_every_fixture_page_domain_matches_its_url():
@@ -32,51 +26,42 @@ def test_every_fixture_page_domain_matches_its_url():
         assert page.domain == trust.domain_of(url), url
 
 
-def test_tiers_come_from_the_config_and_unknown_domains_get_the_default():
-    trust = load_trust_config(DEFAULT_TRUST_CONFIG)
-    assert trust.tier_of("regulator-register.example.test") == 1
-    assert trust.tier_of("trade-desk.example.test") == 2
-    assert trust.tier_of("forum-chatter.example.invalid") == 3
-    assert trust.tier_of("unlisted.example.test") == trust.default_tier == 3
-
-
 @pytest.mark.parametrize(
     ("published", "expected"),
     [
-        (date(2026, 11, 26), "fresh"),
-        (date(2025, 11, 26), "fresh"),  # exactly 365 days back: inside the window
-        (date(2025, 11, 25), "stale"),
-        (date(2026, 11, 27), "future"),
+        (date(2026, 11, 27), "fresh"),
+        (date(2024, 11, 27), "fresh"),  # exactly two half-lives (730 days) back: inside the window
+        (date(2024, 11, 26), "stale"),
+        (date(2026, 11, 28), "future"),
         (None, "undated"),
     ],
 )
-def test_freshness_window_boundaries(published, expected):
+def test_freshness_window_is_two_half_lives_inclusive(published, expected):
     assert freshness_status(published, AS_OF, 365) == expected
 
 
+def test_freshness_score_halves_each_half_life():
+    assert freshness_score(0, 365) == 1.0
+    assert freshness_score(365, 365) == 0.5
+    assert freshness_score(730, 365) == 0.25
+
+
+def test_future_and_undated_claims_have_no_score():
+    assert claim_freshness(date(2026, 12, 1), AS_OF, 365) == ("future", 0.0)
+    assert claim_freshness(None, AS_OF, 365) == ("undated", 0.0)
+
+
+def test_per_field_half_lives_come_from_the_config():
+    table, default = load_half_lives(DEFAULT_HALF_LIVES)
+    assert freshness_status(date(2026, 8, 1), AS_OF, table["uptime"]) == "fresh"  # 118 days, window 180
+    assert freshness_status(date(2026, 4, 1), AS_OF, table["uptime"]) == "stale"  # 240 days, window 180
+    assert default == 365
+
+
 def test_tracking_parameters_and_trailing_slash_are_ignored():
-    assert normalize_url("https://Trade-Desk.example.test/news/x/?utm_source=a&gclid=1") == (
-        "https://trade-desk.example.test/news/x"
-    )
+    assert normalize_url("https://Bizdaily.example/news/x/?utm_source=a&gclid=1") == "https://bizdaily.example/news/x"
 
 
 def test_the_same_page_with_different_tracking_is_one_source():
-    hits = [
-        SearchHit(url="https://trade-desk.example.test/news/x?utm_medium=a"),
-        SearchHit(url="https://trade-desk.example.test/news/x/"),
-    ]
+    hits = [SearchHit(url="https://bizdaily.example/news/x?utm_medium=a"), SearchHit(url="https://bizdaily.example/news/x/")]
     assert len(unique_hits(hits)) == 1
-
-
-def test_config_rejects_a_domain_listed_in_two_tiers(tmp_path):
-    path = tmp_path / "tiers.json"
-    path.write_text(json.dumps({"tiers": {"1": ["a.example.test"], "2": ["a.example.test"]}}), encoding="utf-8")
-    with pytest.raises(ValueError):
-        load_trust_config(path)
-
-
-def test_config_rejects_an_unknown_tier(tmp_path):
-    path = tmp_path / "tiers.json"
-    path.write_text(json.dumps({"tiers": {"4": ["a.example.test"]}}), encoding="utf-8")
-    with pytest.raises(ValueError):
-        load_trust_config(path)

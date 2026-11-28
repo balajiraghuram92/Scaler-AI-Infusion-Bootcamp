@@ -27,3 +27,15 @@ def compute_alert(overall_nps: float | None, change_first_to_last: float | None,
     if amber:
         return Alert(level="AMBER", reasons=amber)
     return Alert(level="GREEN", reasons=["no alert rule fired"])
+
+
+def churn_verdict(at_risk_lakh: float, revenue_lakh: float) -> str:
+    """HIGH, MEDIUM or LOW from the share of revenue at risk. Lakh values are already rounded; the share is a comparison only."""
+    if revenue_lakh <= 0:
+        return "LOW"
+    share = at_risk_lakh / revenue_lakh
+    if share >= config.RISK_SHARE_HIGH:
+        return "HIGH"
+    if share >= config.RISK_SHARE_MEDIUM:
+        return "MEDIUM"
+    return "LOW"

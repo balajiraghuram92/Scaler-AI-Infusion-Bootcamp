@@ -25,6 +25,12 @@ SUMMARY_REPLY = json.dumps(
             "Revenue for fiscal 2025 reached 1,500 million dollars, up 25 percent.",
             "We expect fiscal 2026 revenue of 1,550 to 1,600 million dollars.",
         ],
+        "figures": {
+            "revenue_usd_millions": 1500,
+            "revenue_growth_yoy_pct": 25,
+            "eps_usd": None,  # the call does not state EPS, so the model must write null
+            "outlook": "positive",
+        },
     }
 )
 DRAFT_REPLY = json.dumps(
@@ -51,11 +57,22 @@ PM_REPLY = json.dumps(
 )
 BULL_REPLY = "Revenue grew 25 percent to 1,500 million dollars in FY2025, and ROE was 0.1167."
 BEAR_REPLY = "The current ratio fell to 1.1 in FY2025 and gross margin slipped to 38 percent."
+JOURNAL_REPLY = json.dumps(
+    {
+        "conversation_summary": "Revenue rose 25 percent in FY2025 while the current ratio fell to 1.1.",
+        "what_worked": "The stance followed the written thresholds.",
+        "what_didnt_work": "The bear case leaned on one ratio.",
+        "key_points": ["Watch the current ratio against the 1.2 buy line."],
+    }
+)
 
 
 def happy_path_replies() -> list[str]:
     """Replies for one run with a passing news draft, in the order the graph calls the model."""
-    return [LOOKUP_REPLY, FINISH_REPLY, SUMMARY_REPLY, DRAFT_REPLY, PASS_REPLY, BULL_REPLY, BEAR_REPLY, PM_REPLY]
+    return [
+        LOOKUP_REPLY, FINISH_REPLY, SUMMARY_REPLY, DRAFT_REPLY, PASS_REPLY, BULL_REPLY, BEAR_REPLY, PM_REPLY,
+        JOURNAL_REPLY,
+    ]
 
 
 class PromptRecorder(BaseCallbackHandler):

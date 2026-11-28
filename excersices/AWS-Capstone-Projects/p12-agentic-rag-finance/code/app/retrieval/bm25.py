@@ -3,7 +3,8 @@
 import math
 import re
 
-_TOKEN = re.compile(r"[a-z0-9]+")
+# Decimal numbers stay whole, so "1.18" is one token, not "1" and "18" (the site's rrf_by_hand.py does the same).
+_TOKEN = re.compile(r"[a-z0-9]+(?:\.[0-9]+)?")
 
 
 def tokenize(text: str) -> list[str]:

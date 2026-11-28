@@ -1,0 +1,17 @@
+{
+  "fictional": true,
+  "vendor": {
+    "vendor_id": "v-tidewater-ops",
+    "name": "Tidewater Ops",
+    "domain": "tidewater-ops.example.test",
+    "service_description": "FICTIONAL field-operations scheduling tool, for the demo."
+  },
+  "expected_risk_level": "low",
+  "expected_check_verdicts": {
+    "security_report": "verified",
+    "no_recent_breach": "verified",
+    "data_region": "verified",
+    "subprocessors": "verified"
+  },
+  "hits_file": "tidewater_ops.hits.json"
+}

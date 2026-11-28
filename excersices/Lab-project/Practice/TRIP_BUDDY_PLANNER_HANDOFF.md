@@ -486,3 +486,13 @@ Entry format:
 - Verified (ran): grep of `router.py`, `graph.py`, `store.py` for C1/C3/C9 status; no `api/tests/` folder. | Read only: the rest.
 - Next step: **Phase 3, Sub-Stage 3A** (per upstream), plus the open quality items listed under Phase 0/2/3.
 - Handover: Gemini takes over from today.
+
+### 2026-11-26: Claude Haiku 5.5 (Claude Code, with subagents) on macOS, after a reclone
+- Changed (no Trip Buddy files touched): built all 22 AWS capstone projects under `excersices/AWS-Capstone-Projects/` (P2–P23; P1 is this Trip Buddy project). Each has `docs/DESIGN.md`, `docs/PHASES.md`, ADRs and `code/` with offline tests. Each project had a separate static review pass, and P7 had a cross-part review. Added progress notes to `AGENTS.md`, and status and open items to the capstone `README.md`.
+- Verified (ran): none. | Read only: every capstone file, statically.
+- Defects closed (§4 IDs): none. §4 is the Trip Buddy list, and it is unchanged.
+- Git snapshot (§8): `main` at `45191b4` already contained the capstone files, and matched `origin/main`. This session committed to `capstone-projects-all-22` and pushed it to `origin`. A secret scan of the capstone files found no key-shaped strings. `.env.example` files hold names and placeholders only.
+- Next step: Trip Buddy Phase 3, Sub-Stage 3A, unchanged.
+- Later the same session (commit `c8c1fb3`, on `capstone-projects-all-22`): `excersices/.env.txt` was untracked with `git rm --cached` and is now ignored by `.gitignore` (`.env.txt` at any depth). The file stays on disk. It was tracked since `1e20a06` and is still in history on `origin/main`, so any real key in it must be rotated. Purging history needs a force-push; not done.
+- Open questions for learner: (1) Rotate the DeepInfra and LangSmith keys if they were real. Decide whether to purge `.env.txt` from history. (2) Sign-off on the P13 gate thresholds and the placeholder prices in P10, P13 and P14. (3) The open items table in `excersices/AWS-Capstone-Projects/README.md`.
+- Handover: this session ends here. The next model reads this entry before changing Trip Buddy.

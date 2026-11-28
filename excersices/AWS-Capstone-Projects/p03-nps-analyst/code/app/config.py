@@ -15,6 +15,11 @@ ALERT_OVERALL_AMBER_BELOW = 20.0  # overall NPS below this -> AMBER
 
 MAX_WRITER_ATTEMPTS = 2           # writer runs at most twice (one retry after a failed fact check)
 
+# Money verdict for the churn section: share of total revenue at risk. House assumptions (D8), shown in the brief.
+# PM decision (28 Nov): reference default (house assumption); learner may change. The cut-offs are not per product.
+RISK_SHARE_HIGH = 0.10            # at risk at or above 10% of revenue -> HIGH
+RISK_SHARE_MEDIUM = 0.05          # at or above 5% -> MEDIUM, below -> LOW
+
 SEGMENT_COLUMNS = ["month", "product", "channel", "tenure"]
 
 # Churn chance per NPS group. Assumptions live here and in the input card,

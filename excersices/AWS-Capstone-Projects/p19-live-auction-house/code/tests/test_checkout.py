@@ -7,11 +7,11 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from app.services.bidding import place_bid
+from app.services.bid_events import place_bid_with_outbox as place_bid
 from app.services.checkout import checkout_winner
 from app.services.closing import close_auction
 from app.services.errors import CheckoutDenied, PaymentFailed
-from tests.helpers import orders_for, outbox_count
+from tests.helpers import fixed_clock, orders_for, outbox_count
 
 MEERA = "bidder-fictional-meera"  # winner of the closed auction below
 KOFI = "bidder-fictional-kofi"
@@ -22,7 +22,7 @@ CURRENCY = "INR"
 def closed_auction(session_factory, tracer, make_auction, now) -> int:
     auction_id = make_auction(duration_minutes=60)
     place_bid(session_factory, tracer, auction_id=auction_id, bidder_id=MEERA,
-              amount_minor=110_000, expected_version=0, now=now)
+              amount_minor=110_000, expected_version=0, clock=fixed_clock(now))
     close_auction(session_factory, tracer, auction_id, now + timedelta(minutes=61))
     return auction_id
 
@@ -96,7 +96,7 @@ def test_non_winner_cannot_checkout(session_factory, provider, tracer, closed_au
 def test_checkout_before_close_is_denied(session_factory, provider, tracer, make_auction, now):
     auction_id = make_auction(duration_minutes=60)
     place_bid(session_factory, tracer, auction_id=auction_id, bidder_id=MEERA,
-              amount_minor=110_000, expected_version=0, now=now)
+              amount_minor=110_000, expected_version=0, clock=fixed_clock(now))
     with pytest.raises(CheckoutDenied):
         _checkout(session_factory, provider, tracer, auction_id, MEERA, now)
     assert provider.calls == 0

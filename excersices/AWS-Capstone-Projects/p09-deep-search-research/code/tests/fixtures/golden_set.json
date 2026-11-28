@@ -1,0 +1,275 @@
+{
+  "note": "Fictional golden set (28 Nov). Companies, domains and figures are invented for offline tests; not real filings.",
+  "items": [
+    {
+      "id": "q01",
+      "question": "How much revenue did Halden Tools report for fiscal 2025?",
+      "expected_facts": [
+        "412"
+      ],
+      "single_source_facts": [],
+      "sources": [
+        {
+          "id": "S1",
+          "domain": "wire-a.test",
+          "url": "https://wire-a.test/q01-1",
+          "title": "Halden Tools annual results",
+          "text": "Halden Tools reported revenue of 412 million dollars for fiscal 2025, up from the year before.",
+          "published": "2026-11-10"
+        },
+        {
+          "id": "S2",
+          "domain": "daily-b.test",
+          "url": "https://daily-b.test/q01-2",
+          "title": "Halden posts growth in fiscal 2025",
+          "text": "Revenue at Halden Tools reached 412 million dollars in fiscal 2025, the company said in its release.",
+          "published": "2026-11-10"
+        }
+      ]
+    },
+    {
+      "id": "q02",
+      "question": "How many service centres did Corva Mobility open in 2025?",
+      "expected_facts": [
+        "36"
+      ],
+      "single_source_facts": [],
+      "sources": [
+        {
+          "id": "S1",
+          "domain": "wire-a.test",
+          "url": "https://wire-a.test/q02-1",
+          "title": "Corva Mobility expands network",
+          "text": "Corva Mobility opened 36 service centres during 2025 across three regions.",
+          "published": "2026-11-10"
+        },
+        {
+          "id": "S2",
+          "domain": "daily-b.test",
+          "url": "https://daily-b.test/q02-2",
+          "title": "Corva adds service sites",
+          "text": "Corva Mobility said it had opened 36 new service centres in 2025.",
+          "published": "2026-11-10"
+        }
+      ]
+    },
+    {
+      "id": "q03",
+      "question": "What was the headcount at Brine Labs at year end?",
+      "expected_facts": [
+        "1,200"
+      ],
+      "single_source_facts": [],
+      "sources": [
+        {
+          "id": "S1",
+          "domain": "wire-a.test",
+          "url": "https://wire-a.test/q03-1",
+          "title": "Brine Labs hiring update",
+          "text": "Brine Labs ended the year with 1,200 employees across its four laboratories.",
+          "published": "2026-11-10"
+        },
+        {
+          "id": "S2",
+          "domain": "daily-b.test",
+          "url": "https://daily-b.test/q03-2",
+          "title": "Brine Labs staffing",
+          "text": "The workforce at Brine Labs stood at 1,200 employees at year end, according to filings.",
+          "published": "2026-11-10"
+        }
+      ]
+    },
+    {
+      "id": "q04",
+      "question": "What generating capacity did Juno Grid add?",
+      "expected_facts": [
+        "4.2"
+      ],
+      "single_source_facts": [],
+      "sources": [
+        {
+          "id": "S1",
+          "domain": "wire-a.test",
+          "url": "https://wire-a.test/q04-1",
+          "title": "Juno Grid adds capacity",
+          "text": "Juno Grid added 4.2 gigawatts of generating capacity this year.",
+          "published": "2026-11-10"
+        },
+        {
+          "id": "S2",
+          "domain": "daily-b.test",
+          "url": "https://daily-b.test/q04-2",
+          "title": "Juno Grid energy report",
+          "text": "Capacity additions at Juno Grid totalled 4.2 gigawatts in the period.",
+          "published": "2026-11-10"
+        }
+      ]
+    },
+    {
+      "id": "q05",
+      "question": "What gross margin did Pemberly Foods report?",
+      "expected_facts": [
+        "17.5"
+      ],
+      "single_source_facts": [],
+      "sources": [
+        {
+          "id": "S1",
+          "domain": "wire-a.test",
+          "url": "https://wire-a.test/q05-1",
+          "title": "Pemberly Foods margins",
+          "text": "Pemberly Foods reported a gross margin of 17.5 percent for the quarter.",
+          "published": "2026-11-10"
+        },
+        {
+          "id": "S2",
+          "domain": "daily-b.test",
+          "url": "https://daily-b.test/q05-2",
+          "title": "Pemberly margin watch",
+          "text": "Gross margin at Pemberly Foods came in at 17.5 percent, ahead of expectations.",
+          "published": "2026-11-10"
+        }
+      ]
+    },
+    {
+      "id": "q06",
+      "question": "How many new routes did Ostrow Air launch?",
+      "expected_facts": [
+        "9"
+      ],
+      "single_source_facts": [],
+      "sources": [
+        {
+          "id": "S1",
+          "domain": "wire-a.test",
+          "url": "https://wire-a.test/q06-1",
+          "title": "Ostrow Air route plan",
+          "text": "Ostrow Air launched 9 new routes in the spring schedule.",
+          "published": "2026-11-10"
+        },
+        {
+          "id": "S2",
+          "domain": "daily-b.test",
+          "url": "https://daily-b.test/q06-2",
+          "title": "Ostrow Air network news",
+          "text": "Nine new routes were added by Ostrow Air, which lists 9 launches this spring.",
+          "published": "2026-11-10"
+        }
+      ]
+    },
+    {
+      "id": "q07",
+      "question": "How many patients enrolled in the Vell Bio trial?",
+      "expected_facts": [
+        "320"
+      ],
+      "single_source_facts": [],
+      "sources": [
+        {
+          "id": "S1",
+          "domain": "wire-a.test",
+          "url": "https://wire-a.test/q07-1",
+          "title": "Vell Bio trial update",
+          "text": "The Vell Bio phase two trial enrolled 320 patients before the cutoff.",
+          "published": "2026-11-10"
+        },
+        {
+          "id": "S2",
+          "domain": "daily-b.test",
+          "url": "https://daily-b.test/q07-2",
+          "title": "Vell Bio clinical notes",
+          "text": "Enrollment in the Vell Bio phase two study reached 320 patients.",
+          "published": "2026-11-10"
+        }
+      ]
+    },
+    {
+      "id": "q08",
+      "question": "How many stores did Marrow Retail operate at the end of the year?",
+      "expected_facts": [
+        "58"
+      ],
+      "single_source_facts": [],
+      "sources": [
+        {
+          "id": "S1",
+          "domain": "wire-a.test",
+          "url": "https://wire-a.test/q08-1",
+          "title": "Marrow Retail store count",
+          "text": "Marrow Retail operated 58 stores at the end of the year.",
+          "published": "2026-11-10"
+        },
+        {
+          "id": "S2",
+          "domain": "daily-b.test",
+          "url": "https://daily-b.test/q08-2",
+          "title": "Marrow Retail footprint",
+          "text": "At year end Marrow Retail had 58 stores open, the filing shows.",
+          "published": "2026-11-10"
+        }
+      ]
+    },
+    {
+      "id": "q09",
+      "question": "What order backlog did Tessel Robotics report, in billions of dollars?",
+      "expected_facts": [
+        "2.75"
+      ],
+      "single_source_facts": [],
+      "sources": [
+        {
+          "id": "S1",
+          "domain": "wire-a.test",
+          "url": "https://wire-a.test/q09-1",
+          "title": "Tessel Robotics backlog",
+          "text": "Tessel Robotics reported an order backlog of 2.75 billion dollars.",
+          "published": "2026-11-10"
+        },
+        {
+          "id": "S2",
+          "domain": "daily-b.test",
+          "url": "https://daily-b.test/q09-2",
+          "title": "Tessel orders outlook",
+          "text": "The order backlog at Tessel Robotics was 2.75 billion dollars at quarter end.",
+          "published": "2026-11-10"
+        }
+      ]
+    },
+    {
+      "id": "q10",
+      "question": "How much did Ardent Mining produce, and how much did output rise?",
+      "expected_facts": [
+        "77"
+      ],
+      "single_source_facts": [
+        "13"
+      ],
+      "sources": [
+        {
+          "id": "S1",
+          "domain": "wire-a.test",
+          "url": "https://wire-a.test/q10-1",
+          "title": "Ardent Mining output",
+          "text": "Ardent Mining produced 77 thousand tonnes of ore this year.",
+          "published": "2026-11-10"
+        },
+        {
+          "id": "S2",
+          "domain": "daily-b.test",
+          "url": "https://daily-b.test/q10-2",
+          "title": "Ardent Mining production",
+          "text": "Ore production at Ardent Mining reached 77 thousand tonnes in the year.",
+          "published": "2026-11-10"
+        },
+        {
+          "id": "S3",
+          "domain": "wire-a.test",
+          "url": "https://wire-a.test/q10-3",
+          "title": "Ardent Mining cost note",
+          "text": "Costs at Ardent Mining were flat, while output rose 13 percent on the year.",
+          "published": "2026-11-10"
+        }
+      ]
+    }
+  ]
+}

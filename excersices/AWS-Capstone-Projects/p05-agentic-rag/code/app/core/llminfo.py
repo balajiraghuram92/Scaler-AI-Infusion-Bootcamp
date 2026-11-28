@@ -21,21 +21,40 @@ def _env(name: str) -> str:
     return (os.getenv(name) or "").strip()
 
 
+# The variable that names the model, per role and provider. No default: a missing name fails at startup.
+MODEL_VARS = {
+    "main": {"ollama": "OLLAMA_MODEL", "azure": "AZURE_HAIKU_MODEL_NAME"},
+    "fast": {"ollama": "OLLAMA_FAST_MODEL", "azure": "AZURE_HAIKU_FAST_MODEL_NAME"},
+}
+
+
 def get_llm(max_tokens: int = 400) -> BaseChatModel:
-    """Chat model for the agent. Temperature 0 so repeated runs are comparable."""
+    """Main brain: router, generator and the two LLM checks. Temperature 0 so repeated runs are comparable."""
+    return _chat_model(max_tokens, "main")
+
+
+def get_fast_llm(max_tokens: int = 200) -> BaseChatModel:
+    """Second, smaller model for the per-passage document grader (the site's fast RAG LLM).
+
+    It may name the same deployment as get_llm; the variable must still be set, so the choice is visible.
+    """
+    return _chat_model(max_tokens, "fast")
+
+
+def _chat_model(max_tokens: int, role: str) -> BaseChatModel:
     provider = _env("LLM_PROVIDER").lower()
     if provider == "ollama":
-        return _ollama_llm(max_tokens)
+        return _ollama_llm(max_tokens, MODEL_VARS[role]["ollama"])
     if provider == "azure":
-        return _azure_llm(max_tokens)
+        return _azure_llm(max_tokens, MODEL_VARS[role]["azure"])
     raise ValueError("LLM_PROVIDER must be 'ollama' or 'azure' (set it in .env)")
 
 
-def _ollama_llm(max_tokens: int) -> ChatOllama:
+def _ollama_llm(max_tokens: int, model_var: str) -> ChatOllama:
     base_url = _env("OLLAMA_BASE_URL")
-    model = _env("OLLAMA_MODEL")
+    model = _env(model_var)
     if not base_url or not model:
-        raise ValueError("Ollama config incomplete: set OLLAMA_BASE_URL and OLLAMA_MODEL in .env")
+        raise ValueError(f"Ollama config incomplete: set OLLAMA_BASE_URL and {model_var} in .env")
     return ChatOllama(
         model=model,
         base_url=base_url,
@@ -45,13 +64,13 @@ def _ollama_llm(max_tokens: int) -> ChatOllama:
     )
 
 
-def _azure_llm(max_tokens: int) -> ChatAnthropic:
+def _azure_llm(max_tokens: int, model_var: str) -> ChatAnthropic:
     endpoint = _env("AZURE_HAIKU_ENDPOINT").rstrip("/").removesuffix("/v1/messages")
-    model = _env("AZURE_HAIKU_MODEL_NAME")
+    model = _env(model_var)
     api_key = _env("AZURE_API_KEY")
     if not endpoint or not model or not api_key:
         raise ValueError(
-            "Azure LLM config incomplete: set AZURE_HAIKU_ENDPOINT, AZURE_HAIKU_MODEL_NAME "
+            f"Azure LLM config incomplete: set AZURE_HAIKU_ENDPOINT, {model_var} "
             "and AZURE_API_KEY in .env"
         )
     return ChatAnthropic(

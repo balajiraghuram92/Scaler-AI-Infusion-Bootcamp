@@ -1,0 +1,11 @@
+{
+  "sub_tasks": [
+    {"id": 1, "description": "Fetch NVIDIA (NVDA) revenue, growth, margins and P/E", "data_sources": ["financial_api"], "dependencies": [], "status": "pending"},
+    {"id": 2, "description": "Fetch AMD revenue, growth, margins and P/E", "data_sources": ["financial_api"], "dependencies": [], "status": "pending"},
+    {"id": 3, "description": "Fetch Intel (INTC) revenue, growth, margins and P/E", "data_sources": ["financial_api"], "dependencies": [], "status": "pending"},
+    {"id": 4, "description": "Extract key risk factors from the latest 10-Ks of NVIDIA, AMD and Intel", "data_sources": ["sec_filing"], "dependencies": [], "status": "pending"},
+    {"id": 5, "description": "Find recent AI-chip market news on NVIDIA, AMD and Intel", "data_sources": ["web_search"], "dependencies": [], "status": "pending"},
+    {"id": 6, "description": "Compare revenue growth, profitability and valuation", "data_sources": [], "dependencies": [1, 2, 3], "status": "pending"},
+    {"id": 7, "description": "Draft the investment memo from metrics, risks and news", "data_sources": [], "dependencies": [4, 5, 6], "status": "pending"}
+  ]
+}

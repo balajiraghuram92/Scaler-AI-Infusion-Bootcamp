@@ -1,0 +1,12 @@
+{
+  "_note": "NVIDIA numbers from the site's trimmed sample (Section 5.7). Revenue and EPS are the site's; the prior-year figure and the period end are the site's too. fiscal_year and period_end are ASSUMED field names for the parser: check them against one raw response on the first live run.",
+  "income_payload": {
+    "income_statements": [
+      {"fiscal_year": 2024, "period_end": "2024-01-28", "revenue": 60922000000, "gross_profit": 44301000000, "operating_income": 32972000000, "earnings_per_share": 11.93},
+      {"fiscal_year": 2023, "period_end": "2023-01-29", "revenue": 26974000000}
+    ]
+  },
+  "snapshot_payload": {
+    "snapshot": {"price": 817.2}
+  }
+}

@@ -3,6 +3,8 @@
 from app.agents.news_loop import MAX_NEWS_ROUNDS, evaluate_news, route_after_eval, write_news
 from app.finance.fixtures_io import load_news, load_statements, load_transcript
 from app.finance.ratios import compute_all, to_state_form
+import json
+
 from tests.helpers import DRAFT_REPLY, FAIL_REPLY, FIXTURES, PASS_REPLY, PromptRecorder, scripted
 
 
@@ -11,6 +13,7 @@ def base_state() -> dict:
         "ratios": to_state_form(compute_all(load_statements(FIXTURES))),
         "news": [item.model_dump(mode="json") for item in load_news(FIXTURES)],
         "transcript": load_transcript(FIXTURES),
+        "as_of": "2026-11-20",
         "news_round": 0,
         "news_feedback": "",
         "news_draft": {"bullets": []},
@@ -72,3 +75,15 @@ def test_route_after_eval_limits():
     assert route_after_eval({"news_passed": False, "news_round": 1}) == "write_news"
     assert route_after_eval({"news_passed": True, "news_round": 1}) == "bull_analyst"
     assert route_after_eval({"news_passed": False, "news_round": 3}) == "bull_analyst"
+
+
+def test_a_stale_source_fails_the_round_without_asking_the_evaluator():
+    recorder = PromptRecorder()
+    state = base_state()
+    stale = json.dumps({"bullets": ["Port delays eased this week [N3]."]})  # N3 is dated 14 Nov, outside the window
+    llm = scripted(stale, PASS_REPLY, recorder=recorder)  # PASS_REPLY must never be used
+    state.update(write_news(state, llm=llm))
+    state.update(evaluate_news(state, llm=llm))
+    assert recorder.count_prefix("ROLE: evaluator") == 0
+    assert state["news_passed"] is False
+    assert "outside" in state["news_feedback"]

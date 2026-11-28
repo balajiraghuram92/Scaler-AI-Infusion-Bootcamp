@@ -1,6 +1,6 @@
 # ADR-003: Plain Python loop instead of LangGraph
 
-- **Status:** Accepted for v1. Revisit when an approval gate is added (P8 or v2).
+- **Status:** Accepted for v1. The approval gate was added in the 27 Nov fix pass without a graph: `write_file` and `run_tests` call the approver directly (DESIGN D10). Revisit only if approvals must survive a restart.
 - **Date:** 26 Nov 2026
 
 ## Context

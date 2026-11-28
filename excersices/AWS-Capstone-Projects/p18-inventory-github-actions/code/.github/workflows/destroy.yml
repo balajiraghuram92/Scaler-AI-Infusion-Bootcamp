@@ -1,5 +1,7 @@
-# Deletes the whole resource group. Manual only: Actions > destroy-inventory > Run workflow. You must type the word destroy.
-# To run it, copy this folder to the repo root: <repo root>/.github/workflows/destroy.yml.
+# Deletes the resource group, and by default also the Entra app registration, its service principal and its federated credential.
+# Tick keep_entra_app to keep the identity (for example, when you will deploy again without repeating setup).
+# Manual only: Actions > destroy-inventory > Run workflow. You must type the word destroy.
+# To run it, copy this file to <repo root>/.github/workflows/destroy.yml.
 name: destroy-inventory
 
 on:
@@ -9,6 +11,11 @@ on:
         description: "Type the word destroy to delete the resource group"
         required: true
         type: string
+      keep_entra_app:
+        description: "Keep the Entra app, its service principal and its federated credential. Leave unticked (default) to delete them too."
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,10 +25,14 @@ concurrency:
   group: inventory-deploy # the same lock as deploy: never destroy while a deploy is running
   cancel-in-progress: false
 
+env:
+  AZ_RESOURCE_GROUP: ${{ vars.AZ_RESOURCE_GROUP }}
+
 jobs:
   destroy:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: production # same reviewer gate as deploy; it also needs the environment federated credential (code/README.md, setup 2b)
     steps:
       - name: Check the typed confirmation (runs before any Azure login)
         env:
@@ -39,7 +50,66 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Delete the resource group (waits until Azure finishes)
+      - name: Delete the resource group (up to 3 attempts, waits until Azure finishes)
+        run: |
+          if [ "$(az group exists --name "$AZ_RESOURCE_GROUP")" = "false" ]; then
+            echo "Resource group ${AZ_RESOURCE_GROUP} is already gone."
+            exit 0
+          fi
+          for attempt in 1 2 3; do
+            if az group delete --name "$AZ_RESOURCE_GROUP" --yes; then
+              echo "Resource group deleted (attempt ${attempt})."
+              exit 0
+            fi
+            echo "::warning::Delete attempt ${attempt} failed. Retrying in 60 seconds."
+            sleep 60
+          done
+          echo "::error::Resource group still not deleted after 3 attempts. Read the error above."
+          exit 1
+
+      - name: Delete the Entra app, service principal and federated credential (skipped when keep_entra_app is ticked)
+        if: ${{ !inputs.keep_entra_app }}
         env:
-          AZ_RESOURCE_GROUP: ${{ vars.AZ_RESOURCE_GROUP }}
-        run: az group delete --name "$AZ_RESOURCE_GROUP" --yes
+          APP_ID: ${{ secrets.AZURE_CLIENT_ID }}
+        run: |
+          echo "keep_entra_app is off: deleting the Entra identity. Tick keep_entra_app next time to keep it."
+          # Order: federated credential, then service principal, then app registration.
+          # Needs the Microsoft Graph permission Application.ReadWrite.All (or OwnedBy, if this app owns itself), with
+          # admin consent. Check it first with the commands in code/README.md ("Permissions needed for the identity cleanup").
+          # Without it this step fails with Authorization_RequestDenied; the manual fallback is in the same README.
+          # A list with a filter returns nothing (no error) when the app is already gone, so a re-run is safe.
+          OBJECT_ID="$(az ad app list --filter "appId eq '${APP_ID}'" --query "[0].id" -o tsv)"
+          if [ -z "$OBJECT_ID" ]; then
+            echo "Entra app ${APP_ID} is already gone. Nothing to delete."
+            exit 0
+          fi
+          for cred in $(az ad app federated-credential list --id "$OBJECT_ID" --query "[].name" -o tsv); do
+            echo "Deleting federated credential ${cred}"
+            az ad app federated-credential delete --id "$OBJECT_ID" --federated-credential-id "$cred"
+          done
+          if az ad sp show --id "$APP_ID" >/dev/null 2>&1; then
+            echo "Deleting service principal ${APP_ID}"
+            az ad sp delete --id "$APP_ID"
+          fi
+          echo "Deleting app registration ${APP_ID}"
+          az ad app delete --id "$OBJECT_ID"
+          echo "Entra app, service principal and federated credential deleted."
+
+      - name: Verify what is left (written to the run summary)
+        if: always()
+        env:
+          APP_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          KEEP_ENTRA_APP: ${{ inputs.keep_entra_app }}
+        run: |
+          set +e # best effort: an empty answer is the expected result after a delete
+          {
+            echo "## Verification after destroy"
+            echo "Each line should read false or be empty."
+            echo "- Resource group exists: $(az group exists --name "$AZ_RESOURCE_GROUP" 2>/dev/null)"
+            if [ "$KEEP_ENTRA_APP" != "true" ]; then
+              echo "- App registration still active (empty = gone): $(az ad app show --id "$APP_ID" --query displayName -o tsv 2>/dev/null)"
+              echo "- Service principal still present (empty = gone): $(az ad sp show --id "$APP_ID" --query displayName -o tsv 2>/dev/null)"
+              echo "- Deleted apps stay in Entra's recycle bin for 30 days. They are inactive; restore or purge them only if you need to."
+            fi
+            echo "- Key Vault from p17 (if any): soft-deleted vaults keep their name until purged. Check with az keyvault list-deleted."
+          } >> "$GITHUB_STEP_SUMMARY"

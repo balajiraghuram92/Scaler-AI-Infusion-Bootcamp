@@ -30,6 +30,7 @@ def get_llm(max_tokens: int = 500) -> ChatAnthropic:
         base_url=base_url,
         api_key=api_key,
         max_tokens=max_tokens,
+        temperature=0,  # same document, same extraction and verdict (site solution, section 3)
         timeout=30,
         max_retries=2,
     )

@@ -1,10 +1,10 @@
 {
-  "_note": "Fictional domains for the Cobalt Remit fixture. Tier 1 = regulator or primary register. Tier 2 = established trade press or notes publishers. Tier 3 = forums, self-published or unknown. public_suffixes lets fictional *.example.test names count as their own registrable domain.",
-  "public_suffixes": ["example.test", "example.invalid", "co.uk"],
+  "_note": "FICTIONAL domains from the NimbusPay corpus (course Module 2 to 10). Tier 1 = regulator or primary register. Tier 2 = the company's own site, established news and trade press. Tier 3 = forums, blogs, SEO pages, look-alike companies and anything unlisted. Keys are registrable domains (the last two labels, or three when a listed suffix applies).",
+  "public_suffixes": ["co.uk", "co.in"],
   "default_tier": 3,
   "tiers": {
-    "1": ["regulator-register.example.test"],
-    "2": ["trade-desk.example.test", "payments-watch.example.test", "ledger-blog.example.invalid"],
-    "3": ["forum-chatter.example.invalid", "cobalt-remit.example.test"]
+    "1": ["regulator.example"],
+    "2": ["nimbuspay.example", "bizdaily.example", "payments-watch.example"],
+    "3": ["ledger-blog.example", "forum-chatter.example", "best-gateways-2026.example", "nimbuspay-uk.example"]
   }
 }

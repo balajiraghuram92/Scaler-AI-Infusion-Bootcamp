@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /srv
 
-# The UI needs Gradio and httpx only. It has no database code.
+# The UI process needs Gradio and httpx only and never imports the database code. COPY app/ still copies the whole package, so that code is on disk in this image but unused.
 COPY requirements-ui.txt ./
 RUN pip install -r requirements-ui.txt
 

@@ -5,10 +5,8 @@ from decimal import Decimal
 import pytest
 
 from app.finance.fixtures_io import load_price
-from app.graph import load_company
 from app.market.base import MarketDataError, PriceQuote
 from app.market.stub_source import StubMarketSource
-from app.memory.store import InMemoryEpisodicStore
 from tests.helpers import FIXTURES
 
 
@@ -31,8 +29,12 @@ def test_stub_rejects_another_ticker():
 
 
 def test_source_failure_becomes_a_warning_and_the_run_continues():
+    # Imported here, not at the top: this test needs the P3 graph, and the stub tests above must collect at P2.
+    from app.graph import load_company
+    from app.memory.store import InMemoryEpisodicStore
+
     update = load_company(
-        {"ticker": "BHLX"},
+        {"ticker": "BHLX", "as_of": "2026-11-20"},
         {"configurable": {"user_id": "user-a"}},
         data_dir=FIXTURES,
         market=BrokenSource(),

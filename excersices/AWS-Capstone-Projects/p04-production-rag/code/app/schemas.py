@@ -6,6 +6,9 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
 
+Status = Literal["active", "archived"]
+
+
 class SourceDoc(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -14,6 +17,8 @@ class SourceDoc(BaseModel):
     title: str
     url: str
     markdown: str
+    access: list[str] = Field(default_factory=lambda: ["public"])
+    status: Status = "active"
 
 
 class Chunk(BaseModel):
@@ -27,6 +32,10 @@ class Chunk(BaseModel):
     heading_path: list[str]
     ordinal: int
     text: str
+    access: list[str] = Field(default_factory=lambda: ["public"])
+    status: Status = "active"
+    # Set when the chunk held an instruction-like line at ingest. Kept for audit, never retrieved.
+    quarantined: bool = False
 
 
 class Hit(BaseModel):
@@ -48,6 +57,7 @@ class AskRequest(BaseModel):
 
 
 class AnswerResult(BaseModel):
+    trace_id: str
     answer: str
     grounded: bool
     citations: list[Citation]
@@ -59,6 +69,8 @@ class AnswerResult(BaseModel):
     token_source: Literal["provider", "estimate", "none"]
     cost_usd: Decimal
     stage_ms: dict[str, float]
+    # True when the answer came from the semantic cache: no LLM call, so tokens and cost are zero.
+    cache_hit: bool = False
 
     @field_serializer("cost_usd")
     def _cost_as_string(self, value: Decimal) -> str:

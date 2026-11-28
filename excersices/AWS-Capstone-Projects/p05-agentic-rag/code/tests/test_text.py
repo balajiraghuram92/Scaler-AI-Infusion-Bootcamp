@@ -41,3 +41,20 @@ def test_short_words_and_ss_endings_stay_whole(word):
 
 def test_stop_words_are_still_removed():
     assert content_terms("what is the refund?") == {"refund"}
+
+
+@pytest.mark.parametrize(
+    "plural, base",
+    [("passes", "pass"), ("matches", "match"), ("boxes", "box"), ("classes", "class")],
+)
+def test_es_plurals_after_a_sibilant_match_the_base(plural, base):
+    assert content_terms(plural) == content_terms(base)
+
+
+def test_es_is_not_stripped_after_other_letters():
+    # 'bases' is the plural of 'base', so only the 's' goes: 'es' is stripped only after s, x, ch or sh.
+    assert content_terms("bases") == content_terms("base") == {"base"}
+
+
+def test_a_pass_question_is_covered_by_a_passage_that_says_passes():
+    assert coverage(content_terms("pass"), "The rider passes the safety test.") == 1.0

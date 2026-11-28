@@ -2,6 +2,8 @@
 
 Status: accepted (26 Nov 2026). Course step replaced (OpenAI models).
 
+Site scope (27 Nov 2026): the site's "OpenAI only" rule (gpt-5.4-mini and text-embedding-3-small) is swapped here too. The docs tutor uses `get_llm(max_tokens=1024)` and `get_embeddings(768)`, the same helpers, so the swap is recorded once.
+
 ## Context
 
 The course calls OpenAI chat and embedding models directly. The learner's models run on Azure AI Foundry: a Claude Haiku deployment for chat and an Azure OpenAI embedding deployment. The repo rules require LangChain or LangGraph classes for every LLM and embedding call, provider-agnostic helper names, and fail-fast config (`AGENTS.md`).

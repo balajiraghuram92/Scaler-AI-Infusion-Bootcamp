@@ -41,10 +41,11 @@ def parse_tavily_results(payload: object, k: int) -> list[Chunk]:
         chunks.append(
             Chunk(
                 chunk_id=f"web:{len(chunks) + 1}",
-                doc_id=_text(item.get("url")),
+                doc_id=f"web-{len(chunks) + 1}",  # stem-style id, same shape as a policy's doc_id
                 title=_text(item.get("title")),
                 domain="web",
                 text=text,
+                url=_text(item.get("url")),
             )
         )
     return chunks

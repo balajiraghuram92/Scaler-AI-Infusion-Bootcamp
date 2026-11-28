@@ -1,4 +1,8 @@
-"""Provider-agnostic LLM helpers. Config is read from env names; missing config raises ValueError."""
+"""Provider-agnostic LLM helpers. Config is read from env names; missing config raises ValueError.
+
+get_llm(prefix=...) builds the primary model from LLM_*, a backup from LLM_BACKUP_*, and the small
+model from LLM_SMALL_MODEL (same provider and key as the primary). See docs/adr/ADR-005.
+"""
 
 import os
 
@@ -17,25 +21,26 @@ def _env(name: str) -> str:
     return (os.getenv(name) or "").strip()
 
 
-def get_llm(max_tokens: int = 600) -> BaseChatModel:
-    provider = _env("LLM_PROVIDER").lower()
-    base_url = _env("LLM_BASE_URL").rstrip("/")
-    api_key = _env("LLM_API_KEY")
-    model = _env("LLM_MODEL")
-    if not provider or not base_url or not api_key or not model:
+def get_llm(max_tokens: int = 600, prefix: str = "LLM", model: str | None = None) -> BaseChatModel:
+    provider = _env(f"{prefix}_PROVIDER").lower()
+    base_url = _env(f"{prefix}_BASE_URL").rstrip("/")
+    api_key = _env(f"{prefix}_API_KEY")
+    model_name = model or _env(f"{prefix}_MODEL")
+    if not provider or not base_url or not api_key or not model_name:
         raise ValueError(
-            "LLM config missing: set LLM_PROVIDER, LLM_BASE_URL, LLM_API_KEY and LLM_MODEL in .env"
+            f"LLM config missing: set {prefix}_PROVIDER, {prefix}_BASE_URL, {prefix}_API_KEY "
+            f"and {prefix}_MODEL in .env"
         )
     if provider == "anthropic":
         return ChatAnthropic(
-            model=model,
+            model=model_name,
             api_key=api_key,
             base_url=base_url.removesuffix("/v1/messages"),
             max_tokens=max_tokens,
         )
     if provider == "openai":
-        return ChatOpenAI(model=model, api_key=api_key, base_url=base_url, max_tokens=max_tokens)
-    raise ValueError(f"Unknown LLM_PROVIDER {provider!r}; use one of {PROVIDERS}")
+        return ChatOpenAI(model=model_name, api_key=api_key, base_url=base_url, max_tokens=max_tokens)
+    raise ValueError(f"Unknown {prefix}_PROVIDER {provider!r}; use one of {PROVIDERS}")
 
 
 async def enquire_llm(llm: BaseChatModel, prompt: str) -> AIMessage:

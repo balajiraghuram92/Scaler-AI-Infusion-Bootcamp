@@ -4,11 +4,13 @@ from decimal import Decimal
 
 from langchain_core.tools import BaseTool, tool
 
+from app.finance.guards import check_year
 from app.finance.ratios import RATIO_FUNCS
 
 
 def lookup_ratio(ratios: dict[str, dict[str, str]], name: str, year: str) -> Decimal:
-    """Return one ratio value. Raises KeyError for an unknown name or year."""
+    """Return one ratio value. Raises ValueError for a malformed year and KeyError for an unknown name or year."""
+    check_year(year)
     if name not in RATIO_FUNCS:
         raise KeyError(f"unknown ratio '{name}'; choose one of {sorted(RATIO_FUNCS)}")
     if year not in ratios or name not in ratios[year]:
@@ -33,7 +35,7 @@ def make_ratio_tool(ratios: dict[str, dict[str, str]]) -> BaseTool:
 
     @tool
     def get_ratio(name: str, year: str) -> str:
-        """Return one ratio value. name: roe, gross_margin, debt_to_equity or current_ratio. year: such as FY2025."""
+        """Return one ratio value. name: one of roe, roa, gross_margin, operating_margin, net_profit_margin, pe, pb, p_cash_flow, p_free_cash_flow, ev_ebitda, ev_sales, debt_to_equity, current_ratio, quick_ratio, cash_ratio, working_capital, ocf_ratio, ocf_to_sales. year: such as FY2025."""
         return str(lookup_ratio(ratios, name, year))
 
     return get_ratio

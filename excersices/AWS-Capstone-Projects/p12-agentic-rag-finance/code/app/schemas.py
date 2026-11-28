@@ -12,10 +12,11 @@ class Document(BaseModel):
 
 class Chunk(BaseModel):
     chunk_id: str  # "<doc_id>#<n>" for policies, "web:<n>" for web results
-    doc_id: str
+    doc_id: str  # stem-style id: the policy file stem, or "web-<n>" for a web result
     title: str
     domain: str
     text: str
+    url: str = ""  # source URL for web chunks; "" for policy chunks
 
 
 class RetrievedChunk(BaseModel):
@@ -29,11 +30,14 @@ class Result(BaseModel):
     answer: str
     citations: list[str] = Field(default_factory=list)
     unknown_citations: list[str] = Field(default_factory=list)  # cited ids not in the retrieved context
+    unsupported_figures: list[str] = Field(default_factory=list)  # numbers in the answer that no context contains
     contexts: list[str] = Field(default_factory=list)  # chunk texts the answer was written from
     steps: list[str] = Field(default_factory=list)  # readable trace of what the pattern did
     llm_calls: int = 0
     retrieval_calls: int = 0
     web_calls: int = 0
+    est_input_tokens: int = 0  # estimate: characters / TOKEN_CHARS, until the live run records provider usage
+    est_output_tokens: int = 0
     abstained: bool = False
 
     @property

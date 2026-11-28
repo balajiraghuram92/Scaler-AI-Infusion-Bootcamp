@@ -78,6 +78,7 @@ def insert_pending_variant(
     input_tokens: int,
     output_tokens: int,
     cost: int,
+    job_id: str | None = None,
 ) -> int:
     """Insert the next version as pending_review. The unique key stops two writers taking one version."""
     with sf() as s, s.begin():
@@ -96,6 +97,7 @@ def insert_pending_variant(
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             cost_paise=cost,
+            job_id=job_id,
             created_at=utc_now(),
         )
         s.add(variant)

@@ -8,7 +8,9 @@ Policies contain exact terms ("2 business days", "Chief Compliance Officer", "7 
 
 ## Decision
 
-Rank the top candidates from each signal (pool of 10 each), then fuse with RRF: each list adds `1 / (60 + rank)` for every chunk it contains. Ties are broken by `chunk_id`, so the same question always gives the same order.
+Rank the top candidates from each signal (pool of 10 each), then fuse with RRF: each list adds `1 / (60 + rank)` for every chunk it contains. Rank starts at 0, as on the site, so first place adds 1/60 and 2nd plus 3rd in two lists adds 1/61 + 1/62. Ties are broken by `chunk_id`, so the same question always gives the same order. (Before the fix pass, rank started at 1. The order of results is the same; only the scores changed.)
+
+BM25 keeps decimal numbers as one token (`1.18`, not `1` and `18`), so a finance figure can be found by keyword search (`app/retrieval/bm25.py`).
 
 ## Alternatives
 

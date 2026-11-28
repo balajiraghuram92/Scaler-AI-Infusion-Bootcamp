@@ -19,3 +19,10 @@
   - The narrator writes prose from these verdicts, and it cannot change them.
 - **Tests:** `tests/test_conflicts.py`, `tests/test_verdicts.py` (fixture hand labels: c1 verified, c2 verified, c3 contradicted, c4 unknown).
 - **Revisit when:** labelled live data shows that date-only supersession picks the wrong value often. Then test a rule that needs a tier 1 source to supersede a tier 1 source.
+
+## Amendment, 27 Nov 2026 (fix pass)
+
+- Supersession now uses a 30-day window, as the course does. A different value dated within 30 days of the newest claim leaves every claim in place and makes the verdict unknown ("unresolved"). Ties go to the lowest source id, so reruns agree.
+- Corroboration counts distinct origins, not domains. A copy of another page carries that page's origin (ADR-006).
+- Each verdict has a noisy-OR confidence over its origins, with tier reliabilities 0.85, 0.7 and 0.3 (`app/checks/verdicts.py`). The course's four resolution outcomes map as: accepted one = verified or contradicted; historical = superseded; unresolved = unknown with conflicting sources; rejected weak = a tier 3 value that cannot corroborate.
+- Tests: `tests/test_conflicts.py`, `tests/test_verdicts.py`, `tests/test_run.py` (hand labels: c1 verified, c2 contradicted, c3 contradicted, c4 unknown, c5 contradicted).

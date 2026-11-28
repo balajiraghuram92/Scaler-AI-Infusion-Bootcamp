@@ -1,4 +1,4 @@
-"""Output contracts: one verdict per check, one record per source, and the run result that the report is built from."""
+"""Output contracts: one verdict per check, one record per source, and the run result that the report and files are built from."""
 from datetime import date
 from typing import Literal
 
@@ -8,12 +8,14 @@ from app.schemas import Claim
 
 
 class Verdict(BaseModel):
-    """One check's verdict. Computed in code from source tiers and dates; the model never sets it."""
+    """One check's verdict. Computed in code from tiers, origins and dates; the model never sets it."""
 
     check_id: str
+    key: str = ""
     asserted_value: str
     verdict: Literal["verified", "contradicted", "unknown"]
     current_value: str | None = None
+    confidence: float = 0.0  # noisy-OR over the origins behind the verdict; 0.0 for unknown
     reason: str
     supporting: list[str] = Field(default_factory=list)  # source ids that back the current value
     conflicting: list[str] = Field(default_factory=list)  # source ids that disagree with the asserted value
@@ -21,16 +23,20 @@ class Verdict(BaseModel):
 
 
 class SourceRecord(BaseModel):
-    """A fetched page, once per URL, with the tier and both dates the report needs."""
+    """A fetched page, once per URL, with the tier, origin, identity and both dates the report needs."""
 
     source_id: str
     url: str
     domain: str
+    origin: str
     tier: Literal[1, 2, 3]
     published: date | None
     fetched: date
     check_ids: list[str] = Field(default_factory=list)
+    status: Literal["used", "quarantined", "identity_rejected"] = "used"
+    identity: float = 1.0
     stripped: int = 0
+    reliability: float = 0.0  # weighted score (checks/reliability.py); reported only, verdicts use tiers
 
 
 class RunResult(BaseModel):
@@ -47,3 +53,6 @@ class RunResult(BaseModel):
     pages: int
     injected_lines: int
     dropped_claims: int
+    tokens: int = 0
+    usd: float = 0.0
+    trace: list[dict] = Field(default_factory=list)

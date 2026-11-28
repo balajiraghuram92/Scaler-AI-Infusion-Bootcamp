@@ -25,9 +25,10 @@ def analyst_user_prompt(company: str, metrics: dict[str, Decimal], stance: str) 
 
 
 def synthesis_user_prompt(
-    company: str, verdict: str, score: int, reports: Sequence[AnalystReport]
+    company: str, verdict: str, score: int, reports: Sequence[AnalystReport], rating: str | None = None
 ) -> str:
-    head = f"Company: {company}\nVerdict (set by rules): {verdict} (score {score})"
+    rating_line = f"Rating (set by the rating table): {rating}" if rating else "Rating: not issued (view incomplete)"
+    head = f"Company: {company}\nVerdict (set by rules): {verdict} (score {score})\n{rating_line}"
     return "\n\n".join([head, *(_report_block(r) for r in reports)])
 
 

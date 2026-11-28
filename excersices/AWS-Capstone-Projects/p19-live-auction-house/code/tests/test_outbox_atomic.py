@@ -8,9 +8,9 @@ import pytest
 from sqlalchemy import select
 
 from app.db.models import OutboxEvent
-from app.services.bidding import place_bid
+from app.services.bid_events import place_bid_with_outbox as place_bid
 from app.services.errors import BidRejected
-from tests.helpers import auction_row, bid_count, outbox_count
+from tests.helpers import auction_row, bid_count, fixed_clock, outbox_count
 
 MEERA = "bidder-fictional-meera"
 
@@ -18,7 +18,7 @@ MEERA = "bidder-fictional-meera"
 def test_bid_and_outbox_row_commit_together(session_factory, tracer, make_auction, now):
     auction_id = make_auction()
     place_bid(session_factory, tracer, auction_id=auction_id, bidder_id=MEERA,
-              amount_minor=110_000, expected_version=0, now=now)
+              amount_minor=110_000, expected_version=0, clock=fixed_clock(now))
 
     assert bid_count(session_factory, auction_id) == 1
     assert outbox_count(session_factory, "bid.placed") == 1
@@ -41,10 +41,10 @@ def test_outbox_failure_rolls_back_bid(session_factory, tracer, make_auction, no
     def broken_outbox(*args, **kwargs):
         raise RuntimeError("simulated outbox insert failure")
 
-    monkeypatch.setattr("app.services.bidding.add_outbox_event", broken_outbox)
+    monkeypatch.setattr("app.services.bid_events.add_outbox_event", broken_outbox)
     with pytest.raises(RuntimeError, match="simulated outbox"):
         place_bid(session_factory, tracer, auction_id=auction_id, bidder_id=MEERA,
-                  amount_minor=110_000, expected_version=0, now=now)
+                  amount_minor=110_000, expected_version=0, clock=fixed_clock(now))
 
     row = auction_row(session_factory, auction_id)
     assert row.version == 0, "version must not move when the transaction rolls back"
@@ -57,8 +57,8 @@ def test_outbox_failure_rolls_back_bid(session_factory, tracer, make_auction, no
 def test_rejected_bid_writes_no_outbox_row(session_factory, tracer, make_auction, now):
     auction_id = make_auction()
     place_bid(session_factory, tracer, auction_id=auction_id, bidder_id=MEERA,
-              amount_minor=110_000, expected_version=0, now=now)
+              amount_minor=110_000, expected_version=0, clock=fixed_clock(now))
     with pytest.raises(BidRejected):
         place_bid(session_factory, tracer, auction_id=auction_id, bidder_id=MEERA,
-                  amount_minor=120_000, expected_version=0, now=now)
+                  amount_minor=120_000, expected_version=0, clock=fixed_clock(now))
     assert outbox_count(session_factory, "bid.placed") == 1

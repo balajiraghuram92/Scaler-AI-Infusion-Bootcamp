@@ -1,10 +1,12 @@
 """Agent 7 (human approval, the only interrupt) and the two plain finish nodes: settle (write-once ledger) and escalate (human queue)."""
 
+from langchain_core.runnables import RunnableConfig
 import hmac
 from typing import Any
 
 from langgraph.types import interrupt
 
+from app.claims.compliance import validate_record
 from app.claims.schemas import ClaimInput
 from app.claims.store import HumanQueue, Ledger
 from app.core.audit import audit_event
@@ -14,7 +16,7 @@ from app.core.context import actor_from
 def make_human_approval():
     """Not wrapped by the retry guard: interrupt() is a pause, and nothing above it may write."""
 
-    def human_approval(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def human_approval(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         actor = actor_from(config)
         proposal = state["proposal"]
         resume = interrupt({
@@ -48,11 +50,15 @@ def make_human_approval():
 
 
 def make_settle(ledger: Ledger):
-    def settle(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def settle(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         actor = actor_from(config)
         claim = ClaimInput.model_validate(state["claim"])
         proposal = state["proposal"]
         approval = state.get("approval")
+        issues = validate_record(state)
+        if issues:  # compliance has the last word: a record that fails a check never reaches the ledger
+            return {"status": "escalated",
+                    "escalation": {"node": "settle", "attempts": 1, "last_error": "; ".join(issues)}}
         if proposal["outcome"] == "reject":
             if approval is None:
                 raise RuntimeError("rejected claim reached settle without a human approval")
@@ -70,16 +76,16 @@ def make_settle(ledger: Ledger):
             "approval": approval,
             "settled_by": actor,
         }
-        return {"outcome": ledger.settle(claim.claim_id, record), "status": "settled"}
+        return {"outcome": ledger.settle(actor, claim.claim_id, record), "status": "settled"}
 
     return settle
 
 
 def make_escalate(queue: HumanQueue):
-    def escalate(state: dict[str, Any], config: Any) -> dict[str, Any]:
+    def escalate(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         actor = actor_from(config)
         claim_id = state["claim_id"]
-        path = queue.enqueue(claim_id, {
+        path = queue.enqueue(actor, claim_id, {
             "claim_id": claim_id,
             "escalation": state.get("escalation"),
             "proposal": state.get("proposal"),

@@ -12,8 +12,9 @@ from langchain_anthropic import ChatAnthropic
 
 from app.core.config import load_env
 
-REQUEST_TIMEOUT_SECONDS = 30.0
-MAX_RETRIES = 2
+REQUEST_TIMEOUT_SECONDS = 45.0  # the course's timeout=45
+MAX_RETRIES = 2  # the course's max_retries=2
+TEMPERATURE = 0  # the same question gets nearly the same answer. Good for business numbers
 
 
 def _env(name: str) -> str:
@@ -29,12 +30,14 @@ def get_llm(max_tokens: int = 500) -> ChatAnthropic:
         raise ValueError(
             "LLM config is missing: set AZURE_HAIKU_ENDPOINT, AZURE_HAIKU_MODEL_NAME and AZURE_API_KEY in .env."
         )
+    # Field names, not aliases: the aliases (api_key, base_url, timeout) differ across langchain-anthropic versions.
     return ChatAnthropic(
         model=model,
-        api_key=api_key,
-        base_url=endpoint,
+        anthropic_api_key=api_key,
+        anthropic_api_url=endpoint,
         max_tokens=max_tokens,
-        timeout=REQUEST_TIMEOUT_SECONDS,
+        temperature=TEMPERATURE,
+        default_request_timeout=REQUEST_TIMEOUT_SECONDS,
         max_retries=MAX_RETRIES,
     )
 

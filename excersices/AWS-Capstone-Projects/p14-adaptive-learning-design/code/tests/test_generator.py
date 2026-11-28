@@ -38,8 +38,12 @@ async def test_bad_json_writes_nothing_and_is_charged(sf):
     assert spent > 0 and reserved == 0  # the call happened, so it is charged; the reservation is released
 
 
-async def test_batch_generates_each_lesson_once(container):
-    first = await run_batch(container, "beginner")
+async def test_batch_generates_each_lesson_once(sf):
+    seed_catalogue(sf)
+    cap = DailyCostCap(sf, cap_paise=10_000)
+    llm = CountingFakeLLM(responses=[lesson_json(BODY)])
+    generator = VariantGenerator(sf, llm, cap, PRICING, "fake-model", 600)
+    first = await run_batch(sf, generator, "beginner")
     assert (first.generated, first.skipped, first.failed) == (3, 0, 0)
-    second = await run_batch(container, "beginner")
+    second = await run_batch(sf, generator, "beginner")
     assert (second.generated, second.skipped) == (0, 3)

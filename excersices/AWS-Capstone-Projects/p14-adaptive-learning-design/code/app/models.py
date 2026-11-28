@@ -53,6 +53,7 @@ class LessonVariant(Base):
     input_tokens: Mapped[int] = mapped_column(Integer)
     output_tokens: Mapped[int] = mapped_column(Integer)
     cost_paise: Mapped[int] = mapped_column(Integer)
+    job_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)  # set by async jobs
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 
@@ -85,3 +86,17 @@ class LlmSpendDaily(Base):
     spend_date: Mapped[date] = mapped_column(Date, primary_key=True)
     spent_paise: Mapped[int] = mapped_column(Integer, default=0)
     reserved_paise: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class QuizQuestion(Base):
+    """Human-written quiz items with a server-side answer key. The answer never leaves the server."""
+
+    __tablename__ = "quiz_questions"
+    __table_args__ = (Index("ix_quiz_lesson_level", "lesson_id", "level"),)
+
+    question_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    lesson_id: Mapped[str] = mapped_column(ForeignKey("lessons.lesson_id"))
+    level: Mapped[str] = mapped_column(String(16))
+    prompt: Mapped[str] = mapped_column(Text)
+    choices_json: Mapped[str] = mapped_column(Text)  # JSON list of strings, shown to the learner
+    answer: Mapped[str] = mapped_column(String(200))  # the answer key; server side only

@@ -1,0 +1,17 @@
+{
+  "fictional": true,
+  "vendor": {
+    "vendor_id": "v-juniper-vault",
+    "name": "Juniper Vault",
+    "domain": "juniper-vault.example.test",
+    "service_description": "FICTIONAL file storage for client documents, for the demo."
+  },
+  "expected_risk_level": "medium",
+  "expected_check_verdicts": {
+    "security_report": "verified",
+    "no_recent_breach": "unknown",
+    "data_region": "verified",
+    "subprocessors": "unknown"
+  },
+  "hits_file": "juniper_vault.hits.json"
+}

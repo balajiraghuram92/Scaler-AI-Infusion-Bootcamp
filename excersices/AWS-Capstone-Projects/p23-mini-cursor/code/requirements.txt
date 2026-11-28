@@ -5,5 +5,7 @@ langchain-openai>=0.3.0,<2
 pydantic>=2.7,<3
 python-dotenv>=1.0,<2
 
+langchain-tavily  # web_search (app/tools/search.py); imported only when the tool is used
+
 # Tests
 pytest>=8.0,<9

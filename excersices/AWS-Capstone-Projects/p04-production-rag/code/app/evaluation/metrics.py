@@ -36,3 +36,30 @@ def ndcg_at_k(ranked: Sequence[str], relevant: Collection[str], k: int) -> float
     ideal_hits = min(len(set(relevant)), k)
     ideal = sum(1.0 / math.log2(position + 1) for position in range(1, ideal_hits + 1))
     return gains / ideal if ideal else 0.0
+
+
+def precision_at_k(ranked: Sequence[str], relevant: Collection[str], k: int) -> float:
+    """Relevant items in the top k, divided by k (the course definition, Module 10)."""
+    if k <= 0:
+        raise ValueError("k must be positive")
+    top = _distinct(ranked)[:k]
+    return sum(1 for item in top if item in relevant) / k
+
+
+def context_precision(ranked: Sequence[str], relevant: Collection[str]) -> float:
+    """Mean of precision@i over the ranks i that hold a relevant item (RAGAS context precision)."""
+    precisions: list[float] = []
+    hits = 0
+    for position, item in enumerate(_distinct(ranked), start=1):
+        if item in relevant:
+            hits += 1
+            precisions.append(hits / position)
+    return sum(precisions) / len(precisions) if precisions else 0.0
+
+
+def refusal_accuracy(outcomes: Sequence[tuple[bool, bool]]) -> float:
+    """Each outcome is (answerable, refused). Correct means refused exactly when not answerable."""
+    if not outcomes:
+        raise ValueError("no refusal outcomes were given")
+    correct = sum(1 for answerable, refused in outcomes if refused == (not answerable))
+    return correct / len(outcomes)

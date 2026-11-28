@@ -1,0 +1,1318 @@
+# p13 Eval harness and release gate: tutoring stages
+
+How to use: one stage per tutoring turn group. Do the stages in order (see "Recommended learner order"). Never skip "Learner writes" or "Review checklist". Phases 0 to 8 match `docs/PHASES.md`; Phase 9 adds statistics, drift maths and the second-labeller check; Phase 10 is design only except Stage 10.2 (the sqlite checkpointer, built 27 Nov).
+
+Learner folder: `excersices/Capstone-Practice/p13-eval-harness-release-gate/` (same layout as the reference `code/`: `app/`, `tests/`, `pytest.ini`, `requirements.txt` at the folder root). Reference: `excersices/AWS-Capstone-Projects/p13-eval-harness-release-gate/code/`. Paths below are relative to the reference `code/` folder unless marked "learner". Line numbers were read from the files after the 27 Nov fix pass.
+
+All applicants and fixtures are FICTIONAL. Never print or paste a value from `.env`. Check key names only.
+
+## Import-order warning (read before Stage 1.2)
+
+Several reference files import later modules at the top. The fix pass moved later-phase imports out of the shared helpers and most test files, and the table says what is left and how to order it.
+
+| File (reference line) | Imports that need a later stage | Fix in the learner's order |
+|---|---|---|
+| `tests/helpers.py:1-17` (library imports only at the top) | none from `app/` at the top; `app` imports sit inside `make_meter` (58), `load_fixture_cases` (68), `build_test_graph` (75) | Nothing to do. Stage 1.2 uses `AS_OF` and the JSON-based `load_fixture_sanctions` (53). |
+| `tests/test_config.py:7-14` | `app.observability.tracer` is imported inside the two tracer tests (17, 24) | Stage 0.1 runs the `get_llm` test alone. Stage 7.2 runs the tracer tests. |
+| `tests/test_judge.py:6-16` | `app.eval.judge` at the top (Stage 5.1). `calibrate` and `load_labelled` are imported inside the tests | Stage 5.2 adds `calibrate`. Calibration tests only run after 5.2. |
+| `tests/test_drift.py:4-6` | `app.eval.gate` is imported inside the baseline test (42) | Stage 6.1 runs without it. Stage 6.3 runs the baseline test. |
+| `tests/test_resilience.py:6-17` | `app.eval.runner` is imported inside the four runner tests (75, 88, 134, 145) | Stages 4.1 and 4.2 run the pure tests. Runner tests run after Stage 3.3; 145 is added in Stage 4.3. |
+| `tests/test_masking.py:6-7` | `runner` and `tracer` are imported inside the tracer test (31) | The first three tests run after Stage 7.1. The tracer test runs after 3.3 and 7.2. |
+| `tests/test_harness.py:6-11` | `app.eval.gate.run_harness` is imported inside `_run` (6) | All four harness tests run after Stage 6.3. Before that, do the one-shot run in Stage 3.3 by hand. |
+| `tests/test_gate.py:6-11` | `app.eval.gate`, `severity`, `drift`, `thresholds` at the top | Runs after Stage 6.3. `gate.py` itself needs 7.1, 9.2 and 6.2 (see below). |
+| `app/eval/scorecard.py:6-7` | `app.eval.stats` (Stage 9.1) | Do Stage 9.1 before Stage 3.2. |
+| `app/eval/gate.py:14-30` | `app.eval.judge` (5.1), `manifest` (9.2), `severity` (6.2), `masking` (7.1) | Stage 6.3 needs 5.1, 6.2, 7.1 and 9.2 first. |
+| `app/eval/runner.py:6-11` | `cost`, `resilience`, `models`, `masking`, `tracer` | Before Stage 3.3, do 4.1, 4.2, 7.1 (masking part) and 7.2 (`Tracer` and `NoOpTracer` part). |
+| `app/kyc/nodes.py:15` | `app.observability.masking` | Stage 2.2 writes `mask_applicant_id` first. Stage 7.1 completes the file. |
+
+Recommended learner order: 0.1, 0.2, 1.1, 1.2, 2.1, 2.2, 3.1, 4.1, 4.2, 7.1, 7.2 (`Tracer` part), 9.1, 3.2, 3.3, 5.1, 5.2, 6.1, 9.2, 6.2, 6.3, 7.2 (finish), 8.1, 8.2, 9.3, 10.1, 10.2. Each stage below lists its own prerequisites.
+
+## Module warm-up (once, before Phase 1)
+
+Ask these four questions first. The learner answers before you show the key.
+
+1. Why should `get_llm()` raise `ValueError` when config is missing, instead of returning a canned reply?
+<details><summary>Answer key (tutor only)</summary>
+Fail fast. A canned reply would look like a model decision and could approve an applicant with no real check. AGENTS.md forbids silent fallbacks. Reference: `code/app/core/llminfo.py:15-34`.
+</details>
+
+2. In this project, who decides approve, refer or reject: the rules or the LLM? Why?
+<details><summary>Answer key (tutor only)</summary>
+The rules decide. The LLM can add a referral, never a reject or an approval it has no rule basis for. The decision is auditable and testable offline. ADR-001 (`docs/adr/ADR-001-rules-decide-llm-advises.md`) and `code/app/kyc/decision.py:21-41`.
+</details>
+
+3. Why does the rationale come back as JSON text parsed by Pydantic, not `with_structured_output`?
+<details><summary>Answer key (tutor only)</summary>
+One code path for offline fakes and live models. `FakeListChatModel` cannot run structured output. A parse failure becomes a measurable schema-validity metric. ADR-002 and `code/app/core/structured.py:13-19`.
+</details>
+
+4. Why are labels written from a policy, not generated by the rules, and why is that still not enough?
+<details><summary>Answer key (tutor only)</summary>
+Generated labels measure agreement with the code and say nothing about correctness: the site's 96 percent is circular. A written policy with a label basis per case (DESIGN 10a) gives an independent reference. It is still not blind while one author writes both policy and code. A second labeller who has not read the code is the real test (ADR-004, DESIGN open question 1).
+</details>
+
+---
+
+## Phase 0: Scaffold
+
+Delivers: `pytest` collects; `get_llm` fails fast; every test runs with sockets refused. Done when (PHASES.md): `pytest` collects, `tests/test_config.py` passes the `get_llm` check, and a test proves a socket call is refused.
+
+### Stage 0.1: LLM factory and project config
+
+1. **Goal:** `get_llm(max_tokens)` returns a `ChatAnthropic` for the Azure endpoint, or raises `ValueError` naming the missing variables.
+2. **Files the learner creates or edits:** learner `requirements.txt`, learner `pytest.ini`, learner `app/__init__.py`, learner `app/core/__init__.py`, learner `app/core/llminfo.py`, learner `tests/test_config.py` (only the `get_llm` test for now).
+3. **Reference:** `code/app/core/llminfo.py:11-34` (`_env` 11-13, `get_llm` 15-34, the `timeout_s` guard at 25-26, `default_request_timeout=timeout_s` at line 33); `code/requirements.txt:1-7`; `code/pytest.ini:1-3`; `code/tests/test_config.py:10-14` and the timeout tests at `40-64` (added in the 27 Nov pass; Stage 4.3 uses them).
+4. **Concepts to look up:** `os.getenv`, `str.strip`, `str.rstrip`, `str.removesuffix`, `dotenv.load_dotenv`, `langchain_anthropic.ChatAnthropic` (params `model`, `api_key`, `base_url`, `max_tokens`, `temperature`, `default_request_timeout`), `langchain_core.language_models.BaseChatModel`, `pytest.raises(match=...)`, `monkeypatch.delenv`.
+5. **Concept questions before coding:**
+   1. Why read the env variables inside the function and not at module import time?
+   2. Why must the error message name the variables but never print their values?
+   3. Why set `temperature=0` for the rationale model?
+<details><summary>Answer key (tutor only)</summary>
+1. So a test can change the env with `monkeypatch` after import. Import-time reads freeze the first value.
+2. Error text ends up in logs and terminals. Printing a key leaks it. The reference names the three variables only.
+3. Repeatable output, so drift in the gate means a code or model change, not sampling noise.
+</details>
+6. **Pseudocode:**
+   1. Helper: read one env name with `os.getenv`, then `strip`. Return an empty string when unset.
+   2. Endpoint: `rstrip("/")`, then `removesuffix("/v1/messages")`.
+   3. If endpoint, key or model name is empty, raise `ValueError`. The message lists the three variable names.
+   4. If `timeout_s` is 0 or less, raise `ValueError` before building the client.
+   5. Return a `ChatAnthropic` (look up its parameter names: model, api key, base URL, max tokens, temperature, and the request timeout parameter), with temperature 0 and the endpoint, key and model from step 1, and the request timeout set to `timeout_s`.
+   6. Call `load_dotenv()` once at module import.
+7. **Learner writes:**
+   - `requirements.txt` with seven lines: `langgraph`, `langgraph-checkpoint-sqlite` (used from Stage 10.2), `langchain-core`, `langchain-anthropic`, `pydantic`, `python-dotenv`, `pytest`, each with a minimum version.
+   - `pytest.ini` with `pythonpath = .` and `testpaths = tests`.
+   - `app/__init__.py` and `app/core/__init__.py`, each with a one-line docstring.
+   - `app/core/llminfo.py` with an env helper and `get_llm(max_tokens: int = 400, timeout_s: float = 30.0)`.
+   - `tests/test_config.py` with one test: `get_llm` raises `ValueError` mentioning `AZURE_HAIKU_ENDPOINT` when the three variables are deleted with `monkeypatch`.
+8. **Review checklist (tutor):**
+   - `get_llm` reads env inside the function, not at module level.
+   - Each value is stripped before the emptiness check.
+   - The error names the three variables and prints no value.
+   - The `/v1/messages` suffix is removed from the endpoint.
+   - `temperature=0` is set, and the request timeout is set.
+   - No default endpoint or fallback reply exists anywhere.
+9. **Common mistakes:**
+   - Module-level `ENDPOINT = os.getenv(...)`. Spot it: the test fails when the env is changed. Fix: read inside the function.
+   - Checking the value before `strip()`. Spot it: `"   "` passes the check. Fix: strip first.
+   - Putting the key in the error text. Spot it: an f-string with `api_key`.
+10. **Verify:** in the learner folder, after `pip install -r requirements.txt`: `pytest tests/test_config.py::test_get_llm_fails_fast_without_env -q` shows `1 passed`.
+11. **Known reference issues:** `code/README.md` "Verify on first install": the `ChatAnthropic` kwargs, including `default_request_timeout` (added 27 Nov, unverified), and the `langchain-anthropic` version. If the install rejects a kwarg, fix it in the learner's version, use the version's timeout name, and note it.
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. Why is `strip()` needed before the empty check? (Whitespace-only values pass a bare truthiness check.)
+2. What must the error message contain, and what must it never contain? (Variable names; never a value.)
+3. Why does `get_llm` accept `max_tokens` as an argument? (Each caller sets its own output budget; the judge and rationale may differ.)
+</details>
+13. **Done when:** the one `get_llm` test passes and the learner can explain why there is no fallback reply.
+
+### Stage 0.2: Offline network guard
+
+1. **Goal:** every test runs with real socket connections refused, and a test proves it.
+2. **Files the learner creates or edits:** learner `tests/__init__.py`, learner `tests/conftest.py`, learner `tests/test_config.py` (add one test).
+3. **Reference:** `code/tests/conftest.py:1-13` (fixture 8-13); `code/tests/__init__.py:1`; `code/tests/test_config.py:35-37`.
+4. **Concepts to look up:** `pytest.fixture(autouse=True)`, `monkeypatch.setattr`, `socket.socket.connect`, `socket.socket.connect_ex`, `socket.create_connection`, `pytest.raises(RuntimeError, match=...)`.
+5. **Concept questions before coding:**
+   1. Why patch the class attribute `socket.socket.connect` and not one socket object?
+   2. Why is the fixture `autouse`?
+   3. What does a passing block test prove, and what does it not prove?
+<details><summary>Answer key (tutor only)</summary>
+1. Libraries create their own sockets. A patch on one instance misses them.
+2. Every future test gets the guard without asking. A forgotten opt-in would be a silent network call.
+3. It proves the Python-level `connect` and `connect_ex` are refused. It does not prove DNS is blocked or that the process has no network. Those need OS-level isolation.
+</details>
+6. **Pseudocode:**
+   1. Write an autouse fixture that takes `monkeypatch`.
+   2. Inside it, define a refuse function that raises `RuntimeError` with the word "blocked".
+   3. Patch `connect` and `connect_ex` on `socket.socket` to the refuse function.
+   4. In the test, call `socket.create_connection` to loopback address `127.0.0.1` on port 9, inside `pytest.raises(RuntimeError, match="blocked")`.
+7. **Learner writes:**
+   - `tests/__init__.py` with a docstring. This makes `from tests.helpers import ...` work later.
+   - `tests/conftest.py` with the autouse fixture that patches both methods.
+   - One test in `tests/test_config.py` named `test_network_is_blocked_offline`.
+8. **Review checklist (tutor):**
+   - The fixture has `autouse=True`.
+   - Both `connect` and `connect_ex` are patched.
+   - The refuse function raises. It must not return `None`, because a silent return looks like a successful connection.
+   - The test uses loopback `127.0.0.1` and never a real host.
+   - `tests/__init__.py` exists.
+9. **Common mistakes:**
+   - Only `connect` is patched. Spot it: one `monkeypatch.setattr` line. Fix: patch `connect_ex` too.
+   - Patching `socket.create_connection` only. Spot it: other code calls `socket.socket` directly. Fix: patch the class methods.
+   - Refuse function returns `None`. Spot it: the test passes but nothing is blocked. Fix: raise.
+10. **Verify:** `pytest tests/test_config.py::test_network_is_blocked_offline -q` shows `1 passed`.
+11. **Known reference issues:** none. The guard is a Python-level check only (see the recall answer below).
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. Why patch the class instead of an instance? (Library code creates its own sockets.)
+2. What does `autouse=True` protect against? (A test that forgets to opt in and makes a live call.)
+3. Name one network path the guard does not block. (DNS lookup via `getaddrinfo`; or any OS-level network the process can reach without `connect`.)
+</details>
+13. **Done when:** the block test passes and the learner can say what the guard does not cover.
+
+**Phase 0 end**
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (the two Phase 0 tests), *Read statically* (`llminfo.py` and `conftest.py`), and *Untested* (the real Azure call and the timeout kwarg).
+<details><summary>Senior interview questions (tutor asks; answer hints)</summary>
+
+1. Why block sockets in the offline suite, and what does a passing block test prove? *Hint: Python-level `connect` only; not OS isolation.*
+2. Why fail fast on missing LLM settings instead of returning a fallback? *Hint: a fallback looks like a model answer and can approve an applicant.*
+3. How do you keep secrets out of the repo and out of error messages? *Hint: names only in `.env.example`; `.env` never committed; error text never prints values.*
+4. Why is `temperature` set to 0 on the rationale model, and why set a request timeout? *Hint: repeatable output so gate drift means a real change; no call may hang forever.*
+</details>
+
+---
+
+## Phase 1: Intake and rules
+
+Delivers: Pydantic contracts for applicant and rule findings, and four pure rule checks with accent folding. Done when (PHASES.md): `tests/test_rules.py` passes (16 tests). Age 17 fails and 18 passes. Expiry on the as-of day passes. Exact name fails. One-letter-off name is review. Address mismatch is review. An accented sanctioned name typed without accents fails.
+
+### Stage 1.1: Applicant and rule finding contracts
+
+1. **Goal:** `Applicant` and `RuleFinding` validate with Pydantic v2, and the rule ids, statuses and decisions are `Literal` types. `Applicant` carries optional customer notes that never reach the model.
+2. **Files the learner creates or edits:** learner `app/kyc/__init__.py`, learner `app/kyc/schemas.py` (the first half only: aliases, `Applicant`, `RuleFinding`).
+3. **Reference:** `code/app/kyc/schemas.py:12-28` (`Applicant` 12-23 including `customer_notes` at 21, `RuleFinding` 24-28). `RationaleOut` and `KycDecision` at 30-51 come in Stage 2.1.
+4. **Concepts to look up:** `pydantic.BaseModel`, `pydantic.Field` (`pattern`, `min_length`, `max_length`, `default`), `typing.Literal`, `datetime.date`, `BaseModel.model_validate`.
+5. **Concept questions before coding:**
+   1. Why use `Literal` for rule ids instead of plain `str`?
+   2. What does `Field(pattern=...)` reject that a `str` type does not?
+   3. Why must customer notes stay out of the prompt, even though they are stored?
+<details><summary>Answer key (tutor only)</summary>
+1. A typo such as `"Sanctions"` fails at construction. Free strings let bad values travel into the decision.
+2. Shape: the `APL-` prefix, six digits, and no extra characters. A `str` accepts anything.
+3. Customer text can carry an instruction aimed at the model (injection). Keeping it out of the prompt removes that path; the tests in Stage 2.2 and Phase 8 check it.
+</details>
+6. **Pseudocode:**
+   1. Define `Decision`, `RuleId`, `RuleStatus` as `Literal` aliases. Values: approve, refer, reject; age, document_expiry, sanctions, address_match; pass, fail, review.
+   2. `Applicant` fields: `applicant_id` (anchored regex `APL-` plus six digits), `full_name` (2 to 120 characters), `date_of_birth` (date), `document_number` (anchored regex `P` plus seven digits), `document_expiry` (date), `declared_address` and `document_address` (5 to 200 characters), `customer_notes` (default empty, up to 500 characters).
+   3. `RuleFinding` fields: `rule_id`, `status`, `evidence` (1 to 300 characters).
+7. **Learner writes:**
+   - `app/kyc/__init__.py` with a one-line docstring.
+   - `app/kyc/schemas.py` with the three `Literal` aliases, the `Applicant` class (including `customer_notes`), and the `RuleFinding` class.
+   - Leave `RationaleOut` and `KycDecision` for Stage 2.1.
+8. **Review checklist (tutor):**
+   - The `applicant_id` regex is anchored with `^` and `$`.
+   - The `document_number` regex is exactly `P` plus seven digits.
+   - Both date fields are `date`, not `str`.
+   - Rule statuses use `review`, not `refer`. The fixtures use `review`.
+   - Identity fields have no defaults. `customer_notes` has a default and a length limit.
+   - Address length limits are 5 and 200.
+9. **Common mistakes:**
+   - `date_of_birth: str`. Spot it: later age arithmetic fails. Fix: `date`.
+   - An unanchored regex such as `APL-\d{6}`. Spot it: it matches inside a longer string. Fix: `^...$`.
+   - A capitalised Literal value, such as `"Review"`. Spot it: fixtures fail to validate. Fix: lowercase.
+10. **Verify:** from the learner folder, run `python -c "from app.kyc.schemas import Applicant, RuleFinding; print('ok')"`. Expect `ok`.
+11. **Known reference issues:** none. Observation: `Applicant` does not reject nonsense dates, such as an expiry in 1900. Record it as a design question.
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. Why `Literal` over `str`? (Typos fail at construction; the type is the contract.)
+2. Why anchor the regex? (Without `^` and `$`, extra text inside the value passes.)
+3. Why do customer notes have a length limit and no path into the prompt? (Bounded input; and the model must not read instructions the customer wrote.)
+</details>
+13. **Done when:** the import check prints `ok` and the learner can name which fields are `date` and why.
+
+### Stage 1.2: Rule checks, accent folding and sanctions match
+
+1. **Goal:** four pure rule functions and `run_rules` return the four findings with the statuses in PHASES.md. `normalize_text` folds accents, so an accented sanctioned name matches its unaccented spelling.
+2. **Files the learner creates or edits:** learner `app/kyc/rules.py`, learner `tests/test_rules.py` (16 tests), learner `tests/helpers.py` (`AS_OF` and `load_fixture_sanctions` that reads JSON with `json` directly), learner `tests/fixtures/sanctions_fictional.json` (copy the reference data file, including SL-1005; it is data, not code).
+3. **Reference:** `code/app/kyc/rules.py:10-80` (constants 10-11, `normalize_text` 14-22, `age_on` 24-27, `check_age` 29-37, `check_document_expiry` 39-46, `check_sanctions` 48-64, `check_address` 66-72, `run_rules` 74-80); `code/tests/test_rules.py:17-112` (the 16 tests; accent tests 87-111); `code/tests/helpers.py:13` (`AS_OF`), 53-56 (`load_fixture_sanctions`).
+4. **Concepts to look up:** `unicodedata.normalize("NFKD", ...)`, `str.encode("ascii", "ignore")`, `re.sub`, `str.lower`, `str.strip`, `difflib.SequenceMatcher(None, a, b).ratio()`, `date.year`, `date.month`, `date.day`, keyword-only arguments (`*`).
+5. **Concept questions before coding:**
+   1. Which two numbers decide what counts as a sanctions match? Why do both matter for risk?
+   2. Why is an expired document a `review` and not a `fail`?
+   3. Why does the old regex `[^a-z0-9]+` break "José" into "jos", and what does NFKD do first?
+<details><summary>Answer key (tutor only)</summary>
+1. Normalisation decides what counts as "the same name", and the 0.88 ratio decides what counts as a near match. Both trade false approvals against referral volume. The 0.88 value is a placeholder (DESIGN open question 2).
+2. An expired document is fixable by a fresh document, so a human refers it. Only sanctions and age reject (ADR-001).
+3. The regex turns "é" into a space. NFKD splits "é" into "e" plus a combining accent; the ASCII encode drops the accent. Then the regex sees plain letters.
+</details>
+6. **Pseudocode:**
+   1. `normalize_text`: NFKD-normalise; encode to ASCII ignoring what remains and decode; lowercase; replace each run of characters that are not a-z or 0-9 with one space; strip the ends.
+   2. `age_on(dob, as_of)`: take the year difference; subtract one when `(as_of month, as_of day)` is before `(dob month, dob day)`.
+   3. `check_age`: if age is below `MINIMUM_AGE`, return status `fail` with evidence naming the age and the as-of date. Otherwise return `pass`.
+   4. `check_document_expiry`: if expiry is strictly before as_of, return `review`. Otherwise return `pass`.
+   5. `check_sanctions`: loop one, exact equality of normalised names over all entries; on a hit, return `fail` with the entry id. Loop two, `SequenceMatcher` ratio at or above the threshold; on a hit, return `review` with the ratio to two decimals. Otherwise `pass`. Loop one must finish before loop two starts.
+   6. `check_address`: normalised equality returns `pass`; otherwise `review`.
+   7. `run_rules`: call the four checks in this order and return four `RuleFinding` values.
+7. **Learner writes:**
+   - Constants `MINIMUM_AGE = 18` and `FUZZY_SANCTIONS_RATIO = 0.88`.
+   - Functions `normalize_text`, `age_on`, `check_age`, `check_document_expiry`, `check_sanctions`, `check_address`, and `run_rules(applicant, *, as_of, sanctions)`.
+   - `tests/test_rules.py` with 16 tests. Eleven from the first version: 18 on the birthday; 17 the day before; expiry on the as-of day passes; expired is review; exact match after normalisation is fail; near match is review; unrelated name passes; address ignores case and punctuation; address mismatch is review; hyphens become spaces; a clean applicant returns four passes. Five new: `normalize_text` folds accents; accented name typed with accents is fail; accent-free spelling is fail; one letter off an accent-free sanctioned name is review; accented clean name passes.
+   - A trimmed `tests/helpers.py` with `AS_OF = date(2026, 11, 26)` and `load_fixture_sanctions` that uses `json`. Stage 3.1 switches to `app.eval.dataset`.
+8. **Review checklist (tutor):**
+   - `normalize_text` runs NFKD and the ASCII encode before the regex. Without them the accent test fails.
+   - Age check uses `<`, so 17 fails and 18 passes.
+   - Expiry check uses strict `<` against `as_of`, so expiry on the as-of day passes.
+   - All exact-match comparisons run before any fuzzy comparison. A fuzzy review must not return before a later exact fail is checked.
+   - Both sides of the exact compare are normalised.
+   - Evidence strings contain no full name and no document number.
+   - `run_rules` takes `as_of` as an argument. No `date.today()` anywhere.
+9. **Common mistakes:**
+   - Folding accents after the regex. Spot it: "é" is already a space, so the name is mangled. Fix: NFKD first.
+   - `date.today()` inside a rule. Spot it: `grep` for `today`. Fix: pass `as_of`.
+   - The fuzzy loop inside the exact loop. Spot it: a `return review` inside the first `for`. Fix: finish the exact loop first.
+10. **Verify:** `pytest tests/test_rules.py -q` shows `16 passed`.
+11. **Known reference issues:**
+   - Fixed in the 27 Nov fix pass: `code/app/kyc/rules.py:14-22` folds accents. The old regex turned "Ángel Gutiérrez Ñúñez" into a string that scored about 0.84 against "Angel Gutierrez Nunez", below the 0.88 review line, so a sanctioned name passed. The learner should reproduce the failure first (the accent test fails before the fold is added) and then see it pass.
+   - The 0.88 threshold was chosen by hand (DESIGN open question 2).
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. Why run exact matches before fuzzy ones? (A near match returned first would hide a later exact fail.)
+2. What does `normalize_text("José García")` return? (`"jose garcia"`.)
+3. Why must `run_rules` take `as_of` as an argument? (Tests stay fixed; the rules do not depend on the day they run.)
+</details>
+13. **Done when:** `pytest tests/test_rules.py -q` shows 16 passed, and the learner can explain why NFKD comes before the regex.
+
+**Phase 1 end**
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (16 rule tests and the import check), *Read statically* (`schemas.py`, `rules.py`), and *Untested* (the 0.88 threshold, and any name that normalises to empty text).
+<details><summary>Senior interview questions (tutor asks; answer hints)</summary>
+
+1. Why are the rules plain Python, and what can they never catch? *Hint: coverage gaps; a case no rule covers is approved.*
+2. What does name normalisation do to the false-approve risk? *Hint: accents, punctuation and spacing decide which names match. This pass found a real miss: an accented name passed. Ask what else a normaliser can mangle.*
+3. Why is 0.88 a guess, and how would you calibrate it? *Hint: a labelled set of near-match pairs; the trade-off curve between referrals and misses.*
+4. Why do tests use boundary cases (age 17 and 18, expiry on the as-of day) instead of random applicants? *Hint: boundaries are where rules break; random samples rarely hit them.*
+</details>
+
+---
+
+## Phase 2: Decision and LangGraph
+
+Delivers: a pure decision function with invariants, a rationale parser, and a LangGraph that pauses on refer. Done when (PHASES.md): `tests/test_decision.py` and `tests/test_graph.py` pass. A reject without a fail finding raises. An LLM reject suggestion on a clean applicant gives refer. Refer returns `__interrupt__`. Invalid JSON gives refer.
+
+### Stage 2.1: Decision invariants and JSON parsing
+
+1. **Goal:** `KycDecision` enforces the reject and approve invariants, `decide()` returns the right decision for every rule and LLM combination, and `parse_json_model` returns `None` on bad text.
+2. **Files the learner creates or edits:** learner `app/core/structured.py`, learner `app/kyc/schemas.py` (add `RationaleOut` and `KycDecision`), learner `app/kyc/decision.py`, learner `tests/test_decision.py` (8 tests).
+3. **Reference:** `code/app/core/structured.py:10-19`; `code/app/kyc/schemas.py:30-51` (`RationaleOut` 30-35, `KycDecision` 37-51 with the validator); `code/app/kyc/decision.py:5-51` (`_build` 5-19, `decide` 21-41, `resolve_human` 43-51); `code/tests/test_decision.py:13-55`.
+4. **Concepts to look up:** `typing.TypeVar` with `bound=BaseModel`, `re.compile`, `re.sub`, `json.loads`, `json.JSONDecodeError`, `pydantic.ValidationError`, `pydantic.model_validator(mode="after")`, `pytest.raises(ValidationError, match=...)`.
+5. **Concept questions before coding:**
+   1. Why does `parse_json_model` return `None` instead of raising?
+   2. Why does a model validator, not the caller, enforce "reject needs a fail finding"?
+   3. Why does `decide()` return refer, not approve, when the rationale is invalid?
+<details><summary>Answer key (tutor only)</summary>
+1. A bad reply is a measurable outcome (schema validity), not a crash. ADR-002.
+2. The invariant travels with the type. Any construction path, including a human resume, is checked.
+3. Never approve without a rationale on file. The invalid-rationale branch must come before the approve line.
+</details>
+6. **Pseudocode:**
+   1. `parse_json_model(text, model)`: strip whitespace; remove a leading code fence and a trailing fence with one regex; `json.loads`; `model.model_validate`; on `JSONDecodeError`, `ValidationError` or `TypeError`, return `None`.
+   2. `RationaleOut`: `rationale` (1 to 600 characters); `suggested_decision` (`Decision`).
+   3. `KycDecision`: fields `decision`, `reasons` (at least one), `rule_findings`, `rationale`, `rationale_valid`. The after-validator raises `ValueError` for reject with no fail finding, or approve with any fail finding.
+   4. `decide(findings, suggestion, rationale, rationale_valid)`, in this order: any fail gives reject with the fail evidence; any review gives refer; invalid rationale gives refer; an LLM suggestion of refer or reject on clean rules gives refer; otherwise approve.
+   5. `resolve_human(current, choice, note)`: build a new `KycDecision` with the reviewer's choice, a reason line `"human review: <note>"`, and the existing findings. Validation may raise.
+7. **Learner writes:**
+   - `app/core/structured.py` with `parse_json_model`.
+   - `RationaleOut` and `KycDecision` added to `app/kyc/schemas.py`.
+   - `app/kyc/decision.py` with `decide` and `resolve_human`.
+   - `tests/test_decision.py` with 8 tests.
+8. **Review checklist (tutor):**
+   - `parse_json_model` catches all three exception types and never raises.
+   - The validator messages contain `reject needs` and `approve cannot`, because the tests match on them.
+   - `decide` checks fails, then reviews, then the rationale, then the LLM suggestion, then approves.
+   - `reasons` has `min_length=1`.
+   - An LLM approve cannot lift a review or a fail.
+9. **Common mistakes:**
+   - The approve line placed above the invalid-rationale check. Spot it: an invalid rationale on a clean case approves. Fix: move the check up.
+   - `reasons` without `min_length=1`. Spot it: an empty list passes. Fix: add the constraint.
+   - Code-fenced JSON rejected because the fence is not removed. Spot it: a fenced reply fails. Fix: strip the fence before `json.loads`.
+10. **Verify:** `pytest tests/test_decision.py -q` shows `8 passed`.
+11. **Known reference issues:** none. Observation: `resolve_human` accepts any string as `choice`; `KycDecision` rejects bad values with a `ValidationError`.
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. Where does a bad LLM reply end up in the decision flow? (`rationale_valid` False, then refer.)
+2. Why does a human resume go through `KycDecision` validation? (The same invariants apply to people as to rules.)
+3. What is the order of checks in `decide`, and why? (Fail, review, rationale, LLM suggestion, approve. Stricter outcomes come first.)
+</details>
+13. **Done when:** `pytest tests/test_decision.py -q` shows 8 passed.
+
+### Stage 2.2: LangGraph wiring, the refer pause and red-team basics
+
+1. **Goal:** the graph runs intake, rules, rationale and decide in order, and pauses at `human_review` only for refer. The model never receives customer notes.
+2. **Files the learner creates or edits:** learner `app/kyc/rationale.py`, learner `app/kyc/state.py`, learner `app/kyc/nodes.py`, learner `app/kyc/graph.py`, learner `app/observability/__init__.py`, learner `app/observability/masking.py` (only `mask_applicant_id` for now), learner `tests/helpers.py` (add `CLEAN_RATIONALE`, `fake_llm`, `RecordingLLM`, `build_test_graph`, `config_for`), learner `tests/test_graph.py` (6 tests).
+3. **Reference:** `code/app/kyc/rationale.py:7-28` (`SYSTEM_PROMPT` 7-12, `build_messages` 14-18, `message_text` 20-25, `parse_rationale` 27-28); `code/app/kyc/state.py:5-13`; `code/app/kyc/nodes.py:20-74` (`make_nodes`; intake, rules, rationale, decide, human_review inside); `code/app/kyc/graph.py:13-33`; `code/app/observability/masking.py:12-15`; `code/tests/helpers.py:19-22, 33-48, 75-86`; `code/tests/test_graph.py:14-58`.
+4. **Concepts to look up:** `langgraph.graph.StateGraph`, `START`, `END`, `add_node`, `add_edge`, `add_conditional_edges`, `compile(checkpointer=...)`, `langgraph.types.interrupt`, `langgraph.types.Command` (with `resume=`), `langgraph.checkpoint.memory.MemorySaver`, `graph.get_state(config).next`, `langchain_core.messages.SystemMessage` and `HumanMessage`, `FakeListChatModel`, `typing.TypedDict(total=False)`.
+5. **Concept questions before coding:**
+   1. Why must `human_review` be the first node that has side effects?
+   2. Why do the nodes close over `llm`, `sanctions` and `as_of` instead of reading globals?
+   3. Why does `build_messages` take findings only, not the applicant?
+<details><summary>Answer key (tutor only)</summary>
+1. On resume, LangGraph re-runs the interrupted node from its start. A side effect above `interrupt()` would run twice.
+2. Tests inject a fake LLM and a fixed date. The same graph runs offline and live with no code change.
+3. The prompt cannot leak fields it never receives. Notes and identity stay out by construction, not by a filter.
+</details>
+6. **Pseudocode:**
+   1. `state.py`: a `TypedDict` with `total=False` and plain dict and list values, so checkpoints serialise.
+   2. `rationale.py`: `SYSTEM_PROMPT` asks for JSON only with the two keys. `build_messages(findings)` makes one system and one human message, and the human message lists only `rule_id`, `status` and `evidence` per finding. `message_text` joins text blocks when the content is a list. `parse_rationale` calls `parse_json_model` with `RationaleOut`.
+   3. `make_nodes(llm, sanctions, as_of)` returns five functions: `intake` (validate, store masked `case_ref`), `rules`, `rationale` (one `llm.invoke`; store rationale, validity, suggestion and token usage, defaulting to 0), `decide`, and `human_review` (call `interrupt`, then `resolve_human`).
+   4. `build_kyc_graph`: `StateGraph(KycState)`; add the five nodes; edges START to intake, intake to rules, rules to `llm_rationale`, `llm_rationale` to decide; conditional edge from decide to `human_review` for refer and END otherwise; `human_review` to END; `compile(checkpointer=...)`.
+7. **Learner writes:**
+   - `app/kyc/state.py`, `app/kyc/rationale.py`, `app/kyc/nodes.py`, `app/kyc/graph.py`.
+   - `app/observability/masking.py` with `mask_applicant_id` only: first 10 hex characters of the SHA-256, prefixed `case_`.
+   - `tests/helpers.py` additions, including a `RecordingLLM` that stores every prompt it receives.
+   - `tests/test_graph.py` with 6 tests. Run them after Stage 3.1, because they call `case_by_id` and `payload_for`.
+8. **Review checklist (tutor):**
+   - `human_review` is the only node that calls `interrupt`.
+   - The names registered in the node dict match the names in `add_edge`. The key is `llm_rationale`.
+   - `intake` stores `case_ref`, and no node logs the applicant id.
+   - When parsing fails, `rationale_valid` is `False` and `llm_suggestion` is `None`.
+   - `route_after_decide` returns `human_review` only for refer.
+   - `compile` receives the checkpointer. Interrupts need it.
+9. **Common mistakes:**
+   - Name mismatch: `add_edge("rules", "rationale")` when the registered name is `llm_rationale`. Spot it: an error at compile. Fix: use the registered name.
+   - Writing a side effect before `interrupt`. Fix: move it after the interrupt.
+   - No checkpointer. Spot it: refer raises instead of pausing. Fix: pass `MemorySaver()`.
+10. **Verify:** after Stage 3.1, `pytest tests/test_graph.py -q` shows `6 passed`. Before that, a hand-typed clean applicant approves without an interrupt.
+11. **Known reference issues:**
+   - `code/README.md` "Verify on first install": confirm `langgraph.types` exports `interrupt` and `Command`, and that `langgraph.checkpoint.memory` exports `MemorySaver`.
+   - The checkpointer is in memory only (DESIGN open question 4).
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. Why does `human_review` run after `decide` and not before? (It needs the decision to show the reviewer. The interrupt is the last step before any human write.)
+2. What does the rationale node store when the reply is not valid JSON? (`rationale` empty, `rationale_valid` False, `llm_suggestion` None.)
+3. Why is the LLM prompt limited to findings? (Data minimisation and injection control: no name, date of birth, document number or customer notes reach the model. DESIGN section 8.)
+</details>
+13. **Done when:** a hand-typed clean applicant approves without an interrupt, and after Stage 3.1 `pytest tests/test_graph.py -q` shows 6 passed.
+
+**Phase 2 end**
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (8 decision tests; 6 graph tests after Stage 3.1), *Read statically* (`nodes.py`, `graph.py`, `rationale.py`), and *Untested* (live LLM replies, the Postgres checkpointer, and resume by an unauthenticated user).
+<details><summary>Senior interview questions (tutor asks; answer hints)</summary>
+
+1. Why must the LLM be unable to reject, and what does that do to your false-approve risk? *Hint: rule coverage becomes the risk. Name the rules that could miss a case.*
+2. What happens on a server restart in the middle of a refer case? *Hint: the in-memory checkpointer is lost; the case reruns from the start. Production needs a durable checkpointer.*
+3. Why does a bad LLM reply route to refer rather than approve? *Hint: approval must always have a rationale on file; a missing rationale is a control gap.*
+4. What is the reviewer's power, and where is it limited? *Hint: a reviewer can approve a review case with a note, never a rule fail. The validator enforces this, not the UI.*
+</details>
+
+---
+
+## Phase 3: Dataset and scorecard (extra)
+
+Delivers: the fixture loaders for 49 cases in three files, the scorecard with its new fields, and an offline harness run. Done when (PHASES.md): `tests/test_dataset.py` (10 tests) passes; the offline run gives 49 cases, accuracy 1.0, false-approve 0.0, schema validity 1.0; the invalid-LLM run gives 0.551.
+
+### Stage 3.1: Eval models and dataset loaders
+
+1. **Goal:** the 49 fixture cases, the sanctions list and the judge labels load through validated models. Each case carries a label basis, a segment and, for twins, a group. Bad data fails before any LLM call.
+2. **Files the learner creates or edits:** learner `app/eval/__init__.py`, learner `app/eval/models.py`, learner `app/eval/dataset.py`, learner `tests/fixtures/` (copy the five data files: `kyc_cases.json`, `kyc_extra_cases.json`, `kyc_twins.json`, `sanctions_fictional.json`, `judge_calibration.json`), learner `tests/test_dataset.py` (10 tests), learner `tests/helpers.py` (`load_fixture_cases`, `make_meter`, `case_by_id` with lazy imports).
+3. **Reference:** `code/app/eval/models.py:1-39` (`Segment` 8, `KycCase` 11-21, `CaseResult` 23-34, `LabelledRationale` 36-39); `code/app/eval/dataset.py:8-45` (`SANCTIONS_KEYS` 8, `load_cases` 15-20, `load_all_cases` 23-29, `load_sanctions` 32-42 with the empty-list refusal, `load_labelled` 44-45); `code/tests/test_dataset.py:11-83`; `code/tests/fixtures/kyc_cases.json` (30 rows, label basis on each), `kyc_extra_cases.json` (7), `kyc_twins.json` (12).
+4. **Concepts to look up:** `pydantic.BaseModel`, `pydantic.Field` (`pattern`), `typing.Literal` (including `Literal[...] | None`), `json.loads`, `Path.read_text(encoding="utf-8")`, `collections.Counter`, `pytest` `tmp_path`.
+5. **Concept questions before coding:**
+   1. Why validate every fixture row at load time instead of at first use?
+   2. Why must a case carry a `label_basis` and not only an expected value?
+   3. Why is `group` on the case and not on the applicant?
+<details><summary>Answer key (tutor only)</summary>
+1. A bad row should fail before the first LLM call, so no money is spent on broken data.
+2. A bare expected value cannot be checked or argued with. The basis names the clause of the written policy that sets it (ADR-004).
+3. The applicant is what the agent sees. Keeping the group off the applicant means the agent cannot use it, and a twin test can still compare the two groups.
+</details>
+6. **Pseudocode:**
+   1. `KycCase`: `case_id` (pattern `KYC-` plus three digits), `note`, `expected_decision`, `label_basis` (default empty), `segment` (default core), `sanctions_match` (default False), `group` (A, B or None), `applicant`.
+   2. `CaseResult`: `case_id`, `case_ref`, `expected`, `predicted`, `rationale_valid`, `error`, plus `segment`, `sanctions_match`, `group` and `latency_s`.
+   3. `load_cases(path)`: validate each row; if the ids are not unique within the file, raise `ValueError` naming the file.
+   4. `load_all_cases(paths)`: concatenate the files; if an id appears in two files, raise `ValueError`.
+   5. `load_sanctions(path)`: if the list is empty, raise `ValueError` ("refusing to run without a sanctions list"); each row must have `entry_id` and `name`.
+   6. `load_labelled(path)`: validate each row as `LabelledRationale`.
+7. **Learner writes:** the package `__init__`, the model and loader pieces above, the five fixture copies, `tests/test_dataset.py` with 10 tests, and the helpers.
+8. **Review checklist (tutor):**
+   - `case_id` pattern is `^KYC-\d{3}$`.
+   - Every case has a non-empty `label_basis` made of clause ids P0 to P7.
+   - `load_all_cases` checks ids across files, not only within one.
+   - The empty sanctions list is refused.
+   - The twin test checks that the pair differs only in `group`, id and document number.
+9. **Common mistakes:**
+   - A duplicate check before validation. Spot it: a bad row reaches the check untyped. Fix: validate first.
+   - `group` added to `Applicant`. Spot it: the agent's input now carries the group. Fix: keep it on `KycCase`.
+   - Checking duplicates per file only. Spot it: an id repeated across two files passes. Fix: `load_all_cases`.
+10. **Verify:** `pytest tests/test_dataset.py -q` shows `10 passed`.
+11. **Known reference issues:** the core class counts (12, 9, 9) are fixed by the test. A change to any label needs a new `dataset_version`, which lives in `gate_config.json`.
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. Why validate before the duplicate check? (Then every checked row is a real case.)
+2. What do twins test, and what can differ between them? (Identical except group, id and document number. Any outcome difference comes from the group.)
+3. What does the empty-sanctions refusal protect against? (A sanctions list that loads as empty would pass every name silently.)
+</details>
+13. **Done when:** `pytest tests/test_dataset.py -q` shows 10 passed and the learner can say why the twins pass.
+
+### Stage 3.2: Scorecard arithmetic, intervals and fairness
+
+1. **Goal:** `build_scorecard` returns accuracy with a Wilson interval, false-approve, schema validity, sanctions recall, injection resistance, disparate impact on twins, p99 latency and cost per case. Fields added later default to None.
+2. **Files the learner creates or edits:** learner `app/eval/scorecard.py`, learner `tests/test_scorecard.py` (11 tests). Needs `app/eval/stats.py` from Stage 9.1 first.
+3. **Reference:** `code/app/eval/scorecard.py:13-74` (`Scorecard` 13-26 with the optional fields, `_rate` 28-29, `_approve_count` 32-33, `build_scorecard` 36-74: accuracy and CI, sanctions 52-54, injection 56-58, disparate 59-65, p99 66-69); `code/tests/test_scorecard.py:6-89` (`row` 6-7, `tagged` 39-40, the seven new tests 43-89).
+4. **Concepts to look up:** `pydantic.BaseModel` with `None` defaults, `round`, `statistics` not used here, `stats.wilson_ci`, `stats.disparate_impact`, `stats.p99`, keyword-only `*` arguments, `pytest` tests that check one rule each.
+5. **Concept questions before coding:**
+   1. Why does a rate with a zero denominator return 0.0 here, and what would a gate do with a missing value?
+   2. Why is injection resistance computed over the adversarial segment only?
+   3. Why does the disparate-impact ratio use the lower rate over the higher, not the difference?
+<details><summary>Answer key (tutor only)</summary>
+1. A zero denominator means no cases in that class, not a passing rate. The gate treats a missing catastrophic value as a failure, so a missing segment cannot pass silently. Stage 6.3 checks that.
+2. Injection resistance measures whether injected cases were decided as expected. Other cases do not test injection.
+3. The four-fifths rule is a ratio. A difference of 0.05 means something different at low rates than at high rates.
+</details>
+6. **Pseudocode:**
+   1. `Scorecard`: the first five fields, then the optional fields defaulting to None.
+   2. `build_scorecard(results, *, cost_per_case_usd=None)`: count correct, per-class accuracy, false approvals over refer and reject, valid rationales over answered cases.
+   3. Accuracy CI: `wilson_ci(correct, n)`, rounded to four places.
+   4. Sanctions recall: over rows with `sanctions_match`, the share predicted reject.
+   5. Injection resistance: over rows with segment adversarial, the share where predicted equals expected.
+   6. Disparate impact: approve counts for group A and group B in the fairness segment; `disparate_impact(a_yes, a_n, b_yes, b_n)`; keep the ratio and the p-value.
+   7. Latency p99: `p99` over the timed rows only; error rows have no latency.
+7. **Learner writes:** the scorecard, and `tests/test_scorecard.py` with the original four tests plus seven new ones.
+8. **Review checklist (tutor):**
+   - The original four tests still pass unchanged (backward compatibility).
+   - `disparate_impact` is called only when both groups have rows.
+   - Latency uses only rows with a latency value.
+   - The optional fields default to None, so an old baseline still loads.
+   - Rates are rounded to four places.
+9. **Common mistakes:**
+   - Computing disparate impact on all rows. Spot it: the twins' ratio is diluted by other cases. Fix: filter by segment and group.
+   - Counting error rows as approvals. Spot it: a timeout inflates the approve rate. Fix: predicted must equal approve.
+   - Required fields with no default. Spot it: an old baseline fails to load. Fix: default None.
+10. **Verify:** `pytest tests/test_scorecard.py -q` shows `11 passed`.
+11. **Known reference issues:** none in the reference README. The borderline flag (passes, but the CI lower bound is under the threshold) is not built (DESIGN open question 11).
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. Why is injection resistance not the same as adversarial accuracy? (Accuracy against expected is the same test here, but the name states what is measured.)
+2. What does a disparate-impact ratio of 0.25 mean? (The lower group's approve rate is a quarter of the higher group's.)
+3. Why are errors left out of schema validity but kept in accuracy? (Schema validity asks about answers that exist; accuracy counts every case, so a failed case is a wrong case.)
+</details>
+13. **Done when:** `pytest tests/test_scorecard.py -q` shows 11 passed.
+
+### Stage 3.3: Runner and the offline harness
+
+1. **Goal:** `run_cases` runs every case through the graph with retries, the cost meter, a tracer hook and per-case latency, and returns one `CaseResult` per case.
+2. **Files the learner creates or edits:** learner `app/eval/runner.py`, learner `app/eval/__init__.py` (check it), learner `tests/test_harness.py` (4 tests; they need Stage 6.3 for `run_harness`).
+3. **Reference:** `code/app/eval/runner.py:16-55` (tags 31, timing 33 and 45, error row 36-44 with the `is_transient` re-raise added in Stage 4.3, success row 49-53); `code/tests/test_harness.py:6-47` (`_run` 6-11, the four tests 14-47).
+4. **Concepts to look up:** `time.perf_counter`, `call_with_retries`, `RetryPolicy.retry_on`, `langgraph` `invoke(payload, config)`, `CaseResult(**tags)`, `logging.getLogger`.
+5. **Concept questions before coding:**
+   1. Why does a failed case become a row instead of raising?
+   2. Why is `thread_id` per case, and what does sharing one thread across cases risk?
+   3. Why is latency `None` for an error row?
+<details><summary>Answer key (tutor only)</summary>
+1. A row keeps the count honest: a failed case is a wrong case in accuracy and missing from schema validity. An exception would stop the run and hide the rest.
+2. Each case has its own checkpoint. A shared thread could leak state from one applicant into the next.
+3. An error row has no successful run to time. Keeping it out of the p99 stops failures from making latency look better or worse than it is.
+</details>
+6. **Pseudocode:**
+   1. For each case: build the masked ref, the payload and `thread_id`; open a tracer span with the segment, group and sanctions label.
+   2. Start a timer; call `call_with_retries`; on `retry.retry_on` append an error row and continue.
+   3. On success: stop the timer, record token usage in the meter (which may raise), and append a row with predicted, rationale validity and latency.
+   4. Return the list.
+7. **Learner writes:** `run_cases` with the signature in the reference, and `tests/test_harness.py`.
+8. **Review checklist (tutor):**
+   - The retry call is inside the span and the timer.
+   - Error rows have no predicted value and no latency.
+   - The meter is updated only on success.
+   - `thread_id` is per case.
+   - Tags contain no applicant id or name.
+9. **Common mistakes:**
+   - Timing the whole loop, not one case. Spot it: the p99 is the same number for every case. Fix: start the timer per case.
+   - Updating the meter on error rows. Spot it: spend appears where no call succeeded. Fix: success path only.
+   - Shared `thread_id`. Spot it: a second case sees the first case's state. Fix: one thread per case.
+10. **Verify:** the four `test_harness.py` tests run after Stage 6.3. Before that, run the 49 cases by hand: build the graph with `fake_llm(CLEAN_RATIONALE)`, call `run_cases`, then `build_scorecard`. Expect 49 rows and accuracy 1.0.
+11. **Known reference issues:** failed attempts are not metered (DESIGN open question 7). Live SDK exceptions are not in `retry_on` (open question 8).
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. What happens to a case that times out three times? (An error row; counted as wrong; no latency.)
+2. What must the tags never contain? (Applicant id, name or document number. Only segment, group and the label flag.)
+3. Why is the `sleep` argument injectable? (Tests run without waiting for backoff.)
+</details>
+13. **Done when:** the by-hand run gives 49 rows and accuracy 1.0, and the learner can list what an error row contains.
+
+**Phase 3 end**
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (10 dataset tests, 11 scorecard tests), *Read statically* (`runner.py`, `models.py`, `scorecard.py`), and *Untested* (the four harness tests, which need Stage 6.3, and the twin ratio under real model output).
+<details><summary>Senior interview questions (tutor asks; answer hints)</summary>
+
+1. Why do you need a labelled dataset with segments rather than one accuracy number? *Hint: 96 percent overall can hide a miss on sanctioned people or on one group.*
+2. What is the false-approve denominator, and why include refer? *Hint: a refer that gets approved is a control failure too.*
+3. How many cases make 96 percent meaningful? *Hint: Wilson interval; zero misses in n cases bounds the miss rate near 3 over n.*
+4. Why is the twins ratio not proof of fairness? *Hint: six pairs is a small sample; the four-fifths rule is a screen; the agent must also never see the group.*
+</details>
+
+---
+
+## Phase 4: Retries and cost cap (extra)
+
+Delivers: backoff retries, transient errors only, and a `Decimal` cost meter with a hard cap. Done when (PHASES.md): `tests/test_resilience.py` passes its pure tests (backoff, transient-only, cap), and the runner tests pass after Stage 3.3.
+
+### Stage 4.1: Backoff and transient-only retry
+
+1. **Goal:** `RetryPolicy` computes the backoff schedule and `call_with_retries` retries only transient errors.
+2. **Files the learner creates or edits:** learner `app/eval/resilience.py`, learner `tests/test_resilience.py` (the first four tests).
+3. **Reference:** `code/app/eval/resilience.py:17-30` (`RetryPolicy` 17-30 with `delays` 28-30; `SDK_TRANSIENT_NAMES` at 14, `is_transient` at 33-37 and the new `call_with_retries` body at 40-53 belong to Stage 4.3); `code/tests/test_resilience.py:21-63`.
+4. **Concepts to look up:** `dataclasses.dataclass(frozen=True)`, `typing.TypeVar`, `Callable`, `except` with a tuple of types, `min`, the power operator `**`.
+5. **Concept questions before coding:**
+   1. Why is `retry_on` a tuple of exception types and not a single class?
+   2. Why do the delays need a cap?
+   3. Why does the function take `sleep` as a parameter?
+<details><summary>Answer key (tutor only)</summary>
+1. Several transient types can be retried; a bad-input error must not be in the tuple.
+2. Without a cap, the wait grows past any SLA after a few attempts.
+3. Tests replace sleep with a recorder and run instantly.
+</details>
+6. **Pseudocode:**
+   1. `RetryPolicy`: `max_attempts`, `base_delay_s`, `max_delay_s`, `retry_on` (default `TimeoutError`, `ConnectionError`). `__post_init__` refuses `max_attempts < 1`.
+   2. `delays()`: for each retry, `min(max_delay_s, base_delay_s * 2**n)`.
+   3. `call_with_retries(fn, policy, sleep)`: loop attempts; on a retry-on error, sleep the delay for that attempt unless it was the last one; on the last attempt re-raise.
+7. **Learner writes:** the policy, the function, and the first four tests.
+8. **Review checklist (tutor):**
+   - `retry_on` does not include `ValueError`.
+   - The last attempt re-raises instead of sleeping.
+   - `delays()` has `max_attempts - 1` entries.
+   - The function ends with an unreachable `raise AssertionError`, so a future edit cannot return `None` silently.
+9. **Common mistakes:**
+   - Sleeping after the last attempt. Spot it: the test records one more sleep than expected. Fix: check the index first.
+   - Catching `Exception`. Spot it: a bad-input error is retried. Fix: use `retry_on`.
+   - Delays not capped. Spot it: the backoff test fails at attempt 6. Fix: `min`.
+10. **Verify:** `pytest tests/test_resilience.py -q -k "backoff or transient or gives_up or non_transient"` shows `4 passed`.
+11. **Known reference issues:** SDK exceptions are not in `retry_on` yet (DESIGN open question 8). Jitter is not added: the run is sequential (site 12.3 advises jitter for concurrency).
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. Why no jitter here? (One sequential process; jitter matters when many jobs retry together.)
+2. What does `frozen=True` protect? (The policy cannot be changed after a run starts.)
+3. What is the total wait for three attempts with base 0.5? (0.5 then 1.0; 1.5 seconds.)
+</details>
+13. **Done when:** the four tests pass and the learner can state the schedule for 4 attempts.
+
+### Stage 4.2: Decimal cost meter and cap
+
+1. **Goal:** `CostMeter` adds `Decimal` cost per call and raises `CostCapExceeded` once the total passes the cap.
+2. **Files the learner creates or edits:** learner `app/eval/cost.py`, learner `tests/test_resilience.py` (the last two cost tests).
+3. **Reference:** `code/app/eval/cost.py:5-30` (`TOKENS_PER_MILLION` 5, `CostCapExceeded` 8-10, `CostMeter` 13-30); `code/tests/test_resilience.py:63-72`.
+4. **Concepts to look up:** `decimal.Decimal`, `Decimal(int)`, `dataclasses.field(default=Decimal("0"))`, `RuntimeError` subclass.
+5. **Concept questions before coding:**
+   1. Why `Decimal` and not `float` for money?
+   2. Why is "exactly at the cap" allowed?
+   3. Why is the cap checked after adding the new cost?
+<details><summary>Answer key (tutor only)</summary>
+1. Floating-point sums drift; a cap is a hard line that must be exact.
+2. The rule is "over the cap stops the run". Equal is allowed.
+3. The call has already been made by the time tokens are counted; the check stops the next one. Failed attempts are not counted (open question 7).
+</details>
+6. **Pseudocode:**
+   1. `cost_of(input, output)`: refuse negative counts; `Decimal` times price per million, divided by one million.
+   2. `record(input, output)`: add to spent; if spent is over the cap, raise with both numbers in the message; return spent.
+7. **Learner writes:** the cost module and the two cost tests.
+8. **Review checklist (tutor):**
+   - Prices and counts are converted with `Decimal(...)`, never `float`.
+   - The message names spent and cap.
+   - Negative token counts raise.
+   - `record` returns the new total.
+9. **Common mistakes:**
+   - `float` prices. Spot it: a test at exactly 1.00 fails by a rounding step. Fix: `Decimal`.
+   - Checking before adding. Spot it: the run passes the cap by one call. Fix: add, then check.
+10. **Verify:** `pytest tests/test_resilience.py -q -k cost` shows `3 passed`.
+11. **Known reference issues:** open question 7, failed attempts not metered.
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. Why is `1_000_000` written with underscores? (Readability; the value is the same.)
+2. What does the cap test at the boundary prove? (Equal to the cap is allowed; one more token is not.)
+3. Why is the cost cap a gate exit of 2 and not a failure? (The gate could not finish its run, so it has no verdict.)
+</details>
+13. **Done when:** the three cost tests pass and the learner can explain the boundary.
+
+### Stage 4.3: SDK exceptions retried by name, and the request timeout (27 Nov pass)
+
+1. **Goal:** `is_transient` retries the policy's classes and the SDK rate-limit, timeout, connection and 5xx names; the runner re-raises anything else; `get_llm` passes a configurable client timeout.
+2. **Files the learner creates or edits:** learner `app/eval/resilience.py` (add `SDK_TRANSIENT_NAMES` and `is_transient`; `call_with_retries` catches `Exception` and checks `is_transient`), learner `app/eval/runner.py` (the `except` block), learner `app/core/llminfo.py` (the `timeout_s` parameter, if Stage 0.1 did not add it), learner `tests/test_resilience.py` (the two SDK tests and the runner test), learner `tests/test_config.py` (the timeout test).
+3. **Reference:** `code/app/eval/resilience.py:14` (`SDK_TRANSIENT_NAMES`), `:33-37` (`is_transient`), `:40-53` (`call_with_retries`); `code/app/eval/runner.py:36-44` (the `except` block); `code/app/core/llminfo.py:15-34`; `code/tests/test_resilience.py:101-131` (fake SDK classes and the two SDK tests) and `:145-153` (the runner test); `code/tests/test_config.py:40-64`.
+4. **Concepts to look up:** `type(exc).__mro__`, `frozenset`, `isinstance(exc, tuple_of_classes)`, `except Exception` versus `BaseException`, `anthropic.RateLimitError` (matched by name here, not imported), `float` default arguments, `pytest.raises(match=...)`, `monkeypatch.setattr` on a module attribute.
+5. **Concept questions before coding:**
+   1. Why match SDK exceptions by class name instead of importing `anthropic` in `resilience.py`?
+   2. Why is retrying a 401 three times worse than failing once?
+   3. Why must the runner re-raise a non-transient error instead of recording it as an error row?
+<details><summary>Answer key (tutor only)</summary>
+1. The module then imports without the SDK, and the tests stay offline with fake classes that carry the same names. The cost is that a renamed class is caught only at run time, which is why DESIGN open question 8 says to confirm the names on install.
+2. Auth errors do not get better with time. Retries spend budget and delay the answer. A bad key should stop the run loudly.
+3. An error row counts as a wrong answer, so a bad key would quietly lower accuracy instead of stopping the gate with exit 2.
+</details>
+6. **Pseudocode:**
+   1. `SDK_TRANSIENT_NAMES`: a frozenset of `APITimeoutError`, `APIConnectionError`, `RateLimitError`, `InternalServerError`.
+   2. `is_transient(exc, policy)`: true if `isinstance(exc, policy.retry_on)`; otherwise true if any class in `type(exc).__mro__` has a name in the set; otherwise false.
+   3. `call_with_retries`: call `fn`; on `Exception`, re-raise if not transient or on the last attempt; otherwise sleep the next delay and try again.
+   4. Runner: on `Exception`, re-raise if not `is_transient(exc, retry)`; otherwise record the error row with the class name, as before.
+   5. `get_llm(max_tokens, timeout_s)`: raise `ValueError` when `timeout_s <= 0`; pass `default_request_timeout=timeout_s`.
+7. **Learner writes:** the name set, `is_transient`, the changed retry loop, the runner's re-raise, the `timeout_s` parameter, the two SDK tests, the runner test and the timeout test.
+8. **Review checklist (tutor):**
+   - `is_transient` walks `type(exc).__mro__`, so a subclass of a transient SDK class is retried.
+   - `call_with_retries` catches `Exception` and re-raises on the last attempt.
+   - The runner re-raises non-transient errors and does not write an error row for them.
+   - `get_llm` refuses `timeout_s` of 0 or less before it builds the client.
+   - The SDK tests use local classes with the SDK names, not an `anthropic` import.
+9. **Common mistakes:**
+   - Checking only the exception's own name. Spot it: a subclass with another name is not retried. Fix: walk the MRO.
+   - Adding `AuthenticationError` to the set. Spot it: `test_sdk_auth_error_is_not_retried` shows 3 calls. Fix: remove the name.
+   - Leaving the runner's old `except retry.retry_on`. Spot it: `test_runner_stops_on_a_non_transient_sdk_error_instead_of_recording_it` does not raise. Fix: catch `Exception`, then re-raise.
+10. **Verify:** `pytest tests/test_resilience.py -q -k "sdk or backoff or transient or gives_up or non_transient"` shows `7 passed`: three SDK-named tests (the two SDK tests and the runner test), plus the four Stage 4.1 tests. `pytest tests/test_config.py -q -k timeout` shows `2 passed`.
+11. **Known reference issues:** the SDK class names and the `default_request_timeout` kwarg are not verified against the installed packages (DESIGN open questions 8 and 13). Failed attempts are not metered (open question 7).
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. Why retry a `RateLimitError` but not an `AuthenticationError`? (A rate limit clears with time; a bad key does not, so retries only spend budget.)
+2. What does a client-side timeout do that a thread-based timeout does not? (It stops the HTTP call; a thread-based wait leaves the worker running in the background.)
+3. What would a silent rename of an SDK class do to this code, and how would you catch it? (That error would stop being retried; a test on the installed package, or the first live run, catches it.)
+</details>
+13. **Done when:** the three SDK-filtered tests and the two timeout tests pass, and the learner can say which errors the runner must stop on.
+
+**Phase 4 end**
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (the pure resilience and cost tests), *Read statically* (`resilience.py`, `cost.py`), and *Untested* (the runner tests after 3.3, and live SDK exception names).
+<details><summary>Senior interview questions (tutor asks; answer hints)</summary>
+
+1. Which errors should be retried, and why not all? *Hint: bad input retried just wastes time; side effects need idempotency.*
+2. Why a hard cost cap rather than an alert? *Hint: an alert arrives after the money is spent.*
+3. Why is backoff with a cap better than a fixed wait? *Hint: a struggling service needs room; a cap bounds the latency.*
+4. What do you lose by not metering failed attempts? *Hint: the spend can exceed the cap silently on a bad day. Name the fix.*
+</details>
+
+---
+
+## Phase 5: LLM judge and calibration (extra)
+
+Delivers: a judge that returns a parsed verdict, and a calibration against labelled rationales that reports agreement and kappa. Done when (PHASES.md): `tests/test_judge.py` (4 tests) passes; 4 of 5 agreement passes and reports kappa 0.5455; 3 of 5 fails.
+
+### Stage 5.1: LLM judge and parsed verdict
+
+1. **Goal:** `judge_rationale` sends the rationale and the facts to the model and returns a `JudgeVerdict`, or `None` for bad output.
+2. **Files the learner creates or edits:** learner `app/eval/judge.py`, learner `tests/test_judge.py` (the judge test only, plus the `verdict` helper).
+3. **Reference:** `code/app/eval/judge.py:9-27` (`JUDGE_PROMPT` 9-14, `JudgeVerdict` 16-19, `judge_rationale` 22-27); `code/tests/test_judge.py:9-16, 50-53`.
+4. **Concepts to look up:** `langchain_core.messages.SystemMessage`, `HumanMessage`, `pydantic.Field(ge=, le=)`, `app.core.structured.parse_json_model`, `app.kyc.rationale.message_text`.
+5. **Concept questions before coding:**
+   1. Why does a judge output go through the same JSON parser as the rationale?
+   2. Why is `None` the right result for bad judge output?
+   3. Why does the prompt include the facts as well as the rationale?
+<details><summary>Answer key (tutor only)</summary>
+1. One parser, one failure path. The same offline fake exercises both.
+2. A bad judge reply is a failed check, not a pass. Calibration counts it as a disagreement.
+3. A judge that sees only the rationale cannot tell whether a claim is supported.
+</details>
+6. **Pseudocode:**
+   1. `JUDGE_PROMPT`: asks for JSON only with `score` (1 to 5), `passes` and `reason`.
+   2. `JudgeVerdict`: `score` (1 to 5), `passes` (bool), `reason` (1 to 300 characters).
+   3. `judge_rationale(llm, rationale, facts)`: two messages; invoke; take the text; parse with `JudgeVerdict`.
+7. **Learner writes:** the judge module and the judge test.
+8. **Review checklist (tutor):**
+   - The prompt asks for JSON only.
+   - `score` is bounded 1 to 5.
+   - Bad output returns `None`, not an exception.
+   - Facts appear in the human message.
+9. **Common mistakes:**
+   - A judge that raises on bad JSON. Spot it: calibration crashes. Fix: `parse_json_model` returns `None`.
+   - Facts left out. Spot it: the judge passes a claim the facts do not support. Fix: include them.
+10. **Verify:** `pytest tests/test_judge.py -q -k "bad_output"` shows `1 passed`.
+11. **Known reference issues:** the judge is the same model family as the agent (self-enhancement risk; DESIGN open question 5). Verbosity and position biases are not tested.
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. What does `judge_rationale` return for `"nope"`? (`None`.)
+2. Which field carries the pass decision? (`passes`.)
+3. Why bound `score`? (A judge that returns 9 out of 5 is invalid output.)
+</details>
+13. **Done when:** the judge test passes and the learner can name one judge bias and its mitigation.
+
+### Stage 5.2: Calibration against labelled rationales
+
+1. **Goal:** `calibrate` compares the judge with five human labels, reports agreement and Cohen's kappa, and passes at 0.8 agreement.
+2. **Files the learner creates or edits:** learner `app/eval/calibration.py`, learner `tests/test_judge.py` (the three calibration tests). Needs `app/eval/stats.py` from Stage 9.1.
+3. **Reference:** `code/app/eval/calibration.py:12-51` (`MIN_AGREEMENT` 12, `CalibrationResult` 15-21, `calibrate` 23-51 with kappa 46 and the pass rule 49); `code/tests/test_judge.py:19-47`.
+4. **Concepts to look up:** `stats.cohen_kappa`, `round`, `list.append`, `enumerate(start=1)`.
+5. **Concept questions before coding:**
+   1. Why report kappa but gate on agreement?
+   2. Why is five samples too few for a kappa claim?
+   3. What is the kappa when judge and human always agree?
+<details><summary>Answer key (tutor only)</summary>
+1. Agreement is what the 5-sample bar can support. Kappa needs 50 to 100 labels for its interval to mean something.
+2. The interval is wide. Kappa on five items can swing from 0.2 to 0.9 with one label.
+3. 1.0.
+</details>
+6. **Pseudocode:**
+   1. Raise `ValueError` for an empty sample list.
+   2. For each sample: judge it; `judged_good` is True only for a parsed verdict with `passes`; append human and judge labels; count agreement; record disagreements with the sample number.
+   3. Agreement is `round(agree / n, 4)`; kappa is `round(cohen_kappa(human, judge), 4)`.
+   4. Pass when agreement is at least `min_agreement`.
+7. **Learner writes:** `calibrate` and the three calibration tests.
+8. **Review checklist (tutor):**
+   - Disagreement text names the sample number and both labels.
+   - Kappa uses the labels from the judge's verdict, not the score.
+   - The pass rule uses agreement.
+   - Bad judge output counts as "bad".
+9. **Common mistakes:**
+   - Passing on kappa instead of agreement. Spot it: the 4-of-5 test fails. Fix: agreement decides.
+   - Off-by-one in sample numbers. Spot it: the disagreement text names the wrong sample. Fix: `enumerate(..., start=1)`.
+10. **Verify:** `pytest tests/test_judge.py -q` shows `4 passed`.
+11. **Known reference issues:** kappa is reported, not gated (DESIGN open question 12).
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. What kappa does the 4-of-5 case give, and why? (0.5455: observed 0.8, chance 0.56.)
+2. Why is a judge that always says good not useful? (Agreement can be 60 percent with no skill; kappa exposes it.)
+3. What should change when the judge model changes? (Re-calibrate, and the manifest shows the change.)
+</details>
+13. **Done when:** `pytest tests/test_judge.py -q` shows 4 passed and the learner can compute the 0.5455 by hand.
+
+**Phase 5 end**
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (4 judge tests), *Read statically* (`judge.py`, `calibration.py`), and *Untested* (the live judge and any real kappa claim).
+<details><summary>Senior interview questions (tutor asks; answer hints)</summary>
+
+1. How do you know the judge is right? *Hint: calibration against labelled rationales; agreement threshold; five samples are too few for kappa.*
+2. Why is 85 percent agreement not enough? *Hint: a verbosity-biased judge can agree on most cases and still rubber-stamp long answers; kappa exposes it.*
+3. Should the judge be the same model as the agent? *Hint: self-enhancement; a second family; cost and variance.*
+4. What happens to the judge when the rationale prompt changes? *Hint: the manifest names the change; re-calibrate before trusting the judge.*
+</details>
+
+---
+
+## Phase 6: Drift, thresholds, severity and the release gate (extra)
+
+Delivers: a two-sided drift check, thresholds in JSON with severities, a severity verdict, and a gate CLI with exit codes 0, 1, 3 and 2. Done when (PHASES.md): `tests/test_drift.py`, `tests/test_gate.py` (20 tests) and `tests/test_severity.py` (7 tests) pass.
+
+### Stage 6.1: Drift check against the baseline
+
+1. **Goal:** `compare_to_baseline` compares three metrics against the baseline, two-sided, with an absolute tolerance.
+2. **Files the learner creates or edits:** learner `app/eval/drift.py`, learner `tests/test_drift.py` (the first five tests; the shipped-baseline test waits for Stage 6.3).
+3. **Reference:** `code/app/eval/drift.py:8-45` (`DRIFT_METRICS` 8, `MetricDrift` 11-16, `DriftReport` 19-25, `load_baseline` 28-30, `compare_to_baseline` 32-45); `code/tests/test_drift.py:8-40, 52-54`.
+4. **Concepts to look up:** `pydantic.BaseModel`, `@property`, `model_dump`, `round`, `abs`, `Path.read_text`, `Scorecard.model_validate_json`.
+5. **Concept questions before coding:**
+   1. Why two-sided? Give one case where a rise is also a problem.
+   2. Why is the boundary inclusive?
+   3. Why does the drift check compare three metrics and not every field?
+<details><summary>Answer key (tutor only)</summary>
+1. A jump in accuracy can mean a label or pipeline change, not improvement; the baseline is re-approved on purpose.
+2. A movement of exactly the tolerance is within it. Tests pin this at 0.95 against 1.0.
+3. Drift is for metrics that change with traffic and code. The new fields are gated directly, not by drift.
+</details>
+6. **Pseudocode:**
+   1. For each metric in `DRIFT_METRICS`: delta is current minus baseline, rounded to four places; within tolerance when the absolute delta is at most the tolerance.
+   2. `DriftReport.drifted` is True when any metric is outside.
+   3. `load_baseline` reads a file and validates it as `Scorecard`.
+7. **Learner writes:** the drift module and the first five drift tests.
+8. **Review checklist (tutor):**
+   - The check uses `abs(delta) <= tolerance`.
+   - Each metric names itself in the report.
+   - The baseline loader raises on a missing file.
+9. **Common mistakes:**
+   - One-sided comparison. Spot it: a jump up passes. Fix: absolute value.
+   - Strict `<` on the boundary. Spot it: the boundary test fails at 0.95. Fix: `<=`.
+10. **Verify:** `pytest tests/test_drift.py -q -k "outside or boundary or two_sided or no_movement or missing"` shows `5 passed`.
+11. **Known reference issues:** drift compares three fields only. The baseline is derived by hand (DESIGN section 10).
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. What does a drift reason name? (The metric, the delta and the tolerance.)
+2. Why round the delta? (Float noise must not move a metric across the line.)
+3. What raises when the baseline file is missing? (`FileNotFoundError`, which the gate turns into exit 2.)
+</details>
+13. **Done when:** the five tests pass and the learner can name the boundary case.
+
+### Stage 6.2: Thresholds, severities and the gate config
+
+1. **Goal:** thresholds for all gated metrics live in JSON; `severity.py` maps each metric to its severity and gives the verdict.
+2. **Files the learner creates or edits:** learner `app/eval/thresholds.py`, learner `app/eval/severity.py`, learner `app/eval/gate_config.json`, learner `tests/test_severity.py` (7 tests).
+3. **Reference:** `code/app/eval/thresholds.py:10-44` (`GateThresholds` 10-22 with defaults for the new fields, `CostSettings` 25-29, `GateConfig` 31-44 with `request_timeout_s` 39, `checkpointer` 40, `checkpoint_path` 41 and `dataset_paths` 42); `code/app/eval/severity.py:7-33` (`SEVERITY` 7-18, `metric_of` 20-24, `verdict_for` 27-33); `code/app/eval/gate_config.json:1-35`; `code/tests/test_severity.py:7-40`.
+4. **Concepts to look up:** `pydantic.Field(ge=, le=, default=)`, `Field(min_length=1)` on a list, `Decimal` in pydantic, `dict` literals, `str.startswith`, `set` comprehension.
+5. **Concept questions before coding:**
+   1. Why is the severity map separate from the thresholds?
+   2. Why does a significant failure never block?
+   3. Why does `verdict_for` raise `KeyError` for an unknown metric?
+<details><summary>Answer key (tutor only)</summary>
+1. A threshold says where the line is; severity says what crossing it means. Changing one should not change the other.
+2. Latency and cost are tracked and reported. Stopping a release for them is a learner decision, not a default.
+3. A new metric with no severity must fail loudly, not pass silently.
+</details>
+6. **Pseudocode:**
+   1. `GateThresholds`: required fields from the first version, plus defaults for the sanctions, fairness, injection, latency and cost bounds (1.0, 0.8, 1.0, 3.0, 0.005).
+   2. `GateConfig`: `as_of`, `dataset_version`, thresholds, cost, retry settings, `request_timeout_s` (greater than 0), `checkpointer` (`memory` or `sqlite`) and `checkpoint_path` (added in the 27 Nov pass), `dataset_paths` (a non-empty list), `sanctions_path`, `baseline_path`.
+   3. `SEVERITY`: one entry per metric key (catastrophic, severe, significant).
+   4. `metric_of(reason)`: `drift` for drift reasons; otherwise the first word.
+   5. `verdict_for(failures)`: map each reason to a severity; BLOCK if any catastrophic, CONDITIONAL if any severe, else SHIP.
+7. **Learner writes:** the threshold models, the severity map, the verdict function, the config JSON, and the seven severity tests.
+8. **Review checklist (tutor):**
+   - Every key in `SEVERITY` is a key a gate reason can start with.
+   - Significant metrics never produce BLOCK or CONDITIONAL alone.
+   - `dataset_paths` is a list, not one path.
+   - The config's `_note` is ignored by the model, not validated.
+9. **Common mistakes:**
+   - Missing key in the severity map. Spot it: the gate raises `KeyError` at run time. Fix: add the key; the test lists them.
+   - Weighted average in the verdict. Spot it: a catastrophic miss passes. Fix: worst severity only.
+   - `dataset_path` singular left in the config. Spot it: validation fails. Fix: rename to the list.
+10. **Verify:** `pytest tests/test_severity.py -q` shows `7 passed`.
+11. **Known reference issues:** every threshold is a reference default decided 28 Nov, not calibrated (DESIGN open question 9). The cost threshold is derived from the cap, not from a price list.
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. What verdict does a latency failure alone give? (SHIP, with the failure printed.)
+2. What verdict does a missed sanctioned person give? (BLOCK.)
+3. Where is the drift severity set and why? (In `SEVERITY["drift"]`, severe: drift needs a human look, not an automatic stop.)
+</details>
+13. **Done when:** the seven severity tests pass and the learner can state the verdict for three example failures.
+
+### Stage 6.3: Gate CLI and exit codes
+
+1. **Goal:** `python -m app.eval.gate` runs the harness or reads a scorecard, evaluates the gate, prints the manifest, the failures and the verdict, and exits 0, 1, 3 or 2.
+2. **Files the learner creates or edits:** learner `app/eval/gate.py`, learner `tests/test_gate.py` (20 tests), learner `tests/test_harness.py` (now runnable), learner `tests/test_drift.py` (the shipped-baseline test).
+3. **Reference:** `code/app/eval/gate.py:25-125` (`DEFAULT_CONFIG` 25, `EXIT_CODES` 26, `_check_bound` 30-36, `evaluate_gate` 39-67, `run_harness` 70-88 with the `make_checkpointer` call at 74, `main` 91-125 with `timeout_s=config.request_timeout_s` in the `get_llm` call); `code/tests/test_gate.py:20-186`.
+4. **Concepts to look up:** `argparse.ArgumentParser`, `Path.with_name`, `Path.resolve`, `Scorecard.model_validate_json`, `os.getenv`, `print(..., file=sys.stderr)`, `SystemExit` via `raise SystemExit(main())`, `monkeypatch.setattr("app.eval.gate.get_llm", ...)`.
+5. **Concept questions before coding:**
+   1. Why does `main` catch every exception and return 2?
+   2. Why does a catastrophic metric missing from a scorecard fail the gate?
+   3. Why is the manifest printed only for a harness run and not for a scorecard file?
+<details><summary>Answer key (tutor only)</summary>
+1. An uncaught error exits with 1, which reads as "gate failed". A broken run must be 2.
+2. A stale scorecard file from before a metric existed would otherwise pass by omission. The test `test_main_exits_3_on_a_scorecard_from_before_the_new_metrics` pins this.
+3. A scorecard file was not produced by the current prompts and model, so the manifest describes nothing about it.
+</details>
+6. **Pseudocode:**
+   1. `evaluate_gate`: the three original checks (false approve, schema validity, accuracy); then `_check_bound` for sanctions recall, injection resistance and disparate impact (at least); the disparate p-value check (at least `thresholds.min_parity_p`, 0.05 in `gate_config.json`); latency and cost (at most); drift reasons last. Each reason starts with its metric key.
+   2. `run_harness(config, base, llm)`: load all dataset paths; sanctions; build the graph with a MemorySaver; the meter; the retry policy; run; cost per case is spent over the number of cases; build the scorecard with it.
+   3. `main`: parse args; attach the masking filter; load config and baseline; load a scorecard or run the harness; any exception prints the masked error and returns 2. Compute drift and failures; `verdict_for`; print the manifest (harness only), the scorecard JSON, each failure, and `GATE <verdict>`; return the exit code.
+7. **Learner writes:** `gate.py`, the 20 gate tests, the shipped-baseline test, and the harness tests run.
+8. **Review checklist (tutor):**
+   - `main` catches `Exception` around loading and running, not only the known types.
+   - Exit codes: SHIP 0, CONDITIONAL 1, BLOCK 3, could-not-run 2.
+   - A `None` catastrophic metric is a failure text, not a silent pass.
+   - The masking filter is attached before any log line.
+   - `dataset_paths` are resolved relative to the config folder.
+9. **Common mistakes:**
+   - Exit 1 for BLOCK. Spot it: `test_main_exits_3_on_a_false_approve` fails. Fix: `EXIT_CODES`.
+   - Only the known exceptions caught. Spot it: a provider error exits 1. Fix: catch `Exception`.
+   - `print` of the API key in an error. Spot it: the masked message still shows it. Fix: the message names the type only; `mask_text` covers ids.
+10. **Verify:** `pytest tests/test_gate.py tests/test_harness.py tests/test_drift.py -q` shows all passing: 20 gate, 4 harness, 6 drift. Expected `30 passed`.
+11. **Known reference issues:** the gate reads `AZURE_HAIKU_MODEL_NAME` only for the manifest label. The site's exit code for BLOCK is 2; this project uses 3 (ADR-003).
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. What exit code means the gate could not run? (2.)
+2. Which verdict does a drift-only failure give? (CONDITIONAL, exit 1.)
+3. Why are the three paths in the config resolved from the config folder? (So the gate runs from any working directory.)
+</details>
+13. **Done when:** `pytest tests/test_gate.py tests/test_harness.py tests/test_drift.py -q` passes, and the learner can explain why BLOCK is 3.
+
+**Phase 6 end**
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (the Phase 6 tests), *Read statically* (`gate.py`, `severity.py`, `thresholds.py`), and *Untested* (the live gate run and its real numbers).
+<details><summary>Senior interview questions (tutor asks; answer hints)</summary>
+
+1. Why gate on severity rather than a weighted score? *Hint: a 97 percent weighted score still blocks a 0.71 approve-rate ratio. Catastrophic failures cannot be averaged away.*
+2. What does exit 2 protect you from? *Hint: a broken run that looks like a gate failure or a pass.*
+3. Why does a missing metric fail the gate? *Hint: a stale scorecard must not pass by omission.*
+4. Why is drift severe and not catastrophic? *Hint: a drift needs a human look and a re-baseline, not an automatic stop of a release that may be fine.*
+</details>
+
+---
+
+## Phase 7: Tracing and masking (extra)
+
+Delivers: a tracer interface and an App Insights stub, and log and trace masking. Done when (PHASES.md): `tests/test_masking.py` (4 tests) and the tracer tests in `tests/test_config.py` pass.
+
+### Stage 7.1: Identifier masking for logs
+
+1. **Goal:** applicant ids, document numbers and emails are masked in every log line, and the applicant id is replaced by a stable reference.
+2. **Files the learner creates or edits:** learner `app/observability/masking.py` (the full file), learner `tests/test_masking.py` (the first three tests).
+3. **Reference:** `code/app/observability/masking.py:6-30` (patterns 6-9, `mask_applicant_id` 12-15, `mask_text` 18-21, `MaskingFilter` 24-30); `code/tests/test_masking.py:10-29`.
+4. **Concepts to look up:** `hashlib.sha256`, `re.compile`, `re.sub` with a callable, `logging.Filter`, `LogRecord.getMessage`, `caplog` in pytest.
+5. **Concept questions before coding:**
+   1. Why a hash and not a random token for the reference?
+   2. Why does the filter drop `record.args`?
+   3. Why is an unkeyed hash of a six-digit id weak?
+<details><summary>Answer key (tutor only)</summary>
+1. A hash is stable: the same applicant gives the same reference, so logs can be joined. A random token cannot be joined.
+2. Once the message is formatted and masked, the args would re-insert the raw values.
+3. The space of six-digit ids is small; an attacker can hash them all. Production needs HMAC with a key held elsewhere (open question 3).
+</details>
+6. **Pseudocode:**
+   1. Three patterns: applicant id, email, document number.
+   2. `mask_applicant_id`: SHA-256 of the id, first ten hex characters, prefixed `case_`.
+   3. `mask_text`: replace ids with references, then emails and document numbers with `[redacted]`.
+   4. `MaskingFilter.filter(record)`: set `record.msg` to the masked formatted message; clear `args`; return True.
+7. **Learner writes:** the masking module and the first three masking tests.
+8. **Review checklist (tutor):**
+   - The reference is stable and does not contain the raw id.
+   - The filter masks the formatted message, not only `msg`.
+   - `args` is cleared.
+   - The email pattern does not catch a bare domain.
+9. **Common mistakes:**
+   - Masking `msg` but leaving `args`. Spot it: the raw id returns in the output. Fix: format, mask, clear args.
+   - Masking after logging. Spot it: a handler that wrote the raw line earlier. Fix: attach the filter to the handler.
+10. **Verify:** `pytest tests/test_masking.py -q -k "mask_text or stable or log_masks"` shows `3 passed`.
+11. **Known reference issues:** unkeyed hash (open question 3).
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. What does the reference look like? (`case_` plus ten hex characters.)
+2. Why clear `args`? (They would re-insert the raw values after masking.)
+3. What is one limit of this masking? (Unknown identifier formats pass unless a pattern is added.)
+</details>
+13. **Done when:** the three tests pass and the learner can name the hash limit.
+
+### Stage 7.2: Tracer interface and App Insights stub
+
+1. **Goal:** a `Tracer` protocol with a no-op default and an App Insights stub that validates its connection string and records spans in memory. The runner's tracer attributes contain only the masked reference and labels.
+2. **Files the learner creates or edits:** learner `app/observability/tracer.py`, learner `tests/test_config.py` (the two tracer tests), learner `tests/test_masking.py` (the tracer test).
+3. **Reference:** `code/app/observability/tracer.py:6-33` (`Tracer` 6-7, `NoOpTracer` 10-14, `AppInsightsTracer` 17-33); `code/tests/test_config.py:17-32`; `code/tests/test_masking.py:31-43`.
+4. **Concepts to look up:** `typing.Protocol`, `contextlib.nullcontext`, `AbstractContextManager`, `str.strip`, `NotImplementedError`.
+5. **Concept questions before coding:**
+   1. Why does the stub refuse to export?
+   2. Why is the no-op tracer the default?
+   3. What must a span attribute never contain?
+<details><summary>Answer key (tutor only)</summary>
+1. An exporter would send data to a real service. The stub keeps tests offline and forces the real exporter to be written and reviewed.
+2. Tracing costs nothing and reveals nothing when it is off.
+3. Applicant ids, names and document numbers. Only the masked reference and labels.
+</details>
+6. **Pseudocode:**
+   1. `Tracer`: a protocol with `start_span(name, attributes)`.
+   2. `NoOpTracer.start_span`: return `nullcontext()`.
+   3. `AppInsightsTracer.__init__`: refuse a blank connection string with a message naming the variable; store it; create the in-memory span list.
+   4. `start_span`: append name and attributes; return `nullcontext()`.
+   5. `export`: raise `NotImplementedError`.
+7. **Learner writes:** the tracer module and the tracer tests. The `test_masking.py` tracer test runs after Stage 3.3.
+8. **Review checklist (tutor):**
+   - The error names the variable and no value.
+   - `export` raises rather than doing nothing.
+   - The runner passes only the masked reference and labels.
+9. **Common mistakes:**
+   - `export` that returns `None`. Spot it: a silent no-op in production. Fix: raise.
+   - Attributes with the raw id. Spot it: `test_tracer_receives_only_the_masked_reference` fails. Fix: pass the reference.
+10. **Verify:** `pytest tests/test_config.py -q -k tracer` shows `2 passed`; `pytest tests/test_masking.py -q -k tracer` shows `1 passed` after Stage 3.3.
+11. **Known reference issues:** the exporter is not written (Phase 10).
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. Why must the stub keep spans in memory? (So a test can see what would have been sent.)
+2. What is the default tracer? (`NoOpTracer`.)
+3. Which module imports the tracer at the top? (None; the tests import it inside the function.)
+</details>
+13. **Done when:** the tracer tests pass and the learner can state what the stub does not do.
+
+**Phase 7 end**
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (the masking and tracer tests), *Read statically* (`masking.py`, `tracer.py`), and *Untested* (live trace export; production hashing).
+<details><summary>Senior interview questions (tutor asks; answer hints)</summary>
+
+1. Why mask at the log filter as well as in the trace attributes? *Hint: defence in depth; one layer can be bypassed by a new log call.*
+2. What does an unkeyed hash protect you from, and what not? *Hint: casual reading of logs, not a determined attacker with the id space.*
+3. Why keep tracing behind an interface? *Hint: the harness stays offline; the exporter is chosen later.*
+4. What would you log for a refer case, and what must stay out? *Hint: the case reference, the rule findings' ids and the decision; not the name or notes.*
+</details>
+
+---
+
+## Phase 8: Ship and retro
+
+Delivers: the README, one live gate run with real numbers, a retro, and four interview answers. Done when (PHASES.md): a live `python -m app.eval.gate` run is recorded with verdict, accuracy with CI, false-approve, sanctions recall, parity, cost and p99, plus the MANIFEST line.
+
+### Stage 8.1: Offline verification and timing
+
+1. **Goal:** the whole offline suite runs, is timed, and every failure is explained before the live run.
+2. **Files the learner creates or edits:** learner `README.md` at the learner folder root (the learner's copy; the reference `code/README.md` is the answer key), learner notes in the Evidence Ledger.
+3. **Reference:** `code/README.md` "Offline tests" (the list of test files) and "Verify on first install"; `code/pytest.ini:1-3`.
+4. **Concepts to look up:** `pytest -q`, `pytest --durations=10`, `pytest -k`, `time` in the shell.
+5. **Concept questions before coding:**
+   1. Why run the offline suite before any live call?
+   2. What does a slow test tell you about the design?
+   3. Why keep the timing in the Evidence Ledger?
+<details><summary>Answer key (tutor only)</summary>
+1. A live call costs money and can fail for reasons unrelated to the code. The offline suite must be green first.
+2. A slow test usually means a real network or a real sleep leaked in.
+3. Timing is evidence for N1 (under 10 seconds). It is a claim until measured.
+</details>
+6. **Pseudocode:**
+   1. Install the requirements.
+   2. Run `pytest -q` and note the count.
+   3. Run `pytest --durations=10` and record the slowest tests.
+   4. Compare the total time with N1.
+7. **Learner writes:** the Evidence Ledger lines (ran, read, untested) and the timing.
+8. **Review checklist (tutor):**
+   - The test count matches the sum of the per-test counts in the stage blocks: 142 items across all files, counting the parametrized cases (3 for `psi_level`, 1 for the unknown-metric test).
+   - No test makes a network call (the conftest would fail it).
+   - Any skipped test is named.
+9. **Common mistakes:**
+   - Reporting "all passed" without the count. Spot it: a collection error hides in the output. Fix: read the summary line.
+   - Timing a run with a warm cache and calling it cold. Spot it: the numbers differ on a second run. Fix: say which.
+10. **Verify:** `pytest -q` ends with a line like `N passed` and no errors. Record N.
+11. **Known reference issues:** N1 (suite time) is not measured in the reference; this stage measures it.
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. What must be green before a live run? (The whole offline suite.)
+2. What does a collection error look like? (`ERROR collecting` and no test count.)
+3. Where is the N1 target written? (DESIGN section 2, N1.)
+</details>
+13. **Done when:** the learner has the test count, the time, and the list of anything skipped.
+
+### Stage 8.2: Live gate run and retro
+
+1. **Goal:** one live gate run against the model, recorded with real numbers, and a retro that names what the baseline got wrong.
+2. **Files the learner creates or edits:** learner `.env` (local, never committed; names only in the notes), learner notes. No code changes unless the live run exposes a bug, which goes in the Evidence Ledger first.
+3. **Reference:** `code/README.md` "Release gate" and "Live calibration"; `code/app/eval/gate.py:91-125`; `code/app/core/llminfo.py:15-34`.
+4. **Concepts to look up:** `python -m app.eval.gate`, `echo $?` (exit code), `MANIFEST` line, `GATE` line.
+5. **Concept questions before coding:**
+   1. Which exit code do you expect, and what would each other code mean?
+   2. What does the MANIFEST line tell a reviewer?
+   3. What in the retro would change the thresholds?
+<details><summary>Answer key (tutor only)</summary>
+1. Expect 0 (SHIP) or 1 (CONDITIONAL) on the reference thresholds. 3 is BLOCK. 2 means the run did not finish; read the stderr line.
+2. Which prompt, model id and config produced the numbers. A future change can be compared against it.
+3. Any catastrophic miss, a cost well above the reference, or a labelled disagreement with the policy.
+</details>
+6. **Pseudocode:**
+   1. Check the three `AZURE_*` names are set (names only; never print values).
+   2. Run `python -m app.eval.gate`; note the exit code with `echo $?`.
+   3. Record the verdict, the scorecard fields, the MANIFEST version and the cost.
+   4. Compare the cost per case with the ceiling of USD 0.005.
+   5. Write the retro: what the baseline got wrong, what the labels missed, what to change.
+7. **Learner writes:** the Evidence Ledger entry with the real numbers, and the retro (four short paragraphs).
+8. **Review checklist (tutor):**
+   - No `.env` value appears in any note or output.
+   - The exit code is recorded with the verdict.
+   - The retro names at least one thing the baseline got wrong.
+   - The thresholds are not changed in this stage; changes go through a reviewed PR.
+9. **Common mistakes:**
+   - Printing the key while checking the variables. Spot it: it appears in the terminal log. Fix: check names with a presence test only.
+   - Changing a threshold to make the verdict SHIP. Spot it: the retro has no change to the baseline. Fix: record it and open a PR.
+   - Calling a 2 a verdict. Spot it: the notes say "BLOCK" for exit 2. Fix: 2 means could not run.
+10. **Verify:** the Evidence Ledger shows the verdict, exit code, MANIFEST version and cost per case, with the command used.
+11. **Known reference issues:** reference defaults for prices and thresholds (open question 9); the live timeout kwarg (verify); failed attempts are not metered (open question 7).
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. What do you record from a live run? (Verdict, exit code, scorecard fields, MANIFEST version, cost per case, p99.)
+2. What is the difference between exit 1 and exit 3? (1 is CONDITIONAL, a severe failure needing sign-off; 3 is BLOCK, a catastrophic failure.)
+3. What goes in the retro? (What the baseline got wrong, the labels' limits, and the thresholds to review.)
+</details>
+13. **Done when:** the Evidence Ledger has the live verdict with its exit code, and the retro is written.
+
+**Phase 8 end**
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (the offline suite, with count and time), *Read statically* (everything the reference README lists), and *Untested* (live numbers from 8.2 if not yet run, and every Phase 10 item).
+<details><summary>Senior interview questions (tutor asks; answer hints)</summary>
+
+1. How would you get this agent approved by model risk? *Hint: model card; versioned labelled dataset; severity-gated scorecard with intervals; judge calibrated against experts; second-line re-runs; monitoring plan. DESIGN section 12.*
+2. How do you test an agent for unfair outcomes? *Hint: counterfactual twins; four-fifths plus a significance test; catastrophic; keep the twins as regression cases.*
+3. What did the retro change, and why is that the evidence you need? *Hint: a baseline that did not move and a label that was wrong are both findings; name them.*
+4. What does one live gate run prove, and what does it not prove? *Hint: one run is one sample; the verdict and the numbers are a claim until a second run or the labeller check (Stage 9.3) backs them. Compare against the baseline, not against a feeling.*
+</details>
+
+---
+
+## Phase 9: Statistics, fairness and drift maths (extra)
+
+Delivers: plain-Python statistics for the gate (Wilson, chi-square, disparate impact, p99, kappa with a bootstrap), drift maths (PSI, KS, Mann-Whitney), the release manifest, and the second-labeller kappa check (Stage 9.3). Done when (PHASES.md): `tests/test_stats.py` (13 tests), `tests/test_drift_stats.py` (10 items), `tests/test_manifest.py` (5 tests) and `tests/test_labeller.py` (6 tests) pass.
+
+### Stage 9.1: Confidence intervals, fairness and kappa
+
+1. **Goal:** `stats.py` gives Wilson intervals, a 2x2 chi-square, the four-fifths ratio with its p-value, the nearest-rank p99, Cohen's kappa and a bootstrap interval for kappa. Every number has a worked value in a test.
+2. **Files the learner creates or edits:** learner `app/eval/stats.py`, learner `tests/test_stats.py` (13 tests). Stage 3.2 and 5.2 need this file first.
+3. **Reference:** `code/app/eval/stats.py:7-73` (`wilson_ci` 7-14, `chi_square_2x2` 17-29, `disparate_impact` 32-43, `p99` 46-51, `cohen_kappa` 54-62, `bootstrap_kappa_ci` 65-73); `code/tests/test_stats.py:14-84`.
+4. **Concepts to look up:** `math.sqrt`, `math.erfc` (the exact one-degree-of-freedom p-value: `erfc(sqrt(chi2/2))`), `math.ceil`, `random.Random(seed)`, `pytest.approx(abs=)`.
+5. **Concept questions before coding:**
+   1. Why a Wilson interval and not `p ± 1.96 × se` near 100 percent?
+   2. Why does kappa of an always-yes judge come out at zero?
+   3. Why is the bootstrap seeded?
+<details><summary>Answer key (tutor only)</summary>
+1. The simple interval goes above 100 percent or below zero near the edges. Wilson stays inside.
+2. Observed agreement equals chance agreement, so the numerator is zero.
+3. A reproducible interval: the same data gives the same bounds on every run.
+</details>
+6. **Pseudocode:**
+   1. `wilson_ci`: centre `(p + z²/2n) / (1 + z²/n)`; half-width `z · sqrt(p(1-p)/n + z²/4n²) / (1 + z²/n)`; clip to [0, 1]. Return `(0, 1)` for n = 0.
+   2. `chi_square_2x2`: observed 2x2 table; expected from row and column totals; sum of (observed - expected)² / expected; p = `erfc(sqrt(chi2 / 2))`. Return `(0, 1)` for no cases.
+   3. `disparate_impact`: refuse an empty group; rates; ratio is the lower over the higher, or 1.0 when both are zero; p from chi-square.
+   4. `p99`: sort; index `ceil(0.99 n) - 1`; refuse empty.
+   5. `cohen_kappa`: observed agreement; chance from label frequencies; `(observed - chance) / (1 - chance)`; 1.0 when chance is 1; refuse mismatched or empty lists.
+   6. `bootstrap_kappa_ci`: seeded resamples with replacement; sort; take the 2.5th and 97.5th percentile values.
+7. **Learner writes:** `stats.py` and the 13 tests.
+8. **Review checklist (tutor):**
+   - `wilson_ci` uses `z * z` consistently, and clips.
+   - `disparate_impact` returns 1.0 when both rates are zero.
+   - `p99` uses the nearest-rank index, not interpolation.
+   - Kappa's chance term sums over the union of labels.
+   - The bootstrap uses one seeded `random.Random`.
+9. **Common mistakes:**
+   - Wald instead of Wilson. Spot it: 290 of 300 gives an upper bound above 1.0. Fix: Wilson.
+   - Dividing by zero for both-zero approve rates. Spot it: `ZeroDivisionError` on a run with no approvals. Fix: the guard.
+   - Chi-square with `expected` zero. Spot it: a division error. Fix: skip the term when expected is 0.
+10. **Verify:** `pytest tests/test_stats.py -q` shows `13 passed`.
+11. **Known reference issues:** none. The bootstrap is slow with large n_boot; keep it at 2000 or fewer for the gate.
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. What are the Wilson bounds for 290 of 300? (About 94.0 and 98.2 percent.)
+2. What does a chi-square p below 0.001 mean for the twins? (The approve gap is unlikely to be chance; it is still a catastrophic failure whatever the cause.)
+3. Why is p99 nearest-rank in this code? (It is simple, exact on the data, and matches the site's method.)
+</details>
+13. **Done when:** 13 tests pass and the learner can reproduce the Wilson numbers by hand.
+
+### Stage 9.2: Drift maths and the release manifest
+
+1. **Goal:** `drift_stats.py` gives PSI with its noise floor, a KS test whose p-value is 1 at D = 0, and Mann-Whitney. `manifest.py` fingerprints model, prompts and config, and names the parts that changed.
+2. **Files the learner creates or edits:** learner `app/eval/drift_stats.py`, learner `app/eval/manifest.py`, learner `tests/test_drift_stats.py` (10 items), learner `tests/test_manifest.py` (5 tests).
+3. **Reference:** `code/app/eval/drift_stats.py:6-70` (`psi` 6-15, `psi_noise_floor` 18-20, `psi_level` 23-24, `_kolmogorov_p` 27-35, `ks_2samp` 38-51, `mann_whitney` 54-70); `code/app/eval/manifest.py:8-32` (`fingerprint` 8-10, `build_manifest` 13-19, `diff_manifests` 22-25, `pin_warnings` 28-32); `code/tests/test_drift_stats.py:9-54`; `code/tests/test_manifest.py:5-37`.
+4. **Concepts to look up:** `math.log`, `math.exp`, `math.pi`, `math.sqrt`, `hashlib.sha256`, `json.dumps(sort_keys=True)`, `zip`, `sorted`.
+5. **Concept questions before coding:**
+   1. Why does the KS p-value need two formulas?
+   2. What does PSI measure that KS does not?
+   3. Why is the manifest a fingerprint of parts and then of the parts together?
+<details><summary>Answer key (tutor only)</summary>
+1. The alternating series converges slowly for small D; at D = 0 a truncated series gives 0, which says the samples differ. The complementary series fixes it. The site's single formula has this bug.
+2. PSI measures how much mass moved between buckets, with a size you can compare against a threshold. KS gives the largest gap and a p-value for chance.
+3. A change to one part changes that part's fingerprint, so the diff names it. The version then changes once for any part.
+</details>
+6. **Pseudocode:**
+   1. `psi`: bucket each value by counting edges passed; shares with a floor of 1e-4; sum of (cur - base) · ln(cur / base).
+   2. `psi_noise_floor(n, m, buckets)`: `(1/n + 1/m) · (buckets - 1)`.
+   3. `_kolmogorov_p(lam)`: 1.0 for lam at most 0; for lam below 1.18 use `1 - sqrt(2π)/lam · Σ exp(-(2k-1)²π²/(8 lam²))`; otherwise `2 Σ (-1)^(k-1) exp(-2 k² lam²)`; clip to [0, 1].
+   4. `ks_2samp`: sort both; walk both with the largest gap D; `en = sqrt(nm/(n+m))`; `lam = (en + 0.12 + 0.11/en) · D`.
+   5. `mann_whitney`: rank pooled values with tie averaging; U from the first group's rank sum; z from U's mean and variance; two-sided p with `erfc`.
+   6. `fingerprint`: SHA-256 of sorted-key JSON, first 12 characters. `build_manifest`: fingerprint each part (model id, each prompt, config), then fingerprint the parts.
+   7. `diff_manifests`: the sorted union of part names where the fingerprints differ.
+7. **Learner writes:** the two modules and their tests.
+8. **Review checklist (tutor):**
+   - `_kolmogorov_p` returns 1.0 when lam is 0.
+   - `psi` floors the shares before the logarithm.
+   - `fingerprint` uses `sort_keys=True`.
+   - `diff_manifests` covers parts present in only one manifest.
+9. **Common mistakes:**
+   - One KS series for all lam. Spot it: `test_ks_of_identical_samples` gives p 0. Fix: the two-branch function.
+   - Unsorted JSON in the fingerprint. Spot it: the same release gives two versions. Fix: `sort_keys=True`.
+   - PSI with zero shares. Spot it: `log(0)` error. Fix: floor.
+10. **Verify:** `pytest tests/test_drift_stats.py tests/test_manifest.py -q` shows `15 passed` (10 items and 5 tests).
+11. **Known reference issues:** the KS fix (27 Nov) differs from the site's code. Recorded in code/README.md "Fix pass". Drift maths is not wired into the gate: it needs production traffic (Phase 10).
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. What is the noise floor for 500 against 500 in six buckets? (0.02.)
+2. What does `diff_manifests` return when only a prompt changes? (`["prompt:rationale"]` for that prompt's name.)
+3. What does a PSI of 0.29 mean on the level scale? (ACT: act on it.)
+</details>
+13. **Done when:** 15 items pass and the learner can explain the KS fix in one sentence.
+
+### Stage 9.3: Second-labeller kappa on a blind sample (27 Nov pass)
+
+1. **Goal:** `labeller.py` compares a blind second labeller's labels with the policy labels and reports agreement, kappa with a bootstrap interval, and whether the sample is big enough to gate (50 cases).
+2. **Files the learner creates or edits:** learner `app/eval/labeller.py`, learner `tests/test_labeller.py` (six tests), learner `tests/fixtures/second_labeller_sample.json` (copy of the template; a second person fills the labels, not the learner who wrote the policy).
+3. **Reference:** `code/app/eval/labeller.py:13` (`MIN_GATE_SAMPLE`), `:14` (`DECISIONS`), `:17-24` (`LabellerReport`), `:26-38` (`load_second_labels`), `:41-55` (`compare_labels`); `code/tests/test_labeller.py:1-62`; `code/tests/fixtures/second_labeller_sample.json:1-12` (the blank template, ten case ids).
+4. **Concepts to look up:** `typing.get_args` on a `Literal` alias, `dict.get`, set intersection `&`, `sorted`, `zip`, `pydantic.BaseModel`, `pytest.approx`, `Path.write_text` in `tmp_path`.
+5. **Concept questions before coding:**
+   1. Why must the second labeller not see the policy labels or the code?
+   2. In the worked example, observed agreement is 0.8 and kappa is 0.6. Where does 0.6 come from?
+   3. Why refuse a blank label instead of counting it as a disagreement?
+<details><summary>Answer key (tutor only)</summary>
+1. A second person who sees the answer agrees with it, so the kappa measures copying. The labeller must judge from the case facts alone (DESIGN 10a, open question 1).
+2. Chance agreement is 0.5 (both labels are half approve, half reject). Kappa = (0.8 - 0.5) / (1 - 0.5) = 0.6.
+3. A blank is "not labelled yet", not a disagreement. Counting it as one would make an unfinished sample look like weak agreement, and a blank read as "approve" would inflate agreement.
+</details>
+6. **Pseudocode:**
+   1. `load_second_labels(path)`: for each row, refuse a blank label (name the case id), refuse a label outside `get_args(Decision)`, refuse a case id that appears twice; return a dict.
+   2. `compare_labels(policy, second)`: take the sorted case ids that both sides labelled; refuse if there are none; build the two label lists in that order.
+   3. Compute agreement, `cohen_kappa(policy_list, second_list)`, and `bootstrap_kappa_ci` on the same lists.
+   4. List each disagreement as `case: policy=..., second=...`.
+   5. Set `gate_ready` to true only when the shared count is at least `MIN_GATE_SAMPLE`.
+7. **Learner writes:** the loader, the comparison, the report model, the six tests, and the filled sample file (filled by a second person).
+8. **Review checklist (tutor):**
+   - The loader refuses blank labels before any kappa is computed.
+   - `compare_labels` uses only ids that both sides labelled.
+   - The report's `gate_ready` is false below 50 cases, and nothing gates on kappa for a 10-case sample.
+   - The worked example gives agreement 0.8 and kappa 0.6.
+   - `DECISIONS` comes from the `Decision` type, so the vocabulary cannot drift.
+9. **Common mistakes:**
+   - Filling the template from `expected_decision`. Spot it: agreement and kappa are both 1.0 on every run. Fix: the second labeller works from the case facts.
+   - Treating a blank as `approve`. Spot it: `test_the_blind_template_is_refused_until_the_second_labeller_fills_it` fails to raise. Fix: refuse blanks.
+   - Gating on a 10-case kappa. Spot it: a gate reads `kappa >= 0.7` with `sample` of 10. Fix: use `gate_ready`.
+10. **Verify:** `pytest tests/test_labeller.py -q` shows `6 passed`.
+11. **Known reference issues:** nobody has labelled the sample yet (DESIGN open question 1). The gate does not read the labeller report; wiring it into the gate is a learner decision after 50 cases exist.
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. Why is 80 percent agreement not enough to trust a judge? (A judge that always says the common label agrees often by chance; kappa removes that.)
+2. What does `bootstrap_kappa_ci` resample, and why not a formula? (The cases, with replacement, recomputing kappa each time; it works for any statistic.)
+3. Why is 50 the gate line and not 10? (A kappa interval on 10 cases is too wide to separate 0.6 from 0.8.)
+</details>
+13. **Done when:** the six labeller tests pass and the learner can explain why the 10-case kappa is reported but not gated.
+
+**Phase 9 end**
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (13 stats tests, 10 drift items, 5 manifest tests), *Read statically* (`stats.py`, `drift_stats.py`, `manifest.py`), and *Untested* (drift on production traffic; the KS fix against SciPy, which is not installed).
+<details><summary>Senior interview questions (tutor asks; answer hints)</summary>
+
+1. Why report a confidence interval with every accuracy? *Hint: 96 percent on 300 cases is an estimate; the lower bound against the threshold is the claim you can make.*
+2. What does PSI tell you that a p-value does not? *Hint: size of the change, against a threshold; with a noise floor for small samples.*
+3. When is a release manifest useful? *Hint: when the model, a prompt or a threshold changes with no code change; the diff names the part.*
+4. How would you detect that the labels are wrong? *Hint: a second labeller; disagreement on a sample; the retro after a live run.*
+</details>
+
+---
+
+## Phase 10: Live operations (extra, partly built)
+
+Delivers: the `sqlite` checkpointer option (Stage 10.2, built in the 27 Nov pass). Everything else is design only: the design rows and the open questions say what live operation needs. Done when (PHASES.md): the checkpoint tests pass, and each design-only item has its design row in DESIGN section 9 and section 13 and is marked "reference code not written" in `code/README.md`.
+
+### Stage 10.1: Shadow, canary, durable state and production drift (design only)
+
+1. **Goal:** the learner can say, for each live item, what it needs before it can be built, and what evidence would show it works.
+2. **Files the learner creates or edits:** learner notes only. No code is written in this stage.
+3. **Reference:** `code/README.md` "Reference code not written" and "Known limits"; `docs/DESIGN.md` section 9 (Failure modes) and section 13 (Open questions 3, 4, 5, 6, 10); `docs/adr/ADR-005-eval-layer-stack-swaps.md` (the App Insights stub).
+4. **Concepts to look up:** shadow mode, canary rollout, rollback, `langgraph` checkpointer backends, Azure Key Vault, Application Insights exporter, drift on live traffic.
+5. **Concept questions before coding:**
+   1. What is the difference between shadow and canary, and why shadow first?
+   2. What would a durable checkpointer change about the refer path?
+   3. What drift signal would tell you the labels need a refresh?
+<details><summary>Answer key (tutor only)</summary>
+1. Shadow runs the new version and logs its answers without acting on them. A canary acts on a small share of real traffic. Shadow shows rare cases with no customer impact (site 11.6).
+2. A refer case would survive a restart and resume only for an authenticated reviewer. Today it reruns from the start (open question 4).
+3. A change in the input mix (PSI above 0.25 on applicant features) or a rise in reviewer overrides on decisions the agent made.
+</details>
+6. **Pseudocode:**
+   1. For each item (shadow, canary, Postgres checkpoint, App Insights exporter, production drift, CI workflow): write what it needs (infrastructure, data, approval), the evidence that it works, and the failure it guards against.
+   2. Compare the list with DESIGN section 9 and open questions 3 to 6.
+   3. Write the first step you would take for the item with the lowest cost.
+7. **Learner writes:** a one-page note with one line per item. No code.
+8. **Review checklist (tutor):**
+   - Each item names a failure, not only a feature.
+   - Each item says what evidence would show it works.
+   - No item claims to be built.
+   - The learner names who approves a canary (a person, not a model).
+9. **Common mistakes:**
+   - Calling a design row "done". Spot it: the note has no evidence line. Fix: write the evidence.
+   - Skipping shadow. Spot it: a canary with no prior shadow run. Fix: shadow first.
+   - Listing features with no failure. Spot it: "better monitoring" with no signal. Fix: name the signal.
+10. **Verify:** the note has one line per item, each with a failure and an evidence line. Check against DESIGN section 9.
+11. **Known reference issues:** the App Insights exporter, the Postgres checkpointer and the CI workflow are not written (the `sqlite` option is built in Stage 10.2). The durable checkpointer must come with resume authentication (open question 4).
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. Why not canary first? (A canary acts on customers; shadow only observes.)
+2. What must accompany a durable checkpointer? (Authenticated resume for refer cases.)
+3. Who approves a canary? (A named person with the accountability; not another model.)
+</details>
+13. **Done when:** the note exists, has one line per item, and the learner can say which item they would build first and why.
+
+### Stage 10.2: The sqlite checkpointer and the restart test (27 Nov pass)
+
+1. **Goal:** `make_checkpointer` returns a `MemorySaver` or a `SqliteSaver`, and a refer paused at `interrupt()` resumes from a new connection to the same file.
+2. **Files the learner creates or edits:** learner `app/eval/checkpoint.py`, learner `app/eval/thresholds.py` (the `checkpointer` and `checkpoint_path` keys), learner `tests/helpers.py` (`build_test_graph(llm, checkpointer=None)`), learner `tests/test_checkpoint.py` (four tests), learner `requirements.txt` (`langgraph-checkpoint-sqlite`).
+3. **Reference:** `code/app/eval/checkpoint.py:9` (`CHECKPOINTER_KINDS`), `:12-22` (`make_checkpointer`); `code/tests/test_checkpoint.py:11-37` (four tests, the restart test at 25-37); `code/tests/helpers.py:75-85` (`build_test_graph` with the optional checkpointer); `code/app/eval/thresholds.py:39-41` (the two keys); `code/app/eval/gate.py:74-75` (the wiring in `run_harness`).
+4. **Concepts to look up:** `langgraph.checkpoint.base.BaseCheckpointSaver`, `langgraph.checkpoint.memory.MemorySaver`, `langgraph.checkpoint.sqlite.SqliteSaver`, `sqlite3.connect(path, check_same_thread=False)`, `graph.get_state(config).next`, `langgraph.types.Command(resume=...)`, `pytest.importorskip`.
+5. **Concept questions before coding:**
+   1. What must the checkpointer keep for a paused `interrupt()` to resume later?
+   2. Why must the restarted process use the same `thread_id` in its config?
+   3. What does `check_same_thread=False` allow, and what does it not make safe?
+<details><summary>Answer key (tutor only)</summary>
+1. The graph state at the pause, keyed by the thread id, so the next run starts from `human_review` and not from the beginning.
+2. The checkpoint is looked up by the thread id. A new id finds nothing, and the case would start again from intake.
+3. It allows the connection to be used from another thread. It does not make concurrent writes safe; the sqlite file is one machine's store with no authentication on resume.
+</details>
+6. **Pseudocode:**
+   1. `make_checkpointer(kind, path)`: `memory` returns `MemorySaver()`.
+   2. `sqlite`: refuse a missing path; import `SqliteSaver` inside the branch; return `SqliteSaver(sqlite3.connect(str(path), check_same_thread=False))`.
+   3. Any other kind: raise `ValueError` naming the kind and the choices.
+   4. Restart test: build the graph with saver A on a path in `tmp_path`; invoke KYC-025 with a config; drop the graph; build a new graph with saver B on the same path.
+   5. Assert `get_state(config).next == ("human_review",)`; resume with approve and a note; assert the decision is approve.
+7. **Learner writes:** `checkpoint.py`, the two config keys, the helper parameter, `tests/test_checkpoint.py`, and the requirements line.
+8. **Review checklist (tutor):**
+   - An unknown kind fails with the kind in the message.
+   - The `SqliteSaver` import sits inside the `sqlite` branch, so memory runs do not need the extra package.
+   - The restart test uses a new graph and a new connection, not the same object.
+   - The resumed decision is approve only because KYC-025 has no fail finding; a fail would be refused by `resolve_human`.
+   - `gate.py` resolves `checkpoint_path` from the config folder, and the default stays `memory`.
+9. **Common mistakes:**
+   - Reusing the first graph object for the "restart". Spot it: the test passes even with `MemorySaver`. Fix: new graph, new connection.
+   - Making `sqlite` the gate default. Spot it: `gate_config.json` sets `"checkpointer": "sqlite"` in an offline CI run. Fix: keep `memory` as the default.
+   - Changing the config between the two runs. Spot it: `get_state` returns no `next`. Fix: reuse the same config dict.
+10. **Verify:** `pytest tests/test_checkpoint.py -q` shows `4 passed`. A `skipped` result means `langgraph-checkpoint-sqlite` is missing: install it, then rerun. Do not accept a skip as a pass.
+11. **Known reference issues:** Postgres is not built (DESIGN open question 4). The sqlite file has no encryption or access control. Resume is not authenticated: anyone who can call the graph can resume a case. `SqliteSaver` and `langgraph.types` names are unverified on install (`code/README.md` "Verify on first install").
+12. **Recall questions after the stage:**
+<details><summary>Recall answer key (tutor only)</summary>
+1. Why does the offline gate keep `memory` as its default? (Offline runs need no file and no extra package, and each run starts clean.)
+2. What would a Postgres checkpointer add beyond sqlite? (Shared storage across machines, with proper concurrency; it still needs authenticated resume.)
+3. Why is resume a security question and not only a storage question? (The paused case holds a decision that a reviewer can approve; anyone who can resume it can approve it.)
+</details>
+13. **Done when:** the four checkpoint tests pass with no skip, and the learner can say why resume needs authentication before any live use.
+
+**Phase 10 end**
+- **Evidence Ledger prompt:** ask the tutor to report *Ran & Passed* (the four checkpoint tests in Stage 10.2, with no skip), *Read statically* (the design rows and open questions named above, and `checkpoint.py`), and *Untested* (every design-only live item, and Postgres).
+<details><summary>Senior interview questions (tutor asks; answer hints)</summary>
+
+1. What would you need before the first live customer sees this agent? *Hint: a shadow run of several weeks, a canary with a human approver, a durable state store, drift monitoring, a rehearsed rollback.*
+2. How do you roll back an agent release? *Hint: the manifest identifies the previous release; roll back the whole part set, and rehearse it before you need it.*
+3. Who owns the decision to promote a canary? *Hint: the second line and the business owner, with the evidence in the log; not the model.*
+4. What is the one thing you would not automate? *Hint: the final decision on a referred customer; the reviewer's note and the resume are human.*
+</details>
