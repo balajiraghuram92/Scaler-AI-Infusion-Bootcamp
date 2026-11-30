@@ -84,7 +84,8 @@ export const httpApi: BotApi = {
         throw new Error("The admin key was not accepted. Check the key and try again.");
       }
       if (res.status === 403) {
-        throw new Error("This admin key is not allowed to run embedding sync.");
+        // The backend's require_admin returns 403 for a missing/wrong key or an unset ADMIN_API_KEY.
+        throw new Error("Admin key rejected. Check the key, and that ADMIN_API_KEY is set on the server.");
       }
       if (res.status === 503) {
         throw new Error("The embedding service is temporarily unavailable. Try again later.");

@@ -101,7 +101,7 @@ export const mockApi: BotApi = {
 
   async triggerIngest(_botId: string, _adminKey: string): Promise<IngestResult> {
     await new Promise((resolve) => setTimeout(resolve, 400));
-    return { status: "ok", embedded: 5, batches: 1 };
+    return { status: "ok", indexed: 5, batches: 1 };
   },
 
   async *chat(req, signal) {

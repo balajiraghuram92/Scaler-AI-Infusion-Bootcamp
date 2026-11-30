@@ -168,6 +168,8 @@ resource pgServer 'Microsoft.DBforPostgreSQL/flexibleServers@2023-12-01-preview'
   }
 }
 
+// 0.0.0.0-0.0.0.0 = "Allow public access from any Azure service" (any tenant). Fine for a dev
+// sandbox; replace with VNet integration / private endpoint before real data (Phase 6c).
 resource pgAllowAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2023-12-01-preview' = {
   parent: pgServer
   name: 'AllowAzureServices'
@@ -177,9 +179,14 @@ resource pgAllowAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2
   }
 }
 
+// PostgreSQL child resources are chained with dependsOn: Flexible Server rejects
+// concurrent configuration/database/firewall updates with ServerIsBusy.
 resource pgExtensions 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@2023-12-01-preview' = {
   parent: pgServer
   name: 'azure.extensions'
+  dependsOn: [
+    pgAllowAzure
+  ]
   properties: {
     value: 'vector'
     source: 'user-override'
@@ -189,6 +196,9 @@ resource pgExtensions 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@
 resource pgRequireSsl 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@2023-12-01-preview' = {
   parent: pgServer
   name: 'require_secure_transport'
+  dependsOn: [
+    pgExtensions
+  ]
   properties: {
     value: 'on'
     source: 'user-override'
@@ -198,6 +208,9 @@ resource pgRequireSsl 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@
 resource pgDatabase 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2023-12-01-preview' = {
   parent: pgServer
   name: 'trip_buddy'
+  dependsOn: [
+    pgRequireSsl
+  ]
   properties: {
     charset: 'UTF8'
     collation: 'en_US.utf8'

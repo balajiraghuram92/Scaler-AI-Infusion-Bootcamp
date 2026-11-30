@@ -1,4 +1,4 @@
-// Left "setup" card: bot, user, display option, capabilities, sample prompts.
+// Left "setup" card: bot, user, display option, capabilities, sample prompts, and opt-in Admin Ops.
 // Model choice will slot in here later, next to the bot picker.
 
 import { useState, type ReactNode } from "react";
@@ -7,6 +7,7 @@ import { BOTS, type BotConfig } from "../config/bots";
 import type { ChatController } from "../hooks/useChat";
 import { usePrefs } from "../hooks/usePrefs";
 import { useUser } from "../UserContext";
+import { AdminOpsPanel } from "./AdminOpsPanel";
 import { Icon } from "./Icon";
 
 interface Props {
@@ -96,6 +97,12 @@ export function SetupPanel({ bot, chat, onOpenSession }: Props) {
               </button>
             ))}
           </div>
+        </Collapsible>
+      )}
+
+      {bot.adminOps?.supportsIngest && (
+        <Collapsible title="Admin Ops">
+          <AdminOpsPanel key={bot.id} botId={bot.id} />
         </Collapsible>
       )}
     </aside>

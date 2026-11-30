@@ -7,10 +7,11 @@ export interface DemoUser {
   display_name: string;
 }
 
-/** Summary returned after a bot embeds its pending documents. */
+/** Summary from POST /api/bots/<id>/admin/ingest (Trip Buddy: rag.ingest_pending_tips()). */
 export interface IngestResult {
   status: string;
-  embedded?: number;
+  /** Rows embedded in this run (the field Trip Buddy's backend returns). */
+  indexed?: number;
   batches?: number;
   [key: string]: unknown;
 }

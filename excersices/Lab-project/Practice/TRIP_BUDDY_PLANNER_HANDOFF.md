@@ -154,7 +154,13 @@ Verified against live server (`PostgreSQL 18.7`, `vector 0.8.6`) on 20 Nov 2026:
 | `Practice/api/Dockerfile` | 26 | Shared API/MCP/booking-agent image at the path used by Compose; Docker build not run. |
 | `Practice/requirements.txt` | 15 | Current backend/MCP/pytest dependencies. |
 
-The local reader did not return `Practice/infra/main.bicep`, `main.bicepparam.example`, `infra/README.md`, or `.github/workflows/trip-buddy-azure.yml`; their presence, contents, and line counts are not verified here. `SetupPanel.tsx` was read and does not wire an `AdminOpsPanel`; the expected component path did not open. Treat Phase 6b as learner-reported until those artifacts can be inspected. The older table above is retained only as the 23 Nov snapshot.
+| `Practice/infra/main.bicep` | 570 | ACR, Log Analytics + App Insights, Key Vault (RBAC), PG 16 Flexible Server (`vector`, SSL, `trip_buddy` DB), ACA env + `mcp-tools`/`booking-agent`/`api`/`web` (min 0 replicas, UAMI AcrPull). PG child resources chained to avoid `ServerIsBusy`. `az bicep build` not run (no `az` on the Mac). |
+| `Practice/infra/main.bicepparam.example` | 26 | Placeholders only. |
+| `Practice/infra/README.md` | 132 | Budget alert, OIDC app + federated credential, secret/var names, `pg_dump`/`psql` migration, workflow actions, known limits. |
+| `.github/workflows/trip-buddy-azure.yml` | 301 | OIDC; `ci` (pytest + offline eval dry-run), `eval-gate` (`ENABLE_LIVE_EVAL`), `deploy` (`deploy-backend` / `deploy-all`), `ingest-embeddings`, `stop-postgres`, `teardown`. Never run on GitHub yet. |
+| `Practice/app/src/components/AdminOpsPanel.tsx` | 110 | Opt-in Admin Ops (sessionStorage key, Sync Embeddings, error/success). Shown in `SetupPanel.tsx` only when `bot.adminOps?.supportsIngest`. `npm run build` not run (no Node on the Mac). |
+
+Correction (30 Nov 2026, Claude Opus 5.5): the infra and workflow files above **do exist** in `6ea758b`; an earlier note here said they were missing. `AdminOpsPanel.tsx` and its `SetupPanel` wiring were missing from `6ea758b` and were added in the follow-up session (see §10).
 
 ### Phase 0 Defect List — ALL RESOLVED (Verified 23 Nov 2026)
 
@@ -187,6 +193,22 @@ Each item names the phase where it should be fixed. Teach these as *interview st
 | C10 ✔ | Medium | `graph.py:170-173`, `rag.py:74`, `router.py:27-29` | **Unbounded cost.** There is no cap on reject→re-plan loops (each costs an embedding and an LLM call). `index_unembedded_trips()` scans on **every** search, inside a session held open across the embedding HTTP call (`rag.py:53-66`). There is no max length on `ChatRequest.message`. | P1: run indexing at startup or in a script, not per query. P3a: `recursion_limit`, max 3 re-plans, `Field(max_length=2000)`. |
 | C11 ✔ | Medium | `graph.py:117-124` | The raw user message is interpolated into the prompt. Required `[doc_id]` citations are **never validated** against the retrieved IDs, so hallucinated citations pass. | P3c: system/user message split, citation validator (cited ⊆ retrieved), poisoned-tip test. |
 | C12 ✔ | Gap | whole `Practice/` | **Zero tests, no CI, no migrations** (hand-run SQL plus ad-hoc `ALTER TABLE`), no structured logging, and LangSmith is in `.env` but not verified in code. | §6.0 quality track, starting in P0. |
+
+#### §4C status (30 Nov 2026, static read of live code; nothing below was run)
+
+| # | Status | Evidence / what is still open |
+|---|---|---|
+| C1 | Closed in code | `router.py` `_check_thread_owner` on `/chat` and `/resume`; `interrupt_id` checked against pending interrupts (409). Owner map is **per process**: lost on restart, not shared across replicas. Live cross-user test not run. |
+| C2 | Open (by design) | Still `X-User-Id`. Phase 6c: Easy Auth / Entra ID, `sub` → `user_id`. |
+| C3 | Partly closed | Hash verified (`hmac.compare_digest`), A2A sends `Idempotency-Key`, booking agent replays an existing row. No `UNIQUE(payload_hash)` and the replay is select-then-insert, so two concurrent Approves can still double-book. Needs a unique index + `ON CONFLICT`. |
+| C4 | Mostly closed | `TripRequest` structured extraction (`graph.py`), word-boundary matching (`tools._matches_word`). `store.py` still falls back to `"GOA"` for an unknown place. |
+| C5 | Open | `rag.py` `+0.02` place boost unchanged. |
+| C7 | Closed in code | Real `stream_mode=["messages","updates"]`; no fake `sleep`; generic error to client. Time-to-first-token not measured. |
+| C8 | Mostly closed | `get_llm` is `lru_cache`d with `timeout=30`, `max_retries=2`; `extract_text` handles content blocks (tested). No `stop_reason`/usage logging yet. |
+| C9 | Closed in code | `cheaper`/`feedback` reset in `load_memory`. Not run live. |
+| C10 | Closed in code | `MAX_REPLANS = 3`, `recursion_limit: 20`, `message max_length=2000`; indexing moved to `/admin/ingest`. |
+| C11 | Closed in code | System/user split, `_sanitize_citations` (tested), injection case in `eval_generation.py`. Eval not run. |
+| C12 | Mostly closed | 9 pytest tests + GitHub Actions CI exist (not run in this session). Still no migrations tool (schema changes are hand-run SQL). |
 
 ---
 
@@ -446,22 +468,21 @@ Copy and paste the prompt that matches what you are doing into the new session (
 
 ---
 
-## 8. Current Git Working Tree Snapshot (as of 23 Nov 2026)
+## 8. Current Git Working Tree Snapshot (as of 30 Nov 2026)
 
-Recent commits (`git log --oneline -8`):
-- `e69d5d4` trip phase 2 done: payload_hash, AsyncPostgresStore, AsyncPostgresSaver lifespan *(all 4 Phase 2 files verified via `py_compile` & runtime checks)*
-- `b9119a4` Phase 2 kick off
-- `c6757fb` trip phase 0 done, next phase 1 - v2 *(all Phase 0 fixes + Phase 1 ingestion/eval code; merge conflicts from `1e20a06` resolved)*
-- `1e20a06` trip phase 0 done, next phase 1 *(Mac Phase 0 updates, UI panels, 3-bot `docs/` plan)*
-- `f733245` basic framework for Trip buddy is done, final poslish phase is kickoff state
-- `b2b71fd` Stop tracking `.env`
-- `1a7b2c7` Added `.env` to ignore category
-- `943add5` Track Trip Buddy progress and move docs into Practice/
+Recent commits (`git log --oneline -10`):
+- `6ea758b` Dashboard and Azure work kickoff *(GPT run of prompts 1–3: Bicep, workflow, infra README, admin API client; AdminOpsPanel missing)*
+- `24099c9` dashboard-ai-eng-prompts *(`Practice/docs/prompts/01–03`)*
+- `216f5b8` phase 6 done
+- `a10b183` Phase 6
+- `f366f7e` Phase 5 finished
+- `3d6454d` Phase 4 - MCP Server Implementation
+- `f773040` Merge branch 'capstone-projects-all-22'
+- `f1ea14e` Restructure STAGES.md to 2-3 stages per phase, close code gaps in P7, P8, P9, P14, P16, P18, P23
+- `fc3f7a6` Build skipped items, record decisions, second audit, audit-gap fixes
+- `c377853` Run the offline test suites for all 22 capstones and fix what failed
 
-Repo verification (23 Nov 2026):
-- All Phase 0, Phase 1, and Phase 2 code changes are committed cleanly (`.env` remains untracked/ignored).
-- All 10 Python files under `Practice/api/` pass `py_compile` and offline FastAPI/graph/eval imports (`EVAL_CASES: 18`, all 5 `graph.py` nodes verified as `async def` coroutines, deterministic `payload_hash` verified).
-- **Immediate Resume Point on Next Machine:** Start at **Phase 3, Sub-Stage 3A** (`core/llminfo.py` adding `get_llm(max_tokens=500)` + `get_chat_model = get_llm`, and creating `bots/trip_buddy/tools.py` with the 5 `@tool` functions), followed by **Sub-Stage 3B** (`bots/trip_buddy/graph.py` ReAct `ToolNode` loop + `bots/trip_buddy/router.py` real SSE token streaming).
+Working tree (30 Nov 2026): `main` was clean at `6ea758b`; the follow-up session's changes (AdminOpsPanel, infra fixes, docs) are uncommitted until the learner commits them.
 
 > **Commit Discipline:** Always inspect `git status` before committing and verify `.env` is NOT listed.
 
@@ -520,3 +541,12 @@ Entry format:
 - Later the same session (commit `c8c1fb3`, on `capstone-projects-all-22`): `excersices/.env.txt` was untracked with `git rm --cached` and is now ignored by `.gitignore` (`.env.txt` at any depth). The file stays on disk. It was tracked since `1e20a06` and is still in history on `origin/main`, so any real key in it must be rotated. Purging history needs a force-push; not done.
 - Open questions for learner: (1) Rotate the DeepInfra and LangSmith keys if they were real. Decide whether to purge `.env.txt` from history. (2) Sign-off on the P13 gate thresholds and the placeholder prices in P10, P13 and P14. (3) The open items table in `excersices/AWS-Capstone-Projects/README.md`.
 - Handover: this session ends here. The next model reads this entry before changing Trip Buddy.
+
+### 2026-11-30: Claude Opus 5.5 (Claude Code desktop) on macOS — completing prompts 01–03 after `6ea758b`
+- Context: GPT ran `Practice/docs/prompts/01–03` in `6ea758b`. It added the admin API client, Bicep, workflow and infra README, but **not** `AdminOpsPanel.tsx`, its `SetupPanel` wiring or styles, and it wrote in §4 and `AGENTS.md` that the infra files were missing (they were not).
+- Changed: created `app/src/components/AdminOpsPanel.tsx`; wired it into `SetupPanel.tsx` (only when `adminOps.supportsIngest`); added `.admin-ops*` styles and `input[type=password]` styling; `IngestResult` and the mock now use `indexed` (the field `rag.ingest_pending_tips()` really returns, not `embedded`); 403 message matches `require_admin` (it never returns 401). `main.bicep`: chained PG firewall → `azure.extensions` → `require_secure_transport` → database with `dependsOn` (parallel updates fail with `ServerIsBusy`), commented the 0.0.0.0 firewall rule. Workflow: start a stopped Postgres **before** the Step 1 Bicep deploy (Bicep cannot update a stopped server). Infra README: workflow action table, re-grant roles after `teardown`, known limits. Docs: §4 inventory corrected, §4C status table, §8, `AGENTS.md` progress, design summary §11–12.
+- Verified (ran): workflow YAML parses (Ruby `YAML.load_file`: 6 jobs); secret scan of changed files (no key-shaped strings); brace balance of `main.bicep` and `AdminOpsPanel.tsx`. The Mac has no Node, `az`, or Python 3.12 venv, so `npm run build`, `az bicep build` and pytest were **not** run. | Read only: all files above, plus static grep of `router.py`, `graph.py`, `store.py`, `llminfo.py`, `booking_agent/main.py`, `rag.py` for §4C.
+- Defects closed (§4 IDs): C1, C7, C9, C10, C11 closed in code; C3, C4, C8, C12 partly; C2, C5 open. All static.
+- Next step: on a machine with Node + Python 3.12, run `npm run build` (app), `pytest -v api/tests/test_trip_buddy.py`, then local live DB/Azure E2E. Then the first `deploy-backend` run on GitHub Actions and Phase 6c (Easy Auth / Entra ID, Key Vault references, C3 unique index). Then Batch 1 capstone P21.
+- Open questions for learner: (1) Keep the split `deploy-backend` / `deploy-all` actions (the prompt asked for a single `deploy`)? (2) Fix C3 with a `UNIQUE(payload_hash)` index before the cloud push?
+

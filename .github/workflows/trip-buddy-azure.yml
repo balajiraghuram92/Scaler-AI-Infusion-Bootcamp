@@ -128,13 +128,25 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
+      - name: Start PostgreSQL first if it was stopped (Bicep cannot update a stopped server)
+        shell: bash
+        run: |
+          az group create --name "$RG_NAME" --location "$LOCATION" -o none
+          PG_NAME=$(az postgres flexible-server list --resource-group "$RG_NAME" --query "[0].name" -o tsv)
+          if [ -n "$PG_NAME" ]; then
+            STATE=$(az postgres flexible-server show --resource-group "$RG_NAME" --name "$PG_NAME" --query "state" -o tsv)
+            if [ "$STATE" = "Stopped" ]; then
+              echo "Starting PostgreSQL server $PG_NAME before the infra deployment..."
+              az postgres flexible-server start --resource-group "$RG_NAME" --name "$PG_NAME"
+            fi
+          fi
+
       - name: Step 1 - Ensure core Azure infra (ACR, Postgres pgvector, ACA Env)
         id: infra
         shell: bash
         env:
           PG_ADMIN_PASSWORD: ${{ secrets.PG_ADMIN_PASSWORD }}
         run: |
-          az group create --name "$RG_NAME" --location "$LOCATION" -o none
           OUT=$(az deployment group create \
             --resource-group "$RG_NAME" \
             --template-file "${PRACTICE_DIR}/infra/main.bicep" \
@@ -144,7 +156,7 @@ jobs:
           echo "pg_name=$(echo "$OUT" | jq -r '.postgresServerName.value')" >> "$GITHUB_OUTPUT"
           echo "pg_fqdn=$(echo "$OUT" | jq -r '.postgresFqdn.value')" >> "$GITHUB_OUTPUT"
 
-      - name: Ensure PostgreSQL Flexible Server is running
+      - name: Ensure PostgreSQL Flexible Server is running (first deploy / still starting)
         shell: bash
         run: |
           PG_NAME="${{ steps.infra.outputs.pg_name }}"

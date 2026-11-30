@@ -122,7 +122,7 @@ Source: https://balajiraghuram92.github.io/AWS-Capstone/ (23 projects). Practise
 
 No project covers **A2A**; add it to P7 or drop it.
 
-## 11. Progress (as of 23 Nov 2026)
+## 11. Progress (as of 30 Nov 2026)
 
 ### Done
 - **UI built** (by Claude, on request): `Practice/app/`, React + TypeScript + Vite. Pushed in commit `9da8a3b` and updated in `1e20a06` (including SetupPanel, TracePanel, and multi-bot scaffolding).
@@ -132,6 +132,19 @@ No project covers **A2A**; add it to P7 or drop it.
   - Mock mode: `VITE_USE_MOCK=false` in `app/.env.development` (calls FastAPI on `localhost:8000` via Vite proxy).
   - Docker: nginx serves the build and proxies `/api/*` to `API_UPSTREAM` (buffering off for SSE).
 - **API contract** in `Practice/api/README.md` (endpoints, events, interrupt shapes, rules).
+
+### Status at 30 Nov 2026 (Phases 0–6b code-complete; supersedes the "What's Next" list below)
+| Phase | What exists | Run? |
+|---|---|---|
+| 0–2 | Bug fixes, RAG corpus + `eval_rag.py`, Postgres checkpointer/store, `payload_hash` | Run earlier (23 Nov) |
+| 3 | `tools.py` (5 tools, Open-Meteo), ReAct `ToolNode` loop, `TripRequest` extraction, citation sanitizer, real token streaming | Not run live |
+| 4 | `mcp_tools/server.py` (FastMCP, tool allow-list), `USE_MCP` in `main.py` | Not run live |
+| 5 | `booking_agent/main.py` (A2A card, shared secret, hash + price check, replay) | Not run live |
+| 6a | `api/Dockerfile`, `app/Dockerfile`, `docker-compose.yml` | Docker build not run |
+| 6b | 9 pytest tests, `eval_generation.py`, `infra/main.bicep`, GitHub Actions OIDC workflow, React `AdminOpsPanel` | Not run |
+| 6c (next) | Easy Auth / Entra ID, Key Vault references, managed identity for Foundry, App Insights traces, ₹/plan and p95 numbers | — |
+
+Remaining before capstone P21: run tests/build, local live DB/Azure E2E, first `deploy-backend`, then 6c.
 
 ### Container architecture agreed
 - `web` container (nginx + React build, public) and `api` container (one FastAPI app, one router per bot, internal only) on Azure Container Apps. Same two images for every bot = uniform live testing.
@@ -167,4 +180,4 @@ No project covers **A2A**; add it to P7 or drop it.
 
 ## 12. Next step (when resuming)
 
-**Read [`AGENTS.md`](../../../AGENTS.md) and [`TRIP_BUDDY_PLANNER_HANDOFF.md`](./TRIP_BUDDY_PLANNER_HANDOFF.md) first**—Phase 0, Phase 1, and Phase 2 code are committed (`e69d5d4`). Resume immediately at **Phase 3, Sub-Stage 3A (`core/llminfo.py` + `bots/trip_buddy/tools.py`)**. Also see the handoff's §6.0 quality track, §6.7 interview kit and §10 Session Log.
+**Read [`AGENTS.md`](../../../AGENTS.md) and the latest §10 entry of [`TRIP_BUDDY_PLANNER_HANDOFF.md`](./TRIP_BUDDY_PLANNER_HANDOFF.md) first.** Phases 0–6b are code-complete but mostly unrun. Next: `npm run build`, `pytest -v api/tests/test_trip_buddy.py`, local live E2E, the first `deploy-backend` workflow run (see [`infra/README.md`](./infra/README.md)), then Phase 6c identity work and capstone P21.

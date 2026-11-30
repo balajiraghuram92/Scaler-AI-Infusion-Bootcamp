@@ -108,3 +108,25 @@ In GitHub (`Settings -> Secrets and variables -> Actions`):
 5. **Save Azure credits when idle:**
    - Run **Run workflow -> `stop-postgres`** to pause PostgreSQL compute billing (`minReplicas: 0` keeps Container Apps at ₹0 when idle).
    - Run **Run workflow -> `teardown`** when you want to delete the entire resource group cleanly.
+     After a teardown the resource group **and the OIDC app's role assignments on it** are gone. Before the next deploy, re-run Step 1 items 2 and 4 (create the resource group, re-grant `Contributor` + `User Access Administrator`); the federated credential (item 5) survives.
+
+---
+
+## Workflow actions (`workflow_dispatch`)
+
+| Action | What it does |
+| :--- | :--- |
+| `deploy-backend` | CI -> optional live eval gate -> starts Postgres if stopped -> builds `trip-buddy-api` in ACR -> deploys `mcp-tools`, `booking-agent`, `api` (api ingress external, no web). |
+| `deploy-all` | Same, plus builds `trip-buddy-web` and deploys `web` (external); `api` becomes internal behind nginx. |
+| `ingest-embeddings` | `POST /api/bots/trip-buddy/admin/ingest` with the `ADMIN_API_KEY` secret (through `web` if it exists, else `api`). |
+| `stop-postgres` | Stops the Flexible Server to pause compute billing (Azure auto-starts it again after 7 days). |
+| `teardown` | `az group delete --yes --no-wait` on the resource group. |
+
+A `push` to `main` runs CI (and the live eval gate if `ENABLE_LIVE_EVAL`), and deploys everything only when `ENABLE_AUTO_DEPLOY == 'true'`. Pull requests run CI only.
+
+## Known limits (dev sandbox, to close in Phase 6c)
+
+- Postgres firewall rule `AllowAzureServices` (0.0.0.0) admits any Azure-hosted client, not just this subscription; use VNet integration or a private endpoint for real data.
+- Secrets are Container Apps secrets set from GitHub Secrets. Key Vault is provisioned (RBAC mode) but not yet wired; move them to Key Vault references read by the managed identity.
+- `minReplicas: 0` everywhere: first request after idle pays a cold start, and `api` loads MCP tools at startup, so it also wakes `mcp-tools`. `_THREAD_OWNERS` in `router.py` is per process, so keep `api` at one replica until it moves to the database.
+- `ADMIN_API_KEY` is a shared dev key; Phase 6c replaces it with Entra ID (Easy Auth) role checks.
