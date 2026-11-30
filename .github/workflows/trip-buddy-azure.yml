@@ -128,7 +128,7 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Start PostgreSQL first if it was stopped (Bicep cannot update a stopped server)
+      - name: Step 0 - Start PostgreSQL if stopped (Bicep cannot update a stopped server)
         shell: bash
         run: |
           az group create --name "$RG_NAME" --location "$LOCATION" -o none

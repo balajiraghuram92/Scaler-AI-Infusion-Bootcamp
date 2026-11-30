@@ -14,7 +14,7 @@ export interface BotConfig {
   suggestions: string[];
   /** What the backend actually does today vs. what is planned. Shown read-only in the config panel. */
   capabilities?: Capability[];
-  /** Optional administrative operations supported by this bot. */
+  /** Opt-in admin actions. Set only for bots that serve POST /api/bots/<id>/admin/ingest (RAG bots). */
   adminOps?: { supportsIngest: boolean };
 }
 

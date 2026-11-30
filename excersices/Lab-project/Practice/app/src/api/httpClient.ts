@@ -58,6 +58,14 @@ async function* postStream(
   if (tail) yield tail;
 }
 
+// Friendly messages for the admin ingest call; never show raw server text here.
+// require_admin returns 403 for a missing/wrong key or an unset ADMIN_API_KEY.
+const INGEST_ERRORS: Record<number, string> = {
+  401: "Admin key not accepted. Check the key.",
+  403: "Admin key rejected. Check the key, and that ADMIN_API_KEY is set on the server.",
+  503: "Embedding service unavailable. Try again later.",
+};
+
 export const httpApi: BotApi = {
   async listUsers(): Promise<DemoUser[]> {
     const res = await fetch(`${BASE}/users`);
@@ -66,38 +74,14 @@ export const httpApi: BotApi = {
   },
 
   async triggerIngest(botId: string, adminKey: string): Promise<IngestResult> {
-    let res: Response;
-    try {
-      res = await fetch(`${BASE}/bots/${encodeURIComponent(botId)}/admin/ingest`, {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          "X-Admin-Key": adminKey,
-        },
-      });
-    } catch {
-      throw new Error("Could not reach the admin service. Check the connection and try again.");
-    }
-
-    if (!res.ok) {
-      if (res.status === 401) {
-        throw new Error("The admin key was not accepted. Check the key and try again.");
-      }
-      if (res.status === 403) {
-        // The backend's require_admin returns 403 for a missing/wrong key or an unset ADMIN_API_KEY.
-        throw new Error("Admin key rejected. Check the key, and that ADMIN_API_KEY is set on the server.");
-      }
-      if (res.status === 503) {
-        throw new Error("The embedding service is temporarily unavailable. Try again later.");
-      }
-      throw new Error(`Embedding sync failed (HTTP ${res.status}). Try again later.`);
-    }
-
-    try {
-      return (await res.json()) as IngestResult;
-    } catch {
-      throw new Error("The admin service returned an unreadable response. Try again later.");
-    }
+    const res = await fetch(`${BASE}/bots/${encodeURIComponent(botId)}/admin/ingest`, {
+      method: "POST",
+      headers: { Accept: "application/json", "X-Admin-Key": adminKey },
+    }).catch(() => {
+      throw new Error("Could not reach the API. Check that it is running.");
+    });
+    if (!res.ok) throw new Error(INGEST_ERRORS[res.status] ?? `HTTP ${res.status} running embedding sync`);
+    return (await res.json()) as IngestResult;
   },
 
   chat(req, signal) {

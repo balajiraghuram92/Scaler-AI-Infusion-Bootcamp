@@ -1,4 +1,4 @@
-// localStorage can be unavailable (private window, blocked storage), so never let it throw.
+// Web storage can be unavailable (private window, blocked storage), so never let it throw.
 
 export function loadString(key: string): string | null {
   try {
@@ -11,6 +11,24 @@ export function loadString(key: string): string | null {
 export function saveString(key: string, value: string): void {
   try {
     window.localStorage.setItem(key, value);
+  } catch {
+    /* ignore */
+  }
+}
+
+// sessionStorage: cleared when the tab closes. Use it for secrets such as the admin key.
+export function loadSessionString(key: string): string | null {
+  try {
+    return window.sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function saveSessionString(key: string, value: string): void {
+  try {
+    if (value) window.sessionStorage.setItem(key, value);
+    else window.sessionStorage.removeItem(key);
   } catch {
     /* ignore */
   }

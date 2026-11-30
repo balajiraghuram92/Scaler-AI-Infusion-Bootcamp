@@ -99,7 +99,7 @@ export const mockApi: BotApi = {
     return USERS.map(({ user_id, display_name }) => ({ user_id, display_name }));
   },
 
-  async triggerIngest(_botId: string, _adminKey: string): Promise<IngestResult> {
+  async triggerIngest(): Promise<IngestResult> {
     await new Promise((resolve) => setTimeout(resolve, 400));
     return { status: "ok", indexed: 5, batches: 1 };
   },

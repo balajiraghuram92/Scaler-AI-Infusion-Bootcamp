@@ -163,7 +163,6 @@ select:disabled, textarea:disabled, input:disabled { background: var(--input-dis
 
 /* Admin Ops (opt-in per bot via config adminOps) */
 .admin-ops { display: flex; flex-direction: column; }
-.admin-ops-btn { margin-top: 10px; align-self: flex-start; }
 .admin-ops-alert { margin-top: 10px; padding: 8px 12px; border-radius: 4px; font-size: 13px; background: var(--error-bg); color: var(--error-text); overflow-wrap: anywhere; }
 .admin-ops-result { margin-top: 10px; padding: 8px 12px; border-radius: 4px; font-size: 13px; background: var(--live-bg); color: var(--live-text); display: flex; flex-direction: column; gap: 2px; }
 
