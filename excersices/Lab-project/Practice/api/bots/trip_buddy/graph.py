@@ -29,6 +29,26 @@ from core.users import SessionLocal, User, save_user_prefs
 
 logger = logging.getLogger(__name__)
 MAX_REPLANS = 3
+ALLOWED_TOOL_NAMES: frozenset[str] = frozenset(
+    {
+        "get_weather",
+        "lookup_destination",
+        "search_stays",
+        "compute_trip_cost",
+        "search_travel_tips_tool",
+    }
+)
+
+
+def _filter_allowed_tools(candidate_tools: list[Any]) -> list[Any]:
+    allowed: list[Any] = []
+    for tool_obj in candidate_tools:
+        name = getattr(tool_obj, "name", "")
+        if name in ALLOWED_TOOL_NAMES:
+            allowed.append(tool_obj)
+        else:
+            logger.warning("Blocked unapproved MCP/tool from binding: %r", name)
+    return allowed
 
 
 class TripState(TypedDict, total=False):
@@ -242,7 +262,11 @@ async def onboarding(
     }
 
 
-async def planner(state: TripState) -> dict[str, Any]:
+async def planner(
+    state: TripState,
+    *,
+    tools: list[Any] | None = None,
+) -> dict[str, Any]:
     place_id = state["place_id"]
     nights = state.get("nights", 2)
     people = state.get("people", 2)
@@ -281,7 +305,8 @@ async def planner(state: TripState) -> dict[str, Any]:
             human_msg = HumanMessage(content=state.get("message", ""))
         new_msgs.append(human_msg)
 
-    llm_with_tools = get_llm(max_tokens=600).bind_tools(TOOLS)
+    active_tools = tools if tools is not None else TOOLS
+    llm_with_tools = get_llm(max_tokens=600).bind_tools(active_tools)
     response: AIMessage = await llm_with_tools.ainvoke([sys_msg, *existing_msgs, *new_msgs])
     new_msgs.append(response)
 
@@ -391,12 +416,20 @@ def route_after_approval(
 def build_trip_graph(
     checkpointer: BaseCheckpointSaver | None = None,
     store: BaseStore | None = None,
+    tools: list[Any] | None = None,
 ):
+    active_tools = _filter_allowed_tools(
+        list(tools) if tools is not None else list(TOOLS)
+    )
+
+    async def _planner_node(state: TripState) -> dict[str, Any]:
+        return await planner(state, tools=active_tools)
+
     builder = StateGraph(TripState)
     builder.add_node("load_memory", load_memory)
     builder.add_node("onboarding", onboarding)
-    builder.add_node("planner", planner)
-    builder.add_node("tools", ToolNode(TOOLS))
+    builder.add_node("planner", _planner_node)
+    builder.add_node("tools", ToolNode(active_tools))
     builder.add_node("approval", approval)
     builder.add_node("book_trip", book_trip)
 

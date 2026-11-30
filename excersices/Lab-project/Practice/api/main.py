@@ -1,6 +1,10 @@
 import asyncio, sys
+import logging
+import os
+from pathlib import Path
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 if sys.platform == 'win32':
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
@@ -17,6 +21,40 @@ from core.users import get_db, list_users, DATABASE_URL
 from bots.trip_buddy.graph import build_trip_graph
 from bots.trip_buddy.rag import EMBED_DIM
 from core.llminfo import get_embeddings
+
+logger = logging.getLogger(__name__)
+
+
+async def _load_mcp_tools() -> list[Any] | None:
+    if os.getenv("USE_MCP", "false").strip().lower() != "true":
+        return None
+
+    from langchain_mcp_adapters.client import MultiServerMCPClient
+
+    mcp_url = os.getenv("MCP_SERVER_URL", "").strip()
+    if mcp_url:
+        headers: dict[str, str] = {}
+        mcp_key = os.getenv("MCP_API_KEY", "").strip()
+        if mcp_key:
+            headers["Authorization"] = f"Bearer {mcp_key}"
+        server_cfg: dict[str, Any] = {
+            "transport": "streamable_http",
+            "url": mcp_url,
+            "headers": headers,
+        }
+    else:
+        server_script = str(Path(__file__).resolve().parent / "mcp_tools" / "server.py")
+        server_cfg = {
+            "transport": "stdio",
+            "command": sys.executable,
+            "args": [server_script],
+        }
+
+    client = MultiServerMCPClient({"trip_buddy": server_cfg})
+    tools = await client.get_tools()
+    logger.info("Loaded %d tools from Trip Buddy MCP server", len(tools))
+    return tools
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -37,7 +75,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         )
         await checkpointer.setup()
         await store.setup()
-        app.state.trip_graph = build_trip_graph(checkpointer=checkpointer,store=store) 
+        mcp_tools = await _load_mcp_tools()
+        app.state.trip_graph = build_trip_graph(checkpointer=checkpointer,store=store,tools=mcp_tools)
         yield
 
 app = FastAPI(title="Help Bots API", lifespan=lifespan)
@@ -54,4 +93,4 @@ def get_users(db:Session = Depends(get_db)) -> list[dict]:
 for bot_id,bot_router in BOTS:
     app.include_router(bot_router, prefix=f"/api/bots/{bot_id}", tags=[bot_id])
 
-    
+

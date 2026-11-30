@@ -10,3 +10,6 @@ pgvector
 httpx
 langchain-anthropic
 langchain-openai
+mcp
+langchain-mcp-adapters
+pytest
