@@ -501,9 +501,11 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
           ]
         }
       ]
+      // Keep api at one replica until thread ownership moves out of process memory
+      // (router.py _THREAD_OWNERS); with several replicas the C1 check is per replica.
       scale: {
         minReplicas: 0
-        maxReplicas: 3
+        maxReplicas: 1
       }
     }
   }

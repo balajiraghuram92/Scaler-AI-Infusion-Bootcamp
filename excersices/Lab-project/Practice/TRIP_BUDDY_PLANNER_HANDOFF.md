@@ -551,3 +551,30 @@ Entry format:
 - Later the same session (dashboard ↔ pipeline integration): added a `web-ci` job (`npm ci && npm run build`) that `deploy` now needs; `deploy-backend` keeps an existing `web` on its current image (new Bicep `webImageTag`), so `api` stays internal and `web`'s `API_UPSTREAM` stays valid; added `Practice/.dockerignore` for the API build context; documented `POST /admin/ingest` in `api/README.md` and the Admin Ops flag and pipeline in `app/README.md`. Traced statically: UI `/api/bots/trip-buddy/admin/ingest` → Vite proxy / nginx `/api/` → `main.py` prefix `/api/bots/{bot_id}` + `router.py` `/admin/ingest`.
 - Open questions for learner: (1) Keep the split `deploy-backend` / `deploy-all` actions (the prompt asked for a single `deploy`)? (2) Fix C3 with a `UNIQUE(payload_hash)` index before the cloud push?
 
+### 2026-11-30 (later): Claude Opus 5.5 — enterprise-readiness review of Trip Buddy vs the design summary
+- Changed: `infra/main.bicep` api `maxReplicas` 3 → 1 (in-memory `_THREAD_OWNERS`). No learner Python edited.
+- Verified (ran): none. Python 3.12 exists at `~/.local/bin/python3.12` but has no project packages. | Read only: all of `api/` (graph, router, store, tools, rag, llminfo, users, main, booking agent, MCP server, tests, eval_generation).
+- New findings (tutor these next, highest first):
+  - **R1 (High) approval card ≠ LLM recommendation:** `planner` asks the LLM, then `build_plan_from_db` picks the stay itself: the **most expensive** one by default (`store.py:76-81`), the cheapest after any reject, and `max_budget` is ignored. Every re-plan after the first is identical.
+  - **R2 (High) citation guardrail is invisible to the user:** planner tokens stream raw (`router.py:80-89`). The sanitized `reply` is only stored in state (`router.py:122-127` skips `planner`). Under `USE_MCP` the ToolMessage content shape may differ, so `_collect_retrieved_doc_ids` could strip every citation; this is plausible and needs a test.
+  - **R3 (High) thread ownership is per process:** design §9 says the api must be stateless. After restart or scale-to-zero, the first caller claims any thread. Move the owner into graph state / checkpoint and check it with `aget_state`.
+  - **R4 (High, = C3)** double booking: the local `save_booking` path has no replay check at all, and the A2A path does select-then-insert. Fix with a `UNIQUE (user_id, payload_hash)` index plus `ON CONFLICT`.
+  - **R5 (High) the release gate does not gate the shipped prompt:** `eval_generation.py` uses its own copy of the prompt, has 5 cases (the target is 15–20), and the judge is the same model as the generator.
+  - **R6 (Medium) observability not wired:** App Insights connection string is set but there is no OpenTelemetry SDK, no logging config, no request-id middleware, no token/latency/₹ logging, and no `docs/metrics.md`.
+  - **R7 (Medium)** MCP HTTP auth: the client sends a Bearer token, the server never checks it, and `MCP_API_KEY` is not set in Bicep.
+  - **R8 (Medium)** tests are unit-only: no fake-LLM graph run, no restart-resume test, no 401 tests, no idempotency test, no MCP contract test.
+  - **R9 (Medium)** `/resume` body is `dict[str, Any]`: any unknown action counts as a reject. An empty `pending_ids` allows a blind resume.
+  - **R10 (Low)** duplicated cost formula (`store.py` vs `tools.compute_trip_cost`); the `"GOA"` fallback and a None stay crash in `build_plan_from_db`; the misleading "memory sync will retry later" (`graph.py:424`, there is no retry); no ADRs (ADR-001…006); no migrations.
+- Next step: tutor R1 + R2 (one sub-stage: `store.py` + `graph.py` + `router.py`), then R3/R4 (persistence sub-stage), then R5/R6.
+
+
+### 2026-12-01: Claude Opus 5.5: agent prompts for review fixes R1–R10
+- The learner chose to have Gemini implement the review fixes instead of tutoring them here. Wrote `docs/prompts/04`–`08` plus `docs/prompts/README.md` (index). Line numbers were checked against `24ca949`.
+  - 04: R1, R2 and the single cost formula.
+  - 05: R3, R4/C3 and R9 (optional signed approval token).
+  - 06: R6 and R7.
+  - 07: R8 tests, R10 cleanups and ADRs 001–006.
+  - 08: R5 in tutor mode (the agent may refactor `graph.py`/`llminfo.py`, but `eval_generation.py` stays learner-authored).
+- Prompts 04–07 grant "edit it for me" only for the files they list. That is the learner's explicit choice for this track.
+- Nothing ran in this session; no code changed.
+- Next step: run prompt 04 in Gemini, review its diff and Evidence Ledger, then 05 → 06 → 07 → 08. After 05 lands, set the api `maxReplicas` back to 3 (prompt 05 covers this).
