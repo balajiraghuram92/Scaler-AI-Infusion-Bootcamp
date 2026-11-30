@@ -1,10 +1,12 @@
 import asyncio
 import json
 import logging
+import os
 import re
 import uuid
 from typing import Annotated, Any, Literal, TypedDict
 
+import httpx
 from langchain_core.messages import (
     AIMessage,
     AnyMessage,
@@ -355,6 +357,40 @@ async def approval(state: TripState) -> dict[str, Any]:
     return update
 
 
+async def _book_via_a2a(user_id: uuid.UUID, payload: dict[str, Any]) -> str:
+    booking_url = os.getenv("BOOKING_AGENT_URL", "").strip().rstrip("/")
+    agent_secret = os.getenv("BOOKING_AGENT_SECRET", "").strip()
+    headers = {
+        "X-Agent-Secret": agent_secret,
+        "Idempotency-Key": str(payload.get("payload_hash") or ""),
+    }
+    body = {
+        "task_id": str(uuid.uuid4()),
+        "user_id": str(user_id),
+        "payload": payload,
+    }
+    last_exc: Exception | None = None
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        for attempt in range(3):
+            try:
+                resp = await client.post(
+                    f"{booking_url}/tasks/send",
+                    json=body,
+                    headers=headers,
+                )
+                resp.raise_for_status()
+                return str(resp.json()["confirmation_code"])
+            except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+                is_retryable = isinstance(exc, httpx.RequestError) or (
+                    isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code >= 500
+                )
+                last_exc = exc
+                if not is_retryable or attempt == 2:
+                    raise
+                await asyncio.sleep(0.5 * (attempt + 1))
+    raise RuntimeError(f"Booking Agent A2A call failed: {last_exc}")
+
+
 async def book_trip(
     state: TripState,
     config: RunnableConfig,
@@ -363,7 +399,13 @@ async def book_trip(
 ) -> dict[str, Any]:
     user_id = _get_user_id(config)
     payload = state["approved_payload"]
-    code = await asyncio.to_thread(save_booking, user_id=user_id, payload=payload)
+
+    if os.getenv("BOOKING_AGENT_URL", "").strip():
+        code = await _book_via_a2a(user_id=user_id, payload=payload)
+        booked_via = "Booking Agent (A2A)"
+    else:
+        code = await asyncio.to_thread(save_booking, user_id=user_id, payload=payload)
+        booked_via = "PostgreSQL"
 
     memory_text = (
         f"Booked {payload['stay_name']} in {payload['place_id']} for "
@@ -383,7 +425,7 @@ async def book_trip(
 
     return {
         "reply": (
-            f"Booked in PostgreSQL! Confirmation {code} for {payload['stay_name']} "
+            f"Booked via {booked_via}! Confirmation {code} for {payload['stay_name']} "
             f"({payload['nights']} nights, ₹{payload['total_per_person']:,}/person). "
             f"{memory_note}"
         )
