@@ -57,6 +57,14 @@ Same header. Body:
 
 Response: the same event stream as `/chat`.
 
+### `POST /api/bots/{bot_id}/admin/ingest` (optional, RAG bots only)
+Header: `X-Admin-Key: <ADMIN_API_KEY>`. No body. Embeds documents that have no vector yet.
+```json
+{"status": "ok", "indexed": 5, "batches": 1}
+```
+`403` when the key is missing or wrong, or `ADMIN_API_KEY` is not set on the server. The UI shows the
+Admin Ops panel only for bots with `adminOps: { supportsIngest: true }` in `app/src/config/bots.ts`.
+
 ### Events (the `data:` JSON)
 
 | `type` | Other fields | UI shows |

@@ -21,6 +21,9 @@ param deployWeb bool = true
 @description('Container image tag pushed to ACR (typically GitHub commit SHA).')
 param imageTag string = 'latest'
 
+@description('Image tag for the web dashboard. Defaults to imageTag; a backend-only deploy passes the tag web already runs.')
+param webImageTag string = imageTag
+
 @description('PostgreSQL Flexible Server administrator login name.')
 param pgAdminUser string = 'pgadmin'
 
@@ -78,7 +81,7 @@ var acrPullRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefiniti
 
 var databaseUrl = 'postgresql+psycopg://${pgAdminUser}:${uriComponent(pgAdminPassword)}@${pgServer.properties.fullyQualifiedDomainName}:5432/trip_buddy?sslmode=require'
 var apiImage = '${acr.properties.loginServer}/trip-buddy-api:${imageTag}'
-var webImage = '${acr.properties.loginServer}/trip-buddy-web:${imageTag}'
+var webImage = '${acr.properties.loginServer}/trip-buddy-web:${webImageTag}'
 
 // Shared Managed Identity for ACR pull & future Azure RBAC
 resource uami 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {

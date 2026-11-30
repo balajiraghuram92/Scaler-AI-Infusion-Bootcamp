@@ -76,6 +76,33 @@ jobs:
           print('Offline eval_generation dry-run passed')
           "
 
+  web-ci:
+    name: Dashboard Typecheck & Build
+    if: >-
+      github.event_name != 'workflow_dispatch' ||
+      inputs.action == 'deploy-backend' ||
+      inputs.action == 'deploy-all'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: excersices/Lab-project/Practice/app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: excersices/Lab-project/Practice/app/package-lock.json
+
+      - name: Install dashboard dependencies
+        run: npm ci
+
+      - name: Typecheck and build (same command as app/Dockerfile)
+        run: npm run build
+        env:
+          VITE_USE_MOCK: "false"
+
   eval-gate:
     name: Live Generation Eval Release Gate
     needs: ci
@@ -110,10 +137,11 @@ jobs:
 
   deploy:
     name: Build in ACR & Deploy to Azure
-    needs: [ci, eval-gate]
+    needs: [ci, web-ci, eval-gate]
     if: >-
       always() &&
       needs.ci.result == 'success' &&
+      needs.web-ci.result == 'success' &&
       (needs.eval-gate.result == 'success' || needs.eval-gate.result == 'skipped') &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ENABLE_AUTO_DEPLOY == 'true') ||
        (github.event_name == 'workflow_dispatch' && (inputs.action == 'deploy-backend' || inputs.action == 'deploy-all')))
@@ -197,8 +225,19 @@ jobs:
           BOOKING_AGENT_SECRET: ${{ secrets.BOOKING_AGENT_SECRET }}
           LANGSMITH_API_KEY: ${{ secrets.LANGSMITH_API_KEY }}
         run: |
+          WEB_TAG="${{ github.sha }}"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.action }}" = "deploy-backend" ]; then
-            DEPLOY_WEB=false
+            # Backend-only deploy. If the dashboard is already live, keep it on the image it runs now:
+            # dropping it would flip api to external ingress, change api's FQDN and break web's API_UPSTREAM.
+            CURRENT_WEB_IMAGE=$(az containerapp show --resource-group "$RG_NAME" --name web \
+              --query "properties.template.containers[0].image" -o tsv 2>/dev/null || true)
+            if [ -n "$CURRENT_WEB_IMAGE" ]; then
+              DEPLOY_WEB=true
+              WEB_TAG="${CURRENT_WEB_IMAGE##*:}"
+              echo "web already deployed; keeping image tag $WEB_TAG"
+            else
+              DEPLOY_WEB=false
+            fi
           else
             DEPLOY_WEB=true
           fi
@@ -212,6 +251,7 @@ jobs:
               deployApps=true \
               deployWeb="$DEPLOY_WEB" \
               imageTag="${{ github.sha }}" \
+              webImageTag="$WEB_TAG" \
               pgAdminPassword="$PG_ADMIN_PASSWORD" \
               azureOpenAiEndpoint="$AZURE_OPENAI_ENDPOINT" \
               azureOpenAiEmbedDeployment="${{ vars.AZURE_OPENAI_EMBED_DEPLOYMENT || 'text-embedding-3-small' }}" \

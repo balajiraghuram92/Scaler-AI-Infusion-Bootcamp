@@ -116,13 +116,13 @@ In GitHub (`Settings -> Secrets and variables -> Actions`):
 
 | Action | What it does |
 | :--- | :--- |
-| `deploy-backend` | CI -> optional live eval gate -> starts Postgres if stopped -> builds `trip-buddy-api` in ACR -> deploys `mcp-tools`, `booking-agent`, `api` (api ingress external, no web). |
+| `deploy-backend` | CI (pytest + dashboard build) -> optional live eval gate -> starts Postgres if stopped -> builds `trip-buddy-api` in ACR -> deploys `mcp-tools`, `booking-agent`, `api`. Before the first `deploy-all`, `api` is external and there is no `web`. Once `web` exists, it stays on its current image and `api` stays internal behind it. |
 | `deploy-all` | Same, plus builds `trip-buddy-web` and deploys `web` (external); `api` becomes internal behind nginx. |
 | `ingest-embeddings` | `POST /api/bots/trip-buddy/admin/ingest` with the `ADMIN_API_KEY` secret (through `web` if it exists, else `api`). |
 | `stop-postgres` | Stops the Flexible Server to pause compute billing (Azure auto-starts it again after 7 days). |
 | `teardown` | `az group delete --yes --no-wait` on the resource group. |
 
-A `push` to `main` runs CI (and the live eval gate if `ENABLE_LIVE_EVAL`), and deploys everything only when `ENABLE_AUTO_DEPLOY == 'true'`. Pull requests run CI only.
+A `push` to `main` runs CI, meaning pytest, the offline eval dry run and the dashboard `npm run build` (plus the live eval gate if `ENABLE_LIVE_EVAL`),, and deploys everything only when `ENABLE_AUTO_DEPLOY == 'true'`. Pull requests run CI only.
 
 ## Known limits (dev sandbox, to close in Phase 6c)
 

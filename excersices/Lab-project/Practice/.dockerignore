@@ -1,0 +1,13 @@
+# Build context for api/Dockerfile (api, mcp-tools, booking-agent). The image needs only
+# requirements.txt and api/. The web image builds from ./app with its own .dockerignore.
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.env*
+app
+docs
+infra
+api/tests
+*.md
+docker-compose.yml
