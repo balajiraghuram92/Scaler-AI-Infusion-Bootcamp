@@ -1,0 +1,95 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: trip_buddy
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "5434:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d trip_buddy"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mcp-tools:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    env_file:
+      - ../../../.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/trip_buddy
+      MCP_TRANSPORT: streamable-http
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: "8002"
+    command: ["python", "mcp_tools/server.py"]
+    expose:
+      - "8002"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import socket; s=socket.create_connection(('127.0.0.1', 8002), 3); s.close()\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  booking-agent:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    env_file:
+      - ../../../.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/trip_buddy
+      BOOKING_AGENT_PUBLIC_URL: http://booking-agent:8001
+    command: ["uvicorn", "booking_agent.main:app", "--host", "0.0.0.0", "--port", "8001"]
+    ports:
+      - "8001:8001"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    env_file:
+      - ../../../.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/trip_buddy
+      USE_MCP: "true"
+      MCP_SERVER_URL: http://mcp-tools:8002/mcp
+      BOOKING_AGENT_URL: http://booking-agent:8001
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      mcp-tools:
+        condition: service_healthy
+      booking-agent:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./app
+    environment:
+      API_UPSTREAM: http://api:8000
+    ports:
+      - "8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:

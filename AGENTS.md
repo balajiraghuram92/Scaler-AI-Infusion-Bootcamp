@@ -87,7 +87,8 @@ For system-design issues, use the same layout with a small diagram or a componen
 
 ## Rules
 - Keep pseudocode separate from code: never put finished code inside the Pseudocode section; always keep reference code collapsed inside `<details>` dropdowns (both the line-level diff and the full reference code for comparison, as explicitly requested by the learner).
-- Don't edit the learner's practice files (`excersices/**` Python, `api/**/*.py`) unless they say "edit it for me" or "fix this file directly". Review them and point at lines.
+- Don't edit the learner's non-test application/practice Python files (`excersices/**` Python, `api/**/*.py`) unless they say "edit it for me" or "fix this file directly". Review them and point at lines.
+- **Agents MAY directly author and edit test files (`**/tests/**/*.py`, `**/test_*.py`)** across Trip Buddy and all capstone/practice projects so the learner can inspect diffs, grasp test intent, and maintain velocity across ~25 projects before interviews. Always summarize what each test verifies and why after authoring tests.
 - **Keep seed data out of repo code:** Feed seed rows (`users`, `places`, `stays`, `costs`, `travel_tips`) directly into PostgreSQL via `psql`, not via committed `.sql` or hardcoded Python data files.
 - Keep explanations short and concrete.
 
