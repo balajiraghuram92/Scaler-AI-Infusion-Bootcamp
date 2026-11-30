@@ -7,6 +7,14 @@ export interface DemoUser {
   display_name: string;
 }
 
+/** Summary returned after a bot embeds its pending documents. */
+export interface IngestResult {
+  status: string;
+  embedded?: number;
+  batches?: number;
+  [key: string]: unknown;
+}
+
 export interface DetailRow {
   label: string;
   value: string;
@@ -76,6 +84,7 @@ export interface ResumeRequest {
 
 export interface BotApi {
   listUsers(): Promise<DemoUser[]>;
+  triggerIngest(botId: string, adminKey: string): Promise<IngestResult>;
   chat(req: ChatRequest, signal: AbortSignal): AsyncGenerator<ChatEvent>;
   resume(req: ResumeRequest, signal: AbortSignal): AsyncGenerator<ChatEvent>;
 }

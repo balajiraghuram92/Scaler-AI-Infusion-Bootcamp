@@ -1,0 +1,26 @@
+using './main.bicep'
+
+// Copy to main.bicepparam (never commit real secrets) if deploying manually via CLI.
+// GitHub Actions passes all values directly from GitHub Secrets and Variables.
+
+param location = 'centralindia'
+param envName = 'dev'
+param namePrefix = 'tripbuddy'
+param deployApps = true
+param deployWeb = true
+param imageTag = 'latest'
+
+param pgAdminUser = 'pgadmin'
+param pgAdminPassword = '<SET_STRONG_POSTGRES_PASSWORD>'
+
+param azureOpenAiEndpoint = 'https://<your-foundry-resource>.openai.azure.com'
+param azureOpenAiEmbedDeployment = 'text-embedding-3-small'
+param azureOpenAiApiVersion = '2024-10-21'
+param azureHaikuEndpoint = 'https://<your-foundry-resource>.services.ai.azure.com/anthropic'
+param azureHaikuModelName = 'claude-haiku-4-5'
+
+param azureApiKey = '<SET_AZURE_API_KEY>'
+param adminApiKey = '<SET_ADMIN_API_KEY>'
+param bookingAgentSecret = '<SET_BOOKING_AGENT_SECRET>'
+param langsmithApiKey = ''
+param langsmithProject = 'trip-buddy'

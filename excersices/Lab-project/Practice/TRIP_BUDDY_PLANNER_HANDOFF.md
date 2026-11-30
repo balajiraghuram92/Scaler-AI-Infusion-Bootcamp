@@ -114,7 +114,7 @@ Verified against live server (`PostgreSQL 18.7`, `vector 0.8.6`) on 20 Nov 2026:
 
 ## 4. Complete Codebase Inventory & Verified Defect List
 
-### File Inventory (as of 23 Nov 2026)
+### Historical File Inventory (as of 23 Nov 2026; superseded by the static inventory below)
 
 | File | Lines | Responsibility | Status |
 |---|---|---|---|
@@ -131,6 +131,30 @@ Verified against live server (`PostgreSQL 18.7`, `vector 0.8.6`) on 20 Nov 2026:
 | `Practice/api/bots/trip_buddy/tools.py` | — | 5 LangChain `@tool` functions (`get_weather` via Open-Meteo, `lookup_destination`, `search_stays`, `compute_trip_cost`, `search_travel_tips_tool`) + `TOOLS` | **NEXT TO CREATE in Phase 3 (Sub-Stage 3A)** |
 | `Practice/requirements.txt` | 12 | Python dependency list (`uvicorn[standard]`, `psycopg[binary]`, `langgraph-checkpoint-postgres`, `psycopg-pool`, `httpx`) | Phase 0 & Phase 2 deps listed *(run `pip install langgraph-checkpoint-postgres psycopg-pool` into `.venv` on target machine if missing)* |
 | `Practice/app/` (React + TS + Vite) | — | UI (`types.ts`, `httpClient.ts`, `mockClient.ts`, `UserContext.tsx`, `useChat.ts`, `InterruptCard.tsx`, `SetupPanel.tsx`, `TracePanel.tsx`) | Updated in `1e20a06`; `VITE_USE_MOCK=false` |
+
+### Current API and deployment inventory (static read, 30 Nov 2026)
+
+| File | Lines | Current responsibility/status |
+|---|---:|---|
+| `Practice/api/main.py` | 97 | Postgres checkpointer/store lifespan, MCP bootstrap, health/users, router mounting; read statically. |
+| `Practice/api/bots/__init__.py` | 7 | Trip Buddy router registry. |
+| `Practice/api/core/sse.py` | 5 | SSE event formatter. |
+| `Practice/api/core/users.py` | 87 | User/session helpers and development `X-Admin-Key` guard; Entra ID is still Phase 6c. |
+| `Practice/api/core/llminfo.py` | 74 | Cached LLM factory, 30-second timeout, two retries, and text-block extraction; C8 truncation/usage handling remains unverified. |
+| `Practice/api/bots/trip_buddy/store.py` | 153 | Booking payload hashing and persistence; inspected ORM has no unique constraint on `payload_hash`. |
+| `Practice/api/bots/trip_buddy/rag.py` | 165 | Locked batch ingest and hybrid retrieval; the `+0.02` place boost remains (C5). |
+| `Practice/api/bots/trip_buddy/graph.py` | 492 | Structured request extraction, ReAct `ToolNode`, citation sanitizer, bounded replans, MCP tool allow-list, A2A client. |
+| `Practice/api/bots/trip_buddy/router.py` | 192 | Message/update SSE, generic error response, admin ingest, interrupt check; thread-owner map is process-local. |
+| `Practice/api/bots/trip_buddy/tools.py` | 196 | Weather, destination, stay, cost, and RAG tools. |
+| `Practice/api/bots/trip_buddy/eval_rag.py` | 98 | Retrieval scorecard; not run in this session. |
+| `Practice/api/bots/trip_buddy/eval_generation.py` | 172 | Five-case faithfulness/citation/injection scorecard; not run in this session. |
+| `Practice/api/mcp_tools/server.py` | 152 | FastMCP tools and PostgreSQL resources. |
+| `Practice/api/booking_agent/main.py` | 160 | A2A Agent Card, auth, price/hash checks, sequential replay lookup; concurrent replay is not atomic. |
+| `Practice/api/tests/test_trip_buddy.py` | 151 | Nine deterministic tests are present; not run in this documentation session. |
+| `Practice/api/Dockerfile` | 26 | Shared API/MCP/booking-agent image at the path used by Compose; Docker build not run. |
+| `Practice/requirements.txt` | 15 | Current backend/MCP/pytest dependencies. |
+
+The local reader did not return `Practice/infra/main.bicep`, `main.bicepparam.example`, `infra/README.md`, or `.github/workflows/trip-buddy-azure.yml`; their presence, contents, and line counts are not verified here. `SetupPanel.tsx` was read and does not wire an `AdminOpsPanel`; the expected component path did not open. Treat Phase 6b as learner-reported until those artifacts can be inspected. The older table above is retained only as the 23 Nov snapshot.
 
 ### Phase 0 Defect List — ALL RESOLVED (Verified 23 Nov 2026)
 

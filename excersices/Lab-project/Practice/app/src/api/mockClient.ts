@@ -2,7 +2,7 @@
 // It follows the same event contract as the real API, with canned Trip Buddy replies.
 // Nothing here is real data.
 
-import type { BotApi, ChatEvent, DemoUser, Interrupt, ResumeValue } from "./types";
+import type { BotApi, ChatEvent, DemoUser, IngestResult, Interrupt, ResumeValue } from "./types";
 
 const USERS: (DemoUser & { hasPrefs: boolean })[] = [
   { user_id: "11111111-1111-4111-8111-111111111111", display_name: "Asha (has preferences)", hasPrefs: true },
@@ -97,6 +97,11 @@ function threadState(threadId: string): ThreadState {
 export const mockApi: BotApi = {
   async listUsers() {
     return USERS.map(({ user_id, display_name }) => ({ user_id, display_name }));
+  },
+
+  async triggerIngest(_botId: string, _adminKey: string): Promise<IngestResult> {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    return { status: "ok", embedded: 5, batches: 1 };
   },
 
   async *chat(req, signal) {

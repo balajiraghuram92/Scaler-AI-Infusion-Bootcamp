@@ -14,6 +14,8 @@ export interface BotConfig {
   suggestions: string[];
   /** What the backend actually does today vs. what is planned. Shown read-only in the config panel. */
   capabilities?: Capability[];
+  /** Optional administrative operations supported by this bot. */
+  adminOps?: { supportsIngest: boolean };
 }
 
 export interface Capability {
@@ -31,6 +33,7 @@ export const BOTS: BotConfig[] = [
       "Plans trips from your preferences and past trips, checks weather and stays, and books only after you approve.",
     status: "ready",
     placeholder: "Where do you want to go?",
+    adminOps: { supportsIngest: true },
     suggestions: [
       "Plan a 3-day budget trip to Goa for me, and book the cheapest stay.",
       "Somewhere in the hills for a long weekend in January?",
@@ -41,10 +44,10 @@ export const BOTS: BotConfig[] = [
       { name: "Episodic memory", detail: "pgvector, filtered by user_id", status: "live" },
       { name: "Hybrid retrieval", detail: "pgvector + Postgres FTS, RRF", status: "live" },
       { name: "Human approval gate", detail: "Booking runs only after Approve", status: "live" },
-      { name: "Durable checkpoints", detail: "AsyncPostgresSaver (Phase 2)", status: "planned" },
-      { name: "Weather + tool calling", detail: "Open-Meteo, bind_tools (Phase 3)", status: "planned" },
-      { name: "MCP tool server", detail: "FastMCP (Phase 4)", status: "planned" },
-      { name: "A2A booking agent", detail: "Separate service (Phase 5)", status: "planned" },
+      { name: "Durable checkpoints", detail: "AsyncPostgresSaver (Phase 2)", status: "live" },
+      { name: "Weather + tool calling", detail: "Open-Meteo, bind_tools (Phase 3)", status: "live" },
+      { name: "MCP tool server", detail: "FastMCP (Phase 4)", status: "live" },
+      { name: "A2A booking agent", detail: "Separate service (Phase 5)", status: "live" },
     ],
   },
   {
