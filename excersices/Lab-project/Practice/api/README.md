@@ -105,3 +105,20 @@ Admin Ops panel only for bots with `adminOps: { supportsIngest: true }` in `app/
 - LangGraph: `graph.astream(..., stream_mode=["messages", "updates"])`, `interrupt()`, `Command(resume=...)`,
   `config={"configurable": {"thread_id": ..., "user_id": ...}}`, `AsyncPostgresSaver`
 - Run: `uvicorn main:app --reload --port 8000`, then set `VITE_USE_MOCK=false` in `../app/.env.development`
+
+## Schema changes
+
+No migration tool (Alembic) is wired yet, so run these idempotent DDL statements in `psql` (both locally on port `5433` and on Azure Flexible Server before deploying R3/R4):
+
+```sql
+-- R3: durable per-thread user ownership across container restarts / replicas
+CREATE TABLE IF NOT EXISTS thread_owners (
+  thread_id  TEXT PRIMARY KEY,
+  user_id    UUID NOT NULL REFERENCES users(user_id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- R4 / C3: verify no duplicate bookings exist first, then enforce DB-level idempotency
+SELECT user_id, payload_hash, count(*) FROM bookings GROUP BY 1, 2 HAVING count(*) > 1;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_bookings_user_payload ON bookings (user_id, payload_hash);
+```

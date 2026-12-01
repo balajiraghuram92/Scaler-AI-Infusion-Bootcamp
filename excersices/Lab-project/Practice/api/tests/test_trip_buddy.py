@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,9 @@ API_DIR = Path(__file__).resolve().parents[1]
 if str(API_DIR) not in sys.path:
     sys.path.insert(0, str(API_DIR))
 
+os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://postgres:postgres@127.0.0.1:5433/trip_buddy")
+os.environ.setdefault("LANGSMITH_TRACING", "false")
+
 from booking_agent.main import app as booking_app
 from bots.trip_buddy.graph import (
     MAX_REPLANS,
@@ -22,7 +26,7 @@ from bots.trip_buddy.graph import (
     _sanitize_citations,
     route_after_approval,
 )
-from bots.trip_buddy.router import ChatRequest, _THREAD_OWNERS, _check_thread_owner
+from bots.trip_buddy.router import ChatRequest, _require_thread_owner
 from bots.trip_buddy.store import computer_payload_hash, save_booking
 from bots.trip_buddy.tools import TOOLS, _matches_word, compute_trip_cost
 from core.llminfo import extract_text
@@ -107,13 +111,23 @@ def test_mcp_tool_allow_list_blocks_rogue_tool() -> None:
     assert len(names) == 5
 
 
-def test_thread_ownership_and_message_length_guard() -> None:
-    """Verify C1 cross-user thread hijack returns 403 and C10 rejects >2000-char messages."""
-    _THREAD_OWNERS.clear()
-    _check_thread_owner("thr-1", "user-asha")
-    _check_thread_owner("thr-1", "user-asha")
+def test_thread_ownership_and_message_length_guard(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify C1/R3 cross-user thread hijack returns 403 and C10 rejects >2000-char messages."""
+    owners: dict[str, uuid.UUID] = {}
+
+    def fake_claim(thread_id: str, user_id: uuid.UUID) -> bool:
+        existing = owners.setdefault(thread_id, user_id)
+        return existing == user_id
+
+    monkeypatch.setattr("bots.trip_buddy.router.claim_thread", fake_claim)
+
+    asha = SimpleNamespace(user_id=uuid.uuid4(), display_name="Asha")
+    ravi = SimpleNamespace(user_id=uuid.uuid4(), display_name="Ravi")
+
+    asyncio.run(_require_thread_owner("thr-1", asha, allow_claim=True))
+    asyncio.run(_require_thread_owner("thr-1", asha, allow_claim=True))
     with pytest.raises(HTTPException) as exc:
-        _check_thread_owner("thr-1", "user-ravi")
+        asyncio.run(_require_thread_owner("thr-1", ravi, allow_claim=True))
     assert exc.value.status_code == 403
 
     with pytest.raises(ValidationError):
