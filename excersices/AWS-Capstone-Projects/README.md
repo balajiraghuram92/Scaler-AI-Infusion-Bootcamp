@@ -51,6 +51,7 @@ P1 (Trip Buddy) is the reference in `excersices/Lab-project/Practice/`.
 
 ## Status (27 Nov 2026)
 
+- **Build order and dates (3 Dec): [ROADMAP_TO_MARCH.md](ROADMAP_TO_MARCH.md)**, easiest to hardest, to 1 Mar 2027. **Track progress in [TRACKER.md](TRACKER.md).**
 - **Next model: read [HANDOVER_PENDING.md](HANDOVER_PENDING.md) first.** It has the full open-items list per project, the learner decisions, and the prompts for the second audit, closing open items and tutoring.
 - 27 Nov (later): an open-items pass closed everything that needed no learner decision or live run, in all 22 projects (parallel agents, static only, nothing run; only a syntax parse of the 273 changed Python files was done, 0 errors). Each `code/README.md` lists what closed; each DESIGN section 12 lists what is still open. Notable: P11 per-user reads filtered, P22 motor path wired, P6 MCP server and client, P19 import order fixed, P18 smoke-test bug fixed. P13 exit codes are now 0 SHIP, 1 CONDITIONAL, 2 could not run, 3 BLOCK.
 - 29 Nov: stage guides restructured to 2-3 stages per phase with phase-end blocks in all 22 projects; code gaps closed (P7 retry, freshness and server-side groups; P8 and P9 timeouts; P16 strict numbers; P23 web_search wired; P14 scan tests). Merged stages may exceed the template per-block question limits. Live steps still unrun.
