@@ -24,6 +24,12 @@ param imageTag string = 'latest'
 @description('Image tag for the web dashboard. Defaults to imageTag; a backend-only deploy passes the tag web already runs.')
 param webImageTag string = imageTag
 
+@description('Region for PostgreSQL Flexible Server only. Verified with a real Standard_B1ms create probe (eastus and eastus2 returned restricted/SkuNotAvailable on this subscription).')
+param pgLocation string = 'centralus'
+
+@description('Availability zone for PostgreSQL (verified working in the probe).')
+param pgZone string = '1'
+
 @description('PostgreSQL Flexible Server administrator login name.')
 param pgAdminUser string = 'pgadmin'
 
@@ -152,12 +158,13 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
 
 resource pgServer 'Microsoft.DBforPostgreSQL/flexibleServers@2023-12-01-preview' = {
   name: pgServerName
-  location: location
+  location: pgLocation
   sku: {
     name: 'Standard_B1ms'
     tier: 'Burstable'
   }
   properties: {
+    availabilityZone: pgZone
     version: '16'
     administratorLogin: pgAdminUser
     administratorLoginPassword: pgAdminPassword
