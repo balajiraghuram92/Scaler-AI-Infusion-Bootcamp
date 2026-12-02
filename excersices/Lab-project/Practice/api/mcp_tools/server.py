@@ -2,6 +2,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import secrets
 import sys
 from typing import Any
 
@@ -10,15 +11,17 @@ API_DIR = Path(__file__).resolve().parents[1]
 if str(API_DIR) not in sys.path:
     sys.path.insert(0, str(API_DIR))
 
-# CRITICAL for stdio MCP servers: never write logs or print() to stdout!
-logging.basicConfig(stream=sys.stderr, level=logging.WARNING)
-
-from mcp.server.fastmcp import FastMCP
-from sqlalchemy import select
-
 from bots.trip_buddy import tools as tb_tools
 from bots.trip_buddy.store import Cost, Place, Stay
+from core.observability import configure_logging, configure_tracing
 from core.users import SessionLocal
+from mcp.server.fastmcp import FastMCP
+from sqlalchemy import select
+import uvicorn
+
+# CRITICAL for stdio MCP servers: never write logs or print() to stdout!
+configure_logging(stream=sys.stderr)
+configure_tracing("trip-buddy-mcp")
 
 mcp = FastMCP(
     "Trip Buddy MCP",
@@ -144,9 +147,76 @@ def get_place_resource(place_id: str) -> str:
     return json.dumps(payload, ensure_ascii=False)
 
 
+class BearerAuthMiddleware:
+    """Pure ASGI bearer authentication wrapper for streamable-http MCP transport."""
+
+    def __init__(self, app: Any, expected_key: str) -> None:
+        self.app = app
+        self.expected_key = expected_key
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+
+        if scope.get("method") == "GET" and scope.get("path") == "/healthz":
+            body = b'{"status":"ok","service":"mcp-tools"}'
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": 200,
+                    "headers": [
+                        (b"content-type", b"application/json"),
+                        (b"content-length", str(len(body)).encode("ascii")),
+                    ],
+                }
+            )
+            await send({"type": "http.response.body", "body": body})
+            return
+
+        auth_header = ""
+        for key, value in scope.get("headers") or ():
+            if key.lower() == b"authorization":
+                auth_header = value.decode("latin-1").strip()
+                break
+
+        token = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
+        if not token or not secrets.compare_digest(token, self.expected_key):
+            body = b'{"detail":"Unauthorized"}'
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": 401,
+                    "headers": [
+                        (b"content-type", b"application/json"),
+                        (b"www-authenticate", b"Bearer"),
+                        (b"content-length", str(len(body)).encode("ascii")),
+                    ],
+                }
+            )
+            await send({"type": "http.response.body", "body": body})
+            return
+
+        await self.app(scope, receive, send)
+
+
+def build_http_app(api_key: str) -> Any:
+    """Build authenticated streamable-http ASGI app, failing fast if MCP_API_KEY is empty."""
+    cleaned = api_key.strip()
+    if not cleaned:
+        raise RuntimeError("MCP_API_KEY must be set when MCP_TRANSPORT=streamable-http")
+    return BearerAuthMiddleware(mcp.streamable_http_app(), expected_key=cleaned)
+
+
 if __name__ == "__main__":
     transport = os.getenv("MCP_TRANSPORT", "stdio").strip().lower()
     if transport == "streamable-http":
-        mcp.run(transport="streamable-http")
+        api_key = os.getenv("MCP_API_KEY", "")
+        http_app = build_http_app(api_key)
+        uvicorn.run(
+            http_app,
+            host=os.getenv("MCP_HOST", "127.0.0.1"),
+            port=int(os.getenv("MCP_PORT", "8002")),
+        )
     else:
         mcp.run(transport="stdio")

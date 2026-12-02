@@ -1,4 +1,3 @@
-import math
 import re
 from typing import Any
 
@@ -8,7 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from bots.trip_buddy.rag import search_travel_tips
-from bots.trip_buddy.store import Cost, Place, Stay
+from bots.trip_buddy.store import Cost, Place, Stay, trip_cost
 from core.users import SessionLocal
 
 class TripRequest(BaseModel):
@@ -160,21 +159,13 @@ def compute_trip_cost(
     nights: int = 2,
 ) -> dict[str, int]:
     """Deterministically compute rooms required (2 people/room), per-person stay share, food total, and total_per_person."""
-    if people < 1 or nights < 1:
-        raise ValueError("people and nights must be at least 1")
-    rooms = math.ceil(people / 2)
-    stay_share = (rooms * room_price_per_night * nights) // people
-    food_total = daily_spend_per_person * nights
-    total_per_person = travel_cost_per_person + stay_share + food_total
-    return {
-        "rooms": rooms,
-        "nights": nights,
-        "people": people,
-        "stay_share_per_person": stay_share,
-        "food_total_per_person": food_total,
-        "total_per_person": total_per_person,
-        "group_total": total_per_person * people,
-    }
+    return trip_cost(
+        travel_cost_per_person=travel_cost_per_person,
+        room_price_per_night=room_price_per_night,
+        daily_spend_per_person=daily_spend_per_person,
+        people=people,
+        nights=nights,
+    )
 
 
 @tool

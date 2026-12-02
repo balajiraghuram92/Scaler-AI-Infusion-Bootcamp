@@ -17,11 +17,17 @@ from psycopg_pool import AsyncConnectionPool
 
 
 from bots import BOTS
+from core.observability import (
+    RequestIdMiddleware,
+    configure_logging,
+    configure_tracing,
+)
 from core.users import get_db, list_users, DATABASE_URL
 from bots.trip_buddy.graph import build_trip_graph
 from bots.trip_buddy.rag import EMBED_DIM
 from core.llminfo import get_embeddings
 
+configure_logging()
 logger = logging.getLogger(__name__)
 
 
@@ -75,11 +81,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         )
         await checkpointer.setup()
         await store.setup()
+        configure_tracing("trip-buddy-api", app=app)
         mcp_tools = await _load_mcp_tools()
         app.state.trip_graph = build_trip_graph(checkpointer=checkpointer,store=store,tools=mcp_tools)
         yield
 
 app = FastAPI(title="Help Bots API", lifespan=lifespan)
+app.add_middleware(RequestIdMiddleware)
 
 @app.get("/api/health")
 def health() -> dict[str,str]:

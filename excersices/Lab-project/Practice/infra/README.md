@@ -71,6 +71,7 @@ In GitHub (`Settings -> Secrets and variables -> Actions`):
 | `AZURE_API_KEY` | Same API key as `.env` |
 | `ADMIN_API_KEY` | Same key as `.env` (used for `/admin/ingest`) |
 | `BOOKING_AGENT_SECRET` | Random secret shared between `api` and `booking-agent` |
+| `MCP_API_KEY` | **Required before deploy** — Bearer token shared between `api` and `mcp-tools` (`mcp-tools` fails fast at startup if empty) |
 | `LANGSMITH_API_KEY` | *(Optional)* Same as `.env` to enable LangSmith traces |
 
 ### Variables (optional)
@@ -128,5 +129,5 @@ A `push` to `main` runs CI, meaning pytest, the offline eval dry run and the das
 
 - Postgres firewall rule `AllowAzureServices` (0.0.0.0) admits any Azure-hosted client, not just this subscription; use VNet integration or a private endpoint for real data.
 - Secrets are Container Apps secrets set from GitHub Secrets. Key Vault is provisioned (RBAC mode) but not yet wired; move them to Key Vault references read by the managed identity.
-- `minReplicas: 0` everywhere: first request after idle pays a cold start, and `api` loads MCP tools at startup, so it also wakes `mcp-tools`. `_THREAD_OWNERS` in `router.py` is per process, so keep `api` at one replica until it moves to the database.
+- `minReplicas: 0` everywhere: first request after idle pays a cold start, and `api` loads MCP tools at startup, so it also wakes `mcp-tools`. Thread ownership now persists in PostgreSQL (`thread_owners`), so `api` scales up to `maxReplicas: 3`.
 - `ADMIN_API_KEY` is a shared dev key; Phase 6c replaces it with Entra ID (Easy Auth) role checks.

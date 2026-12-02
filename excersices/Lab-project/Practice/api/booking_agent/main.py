@@ -16,19 +16,20 @@ load_dotenv(override=True)
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 
 from bots.trip_buddy.store import (
-    Booking,
     Cost,
     Stay,
     computer_payload_hash,
-    save_booking,
+    save_booking_idempotent,
+    trip_cost,
 )
-from bots.trip_buddy.tools import compute_trip_cost
+from core.observability import configure_logging, configure_tracing
 from core.users import SessionLocal
 
+configure_logging()
 app = FastAPI(title="Trip Buddy Booking Agent (A2A)", version="1.0.0")
+configure_tracing("trip-buddy-booking-agent", app=app)
 
 
 class BookingTaskRequest(BaseModel):
@@ -117,7 +118,7 @@ def send_task(
         if stay is None or stay.place_id != place_id or cost is None:
             raise HTTPException(status_code=409, detail="Stay or destination cost no longer valid")
 
-        calc = compute_trip_cost.func(
+        calc = trip_cost(
             travel_cost_per_person=cost.travel_cost_per_person,
             room_price_per_night=stay.room_price_per_night,
             daily_spend_per_person=cost.daily_spend_per_person,
@@ -133,28 +134,12 @@ def send_task(
                 ),
             )
 
-        # 3. Idempotent replay check (prevents duplicate rows on network retries / double-clicks)
-        existing = db.scalars(
-            select(Booking).where(
-                Booking.user_id == req.user_id,
-                Booking.payload_hash == expected_hash,
-            )
-        ).first()
-        if existing is not None:
-            return {
-                "task_id": req.task_id,
-                "status": "completed",
-                "confirmation_code": f"TB-{str(existing.booking_id)[:8].upper()}",
-                "payload_hash": expected_hash,
-                "idempotent_replay": True,
-            }
-
-    # 4. Persist confirmed booking
-    code = save_booking(user_id=req.user_id, payload=payload)
+    # 3. Atomic DB-enforced idempotent persist / replay
+    code, replayed = save_booking_idempotent(user_id=req.user_id, payload=payload)
     return {
         "task_id": req.task_id,
         "status": "completed",
         "confirmation_code": code,
         "payload_hash": expected_hash,
-        "idempotent_replay": False,
+        "idempotent_replay": replayed,
     }

@@ -13,3 +13,5 @@ langchain-openai
 mcp
 langchain-mcp-adapters
 pytest
+azure-monitor-opentelemetry
+opentelemetry-instrumentation-fastapi

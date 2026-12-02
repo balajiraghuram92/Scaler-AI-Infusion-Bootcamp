@@ -59,6 +59,10 @@ param adminApiKey string = ''
 param bookingAgentSecret string = ''
 
 @secure()
+@description('Bearer key between api and mcp-tools (streamable HTTP). Must be non-empty when deploying apps.')
+param mcpApiKey string = ''
+
+@secure()
 @description('Optional LangSmith API key for tracing (leave empty to disable).')
 param langsmithApiKey string = ''
 
@@ -279,6 +283,14 @@ resource mcpToolsApp 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) 
                 value: azureApiKey
               }
             ]
+          : [],
+        !empty(mcpApiKey)
+          ? [
+              {
+                name: 'mcp-api-key'
+                value: mcpApiKey
+              }
+            ]
           : []
       )
     }
@@ -306,15 +318,15 @@ resource mcpToolsApp 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) 
               { name: 'AZURE_OPENAI_API_VERSION', value: azureOpenAiApiVersion }
               { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights.properties.ConnectionString }
             ],
-            !empty(azureApiKey) ? [{ name: 'AZURE_API_KEY', secretRef: 'azure-api-key' }] : []
+            !empty(azureApiKey) ? [{ name: 'AZURE_API_KEY', secretRef: 'azure-api-key' }] : [],
+            !empty(mcpApiKey) ? [{ name: 'MCP_API_KEY', secretRef: 'mcp-api-key' }] : []
           )
           probes: [
             {
-              type: 'Startup'
-              tcpSocket: { port: 8002 }
+              type: 'Readiness'
+              httpGet: { path: '/healthz', port: 8002 }
               initialDelaySeconds: 5
-              periodSeconds: 5
-              failureThreshold: 12
+              periodSeconds: 10
             }
           ]
         }
@@ -459,6 +471,7 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
         !empty(azureApiKey) ? [{ name: 'azure-api-key', value: azureApiKey }] : [],
         !empty(adminApiKey) ? [{ name: 'admin-api-key', value: adminApiKey }] : [],
         !empty(bookingAgentSecret) ? [{ name: 'booking-agent-secret', value: bookingAgentSecret }] : [],
+        !empty(mcpApiKey) ? [{ name: 'mcp-api-key', value: mcpApiKey }] : [],
         !empty(langsmithApiKey) ? [{ name: 'langsmith-api-key', value: langsmithApiKey }] : []
       )
     }
@@ -489,6 +502,7 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             !empty(azureApiKey) ? [{ name: 'AZURE_API_KEY', secretRef: 'azure-api-key' }] : [],
             !empty(adminApiKey) ? [{ name: 'ADMIN_API_KEY', secretRef: 'admin-api-key' }] : [],
             !empty(bookingAgentSecret) ? [{ name: 'BOOKING_AGENT_SECRET', secretRef: 'booking-agent-secret' }] : [],
+            !empty(mcpApiKey) ? [{ name: 'MCP_API_KEY', secretRef: 'mcp-api-key' }] : [],
             !empty(langsmithApiKey) ? [{ name: 'LANGSMITH_API_KEY', secretRef: 'langsmith-api-key' }] : []
           )
           probes: [
@@ -501,11 +515,9 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
           ]
         }
       ]
-      // Keep api at one replica until thread ownership moves out of process memory
-      // (router.py _THREAD_OWNERS); with several replicas the C1 check is per replica.
       scale: {
         minReplicas: 0
-        maxReplicas: 1
+        maxReplicas: 3
       }
     }
   }

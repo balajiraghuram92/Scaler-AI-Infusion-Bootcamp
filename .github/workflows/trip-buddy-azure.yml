@@ -58,7 +58,7 @@ jobs:
         run: pip install -r "${{ env.PRACTICE_DIR }}/requirements.txt"
 
       - name: Run offline pytest suite
-        run: pytest -v "${{ env.PRACTICE_DIR }}/api/tests/test_trip_buddy.py"
+        run: pytest -v "${{ env.PRACTICE_DIR }}/api/tests"
 
       - name: Dry-run eval_generation.py offline (mocked SUT & Judge)
         run: |
@@ -223,6 +223,7 @@ jobs:
           AZURE_API_KEY: ${{ secrets.AZURE_API_KEY }}
           ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
           BOOKING_AGENT_SECRET: ${{ secrets.BOOKING_AGENT_SECRET }}
+          MCP_API_KEY: ${{ secrets.MCP_API_KEY }}
           LANGSMITH_API_KEY: ${{ secrets.LANGSMITH_API_KEY }}
         run: |
           WEB_TAG="${{ github.sha }}"
@@ -261,6 +262,7 @@ jobs:
               azureApiKey="$AZURE_API_KEY" \
               adminApiKey="$ADMIN_API_KEY" \
               bookingAgentSecret="$BOOKING_AGENT_SECRET" \
+              mcpApiKey="$MCP_API_KEY" \
               langsmithApiKey="$LANGSMITH_API_KEY" \
             --query "properties.outputs" -o json)
 
