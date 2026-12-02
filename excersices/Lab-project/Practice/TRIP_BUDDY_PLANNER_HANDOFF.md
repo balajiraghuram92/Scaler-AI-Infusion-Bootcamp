@@ -578,3 +578,16 @@ Entry format:
 - Prompts 04–07 grant "edit it for me" only for the files they list. That is the learner's explicit choice for this track.
 - Nothing ran in this session; no code changed.
 - Next step: run prompt 04 in Gemini, review its diff and Evidence Ledger, then 05 → 06 → 07 → 08. After 05 lands, set the api `maxReplicas` back to 3 (prompt 05 covers this).
+
+### 2026-12-03: Claude Opus 5.5: check of Gemini's R1–R10 work (`9943143`, `3da737a`, `9d82656`)
+- Gemini ran prompts 04–07 and committed and pushed them; the working tree is clean, and `main` equals `origin/main`. Gemini did not add a §10 entry; this entry covers its work.
+- Verified (ran): built a clean Python 3.12 venv from `requirements.txt` (in the scratchpad, not the repo). Ran `pytest -q api/tests/` with a dummy `DATABASE_URL`: **32 passed, 1 skipped**. The skipped test is the Postgres concurrency/idempotency integration test, which needs `TEST_DATABASE_URL`. `compileall` passed.
+- Read statically: `thread_owners` with `claim_thread`/`thread_owner` (R3); `UniqueConstraint` + `on_conflict_do_nothing` (R4); api `maxReplicas: 3`; ADRs 001–006; `docs/metrics.md`; 8 test files (33 tests).
+- Still open:
+  - **R5** (prompt 08, tutor mode): `eval_generation.py` has not changed since `216f5b8`, and there is no `build_planner_system_prompt` or `get_judge_llm` yet.
+  - Run the `thread_owners` DDL and the `ux_bookings_user_payload` index in `psql`, locally and on Azure. Then run the skipped integration test against a throwaway database.
+  - `npm run build`, `az bicep build` and the Docker builds have not run: this Mac has no Node, `az` or Docker.
+  - Live end-to-end test, first Azure deploy, then teardown.
+  - C2 (Entra, Phase 6c).
+- New: `excersices/AWS-Capstone-Projects/ROADMAP_TO_MARCH.md` ranks P2–P23 from easiest to hardest, with dates to 1 Mar 2027. Trip Buddy close-out has the slot 3–6 Dec.
+- Next step: R5 in tutor mode (prompt 08), the DDL + integration test, then the Azure deploy and teardown. Then P3 on 7 Dec.
