@@ -230,6 +230,13 @@ def test_reject_then_cheaper_replan_and_no_cheaper_end(monkeypatch: pytest.Monke
     final_state = asyncio.run(_run())
     assert final_state["no_cheaper_option"] is True
     assert "already the cheapest stay" in final_state["reply"]
+    assert len(llm.seen_messages) >= 3
+    sys_contents = {msgs[0].content for msgs in llm.seen_messages}
+    assert len(sys_contents) == 1
+    assert sys_contents == {tb_graph.PLANNER_SYSTEM_PROMPT}
+    replan_human_msg = llm.seen_messages[2][-1]
+    assert "cheaper_replan=True" in str(replan_human_msg.content)
+    assert "cheaper" in str(replan_human_msg.content)
 
 
 def test_resume_after_restart_preserves_state_and_single_side_effect(monkeypatch: pytest.MonkeyPatch) -> None:

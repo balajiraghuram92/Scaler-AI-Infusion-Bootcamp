@@ -103,6 +103,7 @@ When the user asks **"what are the replacements on Azure?"**, asks for an AWS-to
 
 ## Multi-cloud deployment strategy (Azure first -> AWS final)
 1. **Stage 1 — Azure first:** Push and deploy Trip Buddy (and practice projects/findings) to **Microsoft Azure** first, and verify live behavior, evals, and observability findings there.
+   - **Azure Portal Web UI first (learner preference):** Always guide Azure setup, verification, log inspection, and troubleshooting through the **Azure Portal Web UI** first so the learner builds cloud console familiarity; use `az` CLI / terminal commands only when the Web UI cannot do the task (e.g., `psql` restore or bulk probes).
    - **Cost control (learner preference):** An Azure Cost Management Budget Alert is not needed; instead, the learner keeps an alarm reminder and will run **teardown immediately** (`workflow_dispatch` -> `teardown`) once live verification and experimentation are finished. Always remind the learner to run `teardown` at the end of live verification.
 2. **Stage 2 — Second repo for AWS (final production target):** Maintain a **second repository** for pushing finished projects to **AWS**, which is the final target state because the learner's main website resides on AWS. Always complete and validate the Azure deployment/findings first unless the learner explicitly switches to the AWS repo phase.
 
