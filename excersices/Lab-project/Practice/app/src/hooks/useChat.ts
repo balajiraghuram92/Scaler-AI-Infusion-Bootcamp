@@ -327,7 +327,7 @@ export function useChat(botId: string, userId: string | null) {
     setThreads(sorted);
 
     const activeId = loadString(activeThreadKey(botId, userId));
-    const active = activeId ? sorted.find((t) => t.threadId === activeId) : undefined;
+    const active = (activeId ? sorted.find((t) => t.threadId === activeId) : undefined) ?? sorted[0];
     if (active) {
       setThreadId(active.threadId);
       setStartedAt(active.startedAt);
@@ -335,6 +335,7 @@ export function useChat(botId: string, userId: string | null) {
       setInterrupt(active.interrupt ?? null);
       setError(null);
       setRuns(active.runs ?? []);
+      saveString(activeThreadKey(botId, userId), active.threadId);
     } else {
       setThreadId(newId());
       setStartedAt(Date.now());

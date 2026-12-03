@@ -30,13 +30,13 @@ export function HistoryPanel({ chat }: { chat: ChatController }) {
         </div>
         <button
           type="button"
-          className="history-new-btn"
+          className="btn primary history-new-btn"
           onClick={chat.newChat}
           disabled={chat.streaming}
           title="Start a new chat"
         >
-          <Icon name="plus" size={14} />
-          New
+          <Icon name="chat" size={14} />
+          New chat
         </button>
       </div>
 
