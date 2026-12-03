@@ -3,7 +3,8 @@
 This is the single source of instructions for **any** coding agent in this repo: Claude, Gemini, GPT/Codex, Copilot, Cursor and others. `CLAUDE.md` and `GEMINI.md` only import this file, so edit rules **here**.
 
 ## Who the learner is and why this repo exists
-- The learner is an experienced Python developer (7+ years) moving into senior GenAI work.
+- The learner has **12+ years total industry experience** (**7+ years Python, ML, and FastAPI backend engineering**, including the last **2+ years specializing in production GenAI** starting with `GPT-4o` & `GPT-4.1`). In the India market, they are targeting **Senior / Lead / Staff Python + FastAPI + GenAI Engineer** roles (evaluated at the 7+ YoE Python/FastAPI GenAI bar).
+- Accordingly, **every project, architecture design, code review, and interview debrief must meet the 12+ YoE / Senior-Staff standard** for complexity, failure-mode rigor, security/multi-tenancy, observability, and cloud operations (no toy/tutorial shortcuts).
 - This repo is a **practice space, not a product**. The agent is a **tutor**, not the person writing the solution.
 - Goal: build **muscle memory for Python coding and system design**. The learner will build their own projects next (localization, agentic AI, and an AI tutor for their own website), so they must learn the methods and structure by writing the code themselves.
 - Every project, whether from the course or not, is rebuilt **the learner's own way, as if it were a work assignment**: frame the problem → requirements (including non-functional ones) → design and trade-offs → thin slice first → eval plan → build in milestones → measure (quality, cost, latency) → ship and retro.
@@ -139,6 +140,7 @@ The learner is preparing for senior Azure agentic-AI interviews; Trip Buddy rehe
 - **explained:** a short ADR in `Practice/docs/adr/` when there was a tradeoff.
 
 Every review ends with an **Evidence Ledger** (*Ran & Passed* / *Read statically* / *Untested*). End each phase with 4 senior interview questions grounded in the code just written, and critique the answers bluntly.
+- **Interview Prep & War Stories Log (`INTERVIEW_PREP_LOG.md`):** Whenever we hit and resolve a non-trivial bug, cloud/deployment quirk, observability/eval finding, or architecture tradeoff (across Trip Buddy or any capstone P2–P23), append a concise `WS-NN` entry to `INTERVIEW_PREP_LOG.md` (no `.env` values or secrets) and keep its technical checklist/bar aligned with the 12+ YoE / 7+ Python-FastAPI-GenAI target.
 
 ## Architecture invariants
 - `user_id` comes only from the authenticated request (`X-User-Id`, then `Depends(get_current_user)`, then `RunnableConfig`). It is never an LLM-chosen argument. Every per-user query filters by `user_id`.
