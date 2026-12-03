@@ -131,16 +131,40 @@ def _load_db_user_prefs(user_id: uuid.UUID) -> tuple[bool, dict[str, Any]]:
         return has_prefs, prefs
 
 
+_GREETING_RE = re.compile(
+    r"^(hi+|hello+|hey+|hii+|hola|namaste|good\s+(morning|afternoon|evening)|"
+    r"help|what\s+can\s+you\s+do|who\s+are\s+you|what\s+type\s+of\s+bot\s+are\s+you)[!?. ]*$",
+    flags=re.IGNORECASE,
+)
+
+
+def _build_welcome_reply(supported_places: list[str]) -> str:
+    """Build an introductory reply describing Trip Buddy and its supported destinations."""
+    supported = ", ".join(supported_places)
+    dest_line = f"\n\n**Supported destinations:** {supported}" if supported else ""
+    return (
+        "Hi! I'm **Trip Buddy**, your AI travel planning assistant.\n\n"
+        "I can help you:\n"
+        "- Compare stays and compute exact per-person trip budgets\n"
+        "- Check live weather forecasts and local travel tips\n"
+        "- Refine plans based on your feedback and book once you approve\n\n"
+        'Try asking: *"Plan a 2-night Goa trip for 2 people under ₹8,000"*'
+        f"{dest_line}"
+    )
+
+
 async def _extract_trip_request(msg: str) -> TripRequest:
     if not msg.strip():
-        return TripRequest()
+        return TripRequest(intent="greeting_or_help")
     try:
         extractor = get_llm(max_tokens=200).with_structured_output(TripRequest)
         result = await extractor.ainvoke(
             [
                 SystemMessage(
                     content=(
-                        "Extract trip parameters from the user's message. "
+                        "Classify the user's intent and extract trip parameters. "
+                        "Use intent='greeting_or_help' for greetings or questions about what you can do, "
+                        "'off_topic' for non-travel requests, and 'plan_trip' otherwise. "
                         "Set destination=None if no destination is mentioned."
                     )
                 ),
@@ -272,6 +296,15 @@ async def load_memory(
             await store.aput(("prefs", uid_str), "profile", prefs, index=False)
 
     msg = state.get("message", "")
+    if not msg.strip() or _GREETING_RE.fullmatch(msg.strip()):
+        dest = await asyncio.to_thread(lookup_destination.invoke, {"place": ""})
+        return {
+            "has_prefs": has_pref,
+            "prefs": prefs,
+            "needs_clarification": True,
+            "reply": _build_welcome_reply(dest.get("supported_places") or []),
+        }
+
     past_memories: list[str] = []
     if msg.strip():
         mem_items = await store.asearch(("memories", uid_str), query=msg, limit=2)
@@ -282,8 +315,6 @@ async def load_memory(
         ]
 
     req = await _extract_trip_request(msg)
-    lookup_query = req.destination or msg
-    dest = await asyncio.to_thread(lookup_destination.invoke, {"place": lookup_query})
 
     base_update: dict[str, Any] = {
         "has_prefs": has_pref,
@@ -300,6 +331,15 @@ async def load_memory(
         "approved_payload": {},
         "needs_clarification": False,
     }
+
+    if req.intent in ("greeting_or_help", "off_topic") and not req.destination:
+        dest = await asyncio.to_thread(lookup_destination.invoke, {"place": ""})
+        base_update["needs_clarification"] = True
+        base_update["reply"] = _build_welcome_reply(dest.get("supported_places") or [])
+        return base_update
+
+    lookup_query = req.destination or msg
+    dest = await asyncio.to_thread(lookup_destination.invoke, {"place": lookup_query})
 
     if not dest.get("found"):
         supported = ", ".join(dest.get("supported_places") or [])

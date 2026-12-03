@@ -1,5 +1,5 @@
 import re
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 from langchain_core.tools import tool
@@ -12,6 +12,13 @@ from core.users import SessionLocal
 
 class TripRequest(BaseModel):
     """Structured trip parameters extracted from a user's message."""
+    intent: Literal["plan_trip", "greeting_or_help", "off_topic"] = Field(
+        default="plan_trip",
+        description=(
+            "'greeting_or_help' if the user says hi/hello or asks what this bot can do; "
+            "'off_topic' if unrelated to travel planning; otherwise 'plan_trip'."
+        ),
+    )
     destination: str | None = Field(
         default=None,
         description="Destination name or place_id mentioned by the user (e.g. 'Goa', 'Coorg'), or None if not named.",

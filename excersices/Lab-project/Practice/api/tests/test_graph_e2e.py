@@ -294,3 +294,51 @@ def test_existing_prefs_skip_onboarding(monkeypatch: pytest.MonkeyPatch) -> None
         return snap.tasks[0].interrupts[0].value["kind"]
 
     assert asyncio.run(_run()) == "approval"
+
+
+def test_greeting_fast_path_introduces_trip_buddy_without_llm_or_extractor(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Short greetings like 'Hi' short-circuit before store.asearch and LLM extractor with Trip Buddy intro."""
+    llm = _happy_llm()
+    _patch_graph_dependencies(monkeypatch, llm, has_prefs=False, place_found=False)
+
+    async def fail_if_called(_msg: str) -> TripRequest:
+        raise AssertionError("_extract_trip_request should not be called for trivial greetings")
+
+    monkeypatch.setattr(tb_graph, "_extract_trip_request", fail_if_called)
+
+    graph = tb_graph.build_trip_graph(
+        checkpointer=InMemorySaver(),
+        store=InMemoryStore(),
+        tools=make_fake_trip_tools(),
+    )
+    cfg = {"configurable": {"thread_id": "thr-hi", "user_id": str(uuid.uuid4())}, "recursion_limit": 20}
+
+    out = asyncio.run(graph.ainvoke({"message": "Hi"}, cfg))
+    assert out["needs_clarification"] is True
+    assert "Trip Buddy" in out["reply"]
+    assert "Supported destinations:** GOA, COORG" in out["reply"]
+    assert llm.seen_messages == []
+
+
+def test_help_intent_from_extractor_introduces_trip_buddy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Natural capability questions classified as greeting_or_help return the Trip Buddy intro without calling planner."""
+    llm = _happy_llm()
+    _patch_graph_dependencies(monkeypatch, llm, has_prefs=True, place_found=False)
+
+    async def help_intent_extract(_msg: str) -> TripRequest:
+        return TripRequest(intent="greeting_or_help", destination=None)
+
+    monkeypatch.setattr(tb_graph, "_extract_trip_request", help_intent_extract)
+
+    graph = tb_graph.build_trip_graph(
+        checkpointer=InMemorySaver(),
+        store=InMemoryStore(),
+        tools=make_fake_trip_tools(),
+    )
+    cfg = {"configurable": {"thread_id": "thr-help-intent", "user_id": str(uuid.uuid4())}, "recursion_limit": 20}
+
+    out = asyncio.run(graph.ainvoke({"message": "what kind of assistant are you?"}, cfg))
+    assert out["needs_clarification"] is True
+    assert "Trip Buddy" in out["reply"]
+    assert "Supported destinations:** GOA, COORG" in out["reply"]
+    assert llm.seen_messages == []
