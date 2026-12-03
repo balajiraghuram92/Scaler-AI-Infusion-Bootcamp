@@ -202,3 +202,33 @@ Stretch: auto-discover the folders with `pkgutil.iter_modules(bots.__path__)` + 
 | `pytest` | Tool unit tests, no LLM | Dev only |
 
 New `.env` key names: `TAVILY_API_KEY`, optional `NPS_SURVEY_PATH`. Never print the values.
+
+---
+
+## 6. Roadmap Feature (`S7`): Unified Multi-Bot LangGraph Auto-Router (Supervisor + Specialist Subgraphs)
+
+Recorded 03 Dec 2026. Instead of forcing the user to pick a bot from a sidebar (`Trip Buddy` vs. `NPS Analyst` vs. `Finance Agent`), compose independently tested specialist graphs behind a single **parent LangGraph router node**:
+
+```
+Browser (1 unified chat)
+   │
+   ▼  /api/assistant/chat | /resume
+Parent Router Graph (route_intent)
+   ├──► trip_buddy_subgraph   (TripState + travel/booking tools)
+   ├──► nps_analyst_subgraph  (NPSState + pandas/Decimal analytics)
+   ├──► finance_agent_subgraph(FinanceState + market/memo tools)
+   └──► general_help          (zero-token capability/clarification reply)
+```
+
+### Build Order (Subgraphs, Never a Monolith)
+1. **Build & verify each bot standalone first** (Trip Buddy + P3 NPS Analyst + P2 Finance Agent), with its own isolated state, unit tests, and evals.
+2. **Mount compiled graphs as LangGraph Subgraphs** under a unified `/api/assistant` supervisor graph rather than stuffing all nodes/tools into one flat file.
+
+### Senior / Staff Invariants Required for `S7`
+1. **State & Prompt Isolation:** Keep per-bot `TypedDict` states, scoped tool allow-lists, and immutable `SystemMessage`s inside each subgraph (preserving Anthropic `thinking` signatures and prompt caching — never dump 15+ cross-domain tools into one prompt).
+2. **Sticky `active_bot` & `interrupt()` Propagation:** Store `active_bot` in thread state so follow-ups (*"make it cheaper"*, *"show Detractor callbacks"*) stay in the active domain unless the user explicitly switches; `Command(resume=...)` must resume straight into the interrupted subgraph without re-running the router.
+3. **Two-Tier Confidence-Gated Routing:** Fast deterministic/sticky/greeting match (`0 ms`, `0` tokens) → lightweight structured classifier (`bot: Literal[...]`, `confidence: float`); ask a 1-line clarifying question on low confidence instead of misrouting into a heavy workflow.
+4. **Domain RBAC & Observability:** Enforce per-user bot permissions before dispatching to a subgraph (e.g., internal `NPS` / `Finance` access vs. consumer `Trip Buddy`) and emit `routed_bot` in OpenTelemetry spans + SSE `node:` events so the UI shows which specialist took over.
+5. **Two-Layer Memory Segregation (`S8` — Isolated Working State + Selective Cross-Bot Memory):** Back everything with the same PostgreSQL + `pgvector` DB and `user_id` / `thread_id`, but never share raw `state["messages"]` across bots (avoids `thinking`-block signature mismatches and context poisoning). Instead:
+   - **`AsyncPostgresSaver` (checkpointer):** Strictly isolated working state per subgraph.
+   - **`AsyncPostgresStore` (pgvector long-term memory):** Partitioned by namespace tuple — `("profile", user_id)` (shared traits), `("memories", user_id, "shared")` (curated, PII/policy-approved cross-bot facts retrieved above a similarity threshold), and `("memories", user_id, "<bot>")` (domain-private episodic memory).

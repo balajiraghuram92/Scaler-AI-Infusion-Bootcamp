@@ -161,19 +161,20 @@ Each entry below comes directly from real issues encountered while building and 
 
 ---
 
-### WS-11: Scale-to-Zero Cascading Cold-Start (`httpx.ReadTimeout`) & Event-Driven Predictive Pre-Warming
+### WS-11: Scale-to-Zero Cascading Cold-Start (`httpx.ReadTimeout`) & Hybrid Visibility-Gated Pre-Warming
 - **Project & Phase:** Trip Buddy (P1) — Live Azure Verification (Step 6)
 - **Symptom:** Clicking **Approve** in the live Azure UI failed after ~30s with 3 consecutive `httpx.ReadTimeout` errors at `graph.py:508` (`_book_via_a2a` -> `httpcore._receive_response_headers`), while `mcp-tools` also emitted benign `anyio.ClosedResourceError` traces when Streamable-HTTP SSE channels closed.
-- **How We Diagnosed It:** Checked stack trace (`_receive_response_headers` proved TCP + TLS to Envoy succeeded and Envoy was waiting on upstream readiness) alongside `infra/main.bicep` (`minReplicas: 0`, `0.25 vCPU`, `initialDelaySeconds: 5, periodSeconds: 10`) and `_book_via_a2a`'s `timeout=10.0`.
-- **Root Cause:** `web`, `api`, and `mcp-tools` warmed up on page load/chat, while `booking-agent` stayed at `0` replicas until **Approve** was clicked. Booting a Python/FastAPI/SQLAlchemy/OTel container on `0.25 vCPU` plus waiting up to 15s for the readiness probe exceeded `_book_via_a2a`'s 10s read timeout on all 3 retries.
+- **How We Diagnosed It:** Checked stack trace (`_receive_response_headers` proved TCP + TLS to Envoy succeeded and Envoy was waiting on upstream readiness) alongside `infra/main.bicep` (`minReplicas: 0`, `0.25 vCPU`, `initialDelaySeconds: 5, periodSeconds: 10`) and `_book_via_a2a`'s `timeout=10.0`. Auditing all 4 containers showed `mcp-tools` (`/healthz`) could also cold-start mid-session if idle >5 min while `api` stayed warm.
+- **Root Cause:** `web` and `api` warmed up on page load, while `booking-agent` stayed at `0` replicas until **Approve** was clicked (and `mcp-tools` could scale down between chat turns). Booting a Python/FastAPI/SQLAlchemy/OTel container on `0.25 vCPU` plus waiting up to 15s for the readiness probe exceeded `_book_via_a2a`'s 10s read timeout on all 3 retries.
 - **Fix & Tradeoffs:**
-  - Combined three complementary fixes while keeping **`minReplicas: 0`** (`$0` idle cost):
-    1. **Event-driven predictive pre-warming (`graph.py`, `router.py`, `main.py`):** Added debounced fire-and-forget `trigger_booking_agent_warmup(min_interval_sec=60.0)` triggered on `GET /api/users` (page load) and when `router.py` streams an `approval` interrupt card—so `booking-agent` silently warms during the 5–20s the user spends reading the plan, with zero periodic polling timers and zero forgotten-tab idle burn.
-    2. **Cold-start-safe timeout (`graph.py`):** Raised `_book_via_a2a` read timeout from `10.0s` to `30.0s` so even an un-warmed cold start succeeds cleanly.
-    3. **Tighter ACA readiness probes (`infra/main.bicep`):** Lowered `booking-agent` and `mcp-tools` probes from `initialDelaySeconds: 5, periodSeconds: 10` to `2s / 3s`.
-  - **Tradeoff:** Chose event-driven debounced pre-warming + `minReplicas: 0` over always-on `minReplicas: 1` (saves idle compute cost) and over browser `setInterval` health pings (which would leak compute if a tab is left open overnight and fan out at scale).
+  - Combined four complementary layers while preserving **`minReplicas: 0`** (`$0` idle cost when no active user is viewing the page):
+    1. **Generalized downstream warm-up (`graph.py`):** Replaced single-service warm-up with 60s-debounced `trigger_downstream_warmup()` pinging **both** `booking-agent/health` and `mcp-tools/healthz` concurrently via `asyncio.gather` on page load (`GET /api/users`) and when `router.py` emits an `approval` interrupt card.
+    2. **Pure `/api/health` vs. active `/api/warmup` separation (`main.py`):** Kept `GET /api/health` strictly pure for Azure Container Apps readiness probes (so platform probes never create a self-sustaining keep-alive loop) and exposed `GET /api/warmup` for active browser sessions.
+    3. **Visibility + 10-min inactivity-gated heartbeat (`app/src/hooks/useHealth.ts`):** Frontend polls `GET /api/warmup` every 30s *only while* `document.visibilityState === "visible"` and pointer/keyboard/scroll/focus activity occurred within 10 minutes (plus immediate ping on `visibilitychange` → `"visible"`), preventing forgotten overnight tabs from keeping containers alive while keeping active sessions warm across all 4 containers.
+    4. **Cold-start safety net (`graph.py`, `infra/main.bicep`):** Raised `_book_via_a2a` read timeout from `10.0s` to `30.0s` and tightened `mcp-tools` / `booking-agent` readiness probes to `initialDelaySeconds: 2, periodSeconds: 3`.
+  - **Tradeoff:** Chose hybrid visibility+idle-gated `/api/warmup` + `minReplicas: 0` over always-on `minReplicas: 1` (zero idle burn when no user is present) and over naive un-gated browser timers (which leak compute on forgotten background tabs).
 - **60-Second Interview Soundbite:**
-  > "In a scale-to-zero microservices setup on Azure Container Apps, `web` and `api` warm up on page load, but downstream agents like `booking-agent` stay at `0` replicas until approval—causing cascading `httpx.ReadTimeout`s against a 10s client timeout when Python/OTel cold-starts on `0.25 vCPU` behind a 10s readiness probe interval. Instead of paying for `minReplicas: 1` or letting forgotten browser tabs poll `/health` forever, we triggered a 60s-debounced background `/health` pre-warm the moment the approval card streams to the user, tightened ACA readiness probes to `2s/3s`, and raised the A2A read timeout to 30s."
+  > "In a scale-to-zero microservices setup on Azure Container Apps, `web` and `api` warm on page load, while downstream agents (`booking-agent`, `mcp-tools`) sit at `0` replicas or scale down mid-session—causing cascading `httpx.ReadTimeout`s against a 10s client timeout when Python/OTel cold-starts on `0.25 vCPU`. Instead of paying for `minReplicas: 1` or letting forgotten browser tabs keep containers up all night, we kept `GET /api/health` pure for platform probes, added a separate 60s-debounced `GET /api/warmup` fan-out to `booking-agent/health` + `mcp-tools/healthz`, gated the React heartbeat on `document.visibilityState === 'visible'` with a 10-minute idle cutoff, tightened ACA probes to `2s/3s`, and raised the A2A read timeout to 30s."
 
 ---
 
@@ -206,6 +207,7 @@ Use this checklist before every interview loop. You should be able to draw and d
 - **MCP vs. A2A:**
   - **MCP (Model Context Protocol):** Vertical integration — model-to-tool / context standardization with schema discovery and bearer auth.
   - **A2A (Agent-to-Agent):** Horizontal delegation — service-to-service agent handoff (`booking-agent`) with agent cards, `X-Agent-Secret`, and `Idempotency-Key`.
+- **Hierarchical Multi-Bot Orchestration (Supervisor Router → Specialist Subgraphs):** Why composing independently tested subgraphs behind a confidence-gated parent router beats a monolithic tool-soup graph (tool/prompt isolation, prompt caching, sticky `active_bot` + cross-subgraph `interrupt()` resumption, domain RBAC).
 
 ### 5. GenAI Evaluation & CI Release Gates
 - **Your Classical ML Advantage:** Frame RAG retrieval eval (`Recall@k`, `MRR`, `nDCG@k`, BM25 vs. hybrid ablation) like information retrieval & ranking, and LLM generation eval (`Faithfulness`, `Groundedness`, `Context Precision`, `ToolCallAccuracy`, `TaskAdherence`) with calibrated LLM-as-judge rubrics.

@@ -39,6 +39,7 @@ Order, reasons and dependencies: [ROADMAP_TO_MARCH.md](ROADMAP_TO_MARCH.md). You
 | 20 | P22 ClaimSense | Hard | 39 | 5–11 Feb | ☐ | | | | batch 4 | needs P13 |
 | 21 | P7 Vendor risk (final capstone) | Hard | 29 | 12–16 Feb | ☐ | | | | batch 4 | needs P4, P5, P6, P13 |
 | 22 | P21 AI Tutor (agentic RAG) | Hardest | 40 | 17–25 Feb | ☐ | | | | batch 4 | needs P4, P5, P13 |
+| Finale | Unified Multi-Bot LangGraph Supervisor + Selective Cross-Bot Memory (`S7`/`S8` in `PLATFORM.md`) | Capstone+ | — | Post-#22 | ☐ | | | | optional | Parent router → specialist subgraphs (isolated `AsyncPostgresSaver` working state) + shared Postgres `AsyncPostgresStore` namespaces (`("profile", uid)`, `("memories", uid, "shared")`, `("memories", uid, "<bot>")`) |
 | — | Buffer: leftovers, live batch 4, retro | — | — | 26 Feb–1 Mar | ☐ | | | | | |
 
 "Stages" is the number of stage headings in each project's `docs/STAGES.md`, a rough size guide.

@@ -44,3 +44,5 @@ Course reference (read for ideas, don't copy the approach): Project 2 <https://b
 | S4 | `get_chat_model(max_tokens=...)` in `core/llminfo.py` | ☐ | |
 | S5 | `core/checkpoint.py` shared checkpointer | ☐ | |
 | S6 | `bots.ts` entries for `finance-agent`, `nps-agent` (+ optional Markdown rendering) | ☐ | |
+| S7 | Roadmap: Unified LangGraph Auto-Router (`Parent Router -> Specialist Subgraphs`, sticky handoff + `interrupt()` propagation) | ☐ | Planned after Trip Buddy + NPS + Finance subgraphs pass standalone |
+| S8 | Roadmap: Selective Cross-Bot Memory (`AsyncPostgresStore` namespaces: `profile`, `shared`, per-bot + similarity threshold + PII gate) | ☐ | Planned with S7 after all standalone projects finish |
