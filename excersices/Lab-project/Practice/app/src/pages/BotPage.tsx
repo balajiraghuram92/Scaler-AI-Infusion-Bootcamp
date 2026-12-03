@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { usingMock } from "../api";
 import { Composer } from "../components/Composer";
 import { CopyButton } from "../components/CopyButton";
+import { HistoryPanel } from "../components/HistoryPanel";
 import { Icon } from "../components/Icon";
 import { InterruptCard } from "../components/InterruptCard";
 import { MessageList } from "../components/MessageList";
@@ -142,6 +143,8 @@ function Playground({ bot }: { bot: BotConfig }) {
             onStop={chat.stop}
           />
         </section>
+
+        <HistoryPanel chat={chat} />
       </main>
 
       {dialog === "session" && (

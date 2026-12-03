@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type ChatEvent, type Interrupt, type ResumeValue } from "../api";
-import { newId } from "../storage";
+import { loadJson, loadString, newId, saveJson, saveString } from "../storage";
 
 export interface ChatMessage {
   id: string;
@@ -39,6 +39,49 @@ export interface TraceEvent {
   event: ChatEvent;
 }
 
+export interface SavedThread {
+  threadId: string;
+  title: string;
+  startedAt: number;
+  updatedAt: number;
+  messages: ChatMessage[];
+  interrupt: Interrupt | null;
+  runs: RunRecord[];
+}
+
+const MAX_SAVED_THREADS = 50;
+
+const threadsKey = (botId: string, userId: string) => `helpbots:threads:${botId}:${userId}`;
+const activeThreadKey = (botId: string, userId: string) => `helpbots:activeThread:${botId}:${userId}`;
+
+function deriveTitle(messages: ChatMessage[]): string {
+  const firstUser = messages.find((m) => m.role === "user" && m.text.trim().length > 0);
+  if (!firstUser) return "New conversation";
+  const singleLine = firstUser.text.trim().replace(/\s+/g, " ");
+  return singleLine.length > 60 ? `${singleLine.slice(0, 57)}…` : singleLine;
+}
+
+function latestTimestamp(startedAt: number, messages: ChatMessage[], runs: RunRecord[]): number {
+  let latest = startedAt;
+  for (const m of messages) {
+    const t = m.endedAt ?? m.at;
+    if (t > latest) latest = t;
+  }
+  for (const r of runs) {
+    const t = r.endedAt ?? r.startedAt;
+    if (t > latest) latest = t;
+  }
+  return latest;
+}
+
+function persistThreads(botId: string, userId: string, list: SavedThread[]): void {
+  const key = threadsKey(botId, userId);
+  if (saveJson(key, list)) return;
+  // Quota fallback: strip bulky trace runs from older threads and retry once.
+  const trimmed = list.map((t, idx) => (idx < 5 ? t : { ...t, runs: [] }));
+  saveJson(key, trimmed);
+}
+
 function describeResume(r: ResumeValue): string {
   switch (r.action) {
     case "approve":
@@ -64,10 +107,13 @@ export function useChat(botId: string, userId: string | null) {
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [runs, setRuns] = useState<RunRecord[]>([]);
+  const [threads, setThreads] = useState<SavedThread[]>([]);
 
   const abortRef = useRef<AbortController | null>(null);
   // Id of the assistant bubble currently receiving tokens; null = start a new bubble.
   const openAssistantRef = useRef<string | null>(null);
+  // Tracks which `${botId}:${userId}` has completed initial hydration so we don't overwrite storage early.
+  const hydratedForRef = useRef<string | null>(null);
 
   const patchRun = useCallback((runId: string, fn: (r: RunRecord) => RunRecord) => {
     setRuns((rs) => rs.map((r) => (r.id === runId ? fn(r) : r)));
@@ -199,10 +245,11 @@ export function useChat(botId: string, userId: string | null) {
 
   const stop = useCallback(() => abortRef.current?.abort(), []);
 
-  const newChat = useCallback(() => {
+  const resetActiveThread = useCallback(() => {
     const running = abortRef.current;
     abortRef.current = null;
     running?.abort();
+    openAssistantRef.current = null;
     setThreadId(newId());
     setStartedAt(Date.now());
     setMessages([]);
@@ -211,10 +258,115 @@ export function useChat(botId: string, userId: string | null) {
     setRuns([]);
   }, []);
 
-  // Switching bot or user starts a fresh thread.
+  const newChat = useCallback(() => {
+    resetActiveThread();
+    if (userId) saveString(activeThreadKey(botId, userId), "");
+  }, [botId, userId, resetActiveThread]);
+
+  const selectThread = useCallback(
+    (targetId: string) => {
+      if (!userId || streaming) return;
+      const target = threads.find((t) => t.threadId === targetId);
+      if (!target) return;
+      const running = abortRef.current;
+      abortRef.current = null;
+      running?.abort();
+      openAssistantRef.current = null;
+      setThreadId(target.threadId);
+      setStartedAt(target.startedAt);
+      setMessages(target.messages);
+      setInterrupt(target.interrupt ?? null);
+      setError(null);
+      setRuns(target.runs ?? []);
+      saveString(activeThreadKey(botId, userId), target.threadId);
+    },
+    [botId, userId, streaming, threads],
+  );
+
+  const deleteThread = useCallback(
+    (targetId: string) => {
+      if (!userId || streaming) return;
+      const remaining = threads.filter((t) => t.threadId !== targetId);
+      setThreads(remaining);
+      persistThreads(botId, userId, remaining);
+      if (targetId === threadId) {
+        resetActiveThread();
+        saveString(activeThreadKey(botId, userId), "");
+      }
+    },
+    [botId, userId, streaming, threads, threadId, resetActiveThread],
+  );
+
+  const clearHistory = useCallback(() => {
+    if (!userId || streaming) return;
+    setThreads([]);
+    saveJson(threadsKey(botId, userId), []);
+    resetActiveThread();
+    saveString(activeThreadKey(botId, userId), "");
+  }, [botId, userId, streaming, resetActiveThread]);
+
+  // Hydrate saved conversations whenever botId or userId changes.
   useEffect(() => {
-    newChat();
-  }, [botId, userId, newChat]);
+    const running = abortRef.current;
+    abortRef.current = null;
+    running?.abort();
+    openAssistantRef.current = null;
+
+    if (!userId) {
+      hydratedForRef.current = null;
+      setThreads([]);
+      resetActiveThread();
+      return;
+    }
+
+    const raw = loadJson<SavedThread[]>(threadsKey(botId, userId), []);
+    const sorted = (Array.isArray(raw) ? raw : [])
+      .filter((t) => t && typeof t.threadId === "string" && Array.isArray(t.messages))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, MAX_SAVED_THREADS);
+    setThreads(sorted);
+
+    const activeId = loadString(activeThreadKey(botId, userId));
+    const active = activeId ? sorted.find((t) => t.threadId === activeId) : undefined;
+    if (active) {
+      setThreadId(active.threadId);
+      setStartedAt(active.startedAt);
+      setMessages(active.messages);
+      setInterrupt(active.interrupt ?? null);
+      setError(null);
+      setRuns(active.runs ?? []);
+    } else {
+      setThreadId(newId());
+      setStartedAt(Date.now());
+      setMessages([]);
+      setInterrupt(null);
+      setError(null);
+      setRuns([]);
+    }
+    hydratedForRef.current = `${botId}:${userId}`;
+  }, [botId, userId, resetActiveThread]);
+
+  // Auto-persist non-empty active thread for the current (botId, userId).
+  useEffect(() => {
+    if (!userId || hydratedForRef.current !== `${botId}:${userId}` || messages.length === 0) return;
+    const entry: SavedThread = {
+      threadId,
+      title: deriveTitle(messages),
+      startedAt,
+      updatedAt: latestTimestamp(startedAt, messages, runs),
+      messages,
+      interrupt,
+      runs,
+    };
+    setThreads((prev) => {
+      const next = [entry, ...prev.filter((t) => t.threadId !== threadId)]
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .slice(0, MAX_SAVED_THREADS);
+      persistThreads(botId, userId, next);
+      return next;
+    });
+    saveString(activeThreadKey(botId, userId), threadId);
+  }, [botId, userId, threadId, startedAt, messages, interrupt, runs]);
 
   // Abort any open stream when the page unmounts.
   useEffect(
@@ -234,10 +386,14 @@ export function useChat(botId: string, userId: string | null) {
     streaming,
     error,
     runs,
+    threads,
     send,
     respond,
     stop,
     newChat,
+    selectThread,
+    deleteThread,
+    clearHistory,
     dismissError: () => setError(null),
   };
 }
