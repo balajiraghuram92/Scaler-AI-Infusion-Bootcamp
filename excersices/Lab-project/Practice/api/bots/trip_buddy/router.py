@@ -12,7 +12,11 @@ from langchain_core.messages import AIMessageChunk, ToolMessage
 from langgraph.types import Command
 from pydantic import BaseModel, Field, field_validator
 
-from bots.trip_buddy.graph import _collect_retrieved_doc_ids, trip_graph
+from bots.trip_buddy.graph import (
+    _collect_retrieved_doc_ids,
+    trigger_booking_agent_warmup,
+    trip_graph,
+)
 from bots.trip_buddy.rag import ingest_pending_tips
 from bots.trip_buddy.store import claim_thread, thread_owner
 from core.observability import UsageCallback, request_id_var
@@ -206,6 +210,8 @@ async def _stream_graph(
                                 ttft_ms = round((time.perf_counter() - t0) * 1000)
                             yield sse({"type": "token", "text": tail})
                         for intr in node_output:
+                            if isinstance(intr.value, dict) and intr.value.get("kind") == "approval":
+                                trigger_booking_agent_warmup()
                             yield sse({"type": "interrupt", "interrupt": intr.value})
                         continue
 

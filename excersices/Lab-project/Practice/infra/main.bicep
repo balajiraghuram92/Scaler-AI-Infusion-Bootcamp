@@ -332,8 +332,8 @@ resource mcpToolsApp 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) 
             {
               type: 'Readiness'
               httpGet: { path: '/healthz', port: 8002 }
-              initialDelaySeconds: 5
-              periodSeconds: 10
+              initialDelaySeconds: 2
+              periodSeconds: 3
             }
           ]
         }
@@ -423,8 +423,8 @@ resource bookingAgentApp 'Microsoft.App/containerApps@2024-03-01' = if (deployAp
             {
               type: 'Readiness'
               httpGet: { path: '/health', port: 8001 }
-              initialDelaySeconds: 5
-              periodSeconds: 10
+              initialDelaySeconds: 2
+              periodSeconds: 3
             }
           ]
         }

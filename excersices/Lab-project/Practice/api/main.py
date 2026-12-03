@@ -23,7 +23,7 @@ from core.observability import (
     configure_tracing,
 )
 from core.users import get_db, list_users, DATABASE_URL
-from bots.trip_buddy.graph import build_trip_graph
+from bots.trip_buddy.graph import build_trip_graph, trigger_booking_agent_warmup
 from bots.trip_buddy.rag import EMBED_DIM
 from core.llminfo import get_embeddings
 
@@ -94,8 +94,9 @@ def health() -> dict[str,str]:
     return {"status": "ok"}
 
 @app.get("/api/users")
-def get_users(db:Session = Depends(get_db)) -> list[dict]:
-    return list_users(db)
+async def get_users(db: Session = Depends(get_db)) -> list[dict]:
+    trigger_booking_agent_warmup()
+    return await asyncio.to_thread(list_users, db)
 
 
 for bot_id,bot_router in BOTS:

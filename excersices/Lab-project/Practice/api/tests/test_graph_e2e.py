@@ -342,3 +342,29 @@ def test_help_intent_from_extractor_introduces_trip_buddy(monkeypatch: pytest.Mo
     assert "Trip Buddy" in out["reply"]
     assert "Supported destinations:** GOA, COORG" in out["reply"]
     assert llm.seen_messages == []
+
+
+def test_booking_agent_warmup_debounces_and_skips_when_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Warm-up helper skips when BOOKING_AGENT_URL is unset and debounces repeated triggers within window."""
+    monkeypatch.setattr(tb_graph, "_LAST_BOOKING_WARMUP_AT", 0.0)
+    monkeypatch.delenv("BOOKING_AGENT_URL", raising=False)
+    assert tb_graph.trigger_booking_agent_warmup() is False
+
+    calls: list[str] = []
+
+    async def fake_ping(url: str) -> None:
+        calls.append(url)
+
+    monkeypatch.setenv("BOOKING_AGENT_URL", "https://booking-agent.internal.test/")
+    monkeypatch.setattr(tb_graph, "_ping_booking_agent_health", fake_ping)
+
+    async def _run() -> tuple[bool, bool]:
+        first = tb_graph.trigger_booking_agent_warmup(min_interval_sec=60.0)
+        await asyncio.gather(*list(tb_graph._WARMUP_TASKS))
+        second = tb_graph.trigger_booking_agent_warmup(min_interval_sec=60.0)
+        return first, second
+
+    first, second = asyncio.run(_run())
+    assert first is True
+    assert second is False
+    assert calls == ["https://booking-agent.internal.test"]

@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import re
+import time
 import uuid
 from typing import Annotated, Any, Literal, TypedDict
 
@@ -31,6 +32,8 @@ from core.users import SessionLocal, User, save_user_prefs
 
 logger = logging.getLogger(__name__)
 MAX_REPLANS = 3
+_LAST_BOOKING_WARMUP_AT: float = 0.0
+_WARMUP_TASKS: set[asyncio.Task[Any]] = set()
 ALLOWED_TOOL_NAMES: frozenset[str] = frozenset(
     {
         "get_weather",
@@ -501,6 +504,36 @@ async def approval(state: TripState) -> dict[str, Any]:
     return update
 
 
+async def _ping_booking_agent_health(booking_url: str) -> None:
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(connect=10.0, read=25.0, write=5.0, pool=5.0)
+        ) as client:
+            await client.get(f"{booking_url}/health")
+    except Exception:
+        logger.debug("Background booking-agent warm-up ping did not complete cleanly", exc_info=True)
+
+
+def trigger_booking_agent_warmup(min_interval_sec: float = 60.0) -> bool:
+    """Fire-and-forget debounced GET /health to pre-warm scale-to-zero booking-agent while a user is active."""
+    global _LAST_BOOKING_WARMUP_AT
+    booking_url = os.getenv("BOOKING_AGENT_URL", "").strip().rstrip("/")
+    if not booking_url:
+        return False
+    now = time.monotonic()
+    if _LAST_BOOKING_WARMUP_AT and (now - _LAST_BOOKING_WARMUP_AT) < min_interval_sec:
+        return False
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    _LAST_BOOKING_WARMUP_AT = now
+    task = loop.create_task(_ping_booking_agent_health(booking_url))
+    _WARMUP_TASKS.add(task)
+    task.add_done_callback(_WARMUP_TASKS.discard)
+    return True
+
+
 async def _book_via_a2a(user_id: uuid.UUID, payload: dict[str, Any]) -> str:
     booking_url = os.getenv("BOOKING_AGENT_URL", "").strip().rstrip("/")
     agent_secret = os.getenv("BOOKING_AGENT_SECRET", "").strip()
@@ -514,7 +547,9 @@ async def _book_via_a2a(user_id: uuid.UUID, payload: dict[str, Any]) -> str:
         "payload": payload,
     }
     last_exc: Exception | None = None
-    async with httpx.AsyncClient(timeout=10.0) as client:
+    async with httpx.AsyncClient(
+        timeout=httpx.Timeout(connect=10.0, read=30.0, write=10.0, pool=10.0)
+    ) as client:
         for attempt in range(3):
             try:
                 resp = await client.post(
