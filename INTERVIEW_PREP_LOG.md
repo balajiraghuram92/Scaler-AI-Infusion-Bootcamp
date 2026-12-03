@@ -27,7 +27,7 @@ In India, interviewers hiring for **7+ YoE Python/FastAPI GenAI** roles expect *
 
 ---
 
-## Section 1 — Production & Cloud War Stories (`WS-01` to `WS-10`)
+## Section 1 — Production & Cloud War Stories (`WS-01` to `WS-11`)
 
 Each entry below comes directly from real issues encountered while building and deploying **Trip Buddy** on Azure.
 
@@ -158,6 +158,22 @@ Each entry below comes directly from real issues encountered while building and 
   - **Tradeoff:** Rejected calling an LLM even to pick a canned greeting on the fast-path; at consumer scale, deterministic template selection saves 100% of greeting token cost and eliminates unnecessary p50 TTFT latency.
 - **60-Second Interview Soundbite:**
   > "In high-traffic consumer GenAI apps, a huge fraction of sessions start with `"Hi"` or `"Hello"`. Sending those straight into `pgvector` RAG/memory search and LLM extraction wastes embedding & LLM budget at scale and pulls noisy similarity hits from history. We added a two-tier gate: a `fullmatch` regex fast-path *before* vector search (zero tokens, <5 ms) plus a piggybacked `intent` field on our existing Pydantic extractor guarded by `not destination`, so compound greetings like `'Hello, plan Goa for 2 nights'` still work seamlessly."
+
+---
+
+### WS-11: Scale-to-Zero Cascading Cold-Start (`httpx.ReadTimeout`) & Event-Driven Predictive Pre-Warming
+- **Project & Phase:** Trip Buddy (P1) — Live Azure Verification (Step 6)
+- **Symptom:** Clicking **Approve** in the live Azure UI failed after ~30s with 3 consecutive `httpx.ReadTimeout` errors at `graph.py:508` (`_book_via_a2a` -> `httpcore._receive_response_headers`), while `mcp-tools` also emitted benign `anyio.ClosedResourceError` traces when Streamable-HTTP SSE channels closed.
+- **How We Diagnosed It:** Checked stack trace (`_receive_response_headers` proved TCP + TLS to Envoy succeeded and Envoy was waiting on upstream readiness) alongside `infra/main.bicep` (`minReplicas: 0`, `0.25 vCPU`, `initialDelaySeconds: 5, periodSeconds: 10`) and `_book_via_a2a`'s `timeout=10.0`.
+- **Root Cause:** `web`, `api`, and `mcp-tools` warmed up on page load/chat, while `booking-agent` stayed at `0` replicas until **Approve** was clicked. Booting a Python/FastAPI/SQLAlchemy/OTel container on `0.25 vCPU` plus waiting up to 15s for the readiness probe exceeded `_book_via_a2a`'s 10s read timeout on all 3 retries.
+- **Fix & Tradeoffs:**
+  - Combined three complementary fixes while keeping **`minReplicas: 0`** (`$0` idle cost):
+    1. **Event-driven predictive pre-warming (`graph.py`, `router.py`, `main.py`):** Added debounced fire-and-forget `trigger_booking_agent_warmup(min_interval_sec=60.0)` triggered on `GET /api/users` (page load) and when `router.py` streams an `approval` interrupt card—so `booking-agent` silently warms during the 5–20s the user spends reading the plan, with zero periodic polling timers and zero forgotten-tab idle burn.
+    2. **Cold-start-safe timeout (`graph.py`):** Raised `_book_via_a2a` read timeout from `10.0s` to `30.0s` so even an un-warmed cold start succeeds cleanly.
+    3. **Tighter ACA readiness probes (`infra/main.bicep`):** Lowered `booking-agent` and `mcp-tools` probes from `initialDelaySeconds: 5, periodSeconds: 10` to `2s / 3s`.
+  - **Tradeoff:** Chose event-driven debounced pre-warming + `minReplicas: 0` over always-on `minReplicas: 1` (saves idle compute cost) and over browser `setInterval` health pings (which would leak compute if a tab is left open overnight and fan out at scale).
+- **60-Second Interview Soundbite:**
+  > "In a scale-to-zero microservices setup on Azure Container Apps, `web` and `api` warm up on page load, but downstream agents like `booking-agent` stay at `0` replicas until approval—causing cascading `httpx.ReadTimeout`s against a 10s client timeout when Python/OTel cold-starts on `0.25 vCPU` behind a 10s readiness probe interval. Instead of paying for `minReplicas: 1` or letting forgotten browser tabs poll `/health` forever, we triggered a 60s-debounced background `/health` pre-warm the moment the approval card streams to the user, tightened ACA readiness probes to `2s/3s`, and raised the A2A read timeout to 30s."
 
 ---
 
