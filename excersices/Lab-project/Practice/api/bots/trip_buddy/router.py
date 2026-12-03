@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from bots.trip_buddy.graph import (
     _collect_retrieved_doc_ids,
-    trigger_booking_agent_warmup,
+    trigger_downstream_warmup,
     trip_graph,
 )
 from bots.trip_buddy.rag import ingest_pending_tips
@@ -211,7 +211,7 @@ async def _stream_graph(
                             yield sse({"type": "token", "text": tail})
                         for intr in node_output:
                             if isinstance(intr.value, dict) and intr.value.get("kind") == "approval":
-                                trigger_booking_agent_warmup()
+                                trigger_downstream_warmup()
                             yield sse({"type": "interrupt", "interrupt": intr.value})
                         continue
 

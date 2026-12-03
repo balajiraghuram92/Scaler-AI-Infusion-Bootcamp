@@ -32,7 +32,7 @@ from core.users import SessionLocal, User, save_user_prefs
 
 logger = logging.getLogger(__name__)
 MAX_REPLANS = 3
-_LAST_BOOKING_WARMUP_AT: float = 0.0
+_LAST_DOWNSTREAM_WARMUP_AT: float = 0.0
 _WARMUP_TASKS: set[asyncio.Task[Any]] = set()
 ALLOWED_TOOL_NAMES: frozenset[str] = frozenset(
     {
@@ -504,34 +504,48 @@ async def approval(state: TripState) -> dict[str, Any]:
     return update
 
 
-async def _ping_booking_agent_health(booking_url: str) -> None:
+def _downstream_health_urls() -> list[str]:
+    urls: list[str] = []
+    booking_url = os.getenv("BOOKING_AGENT_URL", "").strip().rstrip("/")
+    if booking_url:
+        urls.append(f"{booking_url}/health")
+    mcp_url = os.getenv("MCP_SERVER_URL", "").strip().rstrip("/").removesuffix("/mcp").rstrip("/")
+    if mcp_url:
+        urls.append(f"{mcp_url}/healthz")
+    return urls
+
+
+async def _ping_downstream_health(urls: list[str]) -> None:
     try:
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(connect=10.0, read=25.0, write=5.0, pool=5.0)
         ) as client:
-            await client.get(f"{booking_url}/health")
+            await asyncio.gather(*(client.get(url) for url in urls), return_exceptions=True)
     except Exception:
-        logger.debug("Background booking-agent warm-up ping did not complete cleanly", exc_info=True)
+        logger.debug("Background downstream warm-up ping did not complete cleanly", exc_info=True)
 
 
-def trigger_booking_agent_warmup(min_interval_sec: float = 60.0) -> bool:
-    """Fire-and-forget debounced GET /health to pre-warm scale-to-zero booking-agent while a user is active."""
-    global _LAST_BOOKING_WARMUP_AT
-    booking_url = os.getenv("BOOKING_AGENT_URL", "").strip().rstrip("/")
-    if not booking_url:
+def trigger_downstream_warmup(min_interval_sec: float = 60.0) -> bool:
+    """Fire-and-forget debounced health pings to pre-warm scale-to-zero booking-agent and mcp-tools."""
+    global _LAST_DOWNSTREAM_WARMUP_AT
+    urls = _downstream_health_urls()
+    if not urls:
         return False
     now = time.monotonic()
-    if _LAST_BOOKING_WARMUP_AT and (now - _LAST_BOOKING_WARMUP_AT) < min_interval_sec:
+    if _LAST_DOWNSTREAM_WARMUP_AT and (now - _LAST_DOWNSTREAM_WARMUP_AT) < min_interval_sec:
         return False
     try:
         loop = asyncio.get_running_loop()
     except RuntimeError:
         return False
-    _LAST_BOOKING_WARMUP_AT = now
-    task = loop.create_task(_ping_booking_agent_health(booking_url))
+    _LAST_DOWNSTREAM_WARMUP_AT = now
+    task = loop.create_task(_ping_downstream_health(urls))
     _WARMUP_TASKS.add(task)
     task.add_done_callback(_WARMUP_TASKS.discard)
     return True
+
+
+trigger_booking_agent_warmup = trigger_downstream_warmup
 
 
 async def _book_via_a2a(user_id: uuid.UUID, payload: dict[str, Any]) -> str:

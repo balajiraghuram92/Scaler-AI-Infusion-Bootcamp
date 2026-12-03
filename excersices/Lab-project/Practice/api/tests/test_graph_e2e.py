@@ -344,27 +344,34 @@ def test_help_intent_from_extractor_introduces_trip_buddy(monkeypatch: pytest.Mo
     assert llm.seen_messages == []
 
 
-def test_booking_agent_warmup_debounces_and_skips_when_unset(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Warm-up helper skips when BOOKING_AGENT_URL is unset and debounces repeated triggers within window."""
-    monkeypatch.setattr(tb_graph, "_LAST_BOOKING_WARMUP_AT", 0.0)
+def test_downstream_warmup_pings_booking_and_mcp_and_debounces(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Warm-up helper skips when URLs are unset, pings booking-agent + mcp-tools together, and debounces."""
+    monkeypatch.setattr(tb_graph, "_LAST_DOWNSTREAM_WARMUP_AT", 0.0)
     monkeypatch.delenv("BOOKING_AGENT_URL", raising=False)
-    assert tb_graph.trigger_booking_agent_warmup() is False
+    monkeypatch.delenv("MCP_SERVER_URL", raising=False)
+    assert tb_graph.trigger_downstream_warmup() is False
 
-    calls: list[str] = []
+    calls: list[list[str]] = []
 
-    async def fake_ping(url: str) -> None:
-        calls.append(url)
+    async def fake_ping(urls: list[str]) -> None:
+        calls.append(urls)
 
     monkeypatch.setenv("BOOKING_AGENT_URL", "https://booking-agent.internal.test/")
-    monkeypatch.setattr(tb_graph, "_ping_booking_agent_health", fake_ping)
+    monkeypatch.setenv("MCP_SERVER_URL", "https://mcp-tools.internal.test/mcp")
+    monkeypatch.setattr(tb_graph, "_ping_downstream_health", fake_ping)
 
     async def _run() -> tuple[bool, bool]:
-        first = tb_graph.trigger_booking_agent_warmup(min_interval_sec=60.0)
+        first = tb_graph.trigger_downstream_warmup(min_interval_sec=60.0)
         await asyncio.gather(*list(tb_graph._WARMUP_TASKS))
-        second = tb_graph.trigger_booking_agent_warmup(min_interval_sec=60.0)
+        second = tb_graph.trigger_downstream_warmup(min_interval_sec=60.0)
         return first, second
 
     first, second = asyncio.run(_run())
     assert first is True
     assert second is False
-    assert calls == ["https://booking-agent.internal.test"]
+    assert calls == [
+        [
+            "https://booking-agent.internal.test/health",
+            "https://mcp-tools.internal.test/healthz",
+        ]
+    ]
