@@ -8,7 +8,7 @@ Status: `☐` not started · `◐` in progress · `☑` verified
 |---|---|---|---|---|---|
 | 0.1 | P0 Scaffold | Package, config and health route | `app/__init__.py`, `app/config.py`, `app/main.py` | ☑ | `TestClient(create_app()).get('/health')` → `{'status': 'ok'}`; `survey_path()` & `database_url()` raise `ValueError` without failing on import |
 | 0.2 | P0 Scaffold | One-node graph (`NPSState` + `build_graph`) | `app/state.py`, `app/graph.py`, `app/main.py`, `tests/test_p0.py` | ☑ | `build_graph().invoke(...)` → `'NPS analyst ready'`; `pytest -v tests/test_p0.py`: 2 passed |
-| 1.1 | P1 Data by hand | Guard decorator (`never_raise`) and cached survey loader | `app/tools/__init__.py`, `app/tools/guard.py`, `app/tools/survey.py` | ☐ | |
+| 1.1 | P1 Data by hand | Guard decorator (`never_raise`) and cached survey loader | `app/tools/__init__.py`, `app/tools/guard.py`, `app/tools/survey.py` | ☑ | `load_survey` → 40 rows (`17/9/14`); `never_raise` preserves `__name__` and returns `{'error': ...}` |
 | 1.2 | P1 Data by hand | `nps_stats`, `get_nps_overview`, P1 hand-count tests | `app/tools/survey.py`, `tests/conftest.py`, `tests/test_nps_maths.py` | ☐ | |
 | 2.1 | P2 Hands | Segment NPS (`get_nps_by_segment`) & keyword themes | `app/tools/survey.py`, `app/tools/themes.py` | ☐ | |
 | 2.2 | P2 Hands | Money in `Decimal` & risk/mismatch/callback tools | `app/tools/risk.py` | ☐ | |
