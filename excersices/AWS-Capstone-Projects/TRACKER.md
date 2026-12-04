@@ -4,7 +4,7 @@ Status: ☐ not started · ◐ in progress · ☑ done (reviewed) · ⏭ timebox
 Fill in **Evidence** with what was actually *run* (for example `pytest -q: 41 passed` or "Azure smoke OK, teardown done"), not just written.
 Order, reasons and dependencies: [ROADMAP_TO_MARCH.md](ROADMAP_TO_MARCH.md). Your code goes in `excersices/Capstone-Practice/pNN-<slug>/`; follow each project's `docs/STAGES.md`.
 
-**Now:** Trip Buddy close-out (live verify/teardown) + #1 P3 NPS analyst (Stage 0.1) · **Next:** #2 P2 Finance part 1 (8 Dec)
+**Now:** Trip Buddy close-out (live verify/teardown) + #1 P3 NPS analyst (Phase 0 done → Stage 1.1) · **Next:** #2 P2 Finance part 1 (8 Dec)
 
 ## Progress
 
