@@ -16,3 +16,19 @@ def survey_env(monkeypatch: pytest.MonkeyPatch):
     survey._read.cache_clear()
     yield
     survey._read.cache_clear()
+
+
+@pytest.fixture
+def sqlite_url(tmp_path: Path) -> str:
+    """Return a temporary file-backed SQLite URL for isolated DB tests."""
+    return f"sqlite:///{tmp_path / 'nps.db'}"
+
+
+@pytest.fixture
+def sessions(sqlite_url: str):
+    """Build schema and return a SQLAlchemy sessionmaker on a temporary SQLite DB."""
+    from app.store import create_schema, make_engine, make_session_factory
+
+    engine = make_engine(sqlite_url)
+    create_schema(engine)
+    return make_session_factory(engine)
