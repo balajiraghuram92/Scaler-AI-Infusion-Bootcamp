@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from langchain_core.language_models.chat_models import BaseChatModel
 
 from app import config
+from app.api import router
 from app.core.llminfo import get_llm
 from app.graph import build_graph
 from app.store import create_schema, make_engine, make_session_factory
@@ -23,6 +24,7 @@ def create_app(
 
     app = FastAPI(title="NPS analyst", version="0.1.0")
     app.state.graph = build_graph(model, make_session_factory(engine), writer_model=writer_model)
+    app.include_router(router)
 
     @app.get("/health")
     def health() -> dict[str, str]:
