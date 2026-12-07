@@ -7,6 +7,18 @@ PASSIVE_MIN = 7    # 7-8 = passive; 0-6 = detractor
 LOW_SAMPLE = 30    # groups below 30 responses are flagged low_sample
 Z_95 = 1.96        # 95% confidence z-score for margin of error
 
+# Alert thresholds (NPS points). RED beats AMBER; GREEN means no rule fired.
+ALERT_LATEST_RED_BELOW = 0.0      # latest month NPS below this -> RED
+ALERT_DROP_RED = -20.0            # first-to-last change at or below this -> RED
+ALERT_DROP_AMBER = -10.0          # first-to-last change at or below this -> AMBER
+ALERT_OVERALL_AMBER_BELOW = 20.0  # overall NPS below this -> AMBER
+
+MAX_WRITER_ATTEMPTS = 2           # writer runs at most twice (one retry after a failed fact check)
+
+# Money verdict for the churn section: share of total revenue at risk (house assumptions, shown in brief).
+RISK_SHARE_HIGH = 0.10            # at risk >= 10% of revenue -> HIGH
+RISK_SHARE_MEDIUM = 0.05          # at risk >= 5% -> MEDIUM, below -> LOW
+
 SEGMENT_COLUMNS = ["month", "product", "channel", "tenure"]
 
 CHURN_SCENARIOS: dict[str, dict[str, float]] = {
