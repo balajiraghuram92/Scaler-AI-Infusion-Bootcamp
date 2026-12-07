@@ -12,7 +12,7 @@ Track status in [TRACKER.md](TRACKER.md). Written 3 Dec 2026. Covers the 22 caps
 The design estimates add up to about **1,420 h**. That leaves **81 working days** after Trip Buddy closes, with a 4-day buffer before 1 Mar. Building every phase of every project as written would take about 17 h a day, so it is not realistic.
 
 Three things make a ~5–6 h/day pace realistic:
-1. **STAGES.md already does the planning.** You write against the pseudocode and the review checklist, and you compare with reference code that has passing offline tests.
+1. **STAGES.md grouped into ≤10 cohesive parts per project.** Each practice `TRACKER.md` groups the finer reference `docs/STAGES.md` steps into **at most 10 parts** (~1 phase / ~100–250 readable LOC per part), so every `git diff` stays digestible without stretching a project into 25–50+ tiny turns. You compare with reference code that has passing offline tests.
 2. **Each slot is a timebox.** When a project's dates end, stop at the last finished stage and write what is left in that project's `README`/tracker. The buffer and the time after 1 Mar are for leftovers.
 3. **"Done" for a slot** means: core phases built by you, offline tests pass, one Evidence Ledger, and 4 interview questions answered. Live Azure runs are batched (below), not done for every project.
 

@@ -2,9 +2,9 @@
 
 Status: ☐ not started · ◐ in progress · ☑ done (reviewed) · ⏭ timeboxed (core done, extras left; say which in Notes).
 Fill in **Evidence** with what was actually *run* (for example `pytest -q: 41 passed` or "Azure smoke OK, teardown done"), not just written.
-Order, reasons and dependencies: [ROADMAP_TO_MARCH.md](ROADMAP_TO_MARCH.md). Your code goes in `excersices/Capstone-Practice/pNN-<slug>/`; follow each project's `docs/STAGES.md`.
+Order, reasons and dependencies: [ROADMAP_TO_MARCH.md](ROADMAP_TO_MARCH.md). Your code goes in `excersices/Capstone-Practice/pNN-<slug>/`, grouping `docs/STAGES.md` into **at most 10 cohesive parts per project** in each project's `TRACKER.md` (so every diff stays readable without 25–50+ tiny steps).
 
-**Now:** Trip Buddy close-out (live verify/teardown) + #1 P3 NPS analyst (Stage 1.1 done → Stage 1.2) · **Next:** #2 P2 Finance part 1 (8 Dec)
+**Now:** Trip Buddy close-out (live verify/teardown) + #1 P3 NPS analyst (Part 2/10 done → Part 3) · **Next:** #2 P2 Finance part 1 (8 Dec)
 
 ## Progress
 
@@ -17,7 +17,7 @@ Order, reasons and dependencies: [ROADMAP_TO_MARCH.md](ROADMAP_TO_MARCH.md). You
 | # | Project | Tier | Stages | Planned | Status | Started | Finished | Offline tests | Live Azure | Evidence / notes |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 0 | P1 Trip Buddy close-out: R5 eval (tutor), DB DDL + integration test, `npm run build`, deploy, teardown | — | — | 3–6 Dec | ◐ | 30 Nov | | 32 passed, 1 skipped (3 Dec) | ☐ | See handoff §10, 3 Dec entry |
-| 1 | P3 NPS analyst | Easy | 25 | 7 Dec | ◐ | 4 Dec | | | — | Started in Diff-Driven Micro-Stage Mode (`excersices/Capstone-Practice/p03-nps-analyst/TRACKER.md`) |
+| 1 | P3 NPS analyst | Easy | 10 parts (25 ref stages) | 7 Dec | ◐ | 4 Dec | | | — | 10-part mode (2/10 done); see [p03 TRACKER.md](../Capstone-Practice/p03-nps-analyst/TRACKER.md) |
 | 2 | P2 Finance part 1 (agents) | Easy | 24 | 8 Dec | ☐ | | | | — | |
 | 3 | P15 Inventory: start here | Easy | 22 | 9–10 Dec | ☐ | | | | batch 1 | |
 | 4 | P16 Understand the system | Easy | 18 | 11 Dec | ☐ | | | | batch 1 | needs P15 |

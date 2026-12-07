@@ -1,10 +1,13 @@
 """NPS maths in pandas. Pure functions over the survey CSV; no LLM, no DB."""
 
+import math
 from functools import lru_cache
+from typing import Any
 
 import pandas as pd
 
 from app import config
+from app.tools.guard import never_raise
 
 REQUIRED_COLUMNS = [
     "response_id",
@@ -55,3 +58,39 @@ def _read(path: str) -> pd.DataFrame:
 def load_survey(path: str | None = None) -> pd.DataFrame:
     """Cached survey frame with a `group` column. Callers must not mutate it."""
     return _read(path or config.survey_path())
+
+
+def nps_stats(scores: pd.Series) -> dict[str, Any]:
+    """Compute NPS breakdown and 95% margin of error from a Series of 0..10 scores."""
+    n = int(scores.size)
+    if n == 0:
+        return {"n": 0, "nps": None, "moe_95": None, "low_sample": True}
+    values = scores.map(_signed)
+    moe = None
+    if n > 1:
+        moe = config.Z_95 * float(values.std(ddof=1)) / math.sqrt(n) * 100
+    return {
+        "n": n,
+        "promoters": int((values == 1).sum()),
+        "passives": int((values == 0).sum()),
+        "detractors": int((values == -1).sum()),
+        "promoter_pct": round(float((values == 1).mean()) * 100, 1),
+        "detractor_pct": round(float((values == -1).mean()) * 100, 1),
+        "nps": round(float(values.mean()) * 100, 1),
+        "moe_95": round(moe, 1) if moe is not None else None,
+        "low_sample": n < config.LOW_SAMPLE,
+    }
+
+
+@never_raise
+def get_nps_overview(path: str | None = None) -> dict[str, Any]:
+    """Return overall NPS stats, monthly trend list, and first-to-last month delta."""
+    df = load_survey(path)
+    overall = nps_stats(df["score"])
+    monthly = []
+    for month, group in df.groupby("month"):
+        monthly.append({"month": str(month), **nps_stats(group["score"])})
+    change = None
+    if monthly and monthly[0]["nps"] is not None and monthly[-1]["nps"] is not None:
+        change = round(monthly[-1]["nps"] - monthly[0]["nps"], 1)
+    return {**overall, "monthly": monthly, "change_first_to_last": change}
