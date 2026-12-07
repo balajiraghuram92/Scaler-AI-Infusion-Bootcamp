@@ -94,3 +94,29 @@ def get_nps_overview(path: str | None = None) -> dict[str, Any]:
     if monthly and monthly[0]["nps"] is not None and monthly[-1]["nps"] is not None:
         change = round(monthly[-1]["nps"] - monthly[0]["nps"], 1)
     return {**overall, "monthly": monthly, "change_first_to_last": change}
+
+
+@never_raise
+def get_nps_by_segment(
+    column: str,
+    month: str | None = None,
+    path: str | None = None,
+) -> dict[str, Any]:
+    """Slice NPS by `column` (optionally filtered to `month`), sorted worst-first."""
+    if column not in config.SEGMENT_COLUMNS:
+        return {"error": f"column must be one of {config.SEGMENT_COLUMNS}"}
+    df = load_survey(path)
+    if month is not None:
+        df = df[df["month"] == month]
+        if df.empty:
+            return {"error": f"no answers for month {month}"}
+    rows = []
+    for key, group in df.groupby(column):
+        rows.append({column: str(key), **nps_stats(group["score"])})
+    rows.sort(key=lambda r: r["nps"])
+    return {
+        "column": column,
+        "month": month,
+        "segments": rows,
+        "note": "segments with low_sample=true must not be called best or worst",
+    }

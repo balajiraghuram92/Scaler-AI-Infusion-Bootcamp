@@ -7,6 +7,13 @@ from typing import Any
 ToolFn = Callable[..., dict[str, Any]]
 
 
+def require_ok(result: dict[str, Any]) -> dict[str, Any]:
+    """Nodes call this on tool results; raises loudly if a pre-checked survey still errored."""
+    if "error" in result:
+        raise RuntimeError(result["error"])
+    return result
+
+
 def never_raise(fn: ToolFn) -> ToolFn:
     """Turn any exception inside a tool into {"error": ...} so the graph keeps running."""
 

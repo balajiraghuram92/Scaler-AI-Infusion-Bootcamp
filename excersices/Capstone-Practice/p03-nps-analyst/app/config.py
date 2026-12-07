@@ -7,6 +7,32 @@ PASSIVE_MIN = 7    # 7-8 = passive; 0-6 = detractor
 LOW_SAMPLE = 30    # groups below 30 responses are flagged low_sample
 Z_95 = 1.96        # 95% confidence z-score for margin of error
 
+SEGMENT_COLUMNS = ["month", "product", "channel", "tenure"]
+
+CHURN_SCENARIOS: dict[str, dict[str, float]] = {
+    "house": {"promoter": 0.03, "passive": 0.10, "detractor": 0.25},
+    "pessimistic": {"promoter": 0.05, "passive": 0.15, "detractor": 0.35},
+}
+
+THEMES: dict[str, list[str]] = {
+    "login_otp": ["login", "log in", "otp"],
+    "fees": ["fee"],
+    "queue_wait": ["queue", "wait", "hold"],
+    "callback": ["callback", "call back"],
+}
+
+POSITIVE_WORDS = {
+    "great", "love", "excellent", "good", "nice", "thanks",
+    "happy", "quick", "easy", "smooth", "helpful", "fast", "simple",
+}
+NEGATIVE_WORDS = {
+    "fail", "fails", "failing", "terrible", "worst", "slow", "long",
+    "hidden", "cannot", "never", "bad", "not", "waited", "wasted", "hold",
+}
+
+SNIPPET_CHARS = 60
+CALLBACK_LIMIT = 10
+
 
 def survey_path() -> str:
     """Return path to the survey CSV from NPS_SURVEY_PATH. Fail fast if unset."""
