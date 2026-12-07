@@ -51,6 +51,26 @@ export const BOTS: BotConfig[] = [
     ],
   },
   {
+    id: "nps-analyst",
+    name: "NPS Analyst",
+    tagline: "Multi-agent bank NPS & revenue-at-risk analyst",
+    description:
+      "Runs three parallel analysts over bank survey CSVs, computes revenue at risk in Decimal, fact-checks every headline figure, and queues RM callbacks only after your approval.",
+    status: "ready",
+    placeholder: "Why did NPS drop this quarter?",
+    suggestions: [
+      "Why did NPS drop this quarter?",
+      "Which product has the highest revenue at risk?",
+      "What fixes recover the most NPS points first?",
+    ],
+    capabilities: [
+      { name: "Parallel fan-out/fan-in", detail: "Score, VoC & Churn analysts run in parallel", status: "live" },
+      { name: "Deterministic money maths", detail: "pandas + Decimal; LLM writes words only", status: "live" },
+      { name: "Label-aware fact check", detail: "Bounded 2-attempt rewrite on number/sign mismatch", status: "live" },
+      { name: "HITL settings & approval", detail: "Scenario card + HMAC payload_hash callback gate", status: "live" },
+    ],
+  },
+  {
     id: "ai-tutor",
     name: "AI Tutor",
     tagline: "Answers from course material, with citations",
