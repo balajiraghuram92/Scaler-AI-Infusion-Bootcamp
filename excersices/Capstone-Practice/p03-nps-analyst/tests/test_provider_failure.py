@@ -2,22 +2,19 @@
 
 import pytest
 from langgraph.types import Command
-from sqlalchemy import func, select
 
 from app.graph import build_graph
-from app.store import NpsRun
-from tests.fakes import FailingChat
+from tests.fakes import FailingChat, InMemoryRunStore
 
 
 def cfg(thread: str) -> dict:
     return {"configurable": {"thread_id": thread, "user_id": "user-a"}}
 
 
-def test_timeout_in_an_analyst_raises_and_saves_nothing(sessions) -> None:
-    graph = build_graph(FailingChat(), sessions)
+def test_timeout_in_an_analyst_raises_and_saves_nothing(run_store: InMemoryRunStore) -> None:
+    graph = build_graph(FailingChat(), run_store)
     first = graph.invoke({"message": "Why did NPS drop this quarter?"}, cfg("t-timeout"))
     assert first["__interrupt__"][0].value["kind"] == "input"
     with pytest.raises(TimeoutError):
         graph.invoke(Command(resume={"scenario": "house"}), cfg("t-timeout"))
-    with sessions() as session:
-        assert session.scalar(select(func.count()).select_from(NpsRun)) == 0
+    assert len(run_store.runs) == 0

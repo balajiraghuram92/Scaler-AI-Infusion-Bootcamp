@@ -10,15 +10,15 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.store.base import BaseStore
 from langgraph.store.memory import InMemoryStore
 from langgraph.types import interrupt
-from sqlalchemy.orm import Session, sessionmaker
 
 from app import prompts
 from app.alert import compute_alert
 from app.core.llminfo import enquire_llm, enquire_text
 from app.fact_check import expected_numbers, fact_check, route_after_fact_check
+from app.memory import save_brief
 from app.schemas import ActionPlan, PlanNarrative
 from app.state import NPSState
-from app.store import persist_run
+from app.store import RunStore
 from app.tools.guard import require_ok
 from app.tools.risk import get_callback_list
 from app.tools.whatif import rank_fixes
@@ -68,12 +68,12 @@ class TeamNodes:
         self,
         model: BaseChatModel,
         writer_model: BaseChatModel,
-        session_factory: sessionmaker[Session],
+        run_store: RunStore,
         store: BaseStore | None = None,
     ) -> None:
         self.model = model
         self.writer_model = writer_model
-        self.session_factory = session_factory
+        self.run_store = run_store
         self.store = store if store is not None else InMemoryStore()
 
     def action_planner(self, state: NPSState) -> dict[str, Any]:
@@ -191,11 +191,11 @@ class TeamNodes:
             }
             for r in state["callbacks"]
         ]
-        run_id = persist_run(
-            self.session_factory,
+        run_id = self.run_store.persist_run(
             user_id=user_id,
             thread_id=thread_id,
             run=run,
             callbacks=callbacks,
         )
+        save_brief(self.store, user_id, thread_id, run["brief"], run["alert_level"])
         return {"reply": f"{state.get('reply', '')}\n\nQueued {len(callbacks)} callbacks for the RM team (run {run_id})."}

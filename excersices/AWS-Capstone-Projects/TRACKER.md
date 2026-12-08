@@ -4,7 +4,12 @@ Status: ☐ not started · ◐ in progress · ☑ done (reviewed) · ⏭ timebox
 Fill in **Evidence** with what was actually *run* (for example `pytest -q: 41 passed` or "Azure smoke OK, teardown done"), not just written.
 Order, reasons and dependencies: [ROADMAP_TO_MARCH.md](ROADMAP_TO_MARCH.md). Your code goes in `excersices/Capstone-Practice/pNN-<slug>/`, grouping `docs/STAGES.md` into **at most 10 cohesive parts per project** in each project's `TRACKER.md` (so every diff stays readable without 25–50+ tiny steps).
 
-**Now:** Trip Buddy close-out (live verify/teardown) + #1 P3 NPS analyst (9/10 parts done → Part 10 durability + platform mount!) · **Next:** #2 P2 Finance part 1 (8 Dec)
+**Now:** Trip Buddy close-out (live verify/teardown) + #1 P3 NPS analyst (9/10 parts done → Part 10 Postgres refactor + follow-up review!) · **Next:** #2 P2 Finance part 1 (8 Dec)
+
+## Active Focus: Track A (Universal Help Bot Suite — PostgreSQL + `pgvector` only)
+Strictly **PostgreSQL + `pgvector`** (zero SQLite, ChromaDB, or FAISS). Building **Track A** chat-capable bots mounted into `Lab-project/Practice/` first:
+`P1 Trip Buddy` → `P3 NPS Analyst` → `P2 Finance` → `P11 Teams` → `P4 Prod RAG` → `P5 Agentic RAG` → `P6 Deep Search` → `P12 Finance RAG` → `P22 ClaimSense` → `P21 AI Tutor` → `P7 Vendor Risk` → `S7/S8 Unified Supervisor`.
+**Deferred to Track B (build later):** `P10`, `P13` *(eval gates folded into P22/P7/P21)*, `P14`, `P15–P18`, `P19`, `P20`, `P23`, `P8`/`P9`.
 
 ## Progress
 

@@ -1,19 +1,18 @@
-"""Checkpointer selected by env: CHECKPOINTER = memory (default), sqlite, or postgres.
+"""Checkpointer selected by env: CHECKPOINTER = memory (default) or postgres (PostgreSQL only).
 
-Lazy backend imports ensure offline/memory runs require no Postgres driver at import time, while
-missing CHECKPOINT_PATH or CHECKPOINT_URL raises ValueError fast before any connection opens.
+Lazy Postgres backend imports ensure offline/memory runs require no live DB pool at import time, while
+missing CHECKPOINT_URL raises ValueError fast before any connection opens.
 """
 
 from __future__ import annotations
 
 import os
-import sqlite3
 from typing import Any
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
 
-CHOICES = ("memory", "sqlite", "postgres")
+CHOICES = ("memory", "postgres")
 
 
 def _env(name: str) -> str:
@@ -31,20 +30,12 @@ def checkpointer_kind() -> str:
 def build_checkpointer(
     kind: str | None = None,
     *,
-    sqlite_path: str = "",
     postgres_url: str = "",
 ) -> BaseCheckpointSaver[Any]:
-    """Build MemorySaver, SqliteSaver, or PostgresSaver; fail fast on missing path/URL."""
+    """Build MemorySaver (tests/dev) or PostgresSaver (PostgreSQL); fail fast on missing URL."""
     kind = kind or checkpointer_kind()
     if kind == "memory":
         return MemorySaver()
-    if kind == "sqlite":
-        path = sqlite_path or _env("CHECKPOINT_PATH")
-        if not path:
-            raise ValueError("CHECKPOINT_PATH is not set; it is needed when CHECKPOINTER=sqlite.")
-        from langgraph.checkpoint.sqlite import SqliteSaver
-
-        return SqliteSaver(sqlite3.connect(path, check_same_thread=False))
     url = postgres_url or _env("CHECKPOINT_URL")
     if not url:
         raise ValueError("CHECKPOINT_URL is not set; it is needed when CHECKPOINTER=postgres.")

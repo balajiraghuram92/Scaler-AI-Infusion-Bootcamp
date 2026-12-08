@@ -1,15 +1,13 @@
-"""Offline tests verifying P3 NPS Analyst mounted via shared S2/S3 streaming + bot_router factory."""
+"""Offline tests verifying P3 NPS Analyst mounted via shared S2/S3 streaming + bot_router factory (zero SQLite)."""
 
 import importlib.util
 import json
 import sys
 import uuid
-from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
 
 from bots.nps_analyst.router import P3_ROOT, router as nps_router
 from core.users import User, get_current_user
@@ -21,11 +19,11 @@ _FAKES_SPEC = importlib.util.spec_from_file_location("p3_fakes", P3_ROOT / "test
 assert _FAKES_SPEC and _FAKES_SPEC.loader
 _p3_fakes = importlib.util.module_from_spec(_FAKES_SPEC)
 _FAKES_SPEC.loader.exec_module(_p3_fakes)
+InMemoryRunStore = _p3_fakes.InMemoryRunStore
 RoutedFakeChat = _p3_fakes.RoutedFakeChat
 standard_rules = _p3_fakes.standard_rules
 
 from app.graph import build_graph  # noqa: E402
-from app.store import NpsRun, create_schema, make_engine, make_session_factory  # noqa: E402
 from app.tools import survey  # noqa: E402
 
 
@@ -38,25 +36,23 @@ def _parse_sse(text: str) -> list[dict[str, Any]]:
     return events
 
 
-def _make_mounted_client(monkeypatch: Any, tmp_path: Path) -> tuple[TestClient, Any]:
+def _make_mounted_client(monkeypatch: Any) -> tuple[TestClient, Any]:
     monkeypatch.setenv("NPS_SURVEY_PATH", str(P3_ROOT / "tests" / "fixtures" / "nps_survey_fictional.csv"))
     survey._read.cache_clear()
 
-    engine = make_engine(f"sqlite:///{tmp_path / 'nps_mount.db'}")
-    create_schema(engine)
-    sessions = make_session_factory(engine)
-    graph = build_graph(RoutedFakeChat(rules=standard_rules()), sessions)
+    run_store = InMemoryRunStore()
+    graph = build_graph(RoutedFakeChat(rules=standard_rules()), run_store)
 
     user = User(user_id=uuid.uuid4(), display_name="Demo CX Lead", has_prefs=True, prefs={})
     app = FastAPI()
     app.state.nps_graph = graph
     app.include_router(nps_router, prefix="/api/bots/nps-analyst")
     app.dependency_overrides[get_current_user] = lambda: user
-    return TestClient(app), sessions
+    return TestClient(app), run_store
 
 
-def test_nps_platform_mount_full_sse_round_trip(monkeypatch: Any, tmp_path: Path) -> None:
-    client, sessions = _make_mounted_client(monkeypatch, tmp_path)
+def test_nps_platform_mount_full_sse_round_trip(monkeypatch: Any) -> None:
+    client, run_store = _make_mounted_client(monkeypatch)
 
     r1 = client.post("/api/bots/nps-analyst/chat", json={"thread_id": "t1", "message": "Why did NPS drop?"})
     assert r1.status_code == 200
@@ -96,12 +92,11 @@ def test_nps_platform_mount_full_sse_round_trip(monkeypatch: Any, tmp_path: Path
     assert ev3[-1]["type"] == "done"
     tokens3 = "".join(e["text"] for e in ev3 if e["type"] == "token")
     assert "Queued 10 callbacks" in tokens3
-    with sessions() as session:
-        assert int(session.scalar(select(func.count()).select_from(NpsRun))) == 1
+    assert len(run_store.runs) == 1
 
 
-def test_nps_platform_mount_rejects_tampered_interrupt_id(monkeypatch: Any, tmp_path: Path) -> None:
-    client, sessions = _make_mounted_client(monkeypatch, tmp_path)
+def test_nps_platform_mount_rejects_tampered_interrupt_id(monkeypatch: Any) -> None:
+    client, run_store = _make_mounted_client(monkeypatch)
 
     ev1 = _parse_sse(
         client.post("/api/bots/nps-analyst/chat", json={"thread_id": "t2", "message": "Why?"}).text
@@ -119,5 +114,4 @@ def test_nps_platform_mount_rejects_tampered_interrupt_id(monkeypatch: Any, tmp_
     assert r3.status_code == 200
     tokens3 = "".join(e["text"] for e in _parse_sse(r3.text) if e["type"] == "token")
     assert "changed after review" in tokens3
-    with sessions() as session:
-        assert int(session.scalar(select(func.count()).select_from(NpsRun))) == 0
+    assert len(run_store.runs) == 0

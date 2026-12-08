@@ -8,12 +8,12 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.store.base import BaseStore
 from langgraph.store.memory import InMemoryStore
-from sqlalchemy.orm import Session, sessionmaker
 
 from app.fact_check import route_after_fact_check
 from app.nodes.analysts import AnalystNodes
 from app.nodes.team import TeamNodes
 from app.state import NPSState
+from app.store import RunStore
 
 ANALYSTS = ["score_analyst", "voice_of_customer", "churn_risk"]
 
@@ -27,7 +27,7 @@ def route_after_settings(state: NPSState) -> list[str] | str:
 
 def build_graph(
     model: BaseChatModel,
-    session_factory: sessionmaker[Session],
+    run_store: RunStore,
     writer_model: BaseChatModel | None = None,
     checkpointer: BaseCheckpointSaver[Any] | None = None,
     store: BaseStore | None = None,
@@ -35,7 +35,7 @@ def build_graph(
     """Compile the fixed-edge NPS analyst StateGraph with HITL interrupts and fact-check retry."""
     analysts = AnalystNodes(model)
     store = store if store is not None else InMemoryStore()
-    team = TeamNodes(model, writer_model or model, session_factory, store=store)
+    team = TeamNodes(model, writer_model or model, run_store, store=store)
 
     # LangGraph rejects a node whose name matches a state key (`settings`, `fact_check`),
     # so the nodes are named `ask_settings` and `check_facts`.

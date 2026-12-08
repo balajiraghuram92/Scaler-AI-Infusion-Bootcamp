@@ -1,8 +1,8 @@
-"""SQLAlchemy 2.0 models for runs and callbacks. DATABASE_URL picks the engine (SQLite in tests)."""
+"""PostgreSQL-only SQLAlchemy 2.0 store for NPS runs and callbacks, plus `RunStore` Protocol."""
 
 import uuid
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Protocol
 
 from sqlalchemy import JSON, Boolean, DateTime, Engine, ForeignKey, Integer, String, Text, create_engine, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
@@ -45,14 +45,56 @@ class NpsCallback(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+class RunStore(Protocol):
+    """Repository interface for persisting approved NPS runs and querying per-user runs."""
+
+    def persist_run(
+        self,
+        *,
+        user_id: str,
+        thread_id: str,
+        run: dict[str, Any],
+        callbacks: list[dict[str, Any]],
+    ) -> str: ...
+
+    def list_runs(self, user_id: str) -> list[dict[str, Any]]: ...
+
+
+class PostgresRunStore:
+    """PostgreSQL-backed `RunStore` using SQLAlchemy 2.0 sessions."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self.session_factory = session_factory
+
+    def persist_run(
+        self,
+        *,
+        user_id: str,
+        thread_id: str,
+        run: dict[str, Any],
+        callbacks: list[dict[str, Any]],
+    ) -> str:
+        return persist_run(
+            self.session_factory,
+            user_id=user_id,
+            thread_id=thread_id,
+            run=run,
+            callbacks=callbacks,
+        )
+
+    def list_runs(self, user_id: str) -> list[dict[str, Any]]:
+        return list_runs(self.session_factory, user_id)
+
+
 def make_engine(url: str) -> Engine:
-    """Create a SQLAlchemy engine, allowing cross-thread SQLite access in tests."""
-    connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
-    return create_engine(url, connect_args=connect_args)
+    """Create a PostgreSQL SQLAlchemy engine; reject non-PostgreSQL URLs immediately."""
+    if not url.startswith(("postgresql://", "postgresql+psycopg://")):
+        raise ValueError("DATABASE_URL must be a PostgreSQL URL (postgresql+psycopg://...)")
+    return create_engine(url, pool_pre_ping=True)
 
 
 def create_schema(engine: Engine) -> None:
-    """Create all NPS tables on the target engine."""
+    """Create all NPS tables on PostgreSQL."""
     Base.metadata.create_all(engine)
 
 

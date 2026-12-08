@@ -55,8 +55,8 @@ def survey_path() -> str:
 
 
 def database_url() -> str:
-    """Return SQLAlchemy URL from DATABASE_URL. Fail fast if unset."""
+    """Return PostgreSQL SQLAlchemy URL from DATABASE_URL. Fail fast if unset."""
     value = (os.getenv("DATABASE_URL") or "").strip()
     if not value:
-        raise ValueError("DATABASE_URL is not set; use sqlite:///... for local runs")
+        raise ValueError("DATABASE_URL is not set; point it at PostgreSQL (postgresql+psycopg://...)")
     return value

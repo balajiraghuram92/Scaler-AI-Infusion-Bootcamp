@@ -1,5 +1,6 @@
-"""Offline fake chat model. Routes on ROLE:<node> markers so parallel analysts stay deterministic."""
+"""Offline fake chat model and InMemoryRunStore. Routes on ROLE:<node> markers so parallel analysts stay deterministic."""
 
+import uuid
 from typing import Any
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -74,3 +75,36 @@ class FailingChat(BaseChatModel):
         **kwargs: Any,
     ) -> ChatResult:
         raise TimeoutError("provider timed out (offline fake)")
+
+
+class InMemoryRunStore:
+    """In-memory `RunStore` fake for offline unit tests (zero SQLite)."""
+
+    def __init__(self) -> None:
+        self.runs: list[dict[str, Any]] = []
+        self.callbacks: list[dict[str, Any]] = []
+
+    def persist_run(
+        self,
+        *,
+        user_id: str,
+        thread_id: str,
+        run: dict[str, Any],
+        callbacks: list[dict[str, Any]],
+    ) -> str:
+        run_id = str(uuid.uuid4())
+        self.runs.append({**run, "run_id": run_id, "user_id": user_id, "thread_id": thread_id})
+        for row in callbacks:
+            self.callbacks.append({**row, "run_id": run_id, "approved_by": user_id})
+        return run_id
+
+    def list_runs(self, user_id: str) -> list[dict[str, Any]]:
+        return [
+            {
+                "run_id": r["run_id"],
+                "alert_level": r["alert_level"],
+                "fact_check_passed": r["fact_check_passed"],
+            }
+            for r in self.runs
+            if r["user_id"] == user_id
+        ]

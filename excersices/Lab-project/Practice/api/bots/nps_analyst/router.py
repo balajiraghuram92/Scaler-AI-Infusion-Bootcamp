@@ -61,13 +61,13 @@ def _get_nps_graph(request: Request) -> Any:
     from app import config
     from app.core.llminfo import get_llm
     from app.graph import build_graph
-    from app.store import create_schema, make_engine, make_session_factory
+    from app.store import PostgresRunStore, create_schema, make_engine, make_session_factory
 
     engine = make_engine(config.database_url())
     create_schema(engine)
     model = get_llm(max_tokens=500)
     writer_model = get_llm(max_tokens=1500)
-    graph = build_graph(model, make_session_factory(engine), writer_model=writer_model)
+    graph = build_graph(model, PostgresRunStore(make_session_factory(engine)), writer_model=writer_model)
     request.app.state.nps_graph = graph
     return graph
 

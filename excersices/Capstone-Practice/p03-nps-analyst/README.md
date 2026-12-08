@@ -2,6 +2,8 @@
 
 Multi-agent NPS analyst for a fictional retail bank: three parallel analysts (`score_analyst`, `voice_of_customer`, `churn_risk`), deterministic `Decimal`/pandas calculations, `RED`/`AMBER`/`GREEN` alerts, label-aware deterministic `fact_check` retry loop, and human-in-the-loop (HITL) approval with HMAC `payload_hash` verification.
 
+**Database stack:** Strictly **PostgreSQL + `pgvector`** (`PostgresRunStore`, `PostgresSaver`, `PostgresStore`) for all persistent environments — zero SQLite, ChromaDB, or FAISS. Offline tests use pure-Python `InMemoryRunStore`, `MemorySaver`, and `InMemoryStore`.
+
 ## Offline Verification (No LLM, No Network, No Postgres)
 
 From repo root using the shared venv:
@@ -21,7 +23,7 @@ $env:NPS_SURVEY_PATH = "tests/fixtures/nps_survey_fictional.csv"
 
 ## CLI Runner (With `--trace`)
 
-Requires provider credentials (`LLM_PROVIDER`, `AZURE_ANTHROPIC_*` or `OPENAI_*`) and `DATABASE_URL` in your environment:
+Requires provider credentials (`LLM_PROVIDER`, `AZURE_ANTHROPIC_*` or `OPENAI_*`) and PostgreSQL `DATABASE_URL` (`postgresql+psycopg://...`) plus optional `CHECKPOINTER=postgres` & `CHECKPOINT_URL` in your environment:
 
 ```powershell
 ..\..\Lab-project\Practice\.venv\Scripts\python.exe -m app.cli --trace --log-dir logs --survey path/to/nps_survey.csv

@@ -14,12 +14,11 @@ from typing import Any
 from uuid import uuid4
 
 from langgraph.types import Command
-from sqlalchemy.orm import Session, sessionmaker
 
 from app import config
 from app.core.llminfo import get_llm
 from app.graph import build_graph
-from app.store import create_schema, make_engine, make_session_factory
+from app.store import PostgresRunStore, RunStore, create_schema, make_engine, make_session_factory
 from app.trace import TraceHandler
 
 
@@ -64,7 +63,7 @@ def run_cli(
     *,
     model: Any = None,
     writer_model: Any = None,
-    session_factory: sessionmaker[Session] | None = None,
+    run_store: RunStore | None = None,
     input_fn: Callable[[str], str] = input,
     out: Callable[[str], None] = print,
 ) -> str:
@@ -74,10 +73,10 @@ def run_cli(
     if model is None:
         model = get_llm(max_tokens=500)
         writer_model = writer_model or get_llm(max_tokens=1500)
-    if session_factory is None:
+    if run_store is None:
         engine = make_engine(config.database_url())
         create_schema(engine)
-        session_factory = make_session_factory(engine)
+        run_store = PostgresRunStore(make_session_factory(engine))
 
     log_file = None
     handlers: list[Any] = []
@@ -94,7 +93,7 @@ def run_cli(
             log_file = (folder / f"trace-{datetime.now():%Y%m%d-%H%M%S}.log").open("w", encoding="utf-8")
         handlers.append(TraceHandler(emit))
 
-    graph = build_graph(model, session_factory, writer_model=writer_model)
+    graph = build_graph(model, run_store, writer_model=writer_model)
     run_config = {
         "configurable": {"thread_id": f"{args.user}:{uuid4().hex[:8]}", "user_id": args.user},
         "callbacks": handlers,

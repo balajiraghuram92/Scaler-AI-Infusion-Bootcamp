@@ -3,28 +3,29 @@
 from fastapi.testclient import TestClient
 
 from app.main import create_app
-from app.store import list_runs, make_engine, make_session_factory
-from tests.fakes import RoutedFakeChat, standard_rules
+from tests.fakes import InMemoryRunStore, RoutedFakeChat, standard_rules
 
 
-def make_client(sqlite_url: str) -> TestClient:
-    app = create_app(model=RoutedFakeChat(rules=standard_rules()), database_url=sqlite_url)
+def make_client(run_store: InMemoryRunStore, rules: list[tuple[str, str]] | None = None) -> TestClient:
+    app = create_app(
+        model=RoutedFakeChat(rules=rules if rules is not None else standard_rules()),
+        run_store=run_store,
+    )
     return TestClient(app)
 
 
-def test_health_is_open(sqlite_url: str) -> None:
-    assert make_client(sqlite_url).get("/health").json() == {"status": "ok"}
+def test_health_is_open(run_store: InMemoryRunStore) -> None:
+    assert make_client(run_store).get("/health").json() == {"status": "ok"}
 
 
-def test_missing_user_header_is_rejected(sqlite_url: str) -> None:
-    response = make_client(sqlite_url).post("/nps/chat", json={"message": "Why?", "thread_id": "a"})
+def test_missing_user_header_is_rejected(run_store: InMemoryRunStore) -> None:
+    response = make_client(run_store).post("/nps/chat", json={"message": "Why?", "thread_id": "a"})
     assert response.status_code == 401
 
 
-def test_round_trip_saves_only_after_approve_and_lists_per_user(sqlite_url: str) -> None:
-    client = make_client(sqlite_url)
+def test_round_trip_saves_only_after_approve_and_lists_per_user(run_store: InMemoryRunStore) -> None:
+    client = make_client(run_store)
     alice = {"X-User-Id": "user-a"}
-    sessions = make_session_factory(make_engine(sqlite_url))
 
     first = client.post(
         "/nps/chat",
@@ -40,7 +41,7 @@ def test_round_trip_saves_only_after_approve_and_lists_per_user(sqlite_url: str)
         headers=alice,
     ).json()
     assert second["card"]["kind"] == "approval"
-    assert list_runs(sessions, "user-a") == []
+    assert run_store.list_runs("user-a") == []
 
     digest = second["card"]["payload"]["payload_hash"]
     done = client.post(
@@ -50,14 +51,14 @@ def test_round_trip_saves_only_after_approve_and_lists_per_user(sqlite_url: str)
     ).json()
     assert done["status"] == "done"
     assert "Queued 10 callbacks" in done["reply"]
-    assert len(list_runs(sessions, "user-a")) == 1
-    assert list_runs(sessions, "user-b") == []
+    assert len(run_store.list_runs("user-a")) == 1
+    assert run_store.list_runs("user-b") == []
 
 
-def test_unusable_model_output_is_a_502_and_saves_nothing(sqlite_url: str) -> None:
+def test_unusable_model_output_is_a_502_and_saves_nothing(run_store: InMemoryRunStore) -> None:
     rules = standard_rules()
     rules[0] = ("ROLE:score_analyst", "not json at all")
-    client = TestClient(create_app(model=RoutedFakeChat(rules=rules), database_url=sqlite_url))
+    client = make_client(run_store, rules=rules)
     alice = {"X-User-Id": "user-a"}
     client.post("/nps/chat", json={"message": "Why?", "thread_id": "t9"}, headers=alice)
     response = client.post(
@@ -66,5 +67,4 @@ def test_unusable_model_output_is_a_502_and_saves_nothing(sqlite_url: str) -> No
         headers=alice,
     )
     assert response.status_code == 502
-    sessions = make_session_factory(make_engine(sqlite_url))
-    assert list_runs(sessions, "user-a") == []
+    assert run_store.list_runs("user-a") == []

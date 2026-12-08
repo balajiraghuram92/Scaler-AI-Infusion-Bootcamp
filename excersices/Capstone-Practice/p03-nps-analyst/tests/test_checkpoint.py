@@ -1,14 +1,13 @@
-"""Checkpointer selection (CHECKPOINTER) and simulated restart resume test, offline."""
+"""Checkpointer selection (PostgreSQL-only in prod, MemorySaver offline) and resume test across graph instances."""
 
 import pytest
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
-from sqlalchemy import func, select
 
 from app.core.checkpoint import build_checkpointer, checkpointer_kind
 from app.graph import build_graph
-from app.store import NpsRun
-from tests.fakes import RoutedFakeChat, standard_rules
+from app.store import make_engine
+from tests.fakes import InMemoryRunStore, RoutedFakeChat, standard_rules
 
 
 def test_memory_is_the_default(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -17,9 +16,10 @@ def test_memory_is_the_default(monkeypatch: pytest.MonkeyPatch) -> None:
     assert isinstance(build_checkpointer(), MemorySaver)
 
 
-def test_unknown_kind_fails_fast(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("CHECKPOINTER", "redis")
-    with pytest.raises(ValueError, match="CHECKPOINTER must be one of memory, sqlite, postgres"):
+@pytest.mark.parametrize("bad_kind", ["sqlite", "redis"])
+def test_unknown_and_sqlite_kinds_fail_fast(monkeypatch: pytest.MonkeyPatch, bad_kind: str) -> None:
+    monkeypatch.setenv("CHECKPOINTER", bad_kind)
+    with pytest.raises(ValueError, match="CHECKPOINTER must be one of memory, postgres"):
         checkpointer_kind()
 
 
@@ -29,32 +29,25 @@ def test_postgres_without_url_fails_fast_before_connecting(monkeypatch: pytest.M
         build_checkpointer("postgres")
 
 
-def test_sqlite_without_path_fails_fast(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("CHECKPOINT_PATH", raising=False)
-    with pytest.raises(ValueError, match="CHECKPOINT_PATH is not set"):
-        build_checkpointer("sqlite")
+def test_make_engine_rejects_non_postgres_url() -> None:
+    with pytest.raises(ValueError, match="DATABASE_URL must be a PostgreSQL URL"):
+        make_engine("sqlite:///foo.db")
 
 
-def test_sqlite_saver_is_built_on_the_given_file(tmp_path) -> None:
-    from langgraph.checkpoint.sqlite import SqliteSaver
-
-    saver = build_checkpointer("sqlite", sqlite_path=str(tmp_path / "cp.sqlite"))
-    assert isinstance(saver, SqliteSaver)
-    assert (tmp_path / "cp.sqlite").exists()
-
-
-def test_resumed_thread_sees_prior_state(tmp_path, sessions) -> None:
-    path = str(tmp_path / "checkpoints.sqlite")
+def test_resumed_thread_sees_prior_state_across_new_graph_instance(
+    run_store: InMemoryRunStore,
+) -> None:
+    saver = MemorySaver()
     config = {"configurable": {"thread_id": "user-a:t1", "user_id": "user-a"}}
     fake = RoutedFakeChat(rules=standard_rules())
 
-    first = build_graph(fake, sessions, checkpointer=build_checkpointer("sqlite", sqlite_path=path))
+    first = build_graph(fake, run_store, checkpointer=saver)
     first.invoke({"message": "Why did NPS drop this quarter?"}, config)
     paused = first.invoke(Command(resume={"scenario": "house", "focus": "wealth clients"}), config)
     digest = paused["__interrupt__"][0].value["payload"]["payload_hash"]
 
-    # Simulated restart: fresh graph + fresh saver instance reading the same SQLite file.
-    second = build_graph(fake, sessions, checkpointer=build_checkpointer("sqlite", sqlite_path=path))
+    # Simulated restart: fresh compiled graph reusing the same checkpointer instance.
+    second = build_graph(fake, run_store, checkpointer=saver)
     snapshot = second.get_state(config)
     assert snapshot.next == ("callback_approval",)
     assert snapshot.values["settings"]["scenario"] == "house"
@@ -62,5 +55,4 @@ def test_resumed_thread_sees_prior_state(tmp_path, sessions) -> None:
 
     final = second.invoke(Command(resume={"decision": "approve", "payload_hash": digest}), config)
     assert "Queued 10 callbacks" in final["reply"]
-    with sessions() as session:
-        assert int(session.scalar(select(func.count()).select_from(NpsRun))) == 1
+    assert len(run_store.runs) == 1

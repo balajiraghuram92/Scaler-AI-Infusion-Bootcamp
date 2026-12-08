@@ -2,24 +2,17 @@
 
 import pytest
 from langgraph.types import Command
-from sqlalchemy import func, select
 
 from app.graph import build_graph
-from app.store import NpsCallback, NpsRun
-from tests.fakes import BAD_BRIEF, GOOD_BRIEF, RoutedFakeChat, standard_rules
+from tests.fakes import BAD_BRIEF, GOOD_BRIEF, InMemoryRunStore, RoutedFakeChat, standard_rules
 
 
-def make_graph(sessions, rules):
-    return build_graph(RoutedFakeChat(rules=rules), sessions)
+def make_graph(run_store: InMemoryRunStore, rules):
+    return build_graph(RoutedFakeChat(rules=rules), run_store)
 
 
 def cfg(thread: str, user: str = "user-a") -> dict:
     return {"configurable": {"thread_id": thread, "user_id": user}}
-
-
-def count(sessions, model) -> int:
-    with sessions() as session:
-        return int(session.scalar(select(func.count()).select_from(model)))
 
 
 def start_to_approval(graph, config) -> dict:
@@ -31,16 +24,16 @@ def start_to_approval(graph, config) -> dict:
     return card
 
 
-def test_nothing_is_saved_before_the_approval_decision(sessions) -> None:
-    graph = make_graph(sessions, standard_rules())
+def test_nothing_is_saved_before_the_approval_decision(run_store: InMemoryRunStore) -> None:
+    graph = make_graph(run_store, standard_rules())
     card = start_to_approval(graph, cfg("t1"))
     assert card["payload"]["response_ids"][:3] == ["R034", "R035", "R038"]
-    assert count(sessions, NpsRun) == 0
-    assert count(sessions, NpsCallback) == 0
+    assert len(run_store.runs) == 0
+    assert len(run_store.callbacks) == 0
 
 
-def test_save_happens_only_after_approve_and_rows_equal_the_card(sessions) -> None:
-    graph = make_graph(sessions, standard_rules())
+def test_save_happens_only_after_approve_and_rows_equal_the_card(run_store: InMemoryRunStore) -> None:
+    graph = make_graph(run_store, standard_rules())
     config = cfg("t2")
     card = start_to_approval(graph, config)
     final = graph.invoke(
@@ -48,37 +41,36 @@ def test_save_happens_only_after_approve_and_rows_equal_the_card(sessions) -> No
         config,
     )
     assert "Queued 10 callbacks" in final["reply"]
-    with sessions() as session:
-        run = session.scalars(select(NpsRun)).one()
-        saved_ids = {row.response_id for row in session.scalars(select(NpsCallback))}
-    assert run.user_id == "user-a"
-    assert run.alert_level == "RED"
-    assert run.fact_check_passed is True
+    run = run_store.runs[0]
+    saved_ids = {row["response_id"] for row in run_store.callbacks}
+    assert run["user_id"] == "user-a"
+    assert run["alert_level"] == "RED"
+    assert run["fact_check_passed"] is True
     assert saved_ids == set(card["payload"]["response_ids"])
 
 
-def test_reject_saves_nothing_and_says_so(sessions) -> None:
-    graph = make_graph(sessions, standard_rules())
+def test_reject_saves_nothing_and_says_so(run_store: InMemoryRunStore) -> None:
+    graph = make_graph(run_store, standard_rules())
     config = cfg("t3")
     start_to_approval(graph, config)
     final = graph.invoke(Command(resume={"decision": "reject"}), config)
     assert "nothing was sent or saved" in final["reply"]
-    assert count(sessions, NpsRun) == 0
-    assert count(sessions, NpsCallback) == 0
+    assert len(run_store.runs) == 0
+    assert len(run_store.callbacks) == 0
 
 
-def test_approval_with_a_different_payload_hash_is_not_saved(sessions) -> None:
-    graph = make_graph(sessions, standard_rules())
+def test_approval_with_a_different_payload_hash_is_not_saved(run_store: InMemoryRunStore) -> None:
+    graph = make_graph(run_store, standard_rules())
     config = cfg("t4")
     start_to_approval(graph, config)
     final = graph.invoke(Command(resume={"decision": "approve", "payload_hash": "tampered"}), config)
     assert "changed after review" in final["reply"]
-    assert count(sessions, NpsRun) == 0
-    assert count(sessions, NpsCallback) == 0
+    assert len(run_store.runs) == 0
+    assert len(run_store.callbacks) == 0
 
 
-def test_wrong_figure_is_caught_and_the_writer_retries_once(sessions) -> None:
-    graph = make_graph(sessions, standard_rules(first=BAD_BRIEF, retry=GOOD_BRIEF))
+def test_wrong_figure_is_caught_and_the_writer_retries_once(run_store: InMemoryRunStore) -> None:
+    graph = make_graph(run_store, standard_rules(first=BAD_BRIEF, retry=GOOD_BRIEF))
     config = cfg("t5")
     start_to_approval(graph, config)
     state = graph.get_state(config).values
@@ -87,8 +79,8 @@ def test_wrong_figure_is_caught_and_the_writer_retries_once(sessions) -> None:
     assert not state["reply"].startswith("⚠️")
 
 
-def test_two_failed_fact_checks_ship_with_a_warning_banner(sessions) -> None:
-    graph = make_graph(sessions, standard_rules(first=BAD_BRIEF, retry=BAD_BRIEF))
+def test_two_failed_fact_checks_ship_with_a_warning_banner(run_store: InMemoryRunStore) -> None:
+    graph = make_graph(run_store, standard_rules(first=BAD_BRIEF, retry=BAD_BRIEF))
     config = cfg("t6")
     start_to_approval(graph, config)
     state = graph.get_state(config).values
@@ -97,17 +89,19 @@ def test_two_failed_fact_checks_ship_with_a_warning_banner(sessions) -> None:
     assert state["reply"].startswith("⚠️ Fact check failed: overall NPS: expected +7.5")
 
 
-def test_missing_survey_ends_the_run_before_any_question(sessions, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_missing_survey_ends_the_run_before_any_question(
+    run_store: InMemoryRunStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.delenv("NPS_SURVEY_PATH")
-    graph = make_graph(sessions, standard_rules())
+    graph = make_graph(run_store, standard_rules())
     result = graph.invoke({"message": "Why?"}, cfg("t7"))
     assert "__interrupt__" not in result
     assert result["reply"].startswith("I cannot run the NPS analysis")
     assert "NPS_SURVEY_PATH" in result["reply"]
 
 
-def test_invalid_settings_fall_back_to_house_with_a_warning(sessions) -> None:
-    graph = make_graph(sessions, standard_rules())
+def test_invalid_settings_fall_back_to_house_with_a_warning(run_store: InMemoryRunStore) -> None:
+    graph = make_graph(run_store, standard_rules())
     config = cfg("t8")
     graph.invoke({"message": "Why?"}, config)
     graph.invoke(Command(resume={"scenario": "bogus"}), config)
@@ -117,20 +111,22 @@ def test_invalid_settings_fall_back_to_house_with_a_warning(sessions) -> None:
     assert settings["warning"].startswith("invalid settings")
 
 
-def test_unusable_model_output_raises_and_saves_nothing(sessions) -> None:
+def test_unusable_model_output_raises_and_saves_nothing(run_store: InMemoryRunStore) -> None:
     rules = standard_rules()
     rules[0] = ("ROLE:score_analyst", "not json at all")
-    graph = make_graph(sessions, rules)
+    graph = make_graph(run_store, rules)
     config = cfg("t9")
     graph.invoke({"message": "Why?"}, config)
     with pytest.raises(ValueError, match="no JSON object"):
         graph.invoke(Command(resume={"scenario": "house", "focus": ""}), config)
-    assert count(sessions, NpsRun) == 0
+    assert len(run_store.runs) == 0
 
 
-def test_three_analysts_run_by_role_and_the_planner_waits_for_all_three(sessions) -> None:
+def test_three_analysts_run_by_role_and_the_planner_waits_for_all_three(
+    run_store: InMemoryRunStore,
+) -> None:
     fake = RoutedFakeChat(rules=standard_rules())
-    graph = build_graph(fake, sessions)
+    graph = build_graph(fake, run_store)
     config = cfg("t10")
     start_to_approval(graph, config)
     assert set(fake.calls[:3]) == {"ROLE:score_analyst", "ROLE:voice_of_customer", "ROLE:churn_risk"}
