@@ -1,0 +1,34 @@
+[
+  {
+    "id": "N1",
+    "date": "2026-11-19",
+    "source": "Harbor Wire (fictional)",
+    "url": "https://harbor-wire.example/articles/blue-harbor-eastern-hub",
+    "headline": "Blue Harbor Logistics signs a three-year lease for a new Eastern hub",
+    "text": "Blue Harbor Logistics said it signed a three-year lease for a cross-dock hub on the Eastern route. The company did not disclose the rent."
+  },
+  {
+    "id": "N2",
+    "date": "2026-11-19",
+    "source": "Harbor Wire (fictional)",
+    "url": "https://harbor-wire.example/articles/fuel-costs-freight-margins",
+    "headline": "Fuel costs squeeze regional freight margins",
+    "text": "Regional freight operators reported higher fuel costs in the third quarter. Analysts expect surcharges to be reset in the new year."
+  },
+  {
+    "id": "N3",
+    "date": "2026-11-14",
+    "source": "Harbor Wire (fictional)",
+    "url": "https://harbor-wire.example/articles/port-congestion-eases",
+    "headline": "Port congestion on the Eastern route eases slightly",
+    "text": "Port authorities said waiting times fell by a small margin this week, though delays continue."
+  },
+  {
+    "id": "N4",
+    "date": "2026-11-10",
+    "source": "Harbor Wire (fictional)",
+    "url": "https://harbor-wire.example/articles/fleet-upgrade-timetable",
+    "headline": "Blue Harbor Logistics fleet upgrade timetable under review",
+    "text": "The company said it is reviewing the timetable for its fleet upgrade and will update investors on the next call."
+  }
+]

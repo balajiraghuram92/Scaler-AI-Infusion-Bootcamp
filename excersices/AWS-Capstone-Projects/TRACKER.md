@@ -4,7 +4,7 @@ Status: ☐ not started · ◐ in progress · ☑ done (reviewed) · ⏭ timebox
 Fill in **Evidence** with what was actually *run* (for example `pytest -q: 41 passed` or "Azure smoke OK, teardown done"), not just written.
 Order, reasons and dependencies: [ROADMAP_TO_MARCH.md](ROADMAP_TO_MARCH.md). Your code goes in `excersices/Capstone-Practice/pNN-<slug>/`, grouping `docs/STAGES.md` into **at most 10 cohesive parts per project** in each project's `TRACKER.md` (so every diff stays readable without 25–50+ tiny steps).
 
-**Now:** Trip Buddy close-out (live verify/teardown) + Track A Universal Help Bots (#1 P3 NPS Analyst ☑ Done! → Next: #2 P2 Finance Agent in `Practice/api/bots/finance_agent/`) · See unified [Practice/TRACKER.md](../Lab-project/Practice/TRACKER.md)
+**Now:** Trip Buddy close-out (live verify/teardown) + Track A Universal Help Bots (#1 P3 ☑ Done; **Active: #2 P2 Finance Agent Turn 1** in `Practice/api/bots/finance_agent/`) · See unified [Practice/TRACKER.md](../Lab-project/Practice/TRACKER.md)
 
 ## Active Focus: Track A (Universal Help Bot Suite — PostgreSQL + `pgvector` only)
 Strictly **PostgreSQL + `pgvector`** (zero SQLite, ChromaDB, or FAISS). All Track A bots are built **directly inside `excersices/Lab-project/Practice/api/bots/<bot_slug>/`** (tracked in [Practice/TRACKER.md](../Lab-project/Practice/TRACKER.md)):
@@ -23,7 +23,7 @@ Strictly **PostgreSQL + `pgvector`** (zero SQLite, ChromaDB, or FAISS). All Trac
 |---|---|---|---|---|---|---|---|---|---|---|
 | 0 | P1 Trip Buddy close-out: R5 eval (tutor), DB DDL + integration test, `npm run build`, deploy, teardown | — | — | 3–6 Dec | ◐ | 30 Nov | | 32 passed, 1 skipped (3 Dec) | ☐ | See handoff §10, 3 Dec entry |
 | 1 | P3 NPS analyst | Easy | 10 parts (25 ref stages) | 7 Dec | ☑ | 4 Dec | 8 Dec | 86 passed (84 unit + 2 SSE mount) | — | Done (PostgreSQL-only, unified in `Lab-project/Practice/api/bots/nps_analyst/`); see [Practice/TRACKER.md](../Lab-project/Practice/TRACKER.md) |
-| 2 | P2 Finance part 1 (agents) | Easy | 24 | 8 Dec | ☐ | | | | — | |
+| 2 | P2 Finance part 1 (agents) | Easy | 2-turn Track A | 8 Dec | ◐ | 8 Dec | | | — | Turn 1 in `Lab-project/Practice/api/bots/finance_agent/`; see [Practice/TRACKER.md](../Lab-project/Practice/TRACKER.md) |
 | 3 | P15 Inventory: start here | Easy | 22 | 9–10 Dec | ☐ | | | | batch 1 | |
 | 4 | P16 Understand the system | Easy | 18 | 11 Dec | ☐ | | | | batch 1 | needs P15 |
 | 5 | P17 Deploy by hand | Easy | 31 | 12–13 Dec | ☐ | | | | batch 1 | needs P16 |

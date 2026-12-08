@@ -19,7 +19,7 @@ Status: `☐` not started · `◐` in progress · `☑` verified
 |---|---|---|---|---|---|---|
 | 1 | **P1** Trip Buddy | `trip-buddy` | `api/bots/trip_buddy/` | ◐ | 35 passed, 1 skipped | Live on Azure (`rg-trip-buddy`); awaiting `R5` eval + final `teardown` |
 | 2 | **P3** NPS Analyst | `nps-analyst` | `api/bots/nps_analyst/` | ☑ | **86 passed** (84 unit + 2 SSE mount) | Done 8 Dec 2026; 10/10 parts verified + `followup.py` + `InMemoryRunStore` / `PostgresRunStore` |
-| 3 | **P2** Finance Part 1 | `finance-agent` | `api/bots/finance_agent/` | ☐ | — | **Next:** Financial research agents, Buy/Hold/Sell memo, Postgres persistence |
+| 3 | **P2** Finance Part 1 | `finance-agent` | `api/bots/finance_agent/` | ◐ | Turn 1 in progress | Turn 1: Non-AI foundation + AI Chunk 1 (`summariser`, `news_loop`, `rebalance_chat`) |
 | 4 | **P11** Teams of Agents | `investment-committee` | `api/bots/investment_committee/` | ☐ | — | Supervisor / committee debate & confidence-gated synthesis |
 | 5 | **P4** Production RAG | `doc-rag` | `api/bots/doc_rag/` | ☐ | — | Clean `pgvector` chunking, metadata filtering & RAGAS golden set |
 | 6 | **P5** Agentic RAG | `agentic-rag` | `api/bots/agentic_rag/` | ☐ | — | Self-grading retrieval, query rewrite & web fallback loop |
