@@ -1,15 +1,11 @@
-"""Thin Help Bots platform adapter mounting standalone P3 NPS Analyst into `/api/bots/nps-analyst`."""
+"""Thin Help Bots platform adapter mounting NPS Analyst into `/api/bots/nps-analyst`."""
 
-import sys
 import uuid
-from pathlib import Path
 from typing import Any
 
 from fastapi import Request
 
 from core.bot_router import ResumeRequest, build_bot_router
-
-P3_ROOT = Path(__file__).resolve().parents[5] / "Capstone-Practice" / "p03-nps-analyst"
 
 
 def _format_detail_row(row: Any) -> dict[str, str]:
@@ -54,14 +50,10 @@ def _get_nps_graph(request: Request) -> Any:
     if existing is not None:
         return existing
 
-    p3_str = str(P3_ROOT)
-    if p3_str not in sys.path:
-        sys.path.insert(0, p3_str)
-
-    from app import config
-    from app.core.llminfo import get_llm
-    from app.graph import build_graph
-    from app.store import PostgresRunStore, create_schema, make_engine, make_session_factory
+    from bots.nps_analyst import config
+    from bots.nps_analyst.core.llminfo import get_llm
+    from bots.nps_analyst.graph import build_graph
+    from bots.nps_analyst.store import PostgresRunStore, create_schema, make_engine, make_session_factory
 
     engine = make_engine(config.database_url())
     create_schema(engine)

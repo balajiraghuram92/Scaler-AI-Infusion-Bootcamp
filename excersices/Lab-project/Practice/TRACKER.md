@@ -1,0 +1,33 @@
+# Universal Help Bots (Track A) — Master Tracker
+
+Unified live platform root: `excersices/Lab-project/Practice/`
+
+## Mandatory New Bot Structure Rule (8 Dec 2026)
+Every new **Track A (Universal Help Bot)** project MUST follow this single structure from day 1 — **never** create a Track A bot under `excersices/Capstone-Practice/` and never duplicate frontends:
+
+1. **Bot Package:** `excersices/Lab-project/Practice/api/bots/<bot_slug>/` (all Python modules live inside `bots/<bot_slug>/`, using `bots.<bot_slug>.*` imports — zero `sys.path` hacks, zero top-level `app/`).
+2. **Router & Shared Platform Core:** Expose `router` in `api/bots/<bot_slug>/router.py` via `core/streaming.py` + `core/bot_router.py` (`S2`/`S3`), add 1 line in `api/bots/__init__.py`, and register 1 entry in `app/src/config/bots.ts` (set `adminOps` ONLY on RAG bots).
+3. **Database & Vector Persistence:** Strictly **PostgreSQL + `pgvector`** (`PostgresSaver` / `AsyncPostgresSaver`, `PostgresStore` / `AsyncPostgresStore`). Zero SQLite, ChromaDB, or FAISS. Offline tests use pure-Python `InMemory*` fakes (`InMemoryRunStore`, `MemorySaver`, `InMemoryStore`).
+4. **Tests:** Place offline unit + SSE mount tests in `excersices/Lab-project/Practice/api/tests/<bot_slug>/` (include `__init__.py` and a locally scoped `conftest.py`).
+5. **Dependencies & Docs:** Add any new Python dependencies directly to `excersices/Lab-project/Practice/requirements.txt` (needed for Docker `api/Dockerfile` and GitHub Actions CI) and keep a `README.md` + `TRACKER.md` inside `api/bots/<bot_slug>/`.
+
+Status: `☐` not started · `◐` in progress · `☑` verified
+
+## Track A — Universal Help Bot Suite (PostgreSQL + `pgvector` only)
+
+| # | Project | Bot ID (`bots.ts`) | Package Folder | Status | Offline Tests | Notes |
+|---|---|---|---|---|---|---|
+| 1 | **P1** Trip Buddy | `trip-buddy` | `api/bots/trip_buddy/` | ◐ | 35 passed, 1 skipped | Live on Azure (`rg-trip-buddy`); awaiting `R5` eval + final `teardown` |
+| 2 | **P3** NPS Analyst | `nps-analyst` | `api/bots/nps_analyst/` | ☑ | **86 passed** (84 unit + 2 SSE mount) | Done 8 Dec 2026; 10/10 parts verified + `followup.py` + `InMemoryRunStore` / `PostgresRunStore` |
+| 3 | **P2** Finance Part 1 | `finance-agent` | `api/bots/finance_agent/` | ☐ | — | **Next:** Financial research agents, Buy/Hold/Sell memo, Postgres persistence |
+| 4 | **P11** Teams of Agents | `investment-committee` | `api/bots/investment_committee/` | ☐ | — | Supervisor / committee debate & confidence-gated synthesis |
+| 5 | **P4** Production RAG | `doc-rag` | `api/bots/doc_rag/` | ☐ | — | Clean `pgvector` chunking, metadata filtering & RAGAS golden set |
+| 6 | **P5** Agentic RAG | `agentic-rag` | `api/bots/agentic_rag/` | ☐ | — | Self-grading retrieval, query rewrite & web fallback loop |
+| 7 | **P6** Deep Search | `deep-search` | `api/bots/deep_search/` | ☐ | — | Multi-hop iterative research & red-team hardening |
+| 8 | **P12** Agentic RAG Finance | `finance-rag` | `api/bots/finance_rag/` | ☐ | — | Financial filings RAG on `pgvector` + RAGAS gates |
+| 9 | **P22** ClaimSense | `claimsense` | `api/bots/claimsense/` | ☐ | — | Multimodal insurance claims agent + Presidio PII + HITL approval |
+| 10 | **P21** AI Tutor | `ai-tutor` | `api/bots/ai-tutor/` | ☐ | — | BM25 + `pgvector` rescue, Socratic tutor & RAGAS/tracing |
+| 11 | **P7** Vendor Risk Assessor | `vendor-risk` | `api/bots/vendor_risk/` | ☐ | — | Final capstone: policy/web risk assessor + approval gate |
+| 12 | **`S7`/`S8` Finale Supervisor** | `assistant` | `api/bots/assistant/` | ☐ | — | Parent intent router → specialist subgraphs + segregated cross-bot Postgres memory |
+
+> **Deferred Track B (build later in `excersices/Capstone-Practice/`):** `P10` (reasoning benchmarks), `P13` *(standalone CI eval CLI — pull scorecard concepts into P22/P7/P21)*, `P14` (adaptive learning cache design), `P15–P18` (inventory ACA/CI/CD infra labs), `P19` (auction outbox concurrency), `P20` (optional MCP blog writer), `P23` (Mini Cursor terminal CLI), and overlapping `P8`/`P9`.

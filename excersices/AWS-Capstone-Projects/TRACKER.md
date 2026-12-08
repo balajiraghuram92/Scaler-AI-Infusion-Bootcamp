@@ -4,25 +4,25 @@ Status: ☐ not started · ◐ in progress · ☑ done (reviewed) · ⏭ timebox
 Fill in **Evidence** with what was actually *run* (for example `pytest -q: 41 passed` or "Azure smoke OK, teardown done"), not just written.
 Order, reasons and dependencies: [ROADMAP_TO_MARCH.md](ROADMAP_TO_MARCH.md). Your code goes in `excersices/Capstone-Practice/pNN-<slug>/`, grouping `docs/STAGES.md` into **at most 10 cohesive parts per project** in each project's `TRACKER.md` (so every diff stays readable without 25–50+ tiny steps).
 
-**Now:** Trip Buddy close-out (live verify/teardown) + #1 P3 NPS analyst (9/10 parts done → Part 10 Postgres refactor + follow-up review!) · **Next:** #2 P2 Finance part 1 (8 Dec)
+**Now:** Trip Buddy close-out (live verify/teardown) + Track A Universal Help Bots (#1 P3 NPS Analyst ☑ Done! → Next: #2 P2 Finance Agent in `Practice/api/bots/finance_agent/`) · See unified [Practice/TRACKER.md](../Lab-project/Practice/TRACKER.md)
 
 ## Active Focus: Track A (Universal Help Bot Suite — PostgreSQL + `pgvector` only)
-Strictly **PostgreSQL + `pgvector`** (zero SQLite, ChromaDB, or FAISS). Building **Track A** chat-capable bots mounted into `Lab-project/Practice/` first:
-`P1 Trip Buddy` → `P3 NPS Analyst` → `P2 Finance` → `P11 Teams` → `P4 Prod RAG` → `P5 Agentic RAG` → `P6 Deep Search` → `P12 Finance RAG` → `P22 ClaimSense` → `P21 AI Tutor` → `P7 Vendor Risk` → `S7/S8 Unified Supervisor`.
-**Deferred to Track B (build later):** `P10`, `P13` *(eval gates folded into P22/P7/P21)*, `P14`, `P15–P18`, `P19`, `P20`, `P23`, `P8`/`P9`.
+Strictly **PostgreSQL + `pgvector`** (zero SQLite, ChromaDB, or FAISS). All Track A bots are built **directly inside `excersices/Lab-project/Practice/api/bots/<bot_slug>/`** (tracked in [Practice/TRACKER.md](../Lab-project/Practice/TRACKER.md)):
+`P1 Trip Buddy` → `P3 NPS Analyst (☑)` → `P2 Finance` → `P11 Teams` → `P4 Prod RAG` → `P5 Agentic RAG` → `P6 Deep Search` → `P12 Finance RAG` → `P22 ClaimSense` → `P21 AI Tutor` → `P7 Vendor Risk` → `S7/S8 Unified Supervisor`.
+**Deferred to Track B (`excersices/Capstone-Practice/`, build later):** `P10`, `P13` *(eval gates folded into P22/P7/P21)*, `P14`, `P15–P18`, `P19`, `P20`, `P23`, `P8`/`P9`.
 
 ## Progress
 
 | Done | Remaining | Next milestone |
 |---|---|---|
-| 0 / 22 | 22 | 14 Dec: easy tier (#1–#6) |
+| 1 / 22 | 21 | Track A: P2 Finance Agent next (`Practice/api/bots/finance_agent/`) |
 
 ## Projects (easiest → hardest)
 
 | # | Project | Tier | Stages | Planned | Status | Started | Finished | Offline tests | Live Azure | Evidence / notes |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 0 | P1 Trip Buddy close-out: R5 eval (tutor), DB DDL + integration test, `npm run build`, deploy, teardown | — | — | 3–6 Dec | ◐ | 30 Nov | | 32 passed, 1 skipped (3 Dec) | ☐ | See handoff §10, 3 Dec entry |
-| 1 | P3 NPS analyst | Easy | 10 parts (25 ref stages) | 7 Dec | ◐ | 4 Dec | | 71 passed (Parts 1–9) | — | 9/10 parts done (71 offline tests); see [p03 TRACKER.md](../Capstone-Practice/p03-nps-analyst/TRACKER.md) |
+| 1 | P3 NPS analyst | Easy | 10 parts (25 ref stages) | 7 Dec | ☑ | 4 Dec | 8 Dec | 86 passed (84 unit + 2 SSE mount) | — | Done (PostgreSQL-only, unified in `Lab-project/Practice/api/bots/nps_analyst/`); see [Practice/TRACKER.md](../Lab-project/Practice/TRACKER.md) |
 | 2 | P2 Finance part 1 (agents) | Easy | 24 | 8 Dec | ☐ | | | | — | |
 | 3 | P15 Inventory: start here | Easy | 22 | 9–10 Dec | ☐ | | | | batch 1 | |
 | 4 | P16 Understand the system | Easy | 18 | 11 Dec | ☐ | | | | batch 1 | needs P15 |
