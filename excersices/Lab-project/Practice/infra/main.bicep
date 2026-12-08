@@ -505,6 +505,7 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
               { name: 'LANGSMITH_TRACING', value: !empty(langsmithApiKey) ? 'true' : 'false' }
               { name: 'LANGSMITH_PROJECT', value: langsmithProject }
               { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights.properties.ConnectionString }
+              { name: 'NPS_SURVEY_PATH', value: '/app/bots/nps_analyst/data/nps_survey_fictional.csv' }
             ],
             !empty(azureApiKey) ? [{ name: 'AZURE_API_KEY', secretRef: 'azure-api-key' }] : [],
             !empty(adminApiKey) ? [{ name: 'ADMIN_API_KEY', secretRef: 'admin-api-key' }] : [],
