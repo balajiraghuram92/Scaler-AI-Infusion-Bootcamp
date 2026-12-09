@@ -8,7 +8,7 @@ run the ported test (must PASS) and the full suite -> classify clean / adapted /
 from __future__ import annotations
 
 import ast
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 import re
@@ -44,9 +44,10 @@ class FixTarget:
     source: str
 
 
-def locate_fixed_function(repo: Path, fix_sha: str) -> FixTarget:
-    """Return the first non-test function whose pre-fix lines overlap the fix's changed lines."""
+def locate_fixed_functions(repo: Path, fix_sha: str) -> list[FixTarget]:
+    """Return ALL non-test functions whose pre-fix lines overlap the fix's changed lines."""
     changed_files = run_git(repo, "show", "--name-only", "--format=", fix_sha).stdout.split()
+    targets: list[FixTarget] = []
     for path in changed_files:
         if not path.endswith(".py") or path.startswith("tests/"):
             continue
@@ -63,8 +64,15 @@ def locate_fixed_function(repo: Path, fix_sha: str) -> FixTarget:
         for info in sorted(list_functions(old.stdout).values(), key=lambda f: f.lineno):
             if touched & set(range(info.lineno, info.end_lineno + 1)):
                 source = "\n".join(old_lines[info.lineno - 1 : info.end_lineno]) + "\n"
-                return FixTarget(path=path, name=info.name, source=source)
-    raise ValueError(f"fix {fix_sha} changes no function in non-test Python files")
+                targets.append(FixTarget(path=path, name=info.name, source=source))
+    if not targets:
+        raise ValueError(f"fix {fix_sha} changes no function in non-test Python files")
+    return targets
+
+
+def locate_fixed_function(repo: Path, fix_sha: str) -> FixTarget:
+    """Return the first non-test function whose pre-fix lines overlap the fix's changed lines."""
+    return locate_fixed_functions(repo, fix_sha)[0]
 
 
 def _test_function_names(source: str) -> set[str]:
@@ -89,11 +97,30 @@ def added_test_source(repo: Path, fix_sha: str) -> str:
     return "\n\n\n".join(chunks) + "\n"
 
 
-def port_regression_test(test_source: str, match: Match) -> str:
-    """Rewrite the fix's regression test for the counterpart: import path from `match.path`, name `match.name`."""
-    module = match.path.removesuffix(".py").replace("/", ".")
-    body = re.sub(r"\bcompute_invoice_total\b", match.name, test_source).rstrip()
-    ported = f"from {module} import {match.name}\n\n\n{body}\n"
+def port_regression_test(
+    test_source: str,
+    match: Match,
+    trunk_name: str = "compute_invoice_total",
+    *,
+    replacements: Sequence[tuple[str, Match]] | None = None,
+) -> str:
+    """Rewrite the fix's regression test for counterpart(s): import paths from `match.path`, names `match.name`."""
+    pairs = list(replacements) if replacements is not None else [(trunk_name, match)]
+    rename_map = {src_name: target_match.name for src_name, target_match in pairs}
+    if rename_map:
+        pattern = re.compile(r"\b(" + "|".join(re.escape(name) for name in rename_map) + r")\b")
+        body = pattern.sub(lambda m: rename_map[m.group(1)], test_source).rstrip()
+    else:
+        body = test_source.rstrip()
+
+    imports_by_module: dict[str, list[str]] = {}
+    for _, target_match in pairs:
+        module = target_match.path.removesuffix(".py").replace("/", ".")
+        names = imports_by_module.setdefault(module, [])
+        if target_match.name not in names:
+            names.append(target_match.name)
+    import_lines = [f"from {mod} import {', '.join(names)}" for mod, names in imports_by_module.items()]
+    ported = "\n".join(import_lines) + f"\n\n\n{body}\n"
     ast.parse(ported)  # fail fast if the rewrite broke the module
     return ported
 
@@ -162,7 +189,7 @@ def _backport_one(
     repo: Path,
     fix_sha: str,
     branch: str,
-    target: FixTarget,
+    targets: Sequence[FixTarget],
     original_patch: str,
     adapter: Adapter,
     ticket: str,
@@ -170,59 +197,74 @@ def _backport_one(
 ) -> BranchResult:
     work = start_work_branch(repo, branch, ticket)
     candidates = read_python_files(repo, branch)
-    match = find_counterpart(target.name, target.source, candidates)
-    if match is None:
-        return BranchResult(
-            branch=branch,
-            outcome=BackportOutcome.needs_human,
-            work_branch=work,
-            reason=f"no counterpart for {target.name} on {branch}",
-        )
 
-    ported = port_regression_test(test_source, match)
+    pairs: list[tuple[FixTarget, Match]] = []
+    for target in targets:
+        match = find_counterpart(target.name, target.source, candidates)
+        if match is None:
+            return BranchResult(
+                branch=branch,
+                outcome=BackportOutcome.needs_human,
+                work_branch=work,
+                reason=f"no counterpart for {target.name} on {branch}",
+            )
+        pairs.append((target, match))
+
+    primary_match = pairs[0][1]
+    ported = port_regression_test(
+        test_source,
+        primary_match,
+        replacements=[(t.name, m) for t, m in pairs],
+    )
     if _run_regression(repo, ported, keep=False).passed:
         return BranchResult(
             branch=branch,
             outcome=BackportOutcome.needs_human,
             work_branch=work,
             reason=f"fix did not reproduce on {branch}: ported regression already passes",
-            counterpart_path=match.path,
+            counterpart_path=primary_match.path,
         )
 
     picked = cherry_pick(repo, fix_sha, branch, ticket)
     if picked.status == "clean":
         return _finish(
-            repo, branch, work, ported=ported, counterpart_path=match.path,
+            repo, branch, work, ported=ported, counterpart_path=primary_match.path,
             adapted=False, files="", ticket=ticket,
         )
 
     abort_cherry_pick(repo)
     files = ", ".join(picked.conflicted_files)
-    current = candidates[match.path]
-    new_source = adapter(original_patch, match, current)
-    if new_source is None:
-        return BranchResult(
-            branch=branch,
-            outcome=BackportOutcome.needs_human,
-            work_branch=work,
-            reason=f"adapter declined to adapt {match.path}::{match.name}",
-            counterpart_path=match.path,
-            bug_reproduced=True,
-        )
-    if new_source == current:
-        return BranchResult(
-            branch=branch,
-            outcome=BackportOutcome.needs_human,
-            work_branch=work,
-            reason=f"adapter returned {match.path} unchanged",
-            counterpart_path=match.path,
-            bug_reproduced=True,
-        )
+    adapted_names: list[str] = []
+    for _, match in pairs:
+        target_file = repo / match.path
+        current = target_file.read_text(encoding="utf-8")
+        new_source = adapter(original_patch, match, current)
+        if new_source is None:
+            run_git(repo, "checkout", "--", ".")
+            return BranchResult(
+                branch=branch,
+                outcome=BackportOutcome.needs_human,
+                work_branch=work,
+                reason=f"adapter declined to adapt {match.path}::{match.name}",
+                counterpart_path=match.path,
+                bug_reproduced=True,
+            )
+        if new_source == current:
+            run_git(repo, "checkout", "--", ".")
+            return BranchResult(
+                branch=branch,
+                outcome=BackportOutcome.needs_human,
+                work_branch=work,
+                reason=f"adapter returned {match.path} unchanged",
+                counterpart_path=match.path,
+                bug_reproduced=True,
+            )
+        target_file.write_text(new_source, encoding="utf-8")
+        adapted_names.append(match.name)
 
-    (repo / match.path).write_text(new_source, encoding="utf-8")
-    commit_all(repo, f"{ticket}: adapt fix to {match.name} on {branch}")
+    commit_all(repo, f"{ticket}: adapt fix to {', '.join(adapted_names)} on {branch}")
     return _finish(
-        repo, branch, work, ported=ported, counterpart_path=match.path,
+        repo, branch, work, ported=ported, counterpart_path=primary_match.path,
         adapted=True, files=files, ticket=ticket,
     )
 
@@ -236,10 +278,10 @@ def backport_fix(
     ticket: str = "ACME-123",
 ) -> list[BranchResult]:
     """Backport `fix_sha` to each target and return one BranchResult per branch, in order."""
-    target = locate_fixed_function(repo, fix_sha)
+    fixed_targets = locate_fixed_functions(repo, fix_sha)
     original_patch = show_patch(repo, fix_sha)
     test_source = added_test_source(repo, fix_sha)
     return [
-        _backport_one(repo, fix_sha, branch, target, original_patch, adapter, ticket, test_source)
+        _backport_one(repo, fix_sha, branch, fixed_targets, original_patch, adapter, ticket, test_source)
         for branch in targets
     ]
