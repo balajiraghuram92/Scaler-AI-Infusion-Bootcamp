@@ -142,7 +142,7 @@ When the user asks **"what are the replacements on Azure?"**, asks for an AWS-to
 - **Progress:** add one line per finished phase under the capstone bullet in "Progress" below, with what was run.
 
 ## Start here (every new session)
-0. **Interview prep override (until Sat 12 Dec 2026):** read [EPAM_INTERVIEW_PREP.md](./EPAM_INTERVIEW_PREP.md) first and continue from its "Next step". Repo build work is paused until after the interview. Append to its session log before handing over.
+0. **Interview prep override (until Sat 12 Dec 2026):** read [EPAM_INTERVIEW_PREP.md](./EPAM_INTERVIEW_PREP.md) first and continue from its "Next step". Repo build work is paused until after the interview, **except** the two interview-sprint builds, which follow their own trackers: `excersices/Lab-project/Practice/docs/interview-sprint/WORK_STORIES_TRACKER.md` (Chat A) and `SUPER_APP_TRACKER.md` (Chat B). For these two only (until 12 Dec), the agent builds AI code too by reusing reference code, and the learner patches the marked `PATCH-POINT`s instead of writing everything in tutor mode. Append to the prep tracker's session log before handing over.
 1. Read the latest **§10 Session Log** entry in `excersices/Lab-project/Practice/TRIP_BUDDY_PLANNER_HANDOFF.md`. It says where the previous model stopped. Also read §4 (open defects) and §6.0 (quality track).
 2. Before touching anything, tell the learner which machine you think they are on, which defects are still open, and what the log says is next.
 3. Re-read the live files before quoting line numbers. Never trust remembered line numbers or contents.

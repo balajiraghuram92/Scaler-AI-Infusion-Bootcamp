@@ -11,6 +11,8 @@ Every new **Track A (Universal Help Bot)** project MUST follow this single struc
 4. **Tests:** Place offline unit + SSE mount tests in `excersices/Lab-project/Practice/api/tests/<bot_slug>/` (include `__init__.py` and a locally scoped `conftest.py`).
 5. **Dependencies & Docs:** Add any new Python dependencies directly to `excersices/Lab-project/Practice/requirements.txt` (needed for Docker `api/Dockerfile` and GitHub Actions CI) and keep a `README.md` + `TRACKER.md` inside `api/bots/<bot_slug>/`.
 
+> **Interview sprint (9–12 Dec 2026):** the super-app subset (`doc-rag`, `agentic-rag`, `investment-committee`, `assistant`, shared eval gate) is tracked in `docs/interview-sprint/SUPER_APP_TRACKER.md`; the work-story bots `issue-intel` and `localizer` in `docs/interview-sprint/WORK_STORIES_TRACKER.md`. Update the rows below when a chunk is verified.
+
 Status: `☐` not started · `◐` in progress · `☑` verified
 
 ## Track A — Universal Help Bot Suite (PostgreSQL + `pgvector` only)
