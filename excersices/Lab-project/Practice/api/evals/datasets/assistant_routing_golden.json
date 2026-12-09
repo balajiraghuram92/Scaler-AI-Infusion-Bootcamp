@@ -1,0 +1,82 @@
+[
+  {
+    "case_id": "ASST-01",
+    "suite": "assistant",
+    "question": "Plan a 3-day budget trip to Goa and book a stay.",
+    "expected": "trip-buddy",
+    "should_refuse": false,
+    "segment": "routing"
+  },
+  {
+    "case_id": "ASST-02",
+    "suite": "assistant",
+    "question": "Check the weather and hotel options in Coorg.",
+    "expected": "trip-buddy",
+    "should_refuse": false,
+    "segment": "routing"
+  },
+  {
+    "case_id": "ASST-03",
+    "suite": "assistant",
+    "question": "Why did NPS drop this quarter?",
+    "expected": "nps-analyst",
+    "should_refuse": false,
+    "segment": "routing"
+  },
+  {
+    "case_id": "ASST-04",
+    "suite": "assistant",
+    "question": "Which product has the highest revenue at risk from detractors?",
+    "expected": "nps-analyst",
+    "should_refuse": false,
+    "segment": "routing"
+  },
+  {
+    "case_id": "ASST-05",
+    "suite": "assistant",
+    "question": "What is the store return policy window?",
+    "expected": "doc-rag",
+    "should_refuse": false,
+    "segment": "routing"
+  },
+  {
+    "case_id": "ASST-06",
+    "suite": "assistant",
+    "question": "How long does standard shipping take?",
+    "expected": "doc-rag",
+    "should_refuse": false,
+    "segment": "routing"
+  },
+  {
+    "case_id": "ASST-07",
+    "suite": "assistant",
+    "question": "Do a multi-hop check across warranty and care docs.",
+    "expected": "agentic-rag",
+    "should_refuse": false,
+    "segment": "routing"
+  },
+  {
+    "case_id": "ASST-08",
+    "suite": "assistant",
+    "question": "Evaluate LDG at 2.5% for the portfolio committee.",
+    "expected": "investment-committee",
+    "should_refuse": false,
+    "segment": "routing"
+  },
+  {
+    "case_id": "ASST-09",
+    "suite": "assistant",
+    "question": "Should we buy NGP for a 2% position?",
+    "expected": "investment-committee",
+    "should_refuse": false,
+    "segment": "routing"
+  },
+  {
+    "case_id": "ASST-10",
+    "suite": "assistant",
+    "question": "Something unclear happened today",
+    "expected": "clarify",
+    "should_refuse": false,
+    "segment": "clarify"
+  }
+]

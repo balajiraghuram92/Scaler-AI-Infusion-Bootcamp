@@ -22,14 +22,14 @@ Status: `☐` not started · `◐` in progress · `☑` verified
 | 1 | **P1** Trip Buddy | `trip-buddy` | `api/bots/trip_buddy/` | ◐ | 35 passed, 1 skipped | Live on Azure (`rg-trip-buddy`); awaiting `R5` eval + final `teardown` |
 | 2 | **P3** NPS Analyst | `nps-analyst` | `api/bots/nps_analyst/` | ☑ | **86 passed** (84 unit + 2 SSE mount) | Done 8 Dec 2026; 10/10 parts verified + `followup.py` + `InMemoryRunStore` / `PostgresRunStore` |
 | 3 | **P2** Finance Part 1 | `finance-agent` | `api/bots/finance_agent/` | ◐ | Turn 1 in progress | Turn 1: Non-AI foundation + AI Chunk 1 (`summariser`, `news_loop`, `rebalance_chat`) |
-| 4 | **P11** Teams of Agents | `investment-committee` | `api/bots/investment_committee/` | ☐ | — | Supervisor / committee debate & confidence-gated synthesis |
-| 5 | **P4** Production RAG | `doc-rag` | `api/bots/doc_rag/` | ☐ | — | Clean `pgvector` chunking, metadata filtering & RAGAS golden set |
-| 6 | **P5** Agentic RAG | `agentic-rag` | `api/bots/agentic_rag/` | ☐ | — | Self-grading retrieval, query rewrite & web fallback loop |
+| 4 | **P11** Teams of Agents | `investment-committee` | `api/bots/investment_committee/` | ☑ | **6 passed** (313 total suite) | Ported in SA2: parallel seats, 2-round debate, confidence gate, devil/judge, HITL, Postgres audit |
+| 5 | **P4** Production RAG | `doc-rag` | `api/bots/doc_rag/` | ☑ | **9 passed** (307 total suite) | Ported in SA1: pgvector + Postgres `TSVECTOR` RRF, PII/quarantine, reranker, cost, `/admin/ingest` |
+| 6 | **P5** Agentic RAG | `agentic-rag` | `api/bots/agentic_rag/` | ☑ | **5 passed** (332 total suite) | Ported in SA4: reuses `doc_rag` retriever, grade->rewrite cap 2, fallback, wired to `assistant` |
 | 7 | **P6** Deep Search | `deep-search` | `api/bots/deep_search/` | ☐ | — | Multi-hop iterative research & red-team hardening |
 | 8 | **P12** Agentic RAG Finance | `finance-rag` | `api/bots/finance_rag/` | ☐ | — | Financial filings RAG on `pgvector` + RAGAS gates |
-| 9 | **P22** ClaimSense | `claimsense` | `api/bots/claimsense/` | ☐ | — | Multimodal insurance claims agent + Presidio PII + HITL approval |
+| 9 | **P22** ClaimSense | `claimsense` | `api/bots/claimsense/` | ☑ | **4 passed** (339 total suite) | Ported in SA7: RBAC from `get_current_user`, pre-LLM PII redaction, fraud/Decimal, HITL, wired to `assistant` |
 | 10 | **P21** AI Tutor | `ai-tutor` | `api/bots/ai-tutor/` | ☐ | — | BM25 + `pgvector` rescue, Socratic tutor & RAGAS/tracing |
 | 11 | **P7** Vendor Risk Assessor | `vendor-risk` | `api/bots/vendor_risk/` | ☐ | — | Final capstone: policy/web risk assessor + approval gate |
-| 12 | **`S7`/`S8` Finale Supervisor** | `assistant` | `api/bots/assistant/` | ☐ | — | Parent intent router → specialist subgraphs + segregated cross-bot Postgres memory |
+| 12 | **`S7`/`S8` Finale Supervisor** | `assistant` | `api/bots/assistant/` | ☑ | **14 passed** (327 total suite) | Built in SA3: `Command(goto=...)` over subgraphs, clarify branch, `("assistant", user_id)` memory, HITL passthrough |
 
 > **Deferred Track B (build later in `excersices/Capstone-Practice/`):** `P10` (reasoning benchmarks), `P13` *(standalone CI eval CLI — pull scorecard concepts into P22/P7/P21)*, `P14` (adaptive learning cache design), `P15–P18` (inventory ACA/CI/CD infra labs), `P19` (auction outbox concurrency), `P20` (optional MCP blog writer), `P23` (Mini Cursor terminal CLI), and overlapping `P8`/`P9`.

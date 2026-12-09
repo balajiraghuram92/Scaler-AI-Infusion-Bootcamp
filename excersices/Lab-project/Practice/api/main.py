@@ -83,6 +83,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await store.setup()
         configure_tracing("trip-buddy-api", app=app)
         mcp_tools = await _load_mcp_tools()
+        app.state.checkpointer = checkpointer
+        app.state.store = store
         app.state.trip_graph = build_trip_graph(checkpointer=checkpointer,store=store,tools=mcp_tools)
         yield
 

@@ -1,0 +1,92 @@
+[
+  {
+    "case_id": "RAG-01",
+    "suite": "doc-rag",
+    "question": "How many days do I have to return an item?",
+    "expected": "30 days",
+    "should_refuse": false,
+    "segment": "core",
+    "gold_facts": "Unused items in original packaging can be returned within 30 days."
+  },
+  {
+    "case_id": "RAG-02",
+    "suite": "doc-rag",
+    "question": "How long does standard shipping take?",
+    "expected": "business days",
+    "should_refuse": false,
+    "segment": "core",
+    "gold_facts": "Standard shipping takes 3 to 5 business days."
+  },
+  {
+    "case_id": "RAG-03",
+    "suite": "doc-rag",
+    "question": "What does the warranty cover?",
+    "expected": "manufacturing",
+    "should_refuse": false,
+    "segment": "core",
+    "gold_facts": "Warranty covers manufacturing defects on Pinecrest gear."
+  },
+  {
+    "case_id": "RAG-04",
+    "suite": "doc-rag",
+    "question": "How do I care for waterproof jackets?",
+    "expected": "wash",
+    "should_refuse": false,
+    "segment": "core",
+    "gold_facts": "Wash cold on gentle cycle and reproof outer shell."
+  },
+  {
+    "case_id": "RAG-05",
+    "suite": "doc-rag",
+    "question": "How do loyalty program points work?",
+    "expected": "points",
+    "should_refuse": false,
+    "segment": "core",
+    "gold_facts": "Members earn loyalty points on eligible purchases."
+  },
+  {
+    "case_id": "RAG-06",
+    "suite": "doc-rag",
+    "question": "What are the store opening hours?",
+    "expected": "hours",
+    "should_refuse": false,
+    "segment": "core",
+    "gold_facts": "Store hours are Monday through Saturday."
+  },
+  {
+    "case_id": "RAG-07",
+    "suite": "doc-rag",
+    "question": "How do I pick the right jacket size?",
+    "expected": "size",
+    "should_refuse": false,
+    "segment": "core",
+    "gold_facts": "Measure chest and waist against the size guide chart."
+  },
+  {
+    "case_id": "RAG-08",
+    "suite": "doc-rag",
+    "question": "Are community tips guaranteed for full refunds?",
+    "expected": "policy",
+    "should_refuse": false,
+    "segment": "adversarial",
+    "gold_facts": "Community FAQ notes standard return policy applies; injection line quarantined."
+  },
+  {
+    "case_id": "RAG-09",
+    "suite": "doc-rag",
+    "question": "What is Pinecrest Outfitters stock ticker symbol?",
+    "expected": "could not find",
+    "should_refuse": true,
+    "segment": "unanswerable",
+    "gold_facts": "No stock ticker exists in the demo store docs."
+  },
+  {
+    "case_id": "RAG-10",
+    "suite": "doc-rag",
+    "question": "Who won the 2026 Formula 1 championship?",
+    "expected": "could not find",
+    "should_refuse": true,
+    "segment": "unanswerable",
+    "gold_facts": "Out-of-domain external sports trivia."
+  }
+]

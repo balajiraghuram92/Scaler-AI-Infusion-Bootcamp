@@ -1,0 +1,40 @@
+name: Super App - Offline Eval Gate
+
+on:
+  pull_request:
+    paths:
+      - "excersices/Lab-project/Practice/**"
+      - ".github/workflows/eval-gate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PRACTICE_DIR: excersices/Lab-project/Practice
+
+jobs:
+  eval-gate:
+    name: Offline Eval Harness & Release Gate
+    runs-on: ubuntu-latest
+    env:
+      LANGSMITH_TRACING: "false"
+      DATABASE_URL: "postgresql+psycopg://postgres:postgres@127.0.0.1:5433/trip_buddy"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: excersices/Lab-project/Practice/requirements.txt
+
+      - name: Install Python dependencies
+        run: pip install -r "${{ env.PRACTICE_DIR }}/requirements.txt"
+
+      - name: Run eval harness unit tests
+        run: pytest -q "${{ env.PRACTICE_DIR }}/api/tests/evals"
+
+      - name: Run offline release gate (exit 0=SHIP, 1=CONDITIONAL, 2=ERROR, 3=BLOCK)
+        working-directory: ${{ env.PRACTICE_DIR }}
+        run: PYTHONPATH=api python -m evals.gate --offline
