@@ -87,6 +87,8 @@ Reuse: `p13-eval-harness-release-gate/code/app/eval/` (judge, calibration, score
 
 ## 5. Prompts to paste into Gemini
 
+> **Superseded (9 Dec):** II1 and LZ1 foundations are built. For the remaining work use [CHAT_A_REMAINING_PROMPTS.md](CHAT_A_REMAINING_PROMPTS.md) (CA1–CA6, run in order). The prompts below are kept for history.
+
 **Kick-off (paste first in the new chat):**
 ```
 You are working in the repo Scaler-AI-Infusion-Bootcamp. Read AGENTS.md, then
