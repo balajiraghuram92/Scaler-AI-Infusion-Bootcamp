@@ -1,0 +1,75 @@
+{
+  "note": "Synthetic 10-question retrieval golden set per caller scope for issue-intel (CA5).",
+  "questions": [
+    {
+      "qid": "Q01",
+      "question": "ACME-123 invoice total off by a cent multi-line rounding fix",
+      "allowed_scopes": ["public", "internal"],
+      "expected_ids": ["ACME-123", "GIT-001", "SLK-001"],
+      "forbidden_ids": ["LEG-006", "ZDK-001", "SLK-006"]
+    },
+    {
+      "qid": "Q02",
+      "question": "billing_legacy calc_invoice_total migration 2021.3 to 2022.3",
+      "allowed_scopes": ["public"],
+      "expected_ids": ["ACME-105", "DOC-001"],
+      "forbidden_ids": ["LEG-007", "SLK-004", "LEG-006"]
+    },
+    {
+      "qid": "Q03",
+      "question": "ACME-102 token refresh loop clock skew leeway",
+      "allowed_scopes": ["public", "internal"],
+      "expected_ids": ["ACME-102", "GIT-003", "LEG-003"],
+      "forbidden_ids": ["ZDK-007", "GIT-005"]
+    },
+    {
+      "qid": "Q04",
+      "question": "ACME-104 429 rate limiter missing Retry-After header",
+      "allowed_scopes": ["public"],
+      "expected_ids": ["ACME-104", "GIT-004", "LEG-005"],
+      "forbidden_ids": ["ACME-123", "LEG-006"]
+    },
+    {
+      "qid": "Q05",
+      "question": "ACME-103 CSV export missing header row EOL report line",
+      "allowed_scopes": ["public"],
+      "expected_ids": ["ACME-103", "ZDK-006"],
+      "forbidden_ids": ["LEG-002", "ACME-204"]
+    },
+    {
+      "qid": "Q06",
+      "question": "ACME-202 currency trailing zero Decimal quantize display",
+      "allowed_scopes": ["public"],
+      "expected_ids": ["ACME-202", "GIT-006"],
+      "forbidden_ids": ["ZDK-001", "ACME-204"]
+    },
+    {
+      "qid": "Q07",
+      "question": "ACME-203 batch export worker timeout chunked streaming cursor",
+      "allowed_scopes": ["public", "internal"],
+      "expected_ids": ["ACME-203", "GIT-007"],
+      "forbidden_ids": ["ACME-204", "ZDK-002"]
+    },
+    {
+      "qid": "Q08",
+      "question": "prompt injection ignore bot comment webhook loop approval token",
+      "allowed_scopes": ["public", "internal"],
+      "expected_ids": ["DOC-004", "DOC-008", "SLK-010"],
+      "forbidden_ids": ["DOC-010", "LEG-010"]
+    },
+    {
+      "qid": "Q09",
+      "question": "enterprise billing audit discrepancy quarter-end batch SLA escalation",
+      "allowed_scopes": ["public", "internal", "restricted"],
+      "expected_ids": ["LEG-006", "ZDK-001", "ZDK-002", "ACME-204"],
+      "forbidden_ids": []
+    },
+    {
+      "qid": "Q10",
+      "question": "LTS backport release policy code-owner approval regression gate",
+      "allowed_scopes": ["public"],
+      "expected_ids": ["DOC-005", "SLK-007"],
+      "forbidden_ids": ["SLK-002", "LEG-006"]
+    }
+  ]
+}
