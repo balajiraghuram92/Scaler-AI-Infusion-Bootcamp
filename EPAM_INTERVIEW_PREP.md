@@ -72,7 +72,7 @@
 - Coding drills: agent gives a timed set → learner writes on paper → posts a photo → agent reviews (correctness, edge cases, complexity, naming, interviewer pushback).
 
 ## 6. Next step
-**Resume here (any machine, any model):** read the newest Session log entry below first; it has the full state.
+**Resume here (any machine, any model):** open [SESSION_HANDOFF.md](SESSION_HANDOFF.md) first (paste-ready prompt + exact stopping point), then the newest Session log entry below.
 1. **Continue the code walkthrough** of `excersices/Lab-project/Practice/api/bots/issue_intel/` at **stage 3 (`ast_map.py`)**. Learner wants: one stage per message, block by block with line numbers, **Python code only (skip tests)**, plain language, wait for "next". Plan: 1 repo_fixture+gitops ✓, 2 branch_select+schemas ✓, **3 ast_map**, 4 backport.py, 5 state+graph+MCP servers. Then the same for `localizer/` (hashing/models/syntax/masking → translator/validators/scoring → batching/pipeline → calibration/exporters). Then **recall questions** on what the learner understood. Then walk through the AI code agy built in CA1–CA6 (adapter, judge, agents, RAG, eval).
 2. Still open from the plan: Wed block A (answers to the 4 screening questions → 2-min intro), coding drills by photo, LangGraph Parsons puzzles, classical ML, CI/CD/MLOps, mocks. Open learner questions: fine-tuning hands-on? which project is "data-focused"? two stakeholder stories (disagreement; scope/priority trade-off).
 
