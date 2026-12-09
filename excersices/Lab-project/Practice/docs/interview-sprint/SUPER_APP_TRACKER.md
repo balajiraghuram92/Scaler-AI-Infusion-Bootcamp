@@ -69,5 +69,7 @@ Start with chunk SA0 only. Tell me the machine/Python version, run the baseline 
 
 **SA6:** `Do chunk SA6: register doc-rag, agentic-rag, investment-committee and assistant in app/src/config/bots.ts (adminOps only on doc-rag), make assistant the default bot, and run npm run build in app/. Report results and stop.`
 
+**SA7 (stretch, only if SA0–SA6 are done before Fri evening):** `Do chunk SA7: port p22-claimsense into api/bots/claimsense (bot id claimsense). Roles come only from Depends(get_current_user), never from request headers or LLM output. Keep the claim pipeline, the fraud/injection checks and the PII redaction step before any LLM call. Add it to the assistant router. Leave PATCH-POINTs SA7-a (role check) and SA7-b (PII redaction point). Run pytest and stop.`
+
 ## 5. Log (newest last)
 - 2026-12-09: tracker created by Claude (interview chat). Nothing built yet.
