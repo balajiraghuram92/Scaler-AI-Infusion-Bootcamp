@@ -5,6 +5,9 @@ Records per-stage timing, attempts, tokens, and USD cost in `state["stages"]`.
 
 from __future__ import annotations
 
+import asyncio
+import re
+import tempfile
 import time
 from collections.abc import Mapping
 from pathlib import Path
@@ -15,14 +18,19 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.store.base import BaseStore
 from langgraph.types import Command, interrupt
 from pydantic import BaseModel
 
 from bots.issue_intel.agents import FixAgent, IssueIntelMCPClient, TriageAgent, TriageResult
 from bots.issue_intel.backport import Adapter
+from bots.issue_intel.gitops import run_git
 from bots.issue_intel.graph import build_backport_graph
+from bots.issue_intel.repo_fixture import build_acme_repo
 from bots.issue_intel.schemas import BranchResult, PRRecord
 from core.llminfo import extract_text
+
+_TICKET_RE = re.compile(r"\b(ACME-\d+)\b", re.IGNORECASE)
 
 # ASSUMPTION: list-price USD per 1M tokens for run-summary cost estimation.
 INPUT_USD_PER_MTOK = 3.00
@@ -129,6 +137,24 @@ def format_run_summary(state: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _resolve_ticket(state: SupervisorState) -> str:
+    if state.get("ticket"):
+        return str(state["ticket"])
+    msg = str(state.get("message") or "")
+    m = _TICKET_RE.search(msg)
+    return m.group(1).upper() if m else "ACME-123"
+
+
+def _ensure_repo_path(state: SupervisorState) -> str:
+    if state.get("repo_path"):
+        return str(state["repo_path"])
+    tmp_dir = Path(tempfile.mkdtemp(prefix="issue_intel_live_"))
+    repo = build_acme_repo(tmp_dir)
+    run_git(repo.path, "checkout", "-q", "main")
+    run_git(repo.path, "reset", "--hard", f"{repo.fix_sha}^")
+    return str(repo.path)
+
+
 def build_supervisor_graph(
     *,
     triage_llm: BaseChatModel | None = None,
@@ -138,6 +164,7 @@ def build_supervisor_graph(
     supervisor_llm: BaseChatModel | None = None,
     retriever: Any | None = None,
     checkpointer: BaseCheckpointSaver[Any] | None = None,
+    store: BaseStore | None = None,
     max_fix_attempts: int = 3,
     default_max_steps: int = DEFAULT_MAX_STEPS,
 ) -> Any:
@@ -186,7 +213,8 @@ def build_supervisor_graph(
 
     def triage(state: SupervisorState, config: RunnableConfig) -> Command[str]:
         t0 = time.perf_counter()
-        ticket = state.get("ticket") or "ACME-123"
+        ticket = _resolve_ticket(state)
+        repo_path = _ensure_repo_path(state)
         raw_scopes = (config.get("configurable") or {}).get("allowed_scopes")
         scopes = frozenset(raw_scopes) if raw_scopes else frozenset({"public", "internal"})
         result, tok_in, tok_out = triage_agent.run(ticket, allowed_scopes=scopes)
@@ -197,6 +225,7 @@ def build_supervisor_graph(
             goto="supervisor",
             update={
                 "ticket": ticket,
+                "repo_path": repo_path,
                 "triage": result.model_dump(mode="json"),
                 "affected_versions": versions,
                 "stages": stages,
@@ -292,4 +321,171 @@ def build_supervisor_graph(
     builder.add_node("backport", backport)
     builder.add_node("review", review)
     builder.add_edge(START, "supervisor")
-    return builder.compile(checkpointer=checkpointer)
+    return builder.compile(checkpointer=checkpointer, store=store)
+
+
+def build_async_supervisor_graph(
+    *,
+    triage_llm: BaseChatModel | None = None,
+    fix_llm: BaseChatModel | None = None,
+    adapter: Adapter,
+    mcp_client: IssueIntelMCPClient | None = None,
+    supervisor_llm: BaseChatModel | None = None,
+    retriever: Any | None = None,
+    checkpointer: BaseCheckpointSaver[Any] | None = None,
+    store: BaseStore | None = None,
+    max_fix_attempts: int = 3,
+    default_max_steps: int = DEFAULT_MAX_STEPS,
+) -> Any:
+    """Async-safe supervisor graph wrapping blocking git/subprocess/LLM calls in `asyncio.to_thread`."""
+    triage_agent = TriageAgent(llm=triage_llm, mcp_client=mcp_client, retriever=retriever)
+    fix_agent = FixAgent(llm=fix_llm, max_attempts=max_fix_attempts)
+    backport_subgraph = build_backport_graph(adapter, include_approval=False)
+
+    async def supervisor(state: SupervisorState) -> Command[str]:
+        steps = int(state.get("steps", 0))
+        cap = int(state.get("max_steps", default_max_steps))
+        if steps >= cap:
+            return Command(
+                goto=END,
+                update={"outcome": "needs_human", "reply": f"Stopped: supervisor step cap ({cap}) reached."},
+            )
+        expected = _expected_next_stage(state)
+        if supervisor_llm is not None and expected != END:
+            msg = await asyncio.to_thread(
+                supervisor_llm.invoke,
+                [
+                    SystemMessage(content='Choose next_node as JSON: {"next_node": "triage|fix|backport|review|__end__", "reason": "..."}'),
+                    HumanMessage(content=f"Done keys: {sorted(state.keys())}. Expected next: {expected}"),
+                ],
+            )
+            raw = extract_text(msg.content).strip()
+            try:
+                start_i, end_i = raw.find("{"), raw.rfind("}")
+                proposed = SupervisorRoute.model_validate_json(raw[start_i : end_i + 1]).next_node
+            except Exception:
+                proposed = expected
+            next_node = expected if proposed != expected else proposed
+        else:
+            next_node = expected
+
+        update: dict[str, Any] = {"steps": steps + 1}
+        if next_node == END and state.get("fix_passed") is False:
+            update["outcome"] = "needs_human"
+            update["reply"] = state.get("fix_reason", "Fix attempts exhausted.")
+        return Command(goto=next_node, update=update)
+
+    async def triage(state: SupervisorState, config: RunnableConfig) -> Command[str]:
+        t0 = time.perf_counter()
+        ticket = _resolve_ticket(state)
+        repo_path = await asyncio.to_thread(_ensure_repo_path, state)
+        raw_scopes = (config.get("configurable") or {}).get("allowed_scopes")
+        scopes = frozenset(raw_scopes) if raw_scopes else frozenset({"public", "internal"})
+        result, tok_in, tok_out = await asyncio.to_thread(triage_agent.run, ticket, allowed_scopes=scopes)
+        t1 = time.perf_counter()
+        stages = [*state.get("stages", []), _stage_dict("triage", t0, t1, tokens_in=tok_in, tokens_out=tok_out)]
+        versions = state.get("affected_versions") or result.affected_versions
+        return Command(
+            goto="supervisor",
+            update={
+                "ticket": ticket,
+                "repo_path": repo_path,
+                "triage": result.model_dump(mode="json"),
+                "affected_versions": versions,
+                "stages": stages,
+            },
+        )
+
+    async def fix(state: SupervisorState) -> Command[str]:
+        t0 = time.perf_counter()
+        ticket = _resolve_ticket(state)
+        triage_model = TriageResult.model_validate(state["triage"])
+        reg_path = state.get("regression_path") or "tests/test_acme123_regression.py"
+        reg_source = state.get("regression_source") or (
+            "from acme_engine.billing import compute_invoice_total\n\n\n"
+            "def test_rounds_once_on_total():\n"
+            "    assert compute_invoice_total([0.125, 0.125, 0.125], 0.0) == 0.38\n"
+        )
+        outcome = await asyncio.to_thread(
+            fix_agent.run, Path(state["repo_path"]), ticket, triage_model, reg_path, reg_source
+        )
+        t1 = time.perf_counter()
+        stages = [
+            *state.get("stages", []),
+            _stage_dict(
+                "fix",
+                t0,
+                t1,
+                attempt=max(outcome.attempts, 1),
+                tokens_in=outcome.tokens_in,
+                tokens_out=outcome.tokens_out,
+            ),
+        ]
+        update: dict[str, Any] = {
+            "fix_passed": outcome.fixed,
+            "fix_attempts": outcome.attempts,
+            "fix_diff": outcome.fix_diff,
+            "fix_reason": outcome.reason,
+            "stages": stages,
+        }
+        if outcome.fix_sha:
+            update["fix_sha"] = outcome.fix_sha
+        return Command(goto="supervisor", update=update)
+
+    async def backport(state: SupervisorState) -> Command[str]:
+        t0 = time.perf_counter()
+        out = await asyncio.to_thread(backport_subgraph.invoke, state)
+        t1 = time.perf_counter()
+        stages = [*state.get("stages", []), _stage_dict("backport", t0, t1)]
+        return Command(
+            goto="supervisor",
+            update={
+                "targets": out.get("targets", []),
+                "results": out.get("results", []),
+                "stages": stages,
+            },
+        )
+
+    async def review(state: SupervisorState) -> Command[str]:
+        t0 = time.perf_counter()
+        records = [
+            PRRecord(
+                branch=r.branch,
+                outcome=r.outcome,
+                diff=r.diff,
+                tests_passed=r.tests_passed,
+            ).model_dump(mode="json")
+            for r in (BranchResult.model_validate(d) for d in state.get("results", []))
+        ]
+        decision = interrupt(
+            {
+                "kind": "approval",
+                "title": f"Approve backport PRs for {state.get('ticket', 'ACME-123')}",
+                "ticket": state.get("ticket", "ACME-123"),
+                "fix_diff": state.get("fix_diff", ""),
+                "pr_records": records,
+            }
+        )
+        t1 = time.perf_counter()
+        approved = bool((decision or {}).get("approved", True)) if isinstance(decision, dict) else bool(decision)
+        outcome = "approved" if approved else "rejected"
+        stages = [*state.get("stages", []), _stage_dict("review", t0, t1)]
+        return Command(
+            goto="supervisor",
+            update={
+                "pr_records": records,
+                "approval": decision,
+                "outcome": outcome,
+                "stages": stages,
+                "reply": f"{state.get('ticket', 'ACME-123')} {outcome}: {len(records)} backport PR record(s).",
+            },
+        )
+
+    builder = StateGraph(SupervisorState)
+    builder.add_node("supervisor", supervisor)
+    builder.add_node("triage", triage)
+    builder.add_node("fix", fix)
+    builder.add_node("backport", backport)
+    builder.add_node("review", review)
+    builder.add_edge(START, "supervisor")
+    return builder.compile(checkpointer=checkpointer, store=store)
