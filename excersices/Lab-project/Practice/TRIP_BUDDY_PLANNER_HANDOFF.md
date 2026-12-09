@@ -591,3 +591,10 @@ Entry format:
   - C2 (Entra, Phase 6c).
 - New: `excersices/AWS-Capstone-Projects/ROADMAP_TO_MARCH.md` ranks P2–P23 from easiest to hardest, with dates to 1 Mar 2027. Trip Buddy close-out has the slot 3–6 Dec.
 - Next step: R5 in tutor mode (prompt 08), the DDL + integration test, then the Azure deploy and teardown. Then P3 on 7 Dec.
+
+### 2026-12-08/09: Claude Opus 5.5 (Claude Code desktop) on Windows — check of Gemini's 4–8 Dec work, then switch to interview prep
+- Gemini added no §10 entries for 4–8 Dec; this entry covers its work. Commits `1f16700`…`44b046f`: P3 NPS Analyst built and migrated into `api/bots/nps_analyst/` (Track A unified platform, `core/streaming.py` + `core/bot_router.py`, master `TRACKER.md`), SQLite removed (Postgres + pgvector only), P2 Finance non-AI foundation (`faee3db`), NPS demo CSV + `NPS_SURVEY_PATH` in `main.bicep`.
+- Verified (ran): fresh Python 3.13 venv from `requirements.txt` in the scratchpad; `pytest -q api/tests` with a dummy `DATABASE_URL` → **212 passed, 1 skipped** (skip = Postgres integration test).
+- Found: P2 "AI Chunk 1" is marked ◐ "uncommitted for diff review" in `api/bots/finance_agent/TRACKER.md`, but none of its files exist and nothing is stashed. `yfinance` is imported lazily but missing from `requirements.txt`. Trip Buddy R5 eval and Azure `teardown` still pending.
+- **Workflow change:** the learner has an EPAM AI Engineer face-to-face interview on Sat 12 Dec 2026. All build work is paused; progress lives in `EPAM_INTERVIEW_PREP.md` (repo root), and `AGENTS.md` "Start here" step 0 points there.
+- Next step: Day 1 of interview prep (see `EPAM_INTERVIEW_PREP.md` §6). After the interview: P2 AI Chunk 1, add `yfinance`, Trip Buddy R5 + teardown.
