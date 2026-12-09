@@ -16,8 +16,13 @@ from bots.issue_intel.schemas import BranchResult, PRRecord
 from bots.issue_intel.state import BackportState
 
 
-def build_backport_graph(adapter: Adapter, checkpointer: BaseCheckpointSaver | None = None) -> Any:
-    """Compile the backport graph. The approval node pauses with `interrupt()` before anything is 'merged'."""
+def build_backport_graph(
+    adapter: Adapter,
+    checkpointer: BaseCheckpointSaver[Any] | None = None,
+    *,
+    include_approval: bool = True,
+) -> Any:
+    """Compile the backport graph. When `include_approval` is True, pauses with `interrupt()` before merge."""
 
     def select_branches(state: BackportState) -> dict[str, Any]:
         repo = Path(state["repo_path"])
@@ -55,9 +60,12 @@ def build_backport_graph(adapter: Adapter, checkpointer: BaseCheckpointSaver | N
     graph = StateGraph(BackportState)
     graph.add_node("select_branches", select_branches)
     graph.add_node("backport_each", backport_each)
-    graph.add_node("approval", approval)
     graph.add_edge(START, "select_branches")
     graph.add_edge("select_branches", "backport_each")
-    graph.add_edge("backport_each", "approval")
-    graph.add_edge("approval", END)
+    if include_approval:
+        graph.add_node("approval", approval)
+        graph.add_edge("backport_each", "approval")
+        graph.add_edge("approval", END)
+    else:
+        graph.add_edge("backport_each", END)
     return graph.compile(checkpointer=checkpointer)

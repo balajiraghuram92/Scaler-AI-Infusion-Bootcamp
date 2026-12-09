@@ -154,7 +154,8 @@ def _finish(
 ) -> BranchResult:
     """After the fix is applied: commit the ported test, run it alone and the full suite, classify."""
     regression = _run_regression(repo, ported, keep=True)
-    commit_all(repo, f"{ticket}: carry regression test to {branch}")
+    if run_git(repo, "status", "--porcelain").stdout.strip():
+        commit_all(repo, f"{ticket}: carry regression test to {branch}")
     full = run_tests(repo)
     diff = branch_diff(repo, branch, work)
     common = {
