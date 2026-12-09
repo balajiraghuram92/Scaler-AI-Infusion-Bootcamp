@@ -1,0 +1,258 @@
+{
+  "locale": "ja-JP",
+  "note": "Synthetic linguist golden set (scoring only, never training). 23 good items and 7 deliberately flawed items that the validators should catch.",
+  "items": [
+    {
+      "key": "menu.start",
+      "candidate": "ゲームをすぐに開始してください",
+      "linguist_score": 2,
+      "note": "FLAW too long for the 12-character budget",
+      "validator_catchable": true
+    },
+    {
+      "key": "menu.options",
+      "candidate": "オプション",
+      "linguist_score": 5,
+      "note": "Standard menu term",
+      "validator_catchable": true
+    },
+    {
+      "key": "menu.resume",
+      "candidate": "再開",
+      "linguist_score": 4,
+      "note": "Short and idiomatic",
+      "validator_catchable": true
+    },
+    {
+      "key": "menu.quit",
+      "candidate": "終了",
+      "linguist_score": 5,
+      "note": "Standard menu term",
+      "validator_catchable": true
+    },
+    {
+      "key": "menu.title",
+      "candidate": "ClientOrgRacingへようこそ",
+      "linguist_score": 5,
+      "note": "Brand name preserved",
+      "validator_catchable": true
+    },
+    {
+      "key": "hud.speed",
+      "candidate": "速度: {speed} km/h",
+      "linguist_score": 5,
+      "note": "Placeholder kept",
+      "validator_catchable": true
+    },
+    {
+      "key": "hud.speed_warning",
+      "candidate": "減速してください! 制限速度を超えています",
+      "linguist_score": 1,
+      "note": "FLAW missing {speed} placeholder",
+      "validator_catchable": true
+    },
+    {
+      "key": "hud.lap_counter",
+      "candidate": "ラップ {current}",
+      "linguist_score": 2,
+      "note": "FLAW missing {total} placeholder",
+      "validator_catchable": true
+    },
+    {
+      "key": "hud.laps_remaining",
+      "candidate": "残り {count, plural, other {# ラップ}}",
+      "linguist_score": 5,
+      "note": "Plural keeps other branch",
+      "validator_catchable": true
+    },
+    {
+      "key": "hud.position",
+      "candidate": "{place}位",
+      "linguist_score": 3,
+      "note": "Correct but terse",
+      "validator_catchable": true
+    },
+    {
+      "key": "results.laps_completed",
+      "candidate": "{count, plural, other {# ラップ完了}}",
+      "linguist_score": 5,
+      "note": "Natural plural form",
+      "validator_catchable": true
+    },
+    {
+      "key": "results.best_lap",
+      "candidate": "ベストラップ: {time}",
+      "linguist_score": 4,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "results.retry",
+      "candidate": "もう一度挑戦して、次こそは必ず勝利してください",
+      "linguist_score": 1,
+      "note": "FLAW far over the 14-character budget",
+      "validator_catchable": true
+    },
+    {
+      "key": "settings.music_volume",
+      "candidate": "BGMの音量",
+      "linguist_score": 4,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "settings.controls_hint",
+      "candidate": "<b>Enter</b>を押して確定",
+      "linguist_score": 5,
+      "note": "Tags balanced",
+      "validator_catchable": true
+    },
+    {
+      "key": "shop.price",
+      "candidate": "価格: {amount}",
+      "linguist_score": 5,
+      "note": "Placeholder kept",
+      "validator_catchable": true
+    },
+    {
+      "key": "shop.buy",
+      "candidate": "{amount}で購入",
+      "linguist_score": 4,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "shop.sold_out",
+      "candidate": "<color=#FF0000>売り切れ</color",
+      "linguist_score": 2,
+      "note": "FLAW closing tag broken",
+      "validator_catchable": true
+    },
+    {
+      "key": "shop.discount",
+      "candidate": "今日は{percent}%お得",
+      "linguist_score": 5,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "shop.turbo_pack",
+      "candidate": "タービンブーストパック",
+      "linguist_score": 1,
+      "note": "FLAW do-not-translate brand term translated",
+      "validator_catchable": true
+    },
+    {
+      "key": "shop.coins",
+      "candidate": "所持: {count, plural, other {# コイン}}",
+      "linguist_score": 5,
+      "note": "Glossary term coin used",
+      "validator_catchable": true
+    },
+    {
+      "key": "tutorial.step1",
+      "candidate": "ステップ1: <b>↑</b>で加速",
+      "linguist_score": 5,
+      "note": "Number and tags preserved",
+      "validator_catchable": true
+    },
+    {
+      "key": "tutorial.skip",
+      "candidate": "チュートリアルをスキップ",
+      "linguist_score": 4,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "tutorial.done",
+      "candidate": "チュートリアル完了: {time}",
+      "linguist_score": 4,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "error.network",
+      "candidate": "接続が切れました。{seconds}秒後に再試行します",
+      "linguist_score": 5,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "error.save_failed",
+      "candidate": "進行状況を保存できませんでした",
+      "linguist_score": 5,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "track.sunset_ridge",
+      "candidate": "サンセット・リッジ",
+      "linguist_score": 4,
+      "note": "Transliterated proper noun",
+      "validator_catchable": true
+    },
+    {
+      "key": "track.rain_warning",
+      "candidate": "{minutes}分後に雨の予報です",
+      "linguist_score": 5,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "pause.title",
+      "candidate": "一時停止",
+      "linguist_score": 5,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "pause.resume_hint",
+      "candidate": "<b>開始</b を押して再開",
+      "linguist_score": 2,
+      "note": "FLAW closing tag broken",
+      "validator_catchable": true
+    },
+    {
+      "key": "menu.quit",
+      "candidate": "開始",
+      "linguist_score": 1,
+      "note": "SEMANTIC wrong meaning: 'Quit' rendered as 'Start'",
+      "validator_catchable": false
+    },
+    {
+      "key": "error.save_failed",
+      "candidate": "進行状況を保存しました",
+      "linguist_score": 1,
+      "note": "SEMANTIC negation flipped: 'could not save' became 'saved'",
+      "validator_catchable": false
+    },
+    {
+      "key": "menu.start",
+      "candidate": "はじめろ",
+      "linguist_score": 2,
+      "note": "SEMANTIC wrong register: blunt imperative on a menu button, mismatched with the app's polite strings",
+      "validator_catchable": false
+    },
+    {
+      "key": "hud.checkpoint",
+      "candidate": "停留所 {n} 通過 {time}",
+      "linguist_score": 2,
+      "note": "SEMANTIC domain term mistranslated ('checkpoint' as bus stop); not in glossary",
+      "validator_catchable": false
+    },
+    {
+      "key": "track.rain_warning",
+      "candidate": "{minutes}分",
+      "linguist_score": 2,
+      "note": "SEMANTIC truncated meaning: 'rain expected' dropped",
+      "validator_catchable": false
+    },
+    {
+      "key": "shop.buy",
+      "candidate": "{amount}で手を打つ",
+      "linguist_score": 2,
+      "note": "SEMANTIC literal idiom: reads as 'settle for {amount}', not 'buy for {amount}'",
+      "validator_catchable": false
+    }
+  ]
+}

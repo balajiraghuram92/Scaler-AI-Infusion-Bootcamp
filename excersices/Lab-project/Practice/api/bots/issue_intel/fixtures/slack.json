@@ -1,0 +1,34 @@
+{
+  "workspace": "acme-synthetic",
+  "note": "Synthetic Slack threads for Acme Engine. Not real data.",
+  "threads": [
+    {
+      "thread_id": "T-1001",
+      "channel": "support-escalations",
+      "topic": "ACME-123 invoice total off by a cent",
+      "messages": [
+        {"user": "support-lead", "ts": "1767000000.000100", "text": "Customer on 2021.3 reports a one-cent gap on a 3-line invoice. Ticket ACME-123."},
+        {"user": "dev-a", "ts": "1767000600.000200", "text": "Each line is rounded before summing. The 2022.3 line has the same code, so it is affected too."},
+        {"user": "dev-a", "ts": "1767001200.000300", "text": "Fix is on main: round once on the total. The 2021.3 file is named differently, so the patch will not apply as-is."}
+      ]
+    },
+    {
+      "thread_id": "T-1002",
+      "channel": "release-train",
+      "topic": "2022.3 patch window",
+      "messages": [
+        {"user": "release-manager", "ts": "1767100000.000100", "text": "2022.3 patch window opens Friday. Backports need code-owner approval before the window closes."},
+        {"user": "dev-b", "ts": "1767100500.000200", "text": "Login refresh fix (ACME-102) is still in progress, so it is not in this window."}
+      ]
+    },
+    {
+      "thread_id": "T-1003",
+      "channel": "engineering-general",
+      "topic": "CI flakiness",
+      "messages": [
+        {"user": "dev-c", "ts": "1767200000.000100", "text": "The reports export job flakes about once a day. Not related to billing."},
+        {"user": "dev-a", "ts": "1767200400.000200", "text": "Added a retry to the nightly job. Tracking separately."}
+      ]
+    }
+  ]
+}

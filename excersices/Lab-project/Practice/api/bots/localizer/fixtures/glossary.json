@@ -1,0 +1,8 @@
+{
+  "note": "Synthetic glossary. do_not_translate terms must survive translation unchanged (V010). preferred terms are guidance for the judge (LZ2), not a hard gate.",
+  "do_not_translate": ["ClientOrg", "Turbo Boost"],
+  "preferred": {
+    "ja-JP": {"lap": "ラップ", "coin": "コイン", "speed": "速度", "start": "スタート"},
+    "zh-CN": {"lap": "圈", "coin": "金币", "speed": "速度", "start": "开始"}
+  }
+}

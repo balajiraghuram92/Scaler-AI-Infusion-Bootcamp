@@ -1,0 +1,60 @@
+{
+  "project": "ACME",
+  "note": "Synthetic tickets for Acme Engine. Not real data.",
+  "issues": [
+    {
+      "key": "ACME-123",
+      "summary": "Invoice total is off by a cent on multi-line invoices",
+      "description": "Each line is rounded before summing, so a multi-line invoice can lose a cent. Fix merged to main; affects the 2021.3 and 2022.3 release lines.",
+      "status": "Resolved",
+      "components": ["billing"],
+      "affected_versions": ["2021.3", "2022.3"],
+      "fix_versions": ["main"]
+    },
+    {
+      "key": "ACME-101",
+      "summary": "Tax rate shown truncated in the invoice preview",
+      "description": "The preview page cuts the tax rate to one decimal place.",
+      "status": "Open",
+      "components": ["ui", "billing"],
+      "affected_versions": ["2022.3"],
+      "fix_versions": []
+    },
+    {
+      "key": "ACME-102",
+      "summary": "Login token refresh loops when the clock skews",
+      "description": "A refresh request is retried forever when the client clock is ahead of the server.",
+      "status": "In Progress",
+      "components": ["auth"],
+      "affected_versions": ["2021.3", "2022.3"],
+      "fix_versions": []
+    },
+    {
+      "key": "ACME-103",
+      "summary": "CSV export drops the header row",
+      "description": "Report export omits the header on the legacy line. Won't fix: the legacy line is end of life for reports.",
+      "status": "Closed",
+      "components": ["reports"],
+      "affected_versions": ["2021.3"],
+      "fix_versions": []
+    },
+    {
+      "key": "ACME-104",
+      "summary": "Rate-limit header missing on 429 responses",
+      "description": "The public API returns 429 without the Retry-After header.",
+      "status": "Open",
+      "components": ["api"],
+      "affected_versions": ["2022.3"],
+      "fix_versions": []
+    },
+    {
+      "key": "ACME-105",
+      "summary": "Deprecation notice for the legacy billing module",
+      "description": "Document the move from billing_legacy to the common billing package.",
+      "status": "Done",
+      "components": ["billing", "docs"],
+      "affected_versions": [],
+      "fix_versions": ["main"]
+    }
+  ]
+}

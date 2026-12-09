@@ -1,0 +1,258 @@
+{
+  "locale": "zh-CN",
+  "note": "Synthetic linguist golden set (scoring only, never training). 23 good items and 7 deliberately flawed items that the validators should catch.",
+  "items": [
+    {
+      "key": "menu.start",
+      "candidate": "开始",
+      "linguist_score": 5,
+      "note": "Standard menu term",
+      "validator_catchable": true
+    },
+    {
+      "key": "menu.options",
+      "candidate": "选项",
+      "linguist_score": 5,
+      "note": "Standard menu term",
+      "validator_catchable": true
+    },
+    {
+      "key": "menu.resume",
+      "candidate": "请立即返回到您的精彩游戏旅程中去吧",
+      "linguist_score": 2,
+      "note": "FLAW too long for the 12-character budget",
+      "validator_catchable": true
+    },
+    {
+      "key": "menu.quit",
+      "candidate": "退出",
+      "linguist_score": 5,
+      "note": "Standard menu term",
+      "validator_catchable": true
+    },
+    {
+      "key": "menu.title",
+      "candidate": "欢迎来到ClientOrg Racing",
+      "linguist_score": 5,
+      "note": "Brand name preserved",
+      "validator_catchable": true
+    },
+    {
+      "key": "hud.speed",
+      "candidate": "速度：{speed} km/h",
+      "linguist_score": 5,
+      "note": "Placeholder kept",
+      "validator_catchable": true
+    },
+    {
+      "key": "hud.speed_warning",
+      "candidate": "请减速！已超过限速",
+      "linguist_score": 1,
+      "note": "FLAW missing {speed} placeholder",
+      "validator_catchable": true
+    },
+    {
+      "key": "hud.lap_counter",
+      "candidate": "{current}/{total} 圈",
+      "linguist_score": 4,
+      "note": "Good, terse but within the 20-character budget",
+      "validator_catchable": true
+    },
+    {
+      "key": "hud.laps_remaining",
+      "candidate": "剩余 {count, plural, other {# 圈}}",
+      "linguist_score": 5,
+      "note": "Glossary term lap used",
+      "validator_catchable": true
+    },
+    {
+      "key": "hud.position",
+      "candidate": "第{place}名",
+      "linguist_score": 4,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "results.laps_completed",
+      "candidate": "{count, plural, other {完成 # 圈}}",
+      "linguist_score": 5,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "results.best_lap",
+      "candidate": "最快圈速：{time}",
+      "linguist_score": 4,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "results.retry",
+      "candidate": "请您再接再厉，下一次一定能够取得胜利的",
+      "linguist_score": 2,
+      "note": "FLAW far over the 14-character budget",
+      "validator_catchable": true
+    },
+    {
+      "key": "settings.music_volume",
+      "candidate": "背景音乐音量",
+      "linguist_score": 4,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "settings.controls_hint",
+      "candidate": "按 <b>Enter</b> 确认",
+      "linguist_score": 5,
+      "note": "Tags balanced",
+      "validator_catchable": true
+    },
+    {
+      "key": "shop.price",
+      "candidate": "价格：",
+      "linguist_score": 2,
+      "note": "FLAW {amount} placeholder dropped",
+      "validator_catchable": true
+    },
+    {
+      "key": "shop.buy",
+      "candidate": "以 {amount} 购买",
+      "linguist_score": 4,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "shop.sold_out",
+      "candidate": "<color=#FF0000>已售罄<color>",
+      "linguist_score": 2,
+      "note": "FLAW closing tag written without slash",
+      "validator_catchable": true
+    },
+    {
+      "key": "shop.discount",
+      "candidate": "今日立省 {percent}%",
+      "linguist_score": 5,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "shop.turbo_pack",
+      "candidate": "涡轮加速包",
+      "linguist_score": 1,
+      "note": "FLAW do-not-translate brand term translated",
+      "validator_catchable": true
+    },
+    {
+      "key": "shop.coins",
+      "candidate": "您有 {count, plural, other {# 枚金币}}",
+      "linguist_score": 5,
+      "note": "Glossary term coin used",
+      "validator_catchable": true
+    },
+    {
+      "key": "tutorial.step1",
+      "candidate": "第1步：按 <b>↑</b> 加速",
+      "linguist_score": 5,
+      "note": "Number and tags preserved",
+      "validator_catchable": true
+    },
+    {
+      "key": "tutorial.skip",
+      "candidate": "跳过教程",
+      "linguist_score": 4,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "tutorial.done",
+      "candidate": "教程已于 {time} 完成",
+      "linguist_score": 4,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "error.network",
+      "candidate": "连接已断开，{seconds} 秒后重试",
+      "linguist_score": 5,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "error.save_failed",
+      "candidate": "无法保存您的进度",
+      "linguist_score": 5,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "track.sunset_ridge",
+      "candidate": "日落山脊",
+      "linguist_score": 4,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "track.rain_warning",
+      "candidate": "预计 {minutes} 分钟后下雨",
+      "linguist_score": 5,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "pause.title",
+      "candidate": "已暂停",
+      "linguist_score": 5,
+      "note": "Good",
+      "validator_catchable": true
+    },
+    {
+      "key": "pause.resume_hint",
+      "candidate": "按 <b>开始</b 继续",
+      "linguist_score": 2,
+      "note": "FLAW closing tag broken",
+      "validator_catchable": true
+    },
+    {
+      "key": "menu.quit",
+      "candidate": "开始",
+      "linguist_score": 1,
+      "note": "SEMANTIC wrong meaning: 'Quit' rendered as 'Start'",
+      "validator_catchable": false
+    },
+    {
+      "key": "error.save_failed",
+      "candidate": "已保存您的进度",
+      "linguist_score": 1,
+      "note": "SEMANTIC negation flipped: 'could not save' became 'saved'",
+      "validator_catchable": false
+    },
+    {
+      "key": "hud.checkpoint",
+      "candidate": "收费站 {n} 通过 {time}",
+      "linguist_score": 2,
+      "note": "SEMANTIC domain term mistranslated ('checkpoint' as toll station); not in glossary",
+      "validator_catchable": false
+    },
+    {
+      "key": "track.rain_warning",
+      "candidate": "{minutes} 分钟",
+      "linguist_score": 2,
+      "note": "SEMANTIC truncated meaning: rain warning dropped",
+      "validator_catchable": false
+    },
+    {
+      "key": "shop.buy",
+      "candidate": "{amount}就够了",
+      "linguist_score": 2,
+      "note": "SEMANTIC literal idiom: reads as '{amount} is enough'",
+      "validator_catchable": false
+    },
+    {
+      "key": "settings.controls_hint",
+      "candidate": "按 <b>Enter</b> 取消",
+      "linguist_score": 1,
+      "note": "SEMANTIC wrong meaning: 'confirm' rendered as 'cancel'",
+      "validator_catchable": false
+    }
+  ]
+}
