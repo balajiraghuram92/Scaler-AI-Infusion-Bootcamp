@@ -12,6 +12,7 @@ from typing import Any, Literal, TypedDict
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
@@ -135,12 +136,13 @@ def build_supervisor_graph(
     adapter: Adapter,
     mcp_client: IssueIntelMCPClient | None = None,
     supervisor_llm: BaseChatModel | None = None,
+    retriever: Any | None = None,
     checkpointer: BaseCheckpointSaver[Any] | None = None,
     max_fix_attempts: int = 3,
     default_max_steps: int = DEFAULT_MAX_STEPS,
 ) -> Any:
     """Compile `supervisor -> (triage | fix | backport_subgraph | review)` with step cap and review interrupt."""
-    triage_agent = TriageAgent(llm=triage_llm, mcp_client=mcp_client)
+    triage_agent = TriageAgent(llm=triage_llm, mcp_client=mcp_client, retriever=retriever)
     fix_agent = FixAgent(llm=fix_llm, max_attempts=max_fix_attempts)
     backport_subgraph = build_backport_graph(adapter, include_approval=False)
 
@@ -182,10 +184,12 @@ def build_supervisor_graph(
             update["reply"] = state.get("fix_reason", "Fix attempts exhausted.")
         return Command(goto=next_node, update=update)
 
-    def triage(state: SupervisorState) -> Command[str]:
+    def triage(state: SupervisorState, config: RunnableConfig) -> Command[str]:
         t0 = time.perf_counter()
         ticket = state.get("ticket") or "ACME-123"
-        result, tok_in, tok_out = triage_agent.run(ticket)
+        raw_scopes = (config.get("configurable") or {}).get("allowed_scopes")
+        scopes = frozenset(raw_scopes) if raw_scopes else frozenset({"public", "internal"})
+        result, tok_in, tok_out = triage_agent.run(ticket, allowed_scopes=scopes)
         t1 = time.perf_counter()
         stages = [*state.get("stages", []), _stage_dict("triage", t0, t1, tokens_in=tok_in, tokens_out=tok_out)]
         versions = state.get("affected_versions") or result.affected_versions

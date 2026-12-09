@@ -171,11 +171,19 @@ Reply with JSON only matching:
 
 
 class TriageAgent:
-    """Reads Jira + Slack via MCP and produces structured triage context."""
+    """Reads Jira + Slack via MCP (plus optional scope-filtered RAG) and produces structured triage context."""
 
-    def __init__(self, llm: BaseChatModel | None = None, mcp_client: IssueIntelMCPClient | None = None) -> None:
+    def __init__(
+        self,
+        llm: BaseChatModel | None = None,
+        mcp_client: IssueIntelMCPClient | None = None,
+        retriever: Any | None = None,
+        allowed_scopes: frozenset[str] = frozenset({"public", "internal"}),
+    ) -> None:
         self._llm = llm
         self._mcp = mcp_client or InProcessMCPClient()
+        self._retriever = retriever
+        self._allowed_scopes = allowed_scopes
 
     def _model(self) -> BaseChatModel:
         if self._llm is None:
@@ -184,11 +192,18 @@ class TriageAgent:
             self._llm = get_llm(max_tokens=500)
         return self._llm
 
-    def run(self, ticket: str) -> tuple[TriageResult, int, int]:
+    def run(self, ticket: str, *, allowed_scopes: frozenset[str] | None = None) -> tuple[TriageResult, int, int]:
         issue = self._mcp.get_issue(ticket) or {"key": ticket, "summary": "Unknown", "description": ""}
         msgs = self._mcp.search_messages(ticket)
         thread_ids = sorted({m["thread_id"] for m in msgs if "thread_id" in m})
         threads = [t for tid in thread_ids if (t := self._mcp.get_thread(tid)) is not None]
+
+        rag_block = ""
+        if self._retriever is not None:
+            scopes = allowed_scopes if allowed_scopes is not None else self._allowed_scopes
+            hits = self._retriever.retrieve(f"{ticket} {issue.get('summary', '')}", scopes, top_k=4)
+            rag_lines = [f"[{h.record_id}] ({h.scope}) {h.title}: {h.text}" for h in hits]
+            rag_block = "\n\n<rag_context>\n" + "\n".join(rag_lines) + "\n</rag_context>"
 
         messages: list[BaseMessage] = [
             SystemMessage(content=TRIAGE_SYSTEM_PROMPT),
@@ -197,6 +212,7 @@ class TriageAgent:
                     f"Ticket: {ticket}\n\n"
                     f"<jira_issue>\n{issue}\n</jira_issue>\n\n"
                     f"<slack_threads>\n{threads}\n</slack_threads>"
+                    f"{rag_block}"
                 )
             ),
         ]

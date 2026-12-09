@@ -12,9 +12,12 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
+from bots.issue_intel.rag.schemas import load_corpus
+
 FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "jira.json"
 
 mcp = FastMCP("Acme Jira (synthetic, read-only)", log_level="WARNING")
+intel_mcp = FastMCP("Acme Issue Intel Corpus (synthetic, read-only)", log_level="WARNING")
 
 
 def _load_issues() -> list[dict[str, Any]]:
@@ -47,6 +50,32 @@ def get_issue(key: str) -> dict[str, Any] | None:
         if issue["key"] == key:
             return dict(issue)
     return None
+
+
+@intel_mcp.tool()
+def get_commit(sha: str, allowed_scopes: list[str] | None = None) -> dict[str, Any] | None:
+    """Read-only commit lookup from the synthetic corpus, respecting caller scopes."""
+    scopes = set(allowed_scopes or ["public", "internal"])
+    for rec in load_corpus():
+        if rec.source_kind == "git_commit" and rec.sha == sha and rec.scope in scopes:
+            return rec.model_dump(mode="json")
+    return None
+
+
+@intel_mcp.tool()
+def search_corpus(query: str, allowed_scopes: list[str] | None = None) -> list[dict[str, Any]]:
+    """Scope-filtered read-only search across the synthetic corpus."""
+    needle = query.strip().lower()
+    if not needle:
+        return []
+    scopes = set(allowed_scopes or ["public"])
+    hits: list[dict[str, Any]] = []
+    for rec in load_corpus():
+        if rec.scope not in scopes or rec.is_bot_comment:
+            continue
+        if needle in rec.title.lower() or needle in rec.text.lower() or needle in rec.record_id.lower():
+            hits.append(rec.model_dump(mode="json"))
+    return hits
 
 
 if __name__ == "__main__":

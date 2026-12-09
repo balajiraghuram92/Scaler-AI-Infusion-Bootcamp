@@ -12,9 +12,12 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
+from bots.issue_intel.rag.schemas import load_corpus
+
 FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "slack.json"
 
 mcp = FastMCP("Acme Slack (synthetic, read-only)", log_level="WARNING")
+intel_mcp = FastMCP("Acme Slack Scoped (synthetic, read-only)", log_level="WARNING")
 
 
 def _load_threads() -> list[dict[str, Any]]:
@@ -50,6 +53,23 @@ def get_thread(thread_id: str) -> dict[str, Any] | None:
         if thread["thread_id"] == thread_id:
             return dict(thread)
     return None
+
+
+@intel_mcp.tool()
+def search_messages_scoped(query: str, allowed_scopes: list[str] | None = None) -> list[dict[str, Any]]:
+    """Scope-filtered read-only Slack corpus search."""
+    needle = query.strip().lower()
+    if not needle:
+        return []
+    scopes = set(allowed_scopes or ["public"])
+    return [
+        rec.model_dump(mode="json")
+        for rec in load_corpus()
+        if rec.source_kind == "slack"
+        and rec.scope in scopes
+        and not rec.is_bot_comment
+        and (needle in rec.title.lower() or needle in rec.text.lower())
+    ]
 
 
 if __name__ == "__main__":
