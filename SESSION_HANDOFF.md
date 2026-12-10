@@ -1,12 +1,17 @@
-# Session handoff: EPAM interview sprint (updated 9 Dec 2026)
+# Session handoff: EPAM interview sprint (updated 10 Dec 2026)
 
 Open this first on any machine. Fuller history: [EPAM_INTERVIEW_PREP.md](EPAM_INTERVIEW_PREP.md) (§3 settled facts, §5 plan, Session log).
 
 ## Paste this into a new Claude session to continue
 ```
-Read SESSION_HANDOFF.md and EPAM_INTERVIEW_PREP.md, then continue the issue_intel code walkthrough at stage 3 (ast_map.py).
-Format: one stage per message, block by block with line numbers, Python code only (skip tests), plain language, wait for "next".
+Read SESSION_HANDOFF.md, then excersices/Lab-project/Practice/docs/interview-sprint/INTERVIEW_SIMULATION.md, BACKPORT_FINAL.md and LOCALIZER_FINAL.md. Both project stories are final. Start Python + AI-engineering concept prep tied to the two projects, then run interview simulations following INTERVIEW_SIMULATION.md (one question at a time, blunt critique, model answer framed on the real system).
 ```
+
+## Latest (10 Dec 2026)
+- **Both project stories are final:** [BACKPORT_FINAL.md](excersices/Lab-project/Practice/docs/interview-sprint/BACKPORT_FINAL.md) (scope: backporting only) and [LOCALIZER_FINAL.md](excersices/Lab-project/Practice/docs/interview-sprint/LOCALIZER_FINAL.md). Mock rules: [INTERVIEW_SIMULATION.md](excersices/Lab-project/Practice/docs/interview-sprint/INTERVIEW_SIMULATION.md).
+- **Next:** Python + AI-engineering concepts (tied to the projects), then mocks. Saturday morning: light review only.
+- **Not committed on purpose:** Gemini's G1/G2 changes to `api/bots/issue_intel/ast_map.py`, `backport.py` and their two tests are still unreviewed in the working tree.
+- Private archive: `excersices/Lab-project/Practice/docs/interview-sprint/_private_reference/` is git-ignored, so it exists only on the Mac where it was copied.
 
 ## Where we stopped
 - **Interview:** Sat 12 Dec 2026, face to face in Hyderabad, Senior/Lead AI Engineer.
@@ -14,9 +19,12 @@ Format: one stage per message, block by block with line numbers, Python code onl
   - **issue_intel** (`excersices/Lab-project/Practice/api/bots/issue_intel/`):
     1. `repo_fixture.py` + `gitops.py` ✓
     2. `branch_select.py` + `schemas.py` ✓
-    3. **`ast_map.py` ← next**
-    4. `backport.py` (block by block)
-    5. `state.py` + `graph.py` + `mcp_servers/`
+    3. `ast_map.py` ✓
+    4. `backport.py` ✓ (limits found: import/NameError failures count as "reproduced"; test-file imports dropped)
+    5. `state.py` + `graph.py` + `mcp_servers/` ✓
+    6. **AI code: CA1 `adapter.py` ← next**, then CA3 `agents.py` + `supervisor_graph.py`, CA4 `rag/`, CA5 `eval/`, CA6 `router.py`
+  - Localizer foundation cards are already on `concept-cards.html`; walk them after issue_intel. JD coverage plan: [CONCEPT_COVERAGE.md](excersices/Lab-project/Practice/docs/interview-sprint/CONCEPT_COVERAGE.md)
+  - Queued build (Gemini): multi-language `LanguageAdapter` (tree-sitter C++/Java), class-qualified keys, tie → needs_human, override scan.
   - **localizer** (`.../api/bots/localizer/`), after issue_intel:
     1. `hashing` + `models` + `syntax` + `masking`
     2. `translator_client` + `validators` + `scoring`
@@ -24,6 +32,8 @@ Format: one stage per message, block by block with line numbers, Python code onl
     4. `calibration` + `exporters` + fixtures
   - Then **recall questions** on what the learner understood.
   - Then a walkthrough of the **AI code** agy built (CA1–CA6, below).
+- **Gemini build prompts G1–G7** (fixes + JD gaps; paste one at a time, Claude reviews each): [GEMINI_FINISH_PROMPTS.md](excersices/Lab-project/Practice/docs/interview-sprint/GEMINI_FINISH_PROMPTS.md)
+- **Friday interview session:** use [BACKPORT_STORY_PREP.md](excersices/Lab-project/Practice/docs/interview-sprint/BACKPORT_STORY_PREP.md) (real workflow vs prototype, concepts, limits, cross-questions to answer).
 - Reference sheet for every script: [FOUNDATIONS_WALKTHROUGH.md](excersices/Lab-project/Practice/docs/interview-sprint/FOUNDATIONS_WALKTHROUGH.md).
 
 ## What exists (all pushed to origin/main)

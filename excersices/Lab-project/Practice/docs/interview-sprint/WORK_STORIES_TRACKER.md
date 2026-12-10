@@ -32,6 +32,13 @@ Problem [REAL]: Support Engineering migrated trackers (legacy FogBugz-style → 
 [PROTOTYPE ADD] AST (Python `ast`) to map the changed function across branches when cherry-pick conflicts
         (not in the learner's docs — present as "how I'd harden it")
 ```
+Backport workflow [REAL, learner 9 Dec]: input = Jira ticket (bug description, repro zip, affected versions/branches, trunk PR). Code mostly **C++ and C#**; the product is a 3D interactive app, so most bugs are **visual** (also compiler and runtime errors, which the codebase reports clearly).
+1. Agent reads the trunk PR and checks whether tests were added → checks the test file/folder exists on the target branch → finds where the test goes → **compiles** to catch missing includes/usings/dependencies.
+2. **Rename-lineage mining (offline, took months):** several Claude Code agents on several EC2 instances ran over the Git history and saved (a) **file renames**: which changeset, from/to path; (b) **function renames**: which changesets renamed or changed them, with the PR. Commit-message conventions said what was done, giving **~80% hit rate** on finding the right changesets.
+3. **Visual reproduction on platform devices:** agent (Claude Code / Codex) reads the bug image → build → deploy to the device → capture before/after screenshots → **semantic segmentation + pixel mapping** to locate exactly which region shows the bug (reuses the learner's earlier OCR work from before localization).
+4. All of this fed **automated test creation**; early on, developers wrote the trunk tests, which made backport tests easier.
+So AST matching (prototype) maps to the real **precomputed rename index**; the real system adds a compile gate and a visual oracle.
+
 Eval [DESIGN]: Recall@k, MRR, citation validity, PR attribution precision, wrong-module F1, outcome accuracy, **leakage = 0**, cost per run; fix benchmark of 30–50 historical low-priority bugs; reviewer feedback (useful / wrong / need info) becomes eval cases; per-stage traces in a `run_stages` table.
 Failure modes to build tests for [DESIGN]: permission filter starving HNSW results; leakage when redacting after synthesis (fix: synthesise per scope); webhook loop from the bot's own comments; prompt injection inside tickets/Slack; model-written approval flags (approval must come from a human token); fix agent weakening tests.
 Reuse: `p04-production-rag` (hybrid + RRF + citations + ACL), Trip Buddy `api/mcp_tools/server.py` (MCP + auth), `p20` servers (several MCP servers), `p23-mini-cursor/code/app/tools/` (file edit, run command, guards), `api/core/observability.py`.
@@ -58,7 +65,7 @@ Reuse: `p13-eval-harness-release-gate/code/app/eval/` (judge, calibration, score
 |---|---|---|
 | 1 | Backporting was the origin and the system is multi-agent (learner, 9 Dec). Still to settle in II5: which agents ran in production vs trials, and how many LTS branches | ◐ |
 | 2 | Is the read-only MCP server live? | ☐ |
-| 3 | Where did AST really come in, if anywhere? | ☐ |
+| 3 | Where did AST really come in, if anywhere? | ☑ Not AST: a precomputed rename-lineage index mined from Git history by agents (~80% hit rate); see "Backport workflow [REAL]" |
 | 4 | Judge thresholds you actually used on the 1–5 scale (what went back to vendors?) | ☐ |
 | 5 | Golden-set size and how judge scores were checked against linguists | ☐ |
 

@@ -19,3 +19,6 @@ __pycache__/
 .env.txt
 **/.env.txt
 **/.DS_Store
+
+# Private interview reference (client names, personal details): never commit
+excersices/Lab-project/Practice/docs/interview-sprint/_private_reference/
