@@ -5,12 +5,14 @@ from langgraph.types import Command
 
 from bots.issue_intel.ast_map import Match, list_functions
 from bots.issue_intel.backport import (
+    REGRESSION_PATH,
     added_test_source,
     backport_fix,
+    failed_on_assertion,
     locate_fixed_function,
     port_regression_test,
 )
-from bots.issue_intel.gitops import run_git
+from bots.issue_intel.gitops import TestRun as _TestRun, commit_all, run_git
 from bots.issue_intel.graph import build_backport_graph
 from bots.issue_intel.repo_fixture import AcmeRepo
 
@@ -75,14 +77,15 @@ def test_locate_fixed_function_points_at_trunk_billing_function(acme_repo: AcmeR
 
 
 def test_added_test_source_is_only_the_fix_regression_test(acme_repo: AcmeRepo):
-    source = added_test_source(acme_repo.path, acme_repo.fix_sha)
+    source, extra_imports = added_test_source(acme_repo.path, acme_repo.fix_sha)
     assert "def test_rounds_once_on_total" in source
     assert "def test_single_line_with_tax" not in source
+    assert extra_imports == []
 
 
 def test_port_regression_test_rewrites_import_and_name(acme_repo: AcmeRepo):
-    source = added_test_source(acme_repo.path, acme_repo.fix_sha)
-    ported = port_regression_test(source, LEGACY_MATCH)
+    source, extra_imports = added_test_source(acme_repo.path, acme_repo.fix_sha)
+    ported = port_regression_test(source, LEGACY_MATCH, extra_imports=extra_imports)
     assert ported.startswith("from acme_engine.legacy.billing_legacy import calc_invoice_total\n")
     assert "calc_invoice_total([0.125, 0.125, 0.125], 0.0) == 0.38" in ported
     assert "compute_invoice_total" not in ported
@@ -199,3 +202,73 @@ def test_graph_pauses_at_approval_then_resumes(acme_repo: AcmeRepo):
 
     done = graph.invoke(Command(resume={"approved_by": "code-owner"}), config)
     assert done["approval"] == {"approved_by": "code-owner"}
+
+
+def test_failed_on_assertion_distinguishes_assertion_from_errors():
+    assert failed_on_assertion(_TestRun(passed=False, returncode=1, output_tail="test.py:4: AssertionError\n1 failed"))
+    assert not failed_on_assertion(_TestRun(passed=False, returncode=1, output_tail="test.py:4: NameError\n1 failed"))
+    assert not failed_on_assertion(_TestRun(passed=False, returncode=2, output_tail="ERROR collecting\nImportError"))
+    assert not failed_on_assertion(_TestRun(passed=False, returncode=4, output_tail="usage error"))
+    assert not failed_on_assertion(_TestRun(passed=False, returncode=5, output_tail="no tests ran"))
+    assert not failed_on_assertion(_TestRun(passed=True, returncode=0, output_tail="1 passed"))
+
+
+def test_backport_needs_human_when_ported_test_raises_name_error(acme_repo: AcmeRepo):
+    run_git(acme_repo.path, "checkout", "-q", "-b", "fix/name-error", acme_repo.branch_2022)
+    (acme_repo.path / "acme_engine/billing.py").write_text(
+        '"""Invoice maths for Acme Engine (synthetic)."""\n\n\n' + FIXED_FUNCTION,
+        encoding="utf-8",
+    )
+    (acme_repo.path / "tests/test_billing.py").write_text(
+        "from acme_engine.billing import compute_invoice_total\n\n"
+        "EXPECTED_TOTAL = 0.38\n\n\n"
+        "def test_single_line_with_tax():\n"
+        "    assert compute_invoice_total([100.0], 0.2) == 120.0\n\n\n"
+        "def test_uses_missing_module_constant():\n"
+        "    assert compute_invoice_total([0.125, 0.125, 0.125], 0.0) == EXPECTED_TOTAL\n",
+        encoding="utf-8",
+    )
+    bad_fix_sha = commit_all(acme_repo.path, "ACME-124: fix with module-level constant in test")
+    run_git(acme_repo.path, "checkout", "-q", acme_repo.trunk)
+
+    adapter = RecordingRenameAdapter()
+    [result] = backport_fix(acme_repo.path, bad_fix_sha, ["release/2021.3"], adapter, ticket="ACME-124")
+    assert result.outcome == "needs_human"
+    assert result.reason.startswith("regression failed for the wrong reason:")
+    assert result.bug_reproduced is False
+    assert adapter.calls == []
+
+
+def test_backport_preserves_test_file_imports_like_pytest_approx(acme_repo: AcmeRepo):
+    run_git(acme_repo.path, "checkout", "-q", "-b", "fix/approx-import", acme_repo.branch_2022)
+    (acme_repo.path / "acme_engine/billing.py").write_text(
+        '"""Invoice maths for Acme Engine (synthetic)."""\n\n\n' + FIXED_FUNCTION,
+        encoding="utf-8",
+    )
+    (acme_repo.path / "tests/test_billing.py").write_text(
+        "import pytest\n"
+        "from acme_engine.billing import compute_invoice_total\n\n\n"
+        "def test_single_line_with_tax():\n"
+        "    assert compute_invoice_total([100.0], 0.2) == 120.0\n\n\n"
+        "def test_rounds_once_with_approx():\n"
+        "    assert compute_invoice_total([0.125, 0.125, 0.125], 0.0) == pytest.approx(0.38)\n",
+        encoding="utf-8",
+    )
+    approx_fix_sha = commit_all(acme_repo.path, "ACME-125: fix with pytest.approx regression test")
+    run_git(acme_repo.path, "checkout", "-q", acme_repo.trunk)
+
+    source, extra_imports = added_test_source(acme_repo.path, approx_fix_sha)
+    assert "import pytest" in extra_imports
+    assert all("compute_invoice_total" not in stmt for stmt in extra_imports)
+    assert "pytest.approx(0.38)" in source
+
+    adapter = RecordingRenameAdapter()
+    [result] = backport_fix(acme_repo.path, approx_fix_sha, ["release/2021.3"], adapter, ticket="ACME-125")
+    assert result.outcome == "adapted"
+    assert result.bug_reproduced is True
+    assert result.regression_passes is True
+    assert result.tests_passed is True
+    ported_file = _file_on(acme_repo, result.work_branch, REGRESSION_PATH)
+    assert "import pytest\n" in ported_file
+    assert "from acme_engine.legacy.billing_legacy import calc_invoice_total\n" in ported_file
+    assert "calc_invoice_total([0.125, 0.125, 0.125], 0.0) == pytest.approx(0.38)" in ported_file

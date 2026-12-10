@@ -79,22 +79,87 @@ def _test_function_names(source: str) -> set[str]:
     return {n.name for n in ast.parse(source).body if isinstance(n, ast.FunctionDef)}
 
 
-def added_test_source(repo: Path, fix_sha: str) -> str:
-    """Return the source of the test functions that `fix_sha` adds (the fix's regression tests)."""
+def _filter_import_node(
+    node: ast.Import | ast.ImportFrom,
+    source: str,
+    exclude_names: set[str],
+) -> str | None:
+    """Return the import statement source without `exclude_names`, or None if nothing remains."""
+    if isinstance(node, ast.Import):
+        return ast.get_source_segment(source, node) or ast.unparse(node)
+    kept = [alias for alias in node.names if alias.name not in exclude_names]
+    if not kept:
+        return None
+    if len(kept) == len(node.names):
+        return ast.get_source_segment(source, node) or ast.unparse(node)
+    prefix = "." * node.level + (node.module or "")
+    rendered = ", ".join(
+        f"{alias.name} as {alias.asname}" if alias.asname else alias.name
+        for alias in kept
+    )
+    return f"from {prefix} import {rendered}"
+
+
+def _filter_import_lines(import_lines: Sequence[str], exclude_names: set[str]) -> list[str]:
+    kept: list[str] = []
+    seen: set[str] = set()
+    for stmt in import_lines:
+        tree = ast.parse(stmt)
+        for node in tree.body:
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                filtered = _filter_import_node(node, stmt, exclude_names)
+                if filtered and filtered not in seen:
+                    seen.add(filtered)
+                    kept.append(filtered)
+    return kept
+
+
+def added_test_source(
+    repo: Path,
+    fix_sha: str,
+    *,
+    exclude_names: Sequence[str] | None = None,
+) -> tuple[str, list[str]]:
+    """Return `(test_functions_source, extra_imports)` for the regression tests added by `fix_sha`.
+
+    Module-level imports from each touched test file are kept (except imports of the fixed
+    function(s), which `port_regression_test` rewrites to the target branch's counterpart).
+    """
+    if exclude_names is None:
+        try:
+            excluded = {t.name for t in locate_fixed_functions(repo, fix_sha)}
+        except ValueError:
+            excluded = set()
+    else:
+        excluded = set(exclude_names)
+
     changed = run_git(repo, "show", "--name-only", "--format=", fix_sha).stdout.split()
     chunks: list[str] = []
+    extra_imports: list[str] = []
+    seen_imports: set[str] = set()
     for path in changed:
         if not (path.startswith("tests/") and path.endswith(".py")):
             continue
         post = run_git(repo, "show", f"{fix_sha}:{path}").stdout
         pre = run_git(repo, "show", f"{fix_sha}^:{path}", check=False)
         before = _test_function_names(pre.stdout) if pre.returncode == 0 else set()
-        for node in ast.parse(post).body:
+        tree = ast.parse(post)
+        file_chunks: list[str] = []
+        for node in tree.body:
             if isinstance(node, ast.FunctionDef) and node.name.startswith("test_") and node.name not in before:
                 segment = ast.get_source_segment(post, node)
                 if segment is not None:
-                    chunks.append(segment)
-    return "\n\n\n".join(chunks) + "\n"
+                    file_chunks.append(segment)
+        if not file_chunks:
+            continue
+        chunks.extend(file_chunks)
+        for node in tree.body:
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                stmt = _filter_import_node(node, post, excluded)
+                if stmt and stmt not in seen_imports:
+                    seen_imports.add(stmt)
+                    extra_imports.append(stmt)
+    return "\n\n\n".join(chunks) + "\n", extra_imports
 
 
 def port_regression_test(
@@ -103,6 +168,7 @@ def port_regression_test(
     trunk_name: str = "compute_invoice_total",
     *,
     replacements: Sequence[tuple[str, Match]] | None = None,
+    extra_imports: Sequence[str] = (),
 ) -> str:
     """Rewrite the fix's regression test for counterpart(s): import paths from `match.path`, names `match.name`."""
     pairs = list(replacements) if replacements is not None else [(trunk_name, match)]
@@ -119,10 +185,26 @@ def port_regression_test(
         names = imports_by_module.setdefault(module, [])
         if target_match.name not in names:
             names.append(target_match.name)
-    import_lines = [f"from {mod} import {', '.join(names)}" for mod, names in imports_by_module.items()]
+    counterpart_imports = [f"from {mod} import {', '.join(names)}" for mod, names in imports_by_module.items()]
+
+    filtered_extra = _filter_import_lines(extra_imports, set(rename_map))
+    future_imports = [line for line in filtered_extra if line.startswith("from __future__ import")]
+    other_extra = [line for line in filtered_extra if not line.startswith("from __future__ import")]
+    import_lines = future_imports + other_extra + counterpart_imports
     ported = "\n".join(import_lines) + f"\n\n\n{body}\n"
     ast.parse(ported)  # fail fast if the rewrite broke the module
     return ported
+
+
+# PATCH-POINT G1-a: what counts as a valid reproduction
+def failed_on_assertion(run: TestRun) -> bool:
+    """Return True only when pytest ran the test and failed on an AssertionError.
+
+    Exit code 1 means tests ran and failed (not 2=collection/interrupted, 4=usage, 5=no tests,
+    -1=timeout). Requiring `AssertionError` prevents ImportError/NameError crashes from being
+    treated as a reproduced bug.
+    """
+    return not run.passed and run.returncode == 1 and "AssertionError" in run.output_tail
 
 
 def _run_regression(repo: Path, ported: str, *, keep: bool) -> TestRun:
@@ -195,6 +277,7 @@ def _backport_one(
     adapter: Adapter,
     ticket: str,
     test_source: str,
+    test_imports: Sequence[str] = (),
 ) -> BranchResult:
     work = start_work_branch(repo, branch, ticket)
     candidates = read_python_files(repo, branch)
@@ -216,13 +299,23 @@ def _backport_one(
         test_source,
         primary_match,
         replacements=[(t.name, m) for t, m in pairs],
+        extra_imports=test_imports,
     )
-    if _run_regression(repo, ported, keep=False).passed:
+    pre_fix = _run_regression(repo, ported, keep=False)
+    if pre_fix.passed:
         return BranchResult(
             branch=branch,
             outcome=BackportOutcome.needs_human,
             work_branch=work,
             reason=f"fix did not reproduce on {branch}: ported regression already passes",
+            counterpart_path=primary_match.path,
+        )
+    if not failed_on_assertion(pre_fix):
+        return BranchResult(
+            branch=branch,
+            outcome=BackportOutcome.needs_human,
+            work_branch=work,
+            reason=f"regression failed for the wrong reason: {_last_line(pre_fix.output_tail)}",
             counterpart_path=primary_match.path,
         )
 
@@ -281,8 +374,14 @@ def backport_fix(
     """Backport `fix_sha` to each target and return one BranchResult per branch, in order."""
     fixed_targets = locate_fixed_functions(repo, fix_sha)
     original_patch = show_patch(repo, fix_sha)
-    test_source = added_test_source(repo, fix_sha)
+    test_source, test_imports = added_test_source(
+        repo,
+        fix_sha,
+        exclude_names=[t.name for t in fixed_targets],
+    )
     return [
-        _backport_one(repo, fix_sha, branch, fixed_targets, original_patch, adapter, ticket, test_source)
+        _backport_one(
+            repo, fix_sha, branch, fixed_targets, original_patch, adapter, ticket, test_source, test_imports
+        )
         for branch in targets
     ]
