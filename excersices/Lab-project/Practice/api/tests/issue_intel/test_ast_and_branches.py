@@ -1,6 +1,6 @@
 """AST counterpart mapping and EOL-aware branch selection (pure functions, no git writes)."""
 
-from bots.issue_intel.ast_map import find_counterpart, list_functions
+from bots.issue_intel.ast_map import find_counterpart, last_ambiguity, list_functions
 from bots.issue_intel.branch_select import select_targets
 from bots.issue_intel.gitops import read_python_files, run_git
 from bots.issue_intel.repo_fixture import AcmeRepo
@@ -88,3 +88,80 @@ def test_select_targets_skips_eol_versions_and_branches():
 def test_select_targets_sorts_versions_numerically():
     branches = ["release/2021.9", "release/2021.10"]
     assert select_targets(["2021.9", "2021.10"], branches, eol=set()) == ["release/2021.10", "release/2021.9"]
+
+
+def test_list_functions_qualifies_methods_with_enclosing_class():
+    source = (
+        "def top(x):\n"
+        "    return x\n\n\n"
+        "class Invoice:\n"
+        "    def total(self, lines):\n"
+        "        return sum(lines)\n\n\n"
+        "class Quote:\n"
+        "    def total(self, lines):\n"
+        "        return sum(lines)\n"
+    )
+    funcs = list_functions(source)
+    assert set(funcs) == {"top", "Invoice.total", "Quote.total"}
+    assert funcs["top"].name == "top" and funcs["top"].qualname == "top"
+    assert funcs["Invoice.total"].name == "total" and funcs["Invoice.total"].qualname == "Invoice.total"
+    assert funcs["Quote.total"].name == "total" and funcs["Quote.total"].qualname == "Quote.total"
+
+
+def test_find_counterpart_returns_none_on_ambiguous_identical_methods():
+    candidates = {
+        "acme_engine/billing.py": (
+            "class Invoice:\n"
+            "    def total(self, lines):\n"
+            "        return sum(lines)\n\n\n"
+            "class Quote:\n"
+            "    def total(self, lines):\n"
+            "        return sum(lines)\n"
+        )
+    }
+    target_src = "def total(self, items):\n    return sum(items)\n"
+    match = find_counterpart("total", target_src, candidates)
+    assert match is None
+    assert [m.name for m in last_ambiguity] == ["Invoice.total", "Quote.total"]
+
+
+def test_find_counterpart_class_qualified_exact_match_wins():
+    candidates = {
+        "acme_engine/billing.py": (
+            "class Invoice:\n"
+            "    def total(self, lines):\n"
+            "        return sum(lines)\n\n\n"
+            "class Quote:\n"
+            "    def total(self, lines):\n"
+            "        return sum(lines)\n"
+        )
+    }
+    target_src = "def total(self, items):\n    return sum(items)\n"
+    match = find_counterpart("Quote.total", target_src, candidates)
+    assert match is not None
+    assert (match.path, match.name, match.score, match.reason) == (
+        "acme_engine/billing.py",
+        "Quote.total",
+        1.0,
+        "exact name",
+    )
+    assert last_ambiguity == []
+
+
+def test_find_counterpart_shape_hash_fast_path_gives_score_one():
+    target_src = "def compute(xs):\n    return sum(xs) + 1\n"
+    candidates = {
+        "acme_engine/legacy.py": (
+            "def legacy_compute(vals):\n"
+            "    return sum(vals) + 42\n\n\n"
+            "def unrelated(flag):\n"
+            "    if flag:\n"
+            "        return 0\n"
+            "    return 1\n"
+        )
+    }
+    match = find_counterpart("compute", target_src, candidates)
+    assert match is not None
+    assert match.name == "legacy_compute"
+    assert match.score == 1.0
+    assert "shape_hash" in match.reason
