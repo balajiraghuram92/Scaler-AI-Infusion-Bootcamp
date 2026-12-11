@@ -1,7 +1,7 @@
 # Project 2, final interview brief: AI issue intelligence + backport automation
 
 **Final version, 10 Dec 2026.** Built from everything confirmed in the sessions (which beat the archive). The working notes with full history are in `BACKPORT_INTERVIEW_STORY.md`; you don't need them for the interview.
-**In the room:** name the client (it's on your resume), but **never** name internal tools. Say "the legacy Mercurial server", "the internal AI platform team", "the CI team's batch bot", "the CI team's merge bot".
+**In the room:** the printed resume has no client name (NDA); name the client only if you choose to, and **never** name internal tools. Say "the legacy Mercurial server", "the internal AI platform team", "the CI team's batch bot", "the CI team's merge bot".
 
 ---
 

@@ -1,7 +1,7 @@
 # Project 1, final interview brief: build-time localization platform + LLM quality pipeline
 
 **Final version, 10 Dec 2026.** Built from the archive's confirmed facts (Stages 1–4) and the sessions. Where a point is a design you can describe rather than a confirmed fact, it's marked *(design)*: say "we handled it by…" only if you remember doing it, otherwise "the way to handle it is…".
-**In the room:** name the client (it's on your resume); don't name its internal divisions or tools.
+**In the room:** the printed resume has no client name (NDA); name the client only if you choose to, and don't name its internal divisions or tools.
 
 ---
 

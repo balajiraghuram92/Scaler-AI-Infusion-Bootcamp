@@ -1,19 +1,21 @@
-# Session handoff: EPAM interview sprint (updated 10 Dec 2026)
+# Session handoff: EPAM interview sprint (updated 11 Dec 2026)
 
 Open this first on any machine. Fuller history: [EPAM_INTERVIEW_PREP.md](EPAM_INTERVIEW_PREP.md) (§3 settled facts, §5 plan, Session log).
 
-## Paste this into a new Claude session to continue
+## Paste this into a new Claude / Gemini / Codex session to continue
 ```
-Read SESSION_HANDOFF.md, then excersices/Lab-project/Practice/docs/interview-sprint/INTERVIEW_SIMULATION.md, BACKPORT_FINAL.md and LOCALIZER_FINAL.md. Both project stories are final. Start Python + AI-engineering concept prep tied to the two projects, then run interview simulations following INTERVIEW_SIMULATION.md (one question at a time, blunt critique, model answer framed on the real system).
+Read SESSION_HANDOFF.md, then excersices/Lab-project/Practice/docs/interview-sprint/MOCK_PLAN.md and excersices/Lab-project/Practice/docs/interview-sprint/MOCK_TRACKER.md. Run the EPAM mock interview exactly as MOCK_PLAN.md says, continuing from the first question in MOCK_TRACKER.md that isn't done. Model answers come from BACKPORT_FINAL.md and LOCALIZER_FINAL.md; rules and EPAM calibration are in INTERVIEW_SIMULATION.md. Update MOCK_TRACKER.md after every answer. Stay inside the plan: no new topics.
 ```
 
-## Latest (10 Dec 2026)
-- **Both project stories are final:** [BACKPORT_FINAL.md](excersices/Lab-project/Practice/docs/interview-sprint/BACKPORT_FINAL.md) (scope: backporting only) and [LOCALIZER_FINAL.md](excersices/Lab-project/Practice/docs/interview-sprint/LOCALIZER_FINAL.md). Mock rules: [INTERVIEW_SIMULATION.md](excersices/Lab-project/Practice/docs/interview-sprint/INTERVIEW_SIMULATION.md).
-- **Next:** Python + AI-engineering concepts (tied to the projects), then mocks. Saturday morning: light review only.
-- **Not committed on purpose:** Gemini's G1/G2 changes to `api/bots/issue_intel/ast_map.py`, `backport.py` and their two tests are still unreviewed in the working tree.
-- Private archive: `excersices/Lab-project/Practice/docs/interview-sprint/_private_reference/` is git-ignored, so it exists only on the Mac where it was copied.
+## Latest (11 Dec 2026)
+- **Mock interview is fully scripted:** [MOCK_PLAN.md](excersices/Lab-project/Practice/docs/interview-sprint/MOCK_PLAN.md) (question sequence across Round 1 / Round 2 / Round 3 / HR, follow-ups, what an Advanced answer must include, source § for each model answer, drill queue) and [MOCK_TRACKER.md](excersices/Lab-project/Practice/docs/interview-sprint/MOCK_TRACKER.md) (live status, scores, weak spots). **Next action: R1-01.**
+- **EPAM research folded in:** first-hand Senior AI reports (LeetCode, Glassdoor x5, InterviewQuery x2) and the Scaler question bank, summarised in [INTERVIEW_SIMULATION.md](excersices/Lab-project/Practice/docs/interview-sprint/INTERVIEW_SIMULATION.md). Learner rule: stay inside our circle.
+- **Resume re-aligned with the finals (11 Dec):** bug-fix claims, $/% numbers, "hackathon", "1-2 engineer team" and the personal projects (super app) removed. The file lives only on the Mac (contact details, never commit): `~/Downloads/Raghuram_B_Resume_EPAM.pdf`, source `~/Downloads/resume-build/resume.html` (print to PDF with headless Edge or Chrome).
+- Both project stories are final: [BACKPORT_FINAL.md](excersices/Lab-project/Practice/docs/interview-sprint/BACKPORT_FINAL.md), [LOCALIZER_FINAL.md](excersices/Lab-project/Practice/docs/interview-sprint/LOCALIZER_FINAL.md).
+- Private archive `excersices/Lab-project/Practice/docs/interview-sprint/_private_reference/` is git-ignored (Mac only).
+- The code walkthrough below is **paused**: the mock takes priority until the interview.
 
-## Where we stopped
+## Where the code walkthrough stopped (paused until after 12 Dec)
 - **Interview:** Sat 12 Dec 2026, face to face in Hyderabad, Senior/Lead AI Engineer.
 - **Current activity:** walking the learner through the **non-AI Python code** so they can explain each script and why each library was used.
   - **issue_intel** (`excersices/Lab-project/Practice/api/bots/issue_intel/`):
