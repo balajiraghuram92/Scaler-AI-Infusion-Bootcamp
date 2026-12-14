@@ -18,13 +18,23 @@ What the interview showed (my own retro, 13 Dec):
 - **EPAM (my own, 12 Dec):** many short concept questions, pen-and-paper Python, deep dive on my projects.
 - **Pattern:** breadth of short concept answers + **plain Python written by me** (OOP, concurrency, RAG without a framework) + a deep dive on my own project.
 
+## Scaler pipeline for DSA and Python / FastAPI (learner decision, 14 Dec 2026)
+For **DSA** and **Python / FastAPI**, I follow **Scaler's own module order and problem lists**, solving in **Scaler's editor**. I **don't watch the videos**. For each topic:
+1. **I share my Scaler notes** for the topic with the agent (pasted or as a file).
+2. **~30 min revision with the agent:** the agent explains the concept from my notes, asks me 3–5 check questions, and I explain it back. The agent fills gaps only from the notes' topic; no new syllabus.
+3. **I solve the Scaler problems with no AI help, against a timer** (easy ~15 min, medium ~25–30 min), in Scaler's editor. AI tools stay closed while solving.
+4. **After the timer:** I share my solution (or where I got stuck). The agent reviews it (correctness, complexity, edge cases, naming) and gives **hints only**; I retry. A full solution only if I ask after the retry.
+5. I log the topic, the problems solved and their times in `LEARNING_TRACKER.md`.
+
+The weekly table below gives the **target topics**; if Scaler's module order differs, follow Scaler's order and note it in the tracker. GenAI concepts and my own app follow the rest of this plan.
+
 ## Resources (free unless marked; don't buy another big program, I'm already in Scaler)
 | Track | Main resource | Backup / extra |
 |---|---|---|
-| DSA | **Striver's SDE sheet** (takeUforward) for patterns, weeks 1–9 | **NeetCode 150** timed mediums, weeks 10–11 |
-| Python core | Python docs tutorial + **Fluent Python** (book, paid; read only the chapters for that week) | Corey Schafer (YouTube) for single topics |
+| DSA | **Scaler DSA modules + problem lists, in Scaler's editor** (see the Scaler pipeline above) | Striver's SDE sheet / NeetCode 150 only if Scaler runs out of problems for a topic |
+| Python core | **Scaler Python module + problems** (Scaler pipeline), then Python docs + **Fluent Python** (book, paid; read only the chapters for that week) | Corey Schafer (YouTube) for single topics |
 | asyncio | **Python Concurrency with asyncio**, Matthew Fowler (book, paid) | Official `asyncio` docs (tasks, `TaskGroup`, `wait_for`) |
-| FastAPI | **Official FastAPI tutorial + Advanced User Guide** (fastapi.tiangolo.com) | DataCamp FastAPI interview questions blog (for mock prep) |
+| FastAPI | **Scaler Python / FastAPI module + problems** (Scaler pipeline), then the official FastAPI tutorial + Advanced User Guide | DataCamp FastAPI interview questions blog (for mock prep) |
 | GenAI foundations | **Karpathy, Neural Networks: Zero to Hero** ("Let's build GPT", "Intro to LLMs") + **3Blue1Brown** transformer videos | Jay Alammar, *The Illustrated Transformer* |
 | GenAI engineering | **AI Engineering**, Chip Huyen (book, paid): evals, RAG, agents, LLMOps | Hugging Face LLM course (free) |
 | LangGraph / agents | **LangChain Academy: Intro to LangGraph** (free, ~5–6 h, notebooks) | CampusX (Nitish Singh) *Agentic AI using LangGraph* playlist (Hindi, beginner-friendly) |
@@ -45,12 +55,13 @@ Rule: a resource is for **understanding**; the skill comes from writing the code
 ## Daily shape (adjust to the hours I actually have)
 | Block | Time | What |
 |---|---|---|
-| DSA | 45–60 min | **2 problems**: solve on paper or in a plain editor first, say the complexity aloud, then run with edge cases |
+| DSA | 60–75 min | When a new topic starts: **30 min revision from my Scaler notes** with the agent. Then **2 Scaler problems, timed, no AI**, in Scaler's editor; say the complexity aloud; agent reviews afterwards |
 | Concept | 45 min | That week's GenAI or backend concept, from first principles; explain it back in my own words |
 | Build | 60–120 min | My own app: plan → write → test → note the struggles |
 
 ## Folders
-- `excersices/DSA/weekNN/` — one file per problem (`two_sum.py` with my solution + a few `assert`s).
+- DSA and Python / FastAPI problems are solved in **Scaler's editor**. Optional: copy a solution I want to keep or have reviewed to `excersices/DSA/weekNN/<problem>.py`.
+- `excersices/Scaler-Notes/` — optional: my Scaler notes (markdown or PDF) so any agent on any machine can run the 30-min revision.
 - `excersices/Python-Core/` — Python drills (weeks 1–3).
 - `excersices/Self-Build/<app>/` — the app I plan and build from zero (own venv, Docker Compose, tests). `STRUGGLE_LOG.md` next to it.
 
@@ -93,3 +104,4 @@ Default suggestion, so the work reinforces my real-project story: **a support-en
 ## Session log (newest at the bottom)
 - **13 Dec 2026 (Claude):** plan created from the learner's EPAM retro. Next: week 1, day 1 (Mon 14 Dec): first 2 DSA problems + choose the app.
 - **14 Dec 2026 (Claude):** added Indian service-company interview patterns, the resources table, the week-3 OOP backend design drill and the week-5 plain-Python RAG drill.
+- **14 Dec 2026 (Claude):** Scaler pipeline for DSA and Python / FastAPI: my notes → 30 min revision with the agent → timed, no-AI solving in Scaler's editor → agent review with hints. No videos.
