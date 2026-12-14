@@ -1,11 +1,16 @@
-# Session handoff: EPAM interview sprint (updated 11 Dec 2026)
+# Session handoff (updated 14 Dec 2026)
 
-Open this first on any machine. Fuller history: [EPAM_INTERVIEW_PREP.md](EPAM_INTERVIEW_PREP.md) (§3 settled facts, §5 plan, Session log).
+**Current work: the 2027 learning plan.** Open [LEARNING_TRACKER.md](LEARNING_TRACKER.md) first (paste-ready prompt + "Resume here"), then [LEARNING_PLAN_2027.md](LEARNING_PLAN_2027.md). Rules: `AGENTS.md` → "Start here", item 0 (I write all code; agents explain, review and hint).
 
 ## Paste this into a new Claude / Gemini / Codex session to continue
 ```
-Read SESSION_HANDOFF.md, then excersices/Lab-project/Practice/docs/interview-sprint/MOCK_PLAN.md and excersices/Lab-project/Practice/docs/interview-sprint/MOCK_TRACKER.md. Run the EPAM mock interview exactly as MOCK_PLAN.md says, continuing from the first question in MOCK_TRACKER.md that isn't done. Model answers come from BACKPORT_FINAL.md and LOCALIZER_FINAL.md; rules and EPAM calibration are in INTERVIEW_SIMULATION.md. Update MOCK_TRACKER.md after every answer. Stay inside the plan: no new topics.
+Read LEARNING_TRACKER.md, then LEARNING_PLAN_2027.md and AGENTS.md ("Start here", item 0). I'm on the 2027 learning plan: I write all the code and tests myself; you explain, ask questions, review and give hints only. Continue from "Resume here" in LEARNING_TRACKER.md and update it at the end of the session.
 ```
+
+---
+
+# Archived: EPAM interview sprint (finished 12 Dec 2026, not selected)
+Everything below is history. Fuller record: [EPAM_INTERVIEW_PREP.md](EPAM_INTERVIEW_PREP.md).
 
 ## Latest (11 Dec 2026)
 - **Mock interview is fully scripted:** [MOCK_PLAN.md](excersices/Lab-project/Practice/docs/interview-sprint/MOCK_PLAN.md) (question sequence across Round 1 / Round 2 / Round 3 / HR, follow-ups, what an Advanced answer must include, source § for each model answer, drill queue) and [MOCK_TRACKER.md](excersices/Lab-project/Practice/docs/interview-sprint/MOCK_TRACKER.md) (live status, scores, weak spots). **Next action: R1-01.**
@@ -57,7 +62,7 @@ Read SESSION_HANDOFF.md, then excersices/Lab-project/Practice/docs/interview-spr
 5. Open learner questions: fine-tuning hands-on? Which project is "data-focused"? Two stakeholder stories (a disagreement; a scope/priority trade-off).
 
 ## Rules that matter
-- Resume numbers are final: **2–3 weeks saved per case on an ~8-week cycle**. No client names. Synthetic names in prototypes (Acme Engine, ACME-123).
+- Resume numbers are final: **2–3 weeks saved per case in a ~2-month cycle; 1–5k ports a day**. GenAI: pilot mid-2023 → full implementation late 2023 → production since late 2024. No client names. Synthetic names in prototypes (Acme Engine, ACME-123).
 - Never read or commit `.env`. Never `git add -A` while another agent shares the checkout.
 
 ## New machine setup
