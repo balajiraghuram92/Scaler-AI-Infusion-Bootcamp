@@ -98,7 +98,7 @@
 
 **Renames:** most renames, moves and merges were mined from commit history into tables; the `check_rename_history` MCP tool looks them up exactly (no vector search needed; it's a relational lookup).
 
-**Search:** BM25-style matching for ticket IDs and unique tokens + Postgres full text (`ts_rank`) + vector similarity, fused with **Reciprocal Rank Fusion**, then a **self-hosted BGE cross-encoder reranker**.
+**Search:** exact keyword matching for ticket IDs and unique tokens + Postgres full text (`ts_rank`; don't call it BM25) + vector similarity, fused with **Reciprocal Rank Fusion**, then a **self-hosted BGE cross-encoder reranker**.
 - **RRF in one line:** each document scores Σ 1/(60 + rank) across the lists, so agreement between keyword and vector search wins without tuning weights. It's a fusion step, not a reranker.
 - **Reranker in one line:** a cross-encoder reads the query and each candidate together, so it ranks better than embeddings that encode them separately; it runs only on the top few dozen.
 

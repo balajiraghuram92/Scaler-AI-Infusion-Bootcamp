@@ -40,6 +40,17 @@ The plan is in [MOCK_PLAN.md](MOCK_PLAN.md). **Continue from the first row that 
 | R2-08 design: translation quality gate | ⬜ | | |
 | R2-09 judge bias + calibration | ⬜ | | |
 | R2-10 prompt injection | ⬜ | | |
+| R2-11 Translator vs LLM | ⬜ | | |
+| R2-12 placeholders / tags / terminology | ⬜ | | |
+| R2-13 MT quality metrics + hard languages | ⬜ | | |
+| R2-14 CI/CD for AI services | ⬜ | | Confirm CI tool + IaC with learner |
+| R2-15 MLOps vs LLMOps | ⬜ | | |
+| R2-16 Responsible AI / governance | ⬜ | | |
+| R2-17 RAG access control (RBAC) | ⬜ | | |
+| R2-18 Docker + K8s basics | ⬜ | | |
+| R2-19 AWS bridge | ⬜ | | |
+| R2-20 scalability + cost | ⬜ | | |
+| R2-21 enterprise AI platforms | ⬜ | | |
 
 ## Round 3 + HR
 | ID | Status | Score / EPAM | Weak spot |
@@ -70,6 +81,7 @@ The plan is in [MOCK_PLAN.md](MOCK_PLAN.md). **Continue from the first row that 
 1. Opening answers hedge ("mostly") and skip proof. Lead with the claim, then a number.
 
 ## Learner decisions captured during prep (don't re-ask)
+- ML path: 2018: computer-vision POCs (OpenCV, OCR, image detection). Then NLP on the localizer: it began as a POC, then machine translation went to production with Azure Translator (2023), then GenAI (pilot mid-2023 → full implementation late 2023 → production since late 2024). OCR stays a one-line mention; lead with Translator + LLM work.
 - Stay inside our circle: no new topics; bridge honestly for MLflow / AKS / LangSmith.
-- GenAI since mid-2023 (~3 yrs 4 months to Dec 2026); before that ~1 yr 8 months of OCR, image detection and NLP (translation service).
+- GenAI timeline (settled 11 Dec): pilot mid-2023 → full implementation late 2023 → production since late 2024 (~2 yrs in production). Same sentence every round.
 - Resume: no personal projects (super app not ready), no client name, Coforge "Jun 2019 – Present".

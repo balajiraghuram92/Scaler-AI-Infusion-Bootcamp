@@ -8,7 +8,7 @@
 ## 0. Before Saturday
 
 **Must clarify (2):**
-1. ✅ **Timeline (fixed 10 Dec):** LLM R&D **late 2023 on GPT-3.5 Turbo** → **GPT-4o breakthrough** (pilots mid-2024, rollout late 2024 with Batch) → main project work to **Jan 2025** (resume) → team dismantled in layoffs around **Mar 2025** → a **6-month support agreement**: until about **Jul 2025** you **upgraded the model, re-ran the evals and pushed it to production**, then handed it over. Both projects ran **in parallel** from late 2023. **Upgrade (confirmed 10 Dec): batch re-scoring GPT-4o → GPT-4.1; per-string scan GPT-4o mini → GPT-4.1 mini.** Say: *"The engagement ended in early 2025, and I supported it for six months; in that period I upgraded the model, re-ran the golden-set evaluation and pushed it to production."*
+1. ✅ **Timeline (fixed 10 Dec; pilot added 11 Dec):** first GenAI **pilot mid-2023**, then full LLM R&D **late 2023 on GPT-3.5 Turbo** → **GPT-4o breakthrough** (pilots mid-2024, rollout late 2024 with Batch) → main project work to **Jan 2025** (resume) → team dismantled in layoffs around **Mar 2025** → a **6-month support agreement**: until about **Jul 2025** you **upgraded the model, re-ran the evals and pushed it to production**, then handed it over. Both projects ran **in parallel** from late 2023. **Upgrade (confirmed 10 Dec): batch re-scoring GPT-4o → GPT-4.1; per-string scan GPT-4o mini → GPT-4.1 mini.** Say: *"The engagement ended in early 2025, and I supported it for six months; in that period I upgraded the model, re-ran the golden-set evaluation and pushed it to production."*
 2. ✅ **Judge vs linguists (10 Dec):** no formal agreement number; a feedback loop (linguists corrected the model's rating with comments, corrections fed the golden set, ratings converged). See §5 Q2.
 
 **Safe defaults already in this brief:** the rubric is described "along MQM lines with hard rules"; output as JSON. Change only if you remember differently.
@@ -88,6 +88,26 @@ optional:    the POC picks a string → GPT-4o retranslation bucket (different p
 
 **Reference you may mention:** the idea of "score, then route by score" came from Phrase's QPS (an MQM-style quality score). Phrase QPS itself was **not used**.
 
+## 5b. Azure Translator (pass 1): what interviewers ask
+
+**How it was used (confirmed):** Azure AI Translator made **machine drafts for vendors to post-edit**. Clients never saw them. Placeholders and tags were **masked before translation and checked after**; any mismatch meant **no draft** (the string went to a human). From 2024 the draft became pass 1 of the LLM pipeline (§3).
+Items marked *(concept)* are general Translator knowledge. Say them as "the way it works is…", not "we did…", unless you remember doing them.
+
+1. **"Why Azure Translator and not just an LLM for translation?"**
+   > "Translator is neural machine translation: fast, cheap per character, consistent, and it can't go off script. That's what we wanted for a first draft. Where it's weak is context and terminology, especially short UI strings like 'Back' or 'Fire', so we added the LLM to score and correct the draft rather than translate from scratch. And every string still needed a linguist."
+2. **"How does the API work?"** *(concept)* Text Translation REST **v3** `POST /translate?api-version=3.0&from=en&to=ja&to=de`: one call can return several target languages. It takes an array of texts, up to **1,000 items / 50,000 characters per request** across all targets, so you batch strings. Other operations: `/detect`, `/transliterate`, `/dictionary/lookup`. It's billed per character, and every target language counts.
+3. **"How did you stop it from breaking placeholders and tags?"**
+   > "Before the call we replaced each `{0}`, `%s` or rich-text tag with an opaque token, translated, then restored the tokens and checked that the set of placeholders and the tag balance matched the source exactly. If they didn't match, there was no draft. The same validation is the hard gate for every later stage."
+   - *(concept)* Translator also has built-ins: `textType=html` keeps markup, `translate="no"` / `class="notranslate"` skips a span, and the **dynamic dictionary** (`<mstrans:dictionary translation="...">`) forces one term's translation.
+4. **"How do you handle terminology (product names, game terms)?"** *(concept)* Use the dynamic dictionary per call or `notranslate` for names that must not change; **Custom Translator** trains a model on your parallel sentences (you call it by a category ID); Document Translation supports **glossaries**. *In our system terminology was caught in pass 2 (the LLM scan) and by linguists.* Say Custom Translator only as "the next option", unless you used it.
+5. **"Throttling, retries and failures?"** *(concept)* `429` means you're over the character rate for your tier: retry with exponential backoff and jitter and respect `Retry-After`; batch strings up to the request limits; make retries idempotent (keyed by string ID + source hash); a failed draft never blocks the workflow, the string just goes to a human.
+6. **"Authentication and data privacy?"** *(concept)* A key in `Ocp-Apim-Subscription-Key` + `Ocp-Apim-Subscription-Region`, or **Entra ID / managed identity** (better: no keys in config). Translator **doesn't store the text you send** for text translation. We kept to Azure regions that met GDPR for European clients (§3 Data).
+7. **"How do you measure machine-translation quality?"** Automatic metrics compare with a reference translation: **BLEU** (n-gram overlap), **chrF** (character n-grams, better for Japanese/Chinese), **COMET** (neural, closest to human judgement). Human: **MQM**-style error categories. *We used the linguists' 1–5 rubric and golden set (§5), because UI strings are too short for BLEU to mean much.*
+8. **"Hard languages?"** CJK has no spaces (so word counts mislead; count characters), German runs **~30% longer** (truncation on fixed-size HUDs, hence the length rule), RTL Arabic/Hebrew need bidi handling, and plurals or gender differ across languages (ICU message format).
+9. **"Translator vs Document Translation?"** *(concept)* Text Translation is synchronous, for strings. **Document Translation** is asynchronous: you put whole files (DOCX, XLIFF, HTML) in Blob storage and it keeps the formatting. Ours was string-level, so Text Translation fit.
+
+**One-line bridge from CV to NLP (if asked about 2018):** "I started ML in 2018 with computer-vision POCs (OpenCV, OCR, image detection). My production NLP work is the localizer: Azure Translator in 2023, then the LLM quality pipeline."
+
 ---
 
 ## 6. Hard parts and how they were handled (war stories)
@@ -99,7 +119,7 @@ optional:    the POC picks a string → GPT-4o retranslation bucket (different p
 
 ## 7. Numbers (only these)
 - 10k–50k words per phase (up to 75k) · batch every 30–60 min · 1–5 scale · Batch ≈ 50% cheaper than standard.
-- Timeline: GPT-3.5 Turbo R&D late 2023 → GPT-4o pilot ~Jun 2024 → GPT-4o mini pilot after Jul 2024 → rollout late 2024 with Batch → main work to Jan 2025 → layoffs ~Mar 2025 → support period to ~Jul 2025 (GPT-4o → GPT-4.1 for batch scoring, 4o mini → 4.1 mini for the scan; evals → production).
+- Timeline: pilot mid-2023 → GPT-3.5 Turbo R&D late 2023 → GPT-4o pilot ~Jun 2024 → GPT-4o mini pilot after Jul 2024 → rollout late 2024 with Batch → main work to Jan 2025 → layoffs ~Mar 2025 → support period to ~Jul 2025 (GPT-4o → GPT-4.1 for batch scoring, 4o mini → 4.1 mini for the scan; evals → production).
 
 ## 8. Don't say
 - The 0–100 score with 85 / 60 thresholds: a later design exercise, **not** the real system.
