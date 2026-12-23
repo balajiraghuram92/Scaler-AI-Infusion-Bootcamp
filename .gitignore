@@ -22,3 +22,6 @@ __pycache__/
 
 # Private interview reference (client names, personal details): never commit
 excersices/Lab-project/Practice/docs/interview-sprint/_private_reference/
+excersices/Udacity/GenAI/LLM&Rag/chatbot_setup.py
+excersices/Udacity/GenAI/LLM&Rag/Excersises/Lesson_1/chatbot_setup.py
+excersices/Udacity/GenAI/LLM&Rag/Projects/project_1-ServiceBot/model_setup.py
