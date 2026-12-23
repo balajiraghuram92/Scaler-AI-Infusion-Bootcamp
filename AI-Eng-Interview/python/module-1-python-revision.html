@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Module 1 revision: Python object model, concurrency and idioms</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #ffffff; --text: #1d1d1b; --muted: #5f5f5a;
+    --line: #e2e1dc; --accent: #2f5d8a; --warn-bg: #fff4e0; --warn-line: #e0a84a;
+    --ok-bg: #eaf5ec; --ok-line: #5a9e6a; --code-bg: #f0efea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --card: #1f1f1d; --text: #ecebe6; --muted: #a3a29b;
+      --line: #34332f; --accent: #8ab4de; --warn-bg: #33291a; --warn-line: #b8873a;
+      --ok-bg: #1d2b20; --ok-line: #4f8a5c; --code-bg: #2a2a27;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .layout { display: grid; grid-template-columns: 250px 1fr; max-width: 1200px; margin: 0 auto; }
+  nav { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 24px 16px;
+    border-right: 1px solid var(--line); font-size: 14px; }
+  nav a { display: block; padding: 4px 8px; color: var(--muted); text-decoration: none; border-radius: 6px; }
+  nav a:hover { background: var(--card); color: var(--text); }
+  nav .group { margin: 16px 0 4px 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  main { padding: 32px 40px 80px; min-width: 0; }
+  h1 { font-size: 28px; line-height: 1.25; margin: 0 0 8px; }
+  h2 { font-size: 22px; margin: 0 0 4px; }
+  h3 { font-size: 16px; margin: 20px 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 24px 28px; margin: 0 0 24px; scroll-margin-top: 16px; }
+  .meta { color: var(--muted); font-size: 14px; margin-bottom: 12px; }
+  .meta a { color: var(--accent); }
+  ul { padding-left: 20px; margin: 6px 0; }
+  li { margin: 3px 0; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88em;
+    background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code-bg); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font-size: 14px; }
+  pre code { background: none; padding: 0; }
+  .note { border-left: 4px solid var(--warn-line); background: var(--warn-bg); padding: 10px 14px; border-radius: 6px; margin: 12px 0; }
+  .good { border-left: 4px solid var(--ok-line); background: var(--ok-bg); padding: 10px 14px; border-radius: 6px; margin: 12px 0; }
+  .oneliner { font-style: italic; border-left: 4px solid var(--accent); padding: 6px 14px; margin: 14px 0 0; }
+  details { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 6px 0; }
+  details summary { cursor: pointer; font-weight: 600; }
+  details[open] summary { margin-bottom: 6px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 8px 0; }
+  th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--code-bg); }
+  .tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } nav { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); } main { padding: 20px; } }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav>
+  <div class="group">Start</div>
+  <a href="#verdict">Can I learn from Neuralascent?</a>
+  <a href="#changes">Changes from the interview retro</a>
+  <a href="#how">How to run each lesson</a>
+  <a href="#week1">Week 1 proposal</a>
+  <div class="group">OOP</div>
+  <a href="#l1">1. Inheritance, MRO, polymorphism</a>
+  <a href="#l2">2. ABCs, Protocols, Mixins</a>
+  <a href="#l3">3. Magic methods, data model</a>
+  <a href="#l4">4. OOP lab: Library system</a>
+  <div class="group">Concurrency</div>
+  <a href="#l5">5. Processes, threads, GIL</a>
+  <a href="#l6">6. Executors and futures</a>
+  <a href="#l7">7. Synchronization, async intro</a>
+  <div class="group">Pythonic</div>
+  <a href="#l8">8. Decorators, iterators, generators</a>
+  <a href="#l9">9. Collections, dataclasses, typing, exceptions</a>
+  <div class="group">End</div>
+  <a href="#threads">How the lessons connect</a>
+</nav>
+
+<main>
+<h1>Module 1 revision: Python object model, concurrency and idioms</h1>
+<p class="sub">The 9 lessons of Scaler Backend LLD Module 1, matched to <a href="https://neuralascent.top/chapters/python-engineering">Neuralascent: Python Engineering, Module 1</a>. My own summary for the 30-minute revision. Answers are folded: say yours out loud first, then open them. Written 14 Dec 2026.</p>
+
+<section class="card" id="verdict">
+<h2>Can I learn from Neuralascent? Yes: use it as the main lesson</h2>
+<p>Module 1 on Neuralascent has the same 9 lessons, in the same order, as the Scaler notes. I read lessons 1, 5 and 7 in full or in part. They are deeper than the Scaler notes and already correct on the points where the Scaler notes are wrong or out of date:</p>
+<table>
+<tr><th>Point</th><th>Scaler notes</th><th>Neuralascent</th></tr>
+<tr><td>Bytecode for <code>counter += 1</code></td><td><code>BINARY_ADD</code> (wrong for <code>+=</code> on any version: it was <code>INPLACE_ADD</code> before 3.11)</td><td><code>BINARY_OP</code>, correct for 3.11+</td></tr>
+<tr><td>Why the race demo often "works"</td><td>Not mentioned</td><td>Explains the 3.10 change in when threads switch, and how to make the race show</td></tr>
+<tr><td>Lock ownership</td><td>"Lock has an owner in some implementations"</td><td>"A Lock is a mutex with no owner"; RLock records its owner</td></tr>
+<tr><td>Free-threaded Python</td><td>One paragraph</td><td>Python 3.13t, <code>sys._is_gil_enabled()</code>, what changes</td></tr>
+<tr><td>Start methods</td><td>Main guard only</td><td>spawn, fork, forkserver; 3.12 fork warning; 3.14 default</td></tr>
+<tr><td>C3 failure</td><td>Not shown</td><td><code>class C(A, B)</code> with <code>B(A)</code> raises <code>TypeError</code></td></tr>
+</table>
+<p>Each lesson also has 3 checkpoint questions, 15 multiple-choice questions, 5 to 7 coding assignments with hidden tests ("Solve in the browser" or <code>pytest -q</code>), interview questions and common pitfalls. That matches the Scaler pipeline: revise, then solve timed.</p>
+<div class="good"><b>Verdict:</b> learn from Neuralascent. Keep the Scaler post-reads only as a short summary and for Scaler's own graded homework (for example Maxwell 1 to 3 in lesson 2).</div>
+</section>
+
+<section class="card" id="changes">
+<h2>What to change, based on the EPAM retro and the company patterns</h2>
+<p>The content is good. The risk is <i>how</i> it gets used: the retro says reading was not enough, I need to write the code myself. These changes close that gap. Items 1 to 3 are how I use the site; items 4 to 7 are edits worth making to the site.</p>
+<table>
+<tr><th>#</th><th>Gap from the interview</th><th>Change</th></tr>
+<tr><td>1</td><td>Python hands-on is thin</td><td>Keep <b>Reveal reference solution</b>, <b>Hints</b> and <b>Ask Lesson AI</b> closed until I have attempted the assignment with a timer and passed the tests (or got stuck). Then the agent reviews; only then compare with the reference.</td></tr>
+<tr><td>2</td><td>EPAM asked for pen-and-paper Python</td><td>Per lesson, one <b>paper drill</b>: predict the output of 2 snippets and write one small class on paper, then type it and run it. The site has no paper mode, so do it from the "Check your understanding" snippets.</td></tr>
+<tr><td>3</td><td>Many short concept questions</td><td>For each "Interview Questions to Rehearse" item, say a <b>30-second spoken answer</b> without notes. The written answers on the site are longer than what you say in an interview.</td></tr>
+<tr><td>4</td><td>Backend, asyncio and FastAPI are a bottleneck</td><td>Module 1 has only an async <i>intro</i> (lesson 7). The gap closes in <b>Module 5</b> (asyncio in depth, FastAPI, Pydantic v2, SQLAlchemy 2.0). Keep that in the plan for weeks 4 to 5.</td></tr>
+<tr><td>5</td><td>Deep dive on my own project</td><td>Add a line per lesson: "Where this shows up in my app" (for example: a Protocol for the LLM client, a frozen dataclass for a value object, a semaphore to cap LLM calls). The TCS-style OOP design drill in week 3 lines up with Module 2 (Factory, Adapter).</td></tr>
+<tr><td>6</td><td>Trust what is run, not what is read</td><td>All lessons are marked <b>Draft</b>. Before trusting a reference solution, run its tests once. Note any lesson errors in this page.</td></tr>
+<tr><td>7</td><td>Course material rights</td><td>Several assignments are labelled "FROM COURSE TESTS", and the Uber and library examples match the Scaler material. If the site is public, check Scaler's terms before keeping those, or rewrite them in your own domain and wording.</td></tr>
+</table>
+</section>
+
+<section class="card" id="how">
+<h2>How to run each lesson (Scaler pipeline + Neuralascent)</h2>
+<ol>
+  <li><b>30 min revision with the agent:</b> read the lesson's section on this page and on Neuralascent. The agent asks the check questions below; I explain back.</li>
+  <li><b>Paper drill (10 min):</b> predict 2 outputs and write one class on paper.</li>
+  <li><b>Timed solving, no AI:</b> Neuralascent assignments 01 and 02 for that lesson (warm-up ~15 min, core ~25 to 30 min). No hints, no reference, no AI.</li>
+  <li><b>Review:</b> share the code or where I got stuck. The agent gives a hint first; I retry.</li>
+  <li><b>Log:</b> topic, assignments and times in <code>LEARNING_TRACKER.md</code>; real problems go into <code>STRUGGLE_LOG.md</code>.</li>
+</ol>
+<p>Stretch assignments (05 to 07) are for the weekend or when a lesson felt easy.</p>
+</section>
+
+<section class="card" id="week1">
+<h2>Week 1 proposal (14 to 20 Dec): to decide together</h2>
+<p>Module 1 over about 3 weeks fits the plan's weeks 1 to 3 Python topics. Week 1 takes the OOP block, because lessons 1 to 4 build on each other and lesson 4 is the test of all three.</p>
+<table>
+<tr><th>Day</th><th>Python (Scaler pipeline)</th><th>Timed assignments (Neuralascent)</th></tr>
+<tr><td>Mon 14</td><td>Lesson 1: inheritance, MRO, polymorphism</td><td>01 Fare hierarchy, 02 Electric Cab (cooperative init)</td></tr>
+<tr><td>Tue 15</td><td>Lesson 2: ABCs, Protocols, Mixins</td><td>Lesson 2 assignments 01 and 02, or Scaler Maxwell 1</td></tr>
+<tr><td>Wed 16</td><td>Lesson 3: magic methods, data model</td><td>Lesson 3 assignments 01 and 02</td></tr>
+<tr><td>Thu 17</td><td>Lesson 4: OOP lab</td><td>Rebuild the library system from the 6-line PRD on paper first (45 min), then code it</td></tr>
+<tr><td>Fri 18</td><td>Catch-up</td><td>Scaler Maxwell 2 and 3; lesson 1 assignment 03 (zones)</td></tr>
+<tr><td>Sat 19</td><td>Paper drills for lessons 1 to 4</td><td>One stretch assignment of my choice</td></tr>
+<tr><td>Sun 20</td><td>30-min mock: short OOP concept questions, blunt critique</td><td>Update the Sunday tracker</td></tr>
+</table>
+<p>Week 2: lessons 5 to 7 (concurrency). Week 3: lessons 8 and 9, then the OOP backend design drill. DSA and the app block stay as in the plan.</p>
+</section>
+
+<!-- ===================== LESSON 1 ===================== -->
+<section class="card" id="l1">
+<h2>1. Inheritance, MRO and polymorphism</h2>
+<div class="meta">Scaler OOP-3 · <a href="https://neuralascent.top/chapter/python-engineering/python-object-model-concurrency/py-01-inheritance-mro-polymorphism">Neuralascent lesson 1</a> · <span class="tag">Intermediate</span></div>
+<p><b>Core idea:</b> inheritance declares an "is-a" relationship; Python then finds methods by walking one fixed order, the MRO, which it computes with C3.</p>
+<h3>Must know</h3>
+<ul>
+  <li><code>class Car(Vehicle)</code> gets everything from <code>Vehicle</code>. If <code>Car</code> defines its own <code>__init__</code>, the parent's does <b>not</b> run unless <code>Car</code> calls <code>super().__init__()</code>; missing it gives an <code>AttributeError</code> later.</li>
+  <li><code>isinstance(car, Vehicle)</code> is <code>True</code>; <code>type(car) == Vehicle</code> is <code>False</code>. Prefer <code>isinstance</code>. Trap: <code>isinstance(True, int)</code> is <code>True</code>.</li>
+  <li><b>Overriding:</b> the subclass method replaces the parent's for its instances. The parent's version runs only if the override calls <code>super().method()</code>.</li>
+  <li><b>MRO (C3):</b> a child comes before its parents, the written order of the bases is kept, and each class appears once. If no such order exists, class creation raises <code>TypeError</code>.</li>
+  <li><b><code>super()</code> means "the next class after me in <code>type(self).__mro__</code>"</b>, not "my parent". In a diamond it can call a sibling. With <code>**kwargs</code> passed along by every class, the shared base runs exactly once.</li>
+  <li><b>Polymorphism:</b> the same call, with the behaviour decided by the object's runtime type. <b>Duck typing:</b> Python only checks that the method name exists, so a wrong object with the right name runs silently.</li>
+  <li><b>No overloading:</b> a second <code>def</code> with the same name rebinds it. Use default arguments, or <code>functools.singledispatch</code> (chosen at runtime by the type of the first argument; <code>int</code> does not match a <code>float</code> registration).</li>
+  <li><b>Operator overloading:</b> <code>__eq__</code>, <code>__lt__</code>, <code>__add__</code>. <code>__lt__</code> alone lets <code>sorted</code>, <code>min</code> and <code>max</code> work. Defining <code>__eq__</code> makes the class unhashable (lesson 3).</li>
+</ul>
+<div class="note"><b>Trap:</b> "the leftmost parent wins" is a result of C3 in simple diamonds, not the rule. Derive the MRO; don't guess it.</div>
+<h3>C3 merge, by hand</h3>
+<pre><code>L[D] = D + merge(L[B], L[C], [B, C])
+     = D + merge([B, A, object], [C, A, object], [B, C])
+take B (not in any tail) -> A? in tail of [C, A, object] -> skip, take C -> A -> object
+L[D] = [D, B, C, A, object]</code></pre>
+<h3>Check questions</h3>
+<details><summary>1. <code>class W(Y, Z)</code>, <code>Y(X)</code>, <code>Z(X)</code>, every <code>__init__</code> prints its name then calls <code>super().__init__()</code>. What does <code>W()</code> print?</summary>
+<code>W Y Z X</code>. The MRO is W, Y, Z, X, object. <code>super()</code> inside <code>Y</code> goes to <code>Z</code>, the next class in <code>W</code>'s MRO, not to <code>Y</code>'s parent <code>X</code>.</details>
+<details><summary>2. <code>HybridVan(CommercialVehicle, ElectricVehicle)</code>: MRO and <code>get_priority_score()</code>?</summary>
+MRO: HybridVan, CommercialVehicle, ElectricVehicle, Vehicle, object. Returns <code>30</code>, because CommercialVehicle is now first.</details>
+<details><summary>3. A class defines <code>send(self, msg)</code> and then <code>send(self, msg, retries)</code>. What does <code>n.send("hello")</code> do, and why no error when the class is defined?</summary>
+<code>TypeError</code>: missing argument <code>retries</code>. A class body is just a namespace; the second <code>def</code> rebinds the name, so the first one is gone. Nothing is checked at definition time.</details>
+<details><summary>4. Why might <code>Vehicle.__init__</code> run twice in a diamond?</summary>
+If each class calls its parents by name (<code>L.__init__(self)</code>, <code>R.__init__(self)</code>), the shared base runs once per branch. Cooperative <code>super().__init__(**kwargs)</code> in every class runs it once.</details>
+<p class="oneliner">Interview line: "super() follows the instance's MRO, which is why the same line can call a sibling class and why the shared base runs once."</p>
+</section>
+
+<!-- ===================== LESSON 2 ===================== -->
+<section class="card" id="l2">
+<h2>2. ABCs, Protocols and Mixins</h2>
+<div class="meta">Scaler OOP-4 · <a href="https://neuralascent.top/chapter/python-engineering/python-object-model-concurrency/py-02-abcs-protocols-mixins">Neuralascent lesson 2</a> · Scaler homework: Maxwell 1, 2, 3</div>
+<p><b>Core idea:</b> an ABC checks whether an object belongs to your family tree; a Protocol checks whether it has the right shape; a Mixin adds a side capability without changing what the class is.</p>
+<h3>Must know</h3>
+<ul>
+  <li><b>ABC + <code>@abstractmethod</code>:</b> a missing method fails when the object is <i>created</i> (<code>TypeError</code>), not when the method is first called. <code>raise NotImplementedError</code> only fails at call time.</li>
+  <li>All abstract methods must be implemented; two out of three still leaves the class abstract. An ABC can also have normal concrete methods. A subclass of a finished subclass inherits the implementations and is instantiable.</li>
+  <li>Python checks method <b>names</b>, not signatures (<code>validate(self, strict=False)</code> satisfies <code>validate(self)</code>).</li>
+  <li><b><code>__init_subclass__</code></b> runs once per subclass <i>definition</i>, not per instance. Keywords in the class header (<code>class SMS(Channel, channel_name="sms")</code>) go to it, which is how self-registering registries work. Always call <code>super().__init_subclass__(**kwargs)</code>.</li>
+  <li><b>Protocol</b> = structural typing: no inheritance needed. <code>@runtime_checkable</code> makes <code>isinstance</code> work, but it only checks that the method names exist. Without the decorator, <code>isinstance</code> raises <code>TypeError</code>. mypy or Pyright check full signatures.</li>
+  <li><b>Choose:</b> own the code and the contract is critical (payments, auth) → ABC. Code you don't own (vendor SDK, plugin) → Protocol. Small script, low cost of a mistake → duck typing.</li>
+  <li><b>Mixin:</b> small, one capability, name ends in <code>Mixin</code>, no state of its own if possible; if it has <code>__init__</code>, it takes <code>*args, **kwargs</code> and calls <code>super().__init__</code>.</li>
+  <li><b>Priority follows written order, not the label "mixin".</b> <code>class Car(LoggingMixin, Vehicle)</code>: the mixin wins a name clash. <code>class Gateway(PaymentGateway, LoggingMixin)</code>: the ABC wins.</li>
+  <li>Awareness only: a class is an instance of a metaclass. <code>type(str)</code> is <code>type</code>; <code>ABCMeta</code> does the ABC check.</li>
+</ul>
+<h3>Check questions</h3>
+<details><summary>1. <code>Shape</code> has abstract <code>area</code> and <code>perimeter</code>; <code>Square</code> implements only <code>area</code>. What happens on <code>Square(4)</code>?</summary>
+<code>TypeError: Can't instantiate abstract class Square ... 'perimeter'</code>. One missing abstract method keeps the class abstract.</details>
+<details><summary>2. <code>A(LoggingMixin, Base)</code> and <code>B(Base, LoggingMixin)</code>, both parents define <code>describe()</code>. Outputs?</summary>
+<code>A().describe()</code> is <code>"logged"</code> and <code>B().describe()</code> is <code>"base"</code>. The first class in the MRO that defines the method wins.</details>
+<details><summary>3. A gateway subclass has no <code>gateway_name</code> keyword but implements every abstract method. Error? In the registry?</summary>
+No error: it instantiates normally. Not in the registry, because the <code>if gateway_name:</code> guard is false.</details>
+<details><summary>4. A vendor class has <code>read(self, path)</code> and inherits from nothing of yours. Why does an ABC design reject it and a Protocol design accept it?</summary>
+An ABC check is nominal (is it a declared subclass?), so the vendor class fails without editing it. A Protocol check is structural (does it have <code>read</code>?), so it passes as it is.</details>
+<p class="oneliner">Interview line: "ABC checks ancestry at creation time; a Protocol checks shape: fully by mypy before runtime, and only by method name at runtime."</p>
+</section>
+
+<!-- ===================== LESSON 3 ===================== -->
+<section class="card" id="l3">
+<h2>3. Magic methods and the Python data model</h2>
+<div class="meta">Scaler OOP-5 · <a href="https://neuralascent.top/chapter/python-engineering/python-object-model-concurrency/py-03-magic-methods-data-model">Neuralascent lesson 3</a> · <span class="tag">Advanced</span></div>
+<p><b>Core idea:</b> syntax and built-ins call reserved method names on your object (<code>len(x)</code> calls <code>x.__len__()</code>). Defining the right dunder makes your class behave like a built-in. Same idea as Protocol, applied by the language.</p>
+<h3>Must know</h3>
+<ul>
+  <li><b><code>__repr__</code></b>: unambiguous, for developers; used in the REPL and inside containers (printing a list uses each item's repr). Always define it. <b><code>__str__</code></b>: for people; <code>print</code> falls back to <code>__repr__</code>, not the other way round.</li>
+  <li><b>The contract:</b> if <code>a == b</code> then <code>hash(a) == hash(b)</code>. Defining <code>__eq__</code> without <code>__hash__</code> sets <code>__hash__ = None</code>, so the object can't go in a set or be a dict key. Fix: hash the same fields that <code>__eq__</code> compares, and keep them immutable.</li>
+  <li>Changing a hashed field after the object is in a set or dict makes it unfindable. That is why lists are unhashable and tuples are hashable.</li>
+  <li>In <code>__eq__</code> and other binary dunders, return <code>NotImplemented</code> (not <code>False</code>) for foreign types, so Python can try the other side. <code>10 + fare</code> needs <code>__radd__</code>.</li>
+  <li><b>Container protocol:</b> <code>__len__</code>, <code>__getitem__</code> (also slices), <code>__setitem__</code>, <code>__contains__</code>, <code>__iter__</code>. <code>random.shuffle(deck)</code> works on any object with <code>__len__</code>, <code>__getitem__</code> and <code>__setitem__</code>.</li>
+  <li><b>Iterable vs iterator:</b> an iterable's <code>__iter__</code> returns an iterator; an iterator has <code>__next__</code> (raises <code>StopIteration</code>) and its <code>__iter__</code> returns itself.</li>
+  <li><b>Context manager:</b> <code>__enter__</code> sets up and returns the <code>as</code> value; <code>__exit__(exc_type, exc, tb)</code> always runs. Returning <code>True</code> swallows the exception, so only do it for specific expected types. <code>__del__</code> is not a reliable cleanup point.</li>
+  <li><b><code>__call__</code></b> makes an instance callable and lets it keep state between calls (for example a trip ID generator).</li>
+</ul>
+<h3>Check questions</h3>
+<details><summary>1. Why does <code>{zone_a, zone_b}</code> raise <code>TypeError: unhashable type</code> after adding <code>__eq__</code>?</summary>
+Defining <code>__eq__</code> sets <code>__hash__</code> to <code>None</code>, because the old identity-based hash would break the contract for value-equal objects. Add <code>__hash__</code> over the same fields.</details>
+<details><summary>2. A class defines only <code>__str__</code>. What does <code>print([obj])</code> show?</summary>
+The default repr, like <code>&lt;Card object at 0x...&gt;</code>. Containers use <code>__repr__</code>.</details>
+<details><summary>3. What is wrong with an <code>__exit__</code> that always returns <code>True</code>?</summary>
+It hides every exception in the block, real bugs included. Check <code>exc_type</code> and suppress only the expected one (for example <code>NoDriverAvailableError</code>).</details>
+<details><summary>4. Why return <code>NotImplemented</code> instead of <code>False</code> from <code>__eq__</code>?</summary>
+<code>NotImplemented</code> tells Python to try the other operand's method. <code>False</code> ends the comparison and can give a wrong answer in mixed-type comparisons.</details>
+<p class="oneliner">Interview line: "Equal objects must have equal hashes, so Python makes a class unhashable the moment you define __eq__ alone."</p>
+</section>
+
+<!-- ===================== LESSON 4 ===================== -->
+<section class="card" id="l4">
+<h2>4. OOP lab: Library management system</h2>
+<div class="meta">Scaler OOP lab · <a href="https://neuralascent.top/chapter/python-engineering/python-object-model-concurrency/py-04-oop-lab-session">Neuralascent lesson 4</a> · No new concepts: a transfer test</div>
+<p><b>Core idea:</b> apply lessons 1 to 3 to a domain that is not Uber. If you can only reproduce the Uber examples, you memorised shapes, not ideas.</p>
+<h3>Must know</h3>
+<ul>
+  <li><b>From a PRD to classes:</b> sort nouns into people (Member, Librarian), things (Book, Textbook, Novel), connectors (Loan: who borrowed what, due when) and the system (Library, which behaves like a collection).</li>
+  <li><b><code>User</code> is an ABC:</b> nobody is "just a user". The ID counter is a <b>class attribute</b> (one shared value; a per-instance counter would reset). <code>user_id</code> is a getter-only <code>@property</code>.</li>
+  <li><b>Duck typing failure:</b> <code>MagazineArchive.borrow()</code> means "log a photocopy" but returns <code>True</code>, so the library thinks it lent it. Fix with a <code>Borrowable</code> ABC and an <code>isinstance</code> guard; use a <code>Searchable</code> Protocol for search, where shape is enough.</li>
+  <li><b><code>Loan</code>:</b> <code>__eq__</code> on (ISBN, member ID) needs <code>__hash__</code> on the same pair. <code>Library</code> gets <code>__iter__</code>, <code>__len__</code>, <code>__contains__</code> so callers never touch <code>_books</code>.</li>
+  <li><b><code>TimestampedMixin</code></b> is cooperative (<code>super().__init__(*args, **kwargs)</code>) and works through the MRO.</li>
+  <li><b>Rich vs anemic domain model:</b> logic on the entity (<code>Book.borrow</code>) vs logic in a service (<code>Library.lend</code>). Simple, item-specific rules suit the entity; cross-cutting policy (limits, fees, logging) suits the service. The lab blends both.</li>
+  <li>Extras: <code>ABC.register()</code> (virtual subclass: <code>isinstance</code> passes, nothing is enforced), <code>functools.total_ordering</code>, composition (has-a) vs mixin.</li>
+</ul>
+<h3>Check questions</h3>
+<details><summary>1. <code>Librarian</code> implements <code>display_dashboard</code> but not <code>can_borrow</code>. What is <code>Librarian.__abstractmethods__</code>, and can you create one?</summary>
+<code>frozenset({'can_borrow'})</code>. Not empty, so it can't be instantiated. It's all or nothing.</details>
+<details><summary>2. <code>class BrokenSearchable: def matches(self, a, b, c)</code>. Is <code>isinstance(BrokenSearchable(), Searchable)</code> True?</summary>
+Yes. Runtime Protocol checks only look at the name; it fails later at the call site. mypy would flag it.</details>
+<details><summary>3. When would you pick a fat service over a rich entity?</summary>
+When the policy is complex, changes often and needs to be audited in one place (fees, tiers, approvals), and the service already has the data the policy needs. Watch for it turning into a god object.</details>
+<details><summary>4. Paper drill: from the 6-line PRD, list the classes, which are abstract, and which magic methods each needs.</summary>
+User (ABC) → Member, Librarian. Borrowable (ABC) ← Book (ABC) → Textbook, Novel. Loan (<code>__eq__</code> + <code>__hash__</code>, <code>__repr__</code>, timestamp mixin). Library (<code>__iter__</code>, <code>__len__</code>, <code>__contains__</code>, search with a Searchable Protocol).</details>
+<p class="oneliner">Interview line: "That is the anemic vs rich domain model trade-off: behaviour with the data, or policy in one auditable service."</p>
+</section>
+
+<!-- ===================== LESSON 5 ===================== -->
+<section class="card" id="l5">
+<h2>5. Processes, threads and the GIL</h2>
+<div class="meta">Scaler Concurrency-1 · <a href="https://neuralascent.top/chapter/python-engineering/python-object-model-concurrency/py-05-processes-threads-gil">Neuralascent lesson 5</a> · <span class="tag">Advanced</span></div>
+<p><b>Core idea:</b> ask "is the task waiting or computing?". Waiting (I/O) → threads or asyncio. Computing (CPU) → processes. The GIL is why.</p>
+<h3>Must know</h3>
+<ul>
+  <li><b>Concurrency</b> = several tasks make progress by switching (one worker is enough). <b>Parallelism</b> = tasks run at the same instant (needs several cores). Threads always give concurrency; parallelism only for I/O waits or C code that releases the GIL.</li>
+  <li><b>Process</b> = its own memory and interpreter. <b>Thread</b> = a path of execution inside a process that shares its memory (fast to share, risky to share).</li>
+  <li><code>Thread(target=fn, args=(...))</code> creates it; <code>.start()</code> returns at once; <code>.join()</code> waits. A raw thread gives back no return value and its exceptions only print.</li>
+  <li><b>The GIL</b> lets one thread run Python bytecode at a time in standard CPython. It protects the interpreter's own state (reference counts). It is released during blocking I/O, <code>sleep</code>, and some C code (hashlib, NumPy).</li>
+  <li><b>The GIL does not make your code thread-safe.</b> <code>counter += 1</code> is read, add, write; a switch in between loses an update. Fix: <code>Lock</code> (lesson 7).</li>
+  <li><b>multiprocessing:</b> each process has its own GIL, so CPU work scales with cores. Costs: start-up and pickling of arguments and results. <code>Pool.map</code> returns results in input order.</li>
+  <li>On macOS and Windows the start method is <b>spawn</b>, which re-imports your script, so process code must sit under <code>if __name__ == "__main__":</code>.</li>
+  <li>Python 3.13 has an experimental free-threaded build (<code>python3.13t</code>, PEP 703) without the GIL.</li>
+</ul>
+<div class="note"><b>Corrections to the Scaler notes:</b> on Python 3.11+ <code>dis</code> shows <code>BINARY_OP</code>; before 3.11 it was <code>INPLACE_ADD</code>, never <code>BINARY_ADD</code>. On 3.10+ the plain two-thread <code>counter += 1</code> demo often gives the right total because threads switch at fewer points; the code is still unsafe. Put a call between the read and the write (<code>tmp = counter; time.sleep(0); counter = tmp + 1</code>) to see the race.</div>
+<h3>Check questions</h3>
+<details><summary>1. Two threads each run a pure-Python loop that takes 4 s alone. Total time with threads?</summary>
+About 8 s, the same as running them one after the other: only one thread holds the GIL at a time. Use processes.</details>
+<details><summary>2. Five API calls of 1 s each, in 5 threads. Total time?</summary>
+About 1 s. Each thread releases the GIL while it waits, so the waits overlap.</details>
+<details><summary>3. "Python has a GIL, so I don't need locks." Correct this.</summary>
+The GIL makes single bytecode steps atomic, not sequences. <code>counter += 1</code> and check-then-act code still race. Use a Lock or a Queue.</details>
+<details><summary>4. Why do you need the main guard with multiprocessing on macOS?</summary>
+spawn starts a fresh interpreter that re-imports the main module; without the guard, every child runs the pool-creating code again.</details>
+<p class="oneliner">Interview line: "The GIL protects the interpreter, not my invariants: threads for waiting, processes for computing."</p>
+</section>
+
+<!-- ===================== LESSON 6 ===================== -->
+<section class="card" id="l6">
+<h2>6. Executors and futures</h2>
+<div class="meta">Scaler Concurrency-2 · <a href="https://neuralascent.top/chapter/python-engineering/python-object-model-concurrency/py-06-executors-futures">Neuralascent lesson 6</a> · <span class="tag">Advanced</span></div>
+<p><b>Core idea:</b> <code>concurrent.futures</code> gives threads and processes one interface, and fixes the two gaps of a raw Thread: return values and exceptions.</p>
+<h3>Must know</h3>
+<ul>
+  <li>An <b>executor</b> owns a fixed pool of workers plus a queue. <code>ThreadPoolExecutor</code> for I/O, <code>ProcessPoolExecutor</code> for CPU. Same methods, so switching is a one-word change.</li>
+  <li><code>submit(fn, *args)</code> returns a <b>Future</b> at once. <code>.done()</code> never blocks and never raises. <code>.result()</code> blocks until finished, then returns the value or <b>re-raises the worker's exception</b> there, so a normal <code>try/except</code> works.</li>
+  <li><code>map(fn, items)</code> returns results in <b>input order</b>. An exception appears when you reach that item while reading the results, which stops the loop. Use <code>submit</code> with a try per future when partial failure is fine.</li>
+  <li><code>as_completed(futures)</code> yields futures as they finish. Keep a <code>{future: input}</code> dict to know which input each one belongs to.</li>
+  <li><code>max_workers</code>: for I/O it can exceed the core count; for CPU, more than the cores only queues.</li>
+  <li><code>with</code> block = <code>shutdown(wait=True)</code> at the end. Reuse one executor across batches in a long-running service.</li>
+  <li>Executors do <b>not</b> protect shared data: a shared counter still races.</li>
+</ul>
+<div class="note"><b>Bug in the Scaler revision notes:</b> <code>cpu_heavy_computation()</code> takes no argument but is passed to <code>executor.map(..., range(10))</code>. Every call fails with <code>TypeError</code>, and you only see it when <code>list(...)</code> reads the results.</div>
+<h3>Check questions</h3>
+<details><summary>1. A worker raised <code>ConnectionError</code>. What do <code>f.done()</code> and <code>f.result()</code> do?</summary>
+<code>done()</code> returns <code>True</code> with no error. <code>result()</code> raises the <code>ConnectionError</code> at that line.</details>
+<details><summary>2. Why was the process pool slower than the thread pool for web scraping?</summary>
+The task was I/O-bound; the GIL was never the bottleneck. Processes only added start-up and pickling cost.</details>
+<details><summary>3. When do you use <code>as_completed</code> instead of <code>map</code>?</summary>
+When you want to act on each result as soon as it is ready (progress, logs, the first good answer), or handle errors per task.</details>
+<details><summary>4. Does switching to <code>ProcessPoolExecutor</code> fix a shared-counter race?</summary>
+It avoids it only because processes don't share memory, so the counter isn't shared at all (and the main process won't see the updates). The executor interface protects nothing.</details>
+<p class="oneliner">Interview line: "A Future gives each task its own result and a catchable exception, instead of a shared list and a lost traceback."</p>
+</section>
+
+<!-- ===================== LESSON 7 ===================== -->
+<section class="card" id="l7">
+<h2>7. Synchronization and an introduction to async</h2>
+<div class="meta">Scaler Concurrency-3 · <a href="https://neuralascent.top/chapter/python-engineering/python-object-model-concurrency/py-07-synchronization-async-intro">Neuralascent lesson 7</a> · <span class="tag">Advanced</span></div>
+<p><b>Core idea:</b> each primitive solves a different problem: one at a time (Lock), re-entry (RLock), wait for a state (Condition), one signal (Event), at most N (Semaphore), hand work over (Queue).</p>
+<h3>Must know</h3>
+<ul>
+  <li><b>Lock:</b> <code>with lock:</code> around the smallest critical section. In CPython a <code>Lock</code> has <b>no owner</b> (any thread can release it) and is not re-entrant: acquiring it twice in one thread deadlocks.</li>
+  <li><b>RLock:</b> records its owner and a count, so the same thread can re-enter (a locked method calling another locked method). Often better: a private <code>_unlocked</code> helper.</li>
+  <li><b>Condition:</b> <code>wait()</code> releases the lock and sleeps until <code>notify()</code>. Always wait in a <code>while</code> loop, because the state may have changed again by the time you wake.</li>
+  <li><b>Event:</b> one flag; <code>set()</code> wakes every waiter ("start now", "shut down").</li>
+  <li><b>Semaphore(N):</b> up to N threads at once (for example a cap of 3 concurrent API calls). <b>BoundedSemaphore</b> raises <code>ValueError</code> if released more times than acquired.</li>
+  <li><b><code>queue.Queue</code>:</b> thread-safe producer-consumer. <code>get()</code> blocks when empty. Call <code>task_done()</code> per item, or <code>q.join()</code> hangs. One sentinel (<code>None</code>) per consumer to stop them.</li>
+  <li><b>Deadlock</b> needs all four Coffman conditions: mutual exclusion, hold and wait, no preemption, circular wait. Break one: same lock order everywhere, or <code>acquire(timeout=...)</code>.</li>
+  <li><b>Async preview:</b> one thread, an event loop, and coroutines that give up control at <code>await</code>. Scales to many idle connections (chat servers, FastAPI). <code>asyncio.run(main())</code>, <code>asyncio.gather(...)</code>. Depth is in Neuralascent Module 5.</li>
+</ul>
+<div class="note"><b>Corrections to the Scaler notes:</b> a plain <code>Lock</code> has no owner in CPython; <code>RLock</code> is the one with an owner. <code>threading.Semaphore</code> works between threads only; between processes use <code>multiprocessing.Semaphore</code>.</div>
+<h3>Check questions</h3>
+<details><summary>1. Why <code>while not items: cond.wait()</code> and not <code>if</code>?</summary>
+After waking, another consumer may already have taken the item (or the wake-up was spurious). Re-check before acting.</details>
+<details><summary>2. Every item was consumed but <code>q.join()</code> never returns. Why?</summary>
+The consumer calls <code>get()</code> but never <code>task_done()</code>, so the queue's unfinished count never reaches zero.</details>
+<details><summary>3. Two threads take locks A then B, and B then A. What happens and how do you fix it?</summary>
+They can deadlock (circular wait). Fix: always take locks in one global order, or use timeouts and back off.</details>
+<details><summary>4. Semaphore(1) vs Lock?</summary>
+Both let one thread through and neither has an owner. Use a Lock for mutual exclusion; it says what you mean. A semaphore is a counter meant for "at most N"; BoundedSemaphore catches over-release.</details>
+<p class="oneliner">Interview line: "Lock for one at a time, Semaphore for at most N, Queue to hand work over: I reach for Queue first."</p>
+</section>
+
+<!-- ===================== LESSON 8 ===================== -->
+<section class="card" id="l8">
+<h2>8. Decorators, iterators and generators</h2>
+<div class="meta">Scaler Pythonic-1 · <a href="https://neuralascent.top/chapter/python-engineering/python-object-model-concurrency/py-08-decorators-iterators-generators">Neuralascent lesson 8</a> · Scaler homework: <code>@count_calls</code></div>
+<p><b>Core idea:</b> functions are values, so a function can wrap another (decorator). A function with <code>yield</code> becomes a lazy iterator (generator).</p>
+<h3>Must know</h3>
+<ul>
+  <li><b>First-class:</b> <code>f = greet</code> stores the function; <code>greet()</code> calls it.</li>
+  <li><b>Closure:</b> an inner function remembers outer variables. Reading is automatic; <b>reassigning</b> needs <code>nonlocal</code>, otherwise <code>UnboundLocalError</code>.</li>
+  <li><b><code>@deco</code> means <code>f = deco(f)</code></b>, nothing more. The wrapper takes <code>*args, **kwargs</code>, returns the result, and uses <code>@functools.wraps(func)</code> to keep <code>__name__</code> and <code>__doc__</code>.</li>
+  <li><b>Decorator with arguments = 3 layers:</b> setting → function → wrapper. <code>@repeat(3)</code>: <code>repeat(3)</code> runs first and returns the real decorator.</li>
+  <li><b>Stacking:</b> <code>@a @b def f</code> is <code>a(b(f))</code>. Built bottom-up; on a call, <code>a</code>'s "before" code runs first, then <code>b</code>'s, then <code>f</code>, then <code>b</code>'s "after", then <code>a</code>'s.</li>
+  <li><b>Class-based decorator:</b> <code>__call__</code> plus <code>functools.update_wrapper(self, func)</code>; good when it must keep state (call counts, rate limits).</li>
+  <li><b><code>@singleton</code></b> via a closure dict. Catch: the name now points to a function, so <code>isinstance(obj, Config)</code> raises <code>TypeError</code> and you can't subclass <code>Config</code>.</li>
+  <li><b>Generators:</b> calling one runs nothing until <code>next()</code>; <code>yield</code> pauses and keeps local state. A generator expression <code>(x for x in ...)</code> uses constant memory. Generators can't be restarted. <code>yield from</code> delegates to a sub-generator.</li>
+  <li><b>itertools:</b> <code>chain</code> joins, <code>islice</code> slices (even infinite generators), <code>groupby</code> groups only <i>adjacent</i> items, so sort by the key first.</li>
+  <li>Built-in decorators you already use: <code>@property</code>, <code>@lru_cache</code>, <code>@contextmanager</code> (code before <code>yield</code> = enter, after = exit; use <code>try/finally</code>).</li>
+</ul>
+<h3>Check questions</h3>
+<details><summary>1. What does <code>[f() for f in [lambda: i for i in range(3)]]</code> return?</summary>
+<code>[2, 2, 2]</code>. Closures capture the variable, not its value at the time (late binding). Fix with a default argument: <code>lambda i=i: i</code>. Not in the notes, but a common interview trap.</details>
+<details><summary>2. A <code>counter()</code> closure does <code>count += 1</code> without <code>nonlocal</code>. What happens?</summary>
+<code>UnboundLocalError</code>: the assignment makes <code>count</code> local to the inner function, and it is read before it is assigned.</details>
+<details><summary>3. <code>gen = (x for x in range(3)); list(gen); list(gen)</code>?</summary>
+<code>[0, 1, 2]</code> then <code>[]</code>. The generator is used up.</details>
+<details><summary>4. Write <code>@count_calls</code> on paper. Function or class?</summary>
+Either works: a closure with <code>nonlocal count</code> (or an attribute on the wrapper), or a class with <code>__call__</code> and <code>self.count</code>. Use <code>functools.wraps</code> or <code>update_wrapper</code> either way.</details>
+<p class="oneliner">Interview line: "A decorator is just f = deco(f); a generator trades a list's memory for one item at a time."</p>
+</section>
+
+<!-- ===================== LESSON 9 ===================== -->
+<section class="card" id="l9">
+<h2>9. Collections, dataclasses, type hints and exceptions</h2>
+<div class="meta">Scaler Pythonic-2 · <a href="https://neuralascent.top/chapter/python-engineering/python-object-model-concurrency/py-09-collections-dataclasses-typing-exceptions">Neuralascent lesson 9</a> · Closes Module 1</div>
+<p><b>Core idea:</b> stop writing plumbing by hand. Let <code>collections</code>, <code>@dataclass</code>, <code>Enum</code> and an exception hierarchy do it, and let type hints document it for tools.</p>
+<h3>Must know</h3>
+<ul>
+  <li><b>collections:</b> <code>namedtuple</code> (named, immutable), <code>defaultdict(list)</code> (no "does the key exist" check), <code>Counter(...).most_common(n)</code>, <code>deque</code> (fast at both ends; <code>deque(maxlen=N)</code> is a rolling window; <code>list.pop(0)</code> is slow). <code>queue.Queue</code> is the thread-safe version.</li>
+  <li><b><code>@dataclass</code></b> generates <code>__init__</code>, <code>__repr__</code>, <code>__eq__</code>. Because of <code>__eq__</code>, a normal dataclass is unhashable. <code>frozen=True</code> makes fields read-only and generates a safe <code>__hash__</code>: a value object.</li>
+  <li><b><code>frozen</code> is shallow:</b> a list field can still be appended to, and <code>hash()</code> then raises <code>TypeError</code>. Use <code>tuple</code> or <code>frozenset</code> fields in value objects.</li>
+  <li><b><code>field(default_factory=list)</code></b> for mutable defaults; <b><code>__post_init__</code></b> for validation after the generated <code>__init__</code>. <code>asdict()</code> for JSON.</li>
+  <li><b>Type hints are not enforced at runtime.</b> They are for editors and mypy. <code>Optional[str]</code>, <code>int | str</code>, <code>TypeVar</code> + <code>Generic[T]</code> for a typed <code>Stack[T]</code>. Pydantic (FastAPI) <i>does</i> validate at runtime.</li>
+  <li><b><code>try / except / else / finally</code>:</b> <code>else</code> runs only on success; <code>finally</code> always. Catch specific exceptions before broad ones.</li>
+  <li><b>Custom hierarchy:</b> <code>LibraryError</code> → <code>BookNotAvailable</code>, <code>BorrowLimitExceeded</code>, instead of returning <code>False</code>. Use <code>raise NewError(...) from e</code> to keep the cause.</li>
+  <li><b>EAFP over LBYL:</b> check-then-act has a gap (the file can vanish between the check and the open). Try it and catch the failure.</li>
+  <li><b>Enum:</b> a fixed set of names; a typo raises <code>AttributeError</code> instead of a silent wrong string. Members are singletons (<code>is</code> works). <code>IntEnum</code>, <code>auto()</code>.</li>
+</ul>
+<div class="note"><b>Correction to the Scaler notes:</b> on a <code>@dataclass</code>, <code>books: list = []</code> does not share the list silently. Python refuses it when the class is defined: <code>ValueError: mutable default &lt;class 'list'&gt; for field books is not allowed: use default_factory</code>. Silent sharing is the trap for function default arguments (<code>def f(x=[])</code>) and plain class attributes.</div>
+<h3>Check questions</h3>
+<details><summary>1. Rebuild the hand-written <code>Loan</code> (init, repr, eq, hash) as a dataclass. Which options?</summary>
+<code>@dataclass(frozen=True)</code> with the fields. Frozen gives a hash consistent with eq, so <code>{l1, l2}</code> de-duplicates.</details>
+<details><summary>2. <code>def greet(name: str)</code> called with <code>greet(123)</code>: what happens?</summary>
+It runs. Hints are not checked at runtime; mypy would report it. Pydantic models would validate.</details>
+<details><summary>3. When does <code>else</code> run, and when does <code>finally</code> run?</summary>
+<code>else</code>: only if the <code>try</code> block raised nothing. <code>finally</code>: always, error or not; put cleanup there.</details>
+<details><summary>4. Why is a custom exception better than returning <code>False</code> from <code>borrow()</code>?</summary>
+The caller learns why it failed and can handle each case (or the whole family through the base class). <code>False</code> carries no reason, and a raw <code>TypeError</code> looks like a bug, not a business rule.</details>
+<p class="oneliner">Interview line: "frozen=True turns a dataclass into a hashable value object; type hints are for tools, Pydantic is what validates at runtime."</p>
+</section>
+
+<section class="card" id="threads">
+<h2>How the lessons connect (each lesson answers the last one's open question)</h2>
+<table>
+<tr><th>Open question</th><th>Raised in</th><th>Answered in</th></tr>
+<tr><td>Copy-pasted logic across vehicle types</td><td>Before 1</td><td>1: inheritance</td></tr>
+<tr><td>Duck typing accepts a <code>MaintenanceTicket</code> as a vehicle</td><td>1</td><td>2: ABC and Protocol</td></tr>
+<tr><td>Side capabilities (logging, JSON) that aren't "vehicle"</td><td>1</td><td>2: mixins, ordered by the MRO</td></tr>
+<tr><td><code>Zone</code> becomes unhashable after <code>__eq__</code></td><td>1</td><td>3: the eq/hash contract</td></tr>
+<tr><td>Do I really understand it, or just the Uber shapes?</td><td>1 to 3</td><td>4: library lab</td></tr>
+<tr><td>Raw threads lose return values and exceptions</td><td>5</td><td>6: futures</td></tr>
+<tr><td><code>counter += 1</code> loses updates</td><td>5, 6</td><td>7: Lock, Queue</td></tr>
+<tr><td>Hand-written <code>Loan</code> boilerplate, <code>False</code> on failure, magic strings</td><td>4</td><td>9: frozen dataclass, exception hierarchy, Enum</td></tr>
+<tr><td><code>@singleton</code> and the formal pattern</td><td>8</td><td>Module 2: design patterns</td></tr>
+</table>
+</section>
+
+</main>
+</div>
+</body>
+</html>

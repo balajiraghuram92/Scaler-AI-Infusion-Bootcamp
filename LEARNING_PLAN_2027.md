@@ -61,7 +61,7 @@ Rule: a resource is for **understanding**; the skill comes from writing the code
 
 ## Folders
 - DSA and Python / FastAPI problems are solved in **Scaler's editor**. Optional: copy a solution I want to keep or have reviewed to `excersices/DSA/weekNN/<problem>.py`.
-- `excersices/Scaler-Notes/` — optional: my Scaler notes (markdown or PDF) so any agent on any machine can run the 30-min revision.
+- `AI-Eng-Interview/python/` — Python interview prep: Module 1 revision page, Neuralascent lesson-fix notes (`NOTES.md`) and PDF. Main Python source is my site, Neuralascent (see `NOTES.md`).
 - `excersices/Python-Core/` — Python drills (weeks 1–3).
 - `excersices/Self-Build/<app>/` — the app I plan and build from zero (own venv, Docker Compose, tests). `STRUGGLE_LOG.md` next to it.
 
