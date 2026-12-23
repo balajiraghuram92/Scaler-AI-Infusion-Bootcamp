@@ -16,7 +16,7 @@ def main():
                 print("GoodBye!")
                 break 
 
-            history = get_message_history
+            history = get_message_historyl
 
 
 
