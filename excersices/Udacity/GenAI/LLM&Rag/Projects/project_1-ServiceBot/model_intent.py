@@ -1,15 +1,15 @@
 #Identify the User message intent for intelligent routing.
 
 from collections.abc import Callable
-from enum import Enum, auto
+from enum import Enum
 from typing import Protocol
 
 class Intent(Enum):
-    order_status      = auto()
-    product_info      = auto()
-    returns_info      = auto()
-    technical_support = auto()
-    general_info       = auto()
+    order_status      = "order_status"
+    product_info      = "product_info"
+    returns_info      = "returns_info"
+    technical_support = "technical_support"
+    general_info       = "general_info"
 
 class IntentResult(Protocol):
     intent: Intent

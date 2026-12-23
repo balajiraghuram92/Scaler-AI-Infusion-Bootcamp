@@ -1,23 +1,31 @@
 from openai import OpenAI
 from pydantic import BaseModel
 from chat_history import get_message_history, append_message
-from model_intent import Intent,get_system_message
+from model_intent import Intent
+from model_setup import apikey,baseurl
 
 def llm_client()-> OpenAI:
     return OpenAI(
-        api_key  = api_key,
+        api_key  = apikey,
         base_url = baseurl
     )
 
 client = llm_client()
+modelid = "gpt-6-luna"
 class intent_result(BaseModel):
     intent:Intent
 
-def model_response(messages: str)-> str: 
+def model_response(user_messages: str)-> str: 
+    append_message(
+        {
+            "role":"user",
+            "content": user_messages
+        }
+    )
     response = client.chat.completions.create(
         model=modelid,
-        messages=messages,
-        max_completions_token=2000
+        messages=get_message_history(),
+        max_completion_tokens=2000
         )
     return response.choices[0].message.content
 
